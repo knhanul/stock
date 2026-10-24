@@ -30,6 +30,11 @@
       </div>
     </header>
 
+    <nav class="flex gap-2 mb-4 text-sm">
+      <button data-tab="dash" onclick="showTab('dash')" class="px-3 py-1 rounded bg-blue-700">대시보드</button>
+      <button data-tab="analysis" onclick="showTab('analysis')" class="px-3 py-1 rounded bg-gray-800">종목 분석</button>
+    </nav>
+    <div id="tabDash">
     <!-- Market Regime -->
     <section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
       <div class="card p-4">
@@ -120,6 +125,34 @@
       <pre id="signalOutput" class="bg-black/40 p-3 rounded text-xs overflow-x-auto text-green-300"></pre>
     </section>
 
+    </div>
+
+    <!-- 종목 분석 -->
+    <div id="tabAnalysis" class="hidden">
+      <section class="card p-4 mb-4">
+        <div class="flex flex-col md:flex-row gap-3 text-sm">
+          <label class="flex-1">대상 종목<input id="anTarget" list="anList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1" placeholder="이름 또는 코드"></label>
+          <label class="flex-1">비교 추가<input id="anAdd" list="anList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1" placeholder="종목·지수 검색 후 선택 (최대 7)"></label>
+          <datalist id="anList"></datalist>
+        </div>
+        <div id="anComps" class="mt-2 flex flex-wrap gap-1"></div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <div id="anPeriods" class="flex flex-wrap gap-1"></div>
+          <span class="ml-2 text-gray-400">상관 창</span>
+          <select id="anWin" class="bg-gray-800 rounded px-2 py-1"><option value="20">20</option><option value="60">60</option></select>
+        </div>
+        <p class="text-xs text-gray-500 mt-2" id="anStatus"></p>
+      </section>
+      <section class="card p-4 mb-4"><canvas id="anChart" height="120"></canvas></section>
+      <section class="grid md:grid-cols-2 gap-4 mb-4">
+        <div class="card p-4"><canvas id="anRS" height="160"></canvas></div>
+        <div class="card p-4"><canvas id="anCorr" height="160"></canvas></div>
+      </section>
+      <section class="card p-4 mb-4 overflow-x-auto"><table id="anTable" class="w-full text-sm"></table>
+        <p class="text-xs text-gray-500 mt-2">수익률·상관·베타는 각 봉의 수익률 기준. 베타 = 대상 수익률 ÷ 비교 수익률의 회귀 기울기. 선후행은 ±3봉 시차 상관이 가장 큰 시차(참고용).</p>
+      </section>
+    </div>
+
     <footer class="mt-6 text-xs text-gray-500 text-center">
       <div id="dataStatus">데이터 불러오는 중…</div>
       <div class="mt-1">신호는 참고용 (PAPER). 실제 주문은 하지 않습니다.</div>
@@ -127,5 +160,6 @@
   </div>
 
   <script src="app.js"></script>
+  <script src="analysis.js"></script>
 </body>
 </html>
