@@ -39,7 +39,9 @@ function build() {
     };
   });
   const p = sym => data.proxies.find(x => x.symbol === sym);
-  market = { kospi, kosdaq: data.indices.find(i => i.symbol === "KOSDAQ"), qqq: p("QQQ"), soxx: p("SOXX") };
+  const u = sym => (data.usIndices ?? []).find(x => x.symbol === sym && x.last != null);
+  market = { kospi, kosdaq: data.indices.find(i => i.symbol === "KOSDAQ"), qqq: p("QQQ"), soxx: p("SOXX"),
+    comp: u("IDX:COMP"), sox: u("IDX:SOX"), vix: u("IDX:VIX"), spx: u("IDX:SPX") };
 }
 
 async function load() {
@@ -64,11 +66,21 @@ function setCard(id, s, digits = 2) {
 
 function render() {
   setCard("kospi", market.kospi);
-  setCard("nasdaq", market.qqq);
-  setCard("sox", market.soxx);
-  document.getElementById("vix").textContent = "제공 안 됨";
-  document.getElementById("nasdaqDate").textContent = market.qqq ? `미국 ${market.qqq.lastDate} 종가` : "";
-  document.getElementById("soxDate").textContent = market.soxx ? `미국 ${market.soxx.lastDate} 종가` : "";
+  // 실제 지수(KIS) 우선, 없으면 ETF 대용(토스)
+  const nas = market.comp ?? market.qqq, sox = market.sox ?? market.soxx;
+  setCard("nasdaq", nas);
+  setCard("sox", sox);
+  document.getElementById("nasdaqLabel").textContent = market.comp ? "(나스닥 종합 · KIS)" : "(QQQ ETF 대용)";
+  document.getElementById("soxLabel").textContent = market.sox ? "(필라델피아 반도체 · KIS)" : "(SOXX ETF 대용)";
+  document.getElementById("nasdaqDate").textContent = nas ? `미국 ${nas.lastDate} 종가` + (market.spx ? ` · S&P500 ${market.spx.last.toLocaleString()} ${formatChg(market.spx.changePct ?? 0)}` : "") : "";
+  document.getElementById("soxDate").textContent = sox ? `미국 ${sox.lastDate} 종가` : "";
+  if (market.vix) {
+    setCard("vix", market.vix);
+    document.getElementById("vixNote").textContent = `미국 ${market.vix.lastDate} 종가 · KIS`;
+  } else {
+    document.getElementById("vix").textContent = "제공 안 됨";
+    document.getElementById("vixNote").textContent = "데이터 없음 · 국면 판단에서 제외";
+  }
 
   const regime = getRegime();
   const badge = document.getElementById("regimeBadge");
@@ -120,13 +132,14 @@ function render() {
   const r = data.ranges["005930"];
   document.getElementById("dataStatus").textContent =
     `출처: ${data.source} · 일봉 ${r["1d"].from?.slice(0, 10)}~, 분봉 ${r["1m"].from?.slice(0, 10)}~ 적재 · ` +
-    `VIX·SOX/나스닥 지수 원본은 토스 미제공 (SOX·나스닥 칸은 미국 ETF SOXX·QQQ 일봉 대용)`;
+    (market.comp && market.sox && market.vix ? `VIX·SOX·나스닥·S&P500: ${data.usIndicesSource}` : `일부 미국 지수 미수신 → ETF(SOXX·QQQ) 대용 표시`);
   drawChart();
   drawIntraday();
 }
 
 function getRegime() {
-  const soxChg = market.soxx?.changePct, qqqChg = market.qqq?.changePct, kospiChg = market.kospi?.changePct;
+  const soxChg = (market.sox ?? market.soxx)?.changePct, qqqChg = (market.comp ?? market.qqq)?.changePct, kospiChg = market.kospi?.changePct;
+  if (market.vix && market.vix.last > 25) return { label: "위험 회피", class: "bg-red-900 text-red-200" };
   if (soxChg == null || qqqChg == null) return { label: "국면 판단 불가", class: "bg-gray-800 text-gray-300" };
   if (soxChg > 0.5 && qqqChg > 0) return { label: "매수 허용", class: "bg-green-900 text-green-200" };
   if (soxChg < -1 || (kospiChg != null && kospiChg < -1.5)) return { label: "매수 제한", class: "bg-orange-900 text-orange-200" };
