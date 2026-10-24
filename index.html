@@ -80,6 +80,36 @@
       <canvas id="intradayChart" height="110"></canvas>
     </section>
 
+    <!-- Sector Universe -->
+    <section class="card p-4 mb-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-3">
+        <h2 class="font-semibold">관심 섹터 종목 <span class="text-xs text-gray-500" id="uniCount"></span></h2>
+        <div class="flex gap-2 text-sm">
+          <select id="uniSector" class="bg-gray-800 rounded px-2 py-1"></select>
+          <select id="uniSub" class="bg-gray-800 rounded px-2 py-1"></select>
+          <select id="uniSort" class="bg-gray-800 rounded px-2 py-1">
+            <option value="marketCap">시가총액순</option><option value="changePct">등락률순</option>
+            <option value="r20">20일 수익률순</option><option value="r60">60일 수익률순</option>
+          </select>
+          <input id="uniSearch" placeholder="종목 검색" class="bg-gray-800 rounded px-2 py-1 w-28">
+        </div>
+      </div>
+      <div id="uniDetail" class="hidden mb-4 border border-gray-700 rounded p-3">
+        <div class="flex justify-between items-center mb-2">
+          <div id="uniDetailTitle" class="font-semibold"></div>
+          <button onclick="closeDetail()" class="text-xs px-2 py-1 bg-gray-700 rounded">닫기</button>
+        </div>
+        <div class="grid md:grid-cols-2 gap-3">
+          <div><div class="text-xs text-gray-400 mb-1">일봉 종가 (최근 500일)</div><canvas id="uniDaily" height="140"></canvas></div>
+          <div><div class="text-xs text-gray-400 mb-1" id="uniIntraTitle">당일 분봉</div><canvas id="uniIntra" height="140"></canvas></div>
+        </div>
+      </div>
+      <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
+        <table class="w-full text-sm" id="uniTable"></table>
+      </div>
+      <p class="text-xs text-gray-500 mt-2" id="uniNote"></p>
+    </section>
+
     <!-- Signal Output -->
     <section class="card p-4">
       <div class="flex items-center justify-between mb-3">

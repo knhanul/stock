@@ -194,3 +194,84 @@ function copySignals() { navigator.clipboard.writeText(document.getElementById("
 
 load();
 setInterval(load, 60_000);
+
+// ── 관심 섹터 (반도체 · 석유화학) ─────────────────────────────
+let uni = null;
+const uniState = { sector: "전체", sub: "전체", sort: "marketCap", q: "" };
+
+async function loadUniverse() {
+  try {
+    const res = await fetch(`data/universe.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    uni = await res.json();
+    fillUniControls();
+    renderUniverse();
+  } catch (e) {
+    document.getElementById("uniNote").textContent = `종목 목록을 불러오지 못했습니다 (${e.message}).`;
+  }
+}
+
+function fillUniControls() {
+  const sec = document.getElementById("uniSector"), sub = document.getElementById("uniSub");
+  if (sec.options.length) return;
+  sec.innerHTML = ["전체", ...uni.sectors].map(x => `<option>${x}</option>`).join("");
+  sub.innerHTML = ["전체", ...uni.subSectors].map(x => `<option>${x}</option>`).join("");
+  sec.onchange = e => { uniState.sector = e.target.value; renderUniverse(); };
+  sub.onchange = e => { uniState.sub = e.target.value; renderUniverse(); };
+  document.getElementById("uniSort").onchange = e => { uniState.sort = e.target.value; renderUniverse(); };
+  document.getElementById("uniSearch").oninput = e => { uniState.q = e.target.value.trim(); renderUniverse(); };
+}
+
+const fmtCap = v => v == null ? "—" : v >= 1e12 ? (v / 1e12).toFixed(1) + "조" : (v / 1e8).toFixed(0) + "억";
+const pct = v => v == null ? '<span class="neutral">—</span>' : `<span class="${chgClass(v)}">${formatChg(v)}</span>`;
+
+function renderUniverse() {
+  let rows = uni.stocks.filter(s =>
+    (uniState.sector === "전체" || s.sectors.includes(uniState.sector)) &&
+    (uniState.sub === "전체" || s.subs.includes(uniState.sub)) &&
+    (!uniState.q || s.name.includes(uniState.q) || s.symbol.includes(uniState.q)));
+  const k = uniState.sort;
+  rows = [...rows].sort((a, b) => (b[k] ?? -Infinity) - (a[k] ?? -Infinity));
+  const minuteDone = uni.stocks.filter(s => s.minute.done).length;
+  document.getElementById("uniCount").textContent = `${rows.length} / ${uni.stocks.length}종목`;
+  document.getElementById("uniTable").innerHTML = `
+    <thead class="text-gray-400 text-left sticky top-0 bg-[#1a1d27]"><tr>
+      <th class="py-1">종목</th><th>섹터</th><th class="text-right">현재가</th><th class="text-right">등락</th>
+      <th class="text-right">20일</th><th class="text-right">60일</th><th class="text-right">시총</th><th class="text-right">분봉 보유</th></tr></thead>
+    <tbody>${rows.map(s => `
+      <tr class="border-t border-gray-800 hover:bg-gray-800 cursor-pointer" onclick="openDetail('${s.symbol}')">
+        <td class="py-1">${s.name} <span class="text-xs text-gray-500">${s.symbol}</span></td>
+        <td class="text-xs text-gray-400">${[...s.sectors, ...s.subs].join(" · ")}</td>
+        <td class="text-right">${s.last == null ? "—" : s.last.toLocaleString()}</td>
+        <td class="text-right">${pct(s.changePct)}</td><td class="text-right">${pct(s.r20)}</td><td class="text-right">${pct(s.r60)}</td>
+        <td class="text-right">${fmtCap(s.marketCap)}</td>
+        <td class="text-right text-xs ${s.minute.done ? "text-green-400" : "text-gray-500"}">${s.minute.from ? s.minute.from.slice(0, 10) + "~" : "대기"}${s.minute.done ? "" : s.minute.from ? " (적재중)" : ""}</td>
+      </tr>`).join("")}</tbody>`;
+  document.getElementById("uniNote").textContent =
+    `출처: 토스증권 섹터 분류·캔들 · 갱신 ${new Date(uni.generatedAt).toLocaleString("ko-KR")} · 분봉 전체 적재 완료 ${minuteDone}/${uni.stocks.length}종목 (시총 큰 순서로 적재 중, 거래 없는 분은 저장 안 함) · 서버 디스크 ${uni.diskPct ?? "—"}%`;
+}
+
+async function openDetail(symbol) {
+  const res = await fetch(`data/sym/${symbol}.json?t=${Date.now()}`, { cache: "no-store" });
+  const box = document.getElementById("uniDetail");
+  box.classList.remove("hidden");
+  if (!res.ok) { document.getElementById("uniDetailTitle").textContent = `${symbol}: 아직 데이터 파일이 없습니다`; return; }
+  const s = await res.json();
+  document.getElementById("uniDetailTitle").textContent =
+    `${s.name} (${s.symbol}) ${s.last == null ? "" : s.last.toLocaleString()} ${s.changePct == null ? "" : formatChg(s.changePct)}`;
+  if (window._ud) window._ud.destroy();
+  window._ud = new Chart(document.getElementById("uniDaily").getContext("2d"), {
+    type: "line", data: { labels: s.daily.map(r => r[0]), datasets: [{ data: s.daily.map(r => r[4]), borderColor: "#3b82f6", pointRadius: 0, borderWidth: 1.5 }] },
+    options: { animation: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#94a3b8", maxTicksLimit: 6 } }, y: { ticks: { color: "#94a3b8" } } } } });
+  if (window._ui) window._ui.destroy();
+  document.getElementById("uniIntraTitle").textContent = s.intraday.length ? `분봉 ${s.lastDate}` : "분봉 아직 없음";
+  window._ui = new Chart(document.getElementById("uniIntra").getContext("2d"), {
+    type: "line", data: { datasets: [{ data: s.intraday.map(r => ({ x: r[0] * 1000, y: r[1] })), borderColor: "#22c55e", pointRadius: 0, borderWidth: 1.5 }] },
+    options: { parsing: false, animation: false, plugins: { legend: { display: false } },
+      scales: { x: { type: "linear", ticks: { color: "#94a3b8", callback: v => fmtTime(v / 1000) } }, y: { ticks: { color: "#94a3b8" } } } } });
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function closeDetail() { document.getElementById("uniDetail").classList.add("hidden"); }
+
+loadUniverse();
+setInterval(loadUniverse, 300_000);
