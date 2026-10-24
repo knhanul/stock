@@ -38,19 +38,21 @@
         <div class="text-sm" id="kospiChg">—</div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-gray-400">나스닥</div>
+        <div class="text-xs text-gray-400">나스닥 <span class="text-gray-500">(QQQ ETF 대용)</span></div>
         <div class="text-xl font-semibold" id="nasdaq">—</div>
         <div class="text-sm" id="nasdaqChg">—</div>
+        <div class="text-xs text-gray-500" id="nasdaqDate"></div>
       </div>
       <div class="card p-4">
-        <div class="text-xs text-gray-400">SOX</div>
+        <div class="text-xs text-gray-400">SOX <span class="text-gray-500">(SOXX ETF 대용)</span></div>
         <div class="text-xl font-semibold" id="sox">—</div>
         <div class="text-sm" id="soxChg">—</div>
+        <div class="text-xs text-gray-500" id="soxDate"></div>
       </div>
       <div class="card p-4">
         <div class="text-xs text-gray-400">VIX</div>
         <div class="text-xl font-semibold" id="vix">—</div>
-        <div class="text-sm text-gray-400">변동성</div>
+        <div class="text-sm text-gray-400">토스 미제공 · 국면 판단에서 제외</div>
       </div>
     </section>
 
@@ -60,13 +62,22 @@
     <!-- Relative Strength + Timeframes -->
     <section class="grid md:grid-cols-2 gap-4 mb-6">
       <div class="card p-4">
-        <h2 class="font-semibold mb-3">상대 강도 (국내 vs 미국)</h2>
+        <h2 class="font-semibold mb-3">상대 강도 (코스피 대비 20일 초과수익, %p)</h2>
         <canvas id="relativeChart" height="180"></canvas>
       </div>
       <div class="card p-4">
         <h2 class="font-semibold mb-3">타임프레임 정렬</h2>
         <div id="timeframeTable" class="text-sm"></div>
       </div>
+    </section>
+
+    <!-- Intraday -->
+    <section class="card p-4 mb-6">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold">당일 분봉 흐름</h2>
+        <span class="text-xs text-gray-500" id="intradayDate"></span>
+      </div>
+      <canvas id="intradayChart" height="110"></canvas>
     </section>
 
     <!-- Signal Output -->
@@ -79,7 +90,8 @@
     </section>
 
     <footer class="mt-6 text-xs text-gray-500 text-center">
-      샘플 데이터 기반. 실제 시세 API 연동 후 사용. 기존 트레이딩 시스템에 신호를 전달하도록 설계됨.
+      <div id="dataStatus">데이터 불러오는 중…</div>
+      <div class="mt-1">신호는 참고용 (PAPER). 실제 주문은 하지 않습니다.</div>
     </footer>
   </div>
 

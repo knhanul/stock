@@ -1,72 +1,81 @@
-// Sample data — replace with real API later
-const stocks = [
-  {
-    symbol: "005930",
-    name: "삼성전자",
-    price: 72800,
-    change: 1.25,
-    volume: "12.4M",
-    long: "up",
-    mid: "up",
-    short: "neutral",
-    rs: 0.82
-  },
-  {
-    symbol: "009150",
-    name: "삼성전기",
-    price: 156500,
-    change: -0.64,
-    volume: "0.8M",
-    long: "up",
-    mid: "neutral",
-    short: "down",
-    rs: 0.61
-  },
-  {
-    symbol: "000660",
-    name: "SK하이닉스",
-    price: 198000,
-    change: 2.15,
-    volume: "4.1M",
-    long: "up",
-    mid: "up",
-    short: "up",
-    rs: 0.91
-  }
-];
+// 실제 데이터: 서버의 nuni-trade 수집기가 토스증권 Open API 로 받아 data/market.json 에 내보낸다 (1분마다 갱신).
+// 토스가 제공하지 않는 항목(VIX, SOX·나스닥 지수 원본)은 "제공 안 됨" 으로 표시하고 숫자를 만들어내지 않는다.
+const DATA_URL = "data/market.json";
+let data = null;
+let stocks = [];
+let market = null;
 
-const market = {
-  kospi: { value: 2654.2, change: 0.42 },
-  nasdaq: { value: 18124.5, change: 0.68 },
-  sox: { value: 5120.3, change: 1.12 },
-  vix: 15.8
-};
+const sma = (arr, n) => arr.length >= n ? arr.slice(-n).reduce((a, b) => a + b, 0) / n : null;
+const ret = (arr, n) => arr.length > n ? (arr.at(-1) / arr.at(-1 - n) - 1) * 100 : null;
+function dir(a, b, band = 0.01) {
+  if (a === null || b === null) return "neutral";
+  if (a > b * (1 + band)) return "up";
+  if (a < b * (1 - band)) return "down";
+  return "neutral";
+}
+
+function closesWithLast(s) {
+  const closes = s.daily.map(r => r[4]);
+  // 장중이면 마지막 일봉 종가 대신 최신 분봉 가격
+  if (s.daily.length && s.daily.at(-1)[0] === s.lastDate) closes[closes.length - 1] = s.last;
+  else if (s.last !== null) closes.push(s.last);
+  return closes;
+}
+
+function build() {
+  const kospi = data.indices.find(i => i.symbol === "KOSPI");
+  const kospiCloses = closesWithLast(kospi);
+  const kospiR20 = ret(kospiCloses, 20);
+  stocks = data.stocks.map(s => {
+    const c = closesWithLast(s);
+    const ma5 = sma(c, 5), ma20 = sma(c, 20), ma60 = sma(c, 60), ma120 = sma(c, 120);
+    const r20 = ret(c, 20);
+    const excess = r20 !== null && kospiR20 !== null ? r20 - kospiR20 : null;
+    return {
+      symbol: s.symbol, name: s.name, price: s.last, change: s.changePct ?? 0, volume: s.volume,
+      long: dir(c.at(-1), ma120), mid: dir(ma20, ma60), short: dir(c.at(-1), ma5, 0.005),
+      excess, rs: excess === null ? 0.5 : Math.max(0, Math.min(1, 0.5 + excess / 20)),
+      lastTs: s.lastTs, lastDate: s.lastDate, intraday: s.intraday,
+    };
+  });
+  const p = sym => data.proxies.find(x => x.symbol === sym);
+  market = { kospi, kosdaq: data.indices.find(i => i.symbol === "KOSDAQ"), qqq: p("QQQ"), soxx: p("SOXX") };
+}
+
+async function load() {
+  try {
+    const res = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+    build();
+    render();
+  } catch (e) {
+    document.getElementById("dataStatus").textContent = `데이터를 불러오지 못했습니다 (${e.message}).`;
+  }
+}
+
+function setCard(id, s, digits = 2) {
+  const v = document.getElementById(id), c = document.getElementById(id + "Chg");
+  if (!s || s.last === null) { v.textContent = "제공 안 됨"; c.textContent = ""; return; }
+  v.textContent = s.last.toLocaleString(undefined, { maximumFractionDigits: digits });
+  c.textContent = s.changePct === null ? "—" : formatChg(s.changePct);
+  c.className = "text-sm " + (s.changePct === null ? "neutral" : chgClass(s.changePct));
+}
 
 function render() {
-  // Market
-  document.getElementById("kospi").textContent = market.kospi.value.toLocaleString();
-  document.getElementById("kospiChg").textContent = formatChg(market.kospi.change);
-  document.getElementById("kospiChg").className = chgClass(market.kospi.change);
+  setCard("kospi", market.kospi);
+  setCard("nasdaq", market.qqq);
+  setCard("sox", market.soxx);
+  document.getElementById("vix").textContent = "제공 안 됨";
+  document.getElementById("nasdaqDate").textContent = market.qqq ? `미국 ${market.qqq.lastDate} 종가` : "";
+  document.getElementById("soxDate").textContent = market.soxx ? `미국 ${market.soxx.lastDate} 종가` : "";
 
-  document.getElementById("nasdaq").textContent = market.nasdaq.value.toLocaleString();
-  document.getElementById("nasdaqChg").textContent = formatChg(market.nasdaq.change);
-  document.getElementById("nasdaqChg").className = chgClass(market.nasdaq.change);
-
-  document.getElementById("sox").textContent = market.sox.value.toLocaleString();
-  document.getElementById("soxChg").textContent = formatChg(market.sox.change);
-  document.getElementById("soxChg").className = chgClass(market.sox.change);
-
-  document.getElementById("vix").textContent = market.vix.toFixed(1);
-
-  // Regime
   const regime = getRegime();
   const badge = document.getElementById("regimeBadge");
   badge.textContent = regime.label;
   badge.className = `px-3 py-1 rounded-full text-sm font-medium ${regime.class}`;
 
-  // Stocks
-  const grid = document.getElementById("stocksGrid");
-  grid.innerHTML = stocks.map(s => `
+  document.getElementById("stocksGrid").innerHTML = stocks.map(s => `
     <div class="card p-4">
       <div class="flex justify-between items-start">
         <div>
@@ -74,21 +83,20 @@ function render() {
           <div class="text-xs text-gray-400">${s.symbol}</div>
         </div>
         <span class="text-xs px-2 py-0.5 rounded ${s.change >= 0 ? 'signal-buy' : 'signal-sell'}">
-          ${s.change >= 0 ? '+' : ''}${s.change.toFixed(2)}%
+          ${formatChg(s.change)}
         </span>
       </div>
-      <div class="text-2xl font-bold mt-2">${s.price.toLocaleString()}</div>
-      <div class="text-xs text-gray-400 mt-1">거래량 ${s.volume}</div>
+      <div class="text-2xl font-bold mt-2">${s.price === null ? "—" : s.price.toLocaleString()}</div>
+      <div class="text-xs text-gray-400 mt-1">거래량 ${fmtVol(s.volume)} · ${s.lastTs ? fmtTime(s.lastTs) : s.lastDate}</div>
       <div class="mt-3 flex gap-1 text-xs">
-        <span class="px-2 py-0.5 rounded bg-gray-800">장 ${labelTF(s.long)}</span>
-        <span class="px-2 py-0.5 rounded bg-gray-800">중 ${labelTF(s.mid)}</span>
-        <span class="px-2 py-0.5 rounded bg-gray-800">단 ${labelTF(s.short)}</span>
+        <span class="px-2 py-0.5 rounded bg-gray-800" title="종가 vs 120일선">장 ${labelTF(s.long)}</span>
+        <span class="px-2 py-0.5 rounded bg-gray-800" title="20일선 vs 60일선">중 ${labelTF(s.mid)}</span>
+        <span class="px-2 py-0.5 rounded bg-gray-800" title="현재가 vs 5일선">단 ${labelTF(s.short)}</span>
       </div>
-      <div class="mt-2 text-xs text-gray-400">상대강도 ${(s.rs * 100).toFixed(0)}</div>
+      <div class="mt-2 text-xs text-gray-400">코스피 대비 20일 초과수익 ${s.excess === null ? "—" : (s.excess >= 0 ? "+" : "") + s.excess.toFixed(1) + "%p"}</div>
     </div>
   `).join("");
 
-  // Timeframe table
   document.getElementById("timeframeTable").innerHTML = `
     <table class="w-full">
       <thead class="text-gray-400 text-left">
@@ -99,60 +107,44 @@ function render() {
           const aligned = s.long === "up" && s.mid !== "down" && s.short !== "down";
           return `<tr class="border-t border-gray-800">
             <td class="py-2">${s.name}</td>
-            <td>${icon(s.long)}</td>
-            <td>${icon(s.mid)}</td>
-            <td>${icon(s.short)}</td>
+            <td>${icon(s.long)}</td><td>${icon(s.mid)}</td><td>${icon(s.short)}</td>
             <td class="${aligned ? 'text-green-400' : 'text-gray-500'}">${aligned ? '정렬' : '관망'}</td>
           </tr>`;
         }).join("")}
       </tbody>
     </table>
-  `;
+    <p class="text-xs text-gray-500 mt-2">장기: 현재가 vs 120일선 · 중기: 20일선 vs 60일선 · 단기: 현재가 vs 5일선 (±1%/0.5% 이내는 →)</p>`;
 
-  // Signals
-  const signals = generateSignals();
-  document.getElementById("signalOutput").textContent = JSON.stringify(signals, null, 2);
-
-  document.getElementById("lastUpdate").textContent = new Date().toLocaleTimeString("ko-KR");
-
+  document.getElementById("signalOutput").textContent = JSON.stringify(generateSignals(), null, 2);
+  document.getElementById("lastUpdate").textContent = `데이터 ${new Date(data.generatedAt).toLocaleString("ko-KR")}`;
+  const r = data.ranges["005930"];
+  document.getElementById("dataStatus").textContent =
+    `출처: ${data.source} · 일봉 ${r["1d"].from?.slice(0, 10)}~, 분봉 ${r["1m"].from?.slice(0, 10)}~ 적재 · ` +
+    `VIX·SOX/나스닥 지수 원본은 토스 미제공 (SOX·나스닥 칸은 미국 ETF SOXX·QQQ 일봉 대용)`;
   drawChart();
+  drawIntraday();
 }
 
 function getRegime() {
-  if (market.vix > 25) return { label: "위험 회피", class: "bg-red-900 text-red-200" };
-  if (market.sox.change > 0.5 && market.nasdaq.change > 0) return { label: "매수 허용", class: "bg-green-900 text-green-200" };
-  if (market.sox.change < -1) return { label: "매수 제한", class: "bg-orange-900 text-orange-200" };
+  const soxChg = market.soxx?.changePct, qqqChg = market.qqq?.changePct, kospiChg = market.kospi?.changePct;
+  if (soxChg == null || qqqChg == null) return { label: "국면 판단 불가", class: "bg-gray-800 text-gray-300" };
+  if (soxChg > 0.5 && qqqChg > 0) return { label: "매수 허용", class: "bg-green-900 text-green-200" };
+  if (soxChg < -1 || (kospiChg != null && kospiChg < -1.5)) return { label: "매수 제한", class: "bg-orange-900 text-orange-200" };
   return { label: "관망", class: "bg-yellow-900 text-yellow-200" };
 }
 
 function generateSignals() {
-  const regime = getRegime();
-  const allowBuy = regime.label === "매수 허용";
-
+  const allowBuy = getRegime().label === "매수 허용";
   return stocks.map(s => {
     const aligned = s.long === "up" && s.mid !== "down";
-    let action = "hold";
-    let reason = "국면 또는 정렬 부족";
-    let confidence = 0.3;
-
+    let action = "hold", reason = "국면 또는 정렬 부족", confidence = 0.3;
     if (allowBuy && aligned && s.rs > 0.7) {
-      action = "buy";
-      reason = "국면 통과 + 타임프레임 정렬 + 상대강도 우위";
+      action = "buy"; reason = "국면 통과 + 타임프레임 정렬 + 코스피 대비 강세";
       confidence = Math.min(0.85, 0.5 + s.rs * 0.3);
     } else if (s.short === "down" && s.mid === "down") {
-      action = "sell";
-      reason = "단기·중기 하락 정렬";
-      confidence = 0.65;
+      action = "sell"; reason = "단기·중기 하락 정렬"; confidence = 0.65;
     }
-
-    return {
-      symbol: s.symbol,
-      name: s.name,
-      action,
-      confidence: Number(confidence.toFixed(2)),
-      size: action === "buy" ? 0.3 : 0,
-      reason
-    };
+    return { symbol: s.symbol, name: s.name, action, confidence: Number(confidence.toFixed(2)), size: action === "buy" ? 0.3 : 0, reason };
   });
 }
 
@@ -161,32 +153,44 @@ function drawChart() {
   if (window._chart) window._chart.destroy();
   window._chart = new Chart(ctx, {
     type: "bar",
-    data: {
-      labels: stocks.map(s => s.name),
-      datasets: [{
-        label: "상대강도",
-        data: stocks.map(s => s.rs * 100),
-        backgroundColor: ["#3b82f6", "#6366f1", "#22c55e"]
-      }]
-    },
-    options: {
-      plugins: { legend: { display: false } },
-      scales: {
-        y: { beginAtZero: true, max: 100, ticks: { color: "#94a3b8" }, grid: { color: "#2a2e3a" } },
-        x: { ticks: { color: "#94a3b8" }, grid: { display: false } }
-      }
-    }
+    data: { labels: stocks.map(s => s.name), datasets: [{ label: "코스피 대비 20일 초과수익(%p)",
+      data: stocks.map(s => s.excess === null ? null : Number(s.excess.toFixed(2))),
+      backgroundColor: stocks.map(s => (s.excess ?? 0) >= 0 ? "#22c55e" : "#ef4444") }] },
+    options: { plugins: { legend: { display: false } },
+      scales: { y: { ticks: { color: "#94a3b8" }, grid: { color: "#2a2e3a" } }, x: { ticks: { color: "#94a3b8" }, grid: { display: false } } } }
   });
 }
 
+function drawIntraday() {
+  const el = document.getElementById("intradayChart");
+  if (!el) return;
+  const series = [...stocks.map(s => ({ name: s.name, rows: s.intraday })),
+    { name: "코스피", rows: market.kospi.intraday }];
+  const colors = ["#3b82f6", "#a855f7", "#22c55e", "#94a3b8"];
+  if (window._ichart) window._ichart.destroy();
+  window._ichart = new Chart(el.getContext("2d"), {
+    type: "line",
+    data: { datasets: series.map((s, i) => {
+      const base = s.rows[0]?.[1];
+      return { label: s.name, borderColor: colors[i], pointRadius: 0, borderWidth: 1.5,
+        data: s.rows.map(r => ({ x: r[0] * 1000, y: base ? (r[1] / base - 1) * 100 : null })) };
+    }) },
+    options: { parsing: false, animation: false,
+      plugins: { legend: { labels: { color: "#cbd5e1" } } },
+      scales: { x: { type: "linear", ticks: { color: "#94a3b8", callback: v => fmtTime(v / 1000) }, grid: { color: "#2a2e3a" } },
+        y: { ticks: { color: "#94a3b8", callback: v => v.toFixed(1) + "%" }, grid: { color: "#2a2e3a" } } } }
+  });
+  const d = stocks[0]?.lastDate;
+  document.getElementById("intradayDate").textContent = d ? `${d} · 첫 분봉 대비 등락 (1분봉)` : "";
+}
+
+function fmtTime(ts) { return new Date(ts * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" }); }
+function fmtVol(v) { if (v == null) return "—"; return v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(v); }
 function formatChg(v) { return (v >= 0 ? "+" : "") + v.toFixed(2) + "%"; }
 function chgClass(v) { return v >= 0 ? "positive" : "negative"; }
 function labelTF(t) { return t === "up" ? "↑" : t === "down" ? "↓" : "→"; }
 function icon(t) { return t === "up" ? '<span class="text-green-400">↑</span>' : t === "down" ? '<span class="text-red-400">↓</span>' : '<span class="text-gray-400">→</span>'; }
+function copySignals() { navigator.clipboard.writeText(document.getElementById("signalOutput").textContent); }
 
-function copySignals() {
-  const text = document.getElementById("signalOutput").textContent;
-  navigator.clipboard.writeText(text);
-}
-
-render();
+load();
+setInterval(load, 60_000);
