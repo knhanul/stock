@@ -71,7 +71,9 @@ onmessage = ({ data: { target, cands, bars, mode } }) => {
     const z = Math.abs(r.lead.r) * Math.sqrt(r.lead.n);
     r.stable = stable; r.oos = oos;
     r.score = Math.round(Math.min(100, z * 10) * (r.lead.q < 0.05 ? 1 : 0.4) * (stable ? 1 : 0.7) * (oos ? 1 : 0.6) * (r.gxy && r.gxy.pAdj < 0.05 ? 1 : 0.8));
-    delete r.all; }
+    r.ccf = r.all.map(c => ({ k: c.k, r: c.r, q: c.q, n: c.n })); delete r.all; }
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  postMessage({ rows, n, nTests: m, from: mode === "1d" ? axis[0] : null, to: mode === "1d" ? axis.at(-1) : null, days: mode === "1m" ? axis.filter(t => t).length / 391 : null });
+  // 겹쳐보기용: 같은 축의 수익률(결측 null)과 축 라벨(분봉은 날짜 사이 간격 null)
+  const labels = mode === "1d" ? axis : axis.map(t => (t == null ? null : t));
+  postMessage({ rows, n, labels, series, nTests: m, from: mode === "1d" ? axis[0] : null, to: mode === "1d" ? axis.at(-1) : null, days: mode === "1m" ? axis.filter(t => t).length / 391 : null });
 };
