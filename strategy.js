@@ -1,18 +1,22 @@
 // 전략 탭: 코드 없이 규칙을 조립 → 백테스트(Web Worker, rules.js) → 저장(PAPER 평가 전용). 실제 주문 기능 없음.
 const STR = { R: null, s: null, id: null, ready: false, worker: null, charts: {}, period: "3년", fill: "next_close", split: 0.3, last: null, saved: [] };
 const ST_PER = { "1d": { "1년": 366, "3년": 1096, "5년": 1827, "10년": 3653 }, "1m": { "1일": 1, "1주일": 5 } };
-const T_ENTRY = { price_ma: "가격 vs 이동평균", ma_order: "단기 MA > 장기 MA", ma_slope: "MA 기울기", ret_n: "N봉 수익률", rs: "상대강도 (vs 다른 시리즈)", corr: "상관 필터" };
-const T_EXIT = { zret: "수익률 급변 (z-score)", voljump: "변동성 급등", cusum: "CUSUM 변화점", slope_flip: "MA 기울기 전환", breakdown: "N봉 최저가 이탈", spike: "급등/수준 돌파 (VIX·환율·금리 등)" };
-const P_LABEL = { n: "N", dir: "방향", short: "단기", long: "장기", k: "k", min: "최소", op: "비교", x: "기준값", vs: "비교 대상", lag: "시차(봉)", win: "창", r: "배율", h: "임계 h", to: "전환", level: "수준 >", pct: "1봉 변화 % ≥" };
-const E_LABEL = { above: "위", below: "아래", down: "하락", up: "상승", abs: "양방향", ">": ">", "<": "<" };
-const DEF_ENTRY = { price_ma: { n: 20, dir: "above" }, ma_order: { short: 5, long: 20 }, ma_slope: { n: 20, k: 5, min: 0 }, ret_n: { n: 20, op: ">", x: 0 }, rs: { vs: "KOSPI", n: 20, x: 0 }, corr: { vs: "KOSPI", n: 60, min: 0.3 } };
-const DEF_EXIT = { zret: { win: 60, k: 2.5, dir: "down" }, voljump: { short: 5, long: 60, r: 2 }, cusum: { win: 60, k: 0.5, h: 4, dir: "down" }, slope_flip: { n: 20, to: "down" }, breakdown: { n: 20 }, spike: { pct: 3 } };
+// 봉차트 조건 (대상 종목의 시가·고가·저가·종가·거래량). 매수·매도 양쪽에 쓸 수 있다.
+const T_CANDLE = { candle: "🕯 봉 패턴", streak: "🕯 연속 양봉/음봉", ma_cross: "🕯 종가의 MA 돌파", bb: "🕯 볼린저 밴드", breakout: "🕯 N봉 신고가/신저가", vol_spike: "🕯 거래량 급증", rsi: "🕯 RSI" };
+const DEF_CANDLE = { candle: { pat: "engulf_bull" }, streak: { dir: "up", n: 3 }, ma_cross: { n: 20, dir: "up" }, bb: { n: 20, k: 2, pos: "cross_up_lower" }, breakout: { n: 20, dir: "high" }, vol_spike: { n: 20, x: 2 }, rsi: { n: 14, op: "<", x: 30 } };
+const T_ENTRY = { price_ma: "가격 vs 이동평균", ma_order: "단기 MA > 장기 MA", ma_slope: "MA 기울기", ret_n: "N봉 수익률", rs: "상대강도 (vs 다른 시리즈)", corr: "상관 필터", ...T_CANDLE };
+const T_EXIT = { zret: "수익률 급변 (z-score)", voljump: "변동성 급등", cusum: "CUSUM 변화점", slope_flip: "MA 기울기 전환", breakdown: "N봉 최저가 이탈", spike: "급등/수준 돌파 (VIX·환율·금리 등)", ...T_CANDLE };
+const P_LABEL = { n: "N", dir: "방향", short: "단기", long: "장기", k: "k", min: "최소", op: "비교", x: "기준값", vs: "비교 대상", lag: "시차(봉)", win: "창", r: "배율", h: "임계 h", to: "전환", level: "수준 >", pct: "1봉 변화 % ≥", pat: "패턴", pos: "위치" };
+const E_LABEL = { above: "위", below: "아래", down: "하락", up: "상승", abs: "양방향", ">": ">", "<": "<", bull: "양봉", bear: "음봉", engulf_bull: "상승 장악형", engulf_bear: "하락 장악형", hammer: "망치형", doji: "도지", gap_up: "갭 상승", gap_down: "갭 하락",
+  high: "최고가 돌파", low: "최저가 이탈", above_upper: "상단 위", below_lower: "하단 아래", cross_up_lower: "하단 상향 복귀", cross_down_upper: "상단 하향 이탈", cross_up: "상향 돌파", cross_down: "하향 돌파" };
+const DEF_ENTRY = { ...DEF_CANDLE, price_ma: { n: 20, dir: "above" }, ma_order: { short: 5, long: 20 }, ma_slope: { n: 20, k: 5, min: 0 }, ret_n: { n: 20, op: ">", x: 0 }, rs: { vs: "KOSPI", n: 20, x: 0 }, corr: { vs: "KOSPI", n: 60, min: 0.3 } };
+const DEF_EXIT = { ...DEF_CANDLE, zret: { win: 60, k: 2.5, dir: "down" }, voljump: { short: 5, long: 60, r: 2 }, cusum: { win: 60, k: 0.5, h: 4, dir: "down" }, slope_flip: { n: 20, to: "down" }, breakdown: { n: 20 }, spike: { pct: 3 } };
 
 async function initStrategy() {
   const st = document.getElementById("stStatus");
   try { await ensureSymbols(); STR.R = await import("./rules.js"); } catch (e) { st.textContent = `초기화 오류 (${e.message})`; return; }
   fillList("stList");
-  stBind(); STR.s = presetSOX("000660"); STR.ready = true; stRender(); stLoadSaved();
+  stBind(); cdBind(); STR.s = presetSOX("000660"); STR.ready = true; stRender(); stLoadSaved(); cdLoad();
 }
 function peersOf(t, k = 3) { const me = A.symbols.stocks.find(s => s.symbol === t), sub = me?.subs?.[0]; return sub ? A.symbols.stocks.filter(s => s.symbol !== t && s.subs.includes(sub)).slice(0, k).map(s => s.symbol) : []; }
 function presetSOX(t) {
@@ -26,6 +30,13 @@ function presetSOX(t) {
       ...(peers[0] ? [{ type: "voljump", sym: peers[0], short: 5, long: 60, r: 2 }] : []),
       { type: "cusum", sym: "IDX:SOX", win: 60, k: 0.5, h: 4, dir: "down" }],
       safety: { stopLoss: 8, trailing: 12, maxHold: 60 } } };
+}
+function presetCandle(t) {
+  return { v: 1, name: `${nameOf(t)}: 봉차트 — 상승 장악형/망치형 + 거래량 급증 매수, 볼린저 상단 이탈·하락 장악형 매도`, target: t, timeframe: "1d", sizing: { type: "qty", value: 1 },
+    entry: { op: "all", groups: [{ op: "any", conds: [{ type: "candle", pat: "engulf_bull" }, { type: "candle", pat: "hammer" }, { type: "breakout", n: 20, dir: "high" }] },
+      { op: "all", conds: [{ type: "vol_spike", n: 20, x: 1.5 }, { type: "rsi", n: 14, op: "<", x: 75 }, { type: "price_ma", sym: t, n: 60, dir: "above" }] }] },
+    exit: { op: "any", confirm: 1, detectors: [{ type: "bb", n: 20, k: 2, pos: "cross_down_upper" }, { type: "candle", pat: "engulf_bear" }],
+      safety: { stopLoss: 7, takeProfit: 25, trailing: 10, maxHold: 40 } } };
 }
 const symInput = (path, v) => `<input data-p="${path}" data-k="sym" list="stList" value="${v ? `${nameOf(v)} (${v})` : ""}" class="bg-gray-800 rounded px-1 py-0.5 w-44">`;
 function field(path, spec, key, v) {
@@ -48,7 +59,7 @@ function stRender() {
   document.getElementById("stEntryOp").value = s.entry.op;
   document.getElementById("stEntry").innerHTML = s.entry.groups.map((g, gi) => `<div class="card p-3 mb-2"><div class="flex items-center gap-2 text-xs mb-1"><b>그룹 ${gi + 1}</b>
       <select data-p="entry.groups.${gi}.op" class="bg-gray-800 rounded px-1 py-0.5"><option value="all" ${g.op === "all" ? "selected" : ""}>모두 충족 (AND)</option><option value="any" ${g.op === "any" ? "selected" : ""}>하나 이상 (OR)</option></select>
-      <button data-addc="${gi}" class="px-2 rounded bg-gray-700">+ 조건</button><button data-del="entry.groups.${gi}" class="text-red-400 ml-auto">그룹 삭제</button></div>
+      <button data-addc="${gi}" class="px-2 rounded bg-gray-700">+ 조건</button><button data-addk="${gi}" class="px-2 rounded bg-gray-700">+ 봉 조건</button><button data-del="entry.groups.${gi}" class="text-red-400 ml-auto">그룹 삭제</button></div>
       ${g.conds.map((c, ci) => condRow(c, `entry.groups.${gi}.conds.${ci}`, R.ENTRY_TYPES, T_ENTRY)).join("")}</div>`).join("");
   document.getElementById("stExitOp").value = s.exit.op; document.getElementById("stConfirm").value = s.exit.confirm;
   document.getElementById("stExit").innerHTML = s.exit.detectors.map((d, di) => condRow(d, `exit.detectors.${di}`, R.EXIT_TYPES, T_EXIT)).join("");
@@ -73,22 +84,24 @@ function stClean(s) { const c = JSON.parse(JSON.stringify(s)); c.exit.safety = O
 function stOnInput(e) {
   const el = e.target, p = el.dataset.p; if (!p) return;
   if (el.dataset.k === "type") { const cur = getP(STR.s, p.replace(/\.type$/, "")), isExit = p.startsWith("exit");
-    const fresh = { type: el.value, sym: cur.sym, ...(isExit ? DEF_EXIT : DEF_ENTRY)[el.value] }; setP(STR.s, p.replace(/\.type$/, ""), fresh); stRender(); return; }
+    const spec = (isExit ? STR.R.EXIT_TYPES : STR.R.ENTRY_TYPES)[el.value];
+    const fresh = { type: el.value, ...(spec.sym ? { sym: cur.sym ?? STR.s.target } : {}), ...(isExit ? DEF_EXIT : DEF_ENTRY)[el.value] }; setP(STR.s, p.replace(/\.type$/, ""), fresh); stRender(); if (CD.sel != null) cdInspect(CD.sel); return; }
   if (el.dataset.k === "sym") { const s = pick(el.value); if (!s) return; setP(STR.s, p, s); }
   else if (el.dataset.k === "num") setP(STR.s, p, el.value === "" ? undefined : Number(el.value));
   else setP(STR.s, p, el.value);
-  stRender();
+  stRender(); if (CD.sel != null) cdInspect(CD.sel);
 }
 function stBind() {
   const root = document.getElementById("tabStrategy");
   root.addEventListener("change", stOnInput);
   root.addEventListener("click", e => { const t = e.target;
     if (t.dataset.del) { delP(STR.s, t.dataset.del); if (!STR.s.entry.groups.length) STR.s.entry.groups.push({ op: "all", conds: [{ type: "price_ma", sym: STR.s.target, n: 20, dir: "above" }] }); stRender(); }
+    if (t.dataset.addk) { STR.s.entry.groups[Number(t.dataset.addk)].conds.push({ type: "candle", ...DEF_CANDLE.candle }); stRender(); }
     if (t.dataset.addc) { STR.s.entry.groups[Number(t.dataset.addc)].conds.push({ type: "price_ma", sym: STR.s.target, ...DEF_ENTRY.price_ma }); stRender(); }
-    if (t.dataset.per) { STR.period = t.dataset.per; stRender(); } });
+    if (t.dataset.per) { STR.period = t.dataset.per; stRender(); if (!STR.last || STR.last.s.target !== STR.s.target) cdLoad(); } });
   document.getElementById("stName").oninput = e => { STR.s.name = e.target.value; };
-  document.getElementById("stTarget").onchange = e => { const s = pick(e.target.value); if (s && STR.R.isKRStock(s)) { STR.s.target = s; stRender(); } else e.target.value = `${nameOf(STR.s.target)} (${STR.s.target})`; };
-  document.getElementById("stTf").onchange = e => { STR.s.timeframe = e.target.value; STR.period = Object.keys(ST_PER[e.target.value])[e.target.value === "1d" ? 1 : 1]; stRender(); };
+  document.getElementById("stTarget").onchange = e => { const s = pick(e.target.value); if (s && STR.R.isKRStock(s)) { STR.s.target = s; stRender(); cdLoad(); } else e.target.value = `${nameOf(STR.s.target)} (${STR.s.target})`; };
+  document.getElementById("stTf").onchange = e => { STR.s.timeframe = e.target.value; STR.period = Object.keys(ST_PER[e.target.value])[e.target.value === "1d" ? 1 : 1]; stRender(); cdLoad(); };
   document.getElementById("stSzT").onchange = e => { STR.s.sizing = { type: e.target.value, value: e.target.value === "qty" ? 1 : 1000000 }; stRender(); };
   document.getElementById("stSzV").onchange = e => { STR.s.sizing.value = Number(e.target.value); stRender(); };
   document.getElementById("stEntryOp").onchange = e => { STR.s.entry.op = e.target.value; stRender(); };
@@ -96,8 +109,9 @@ function stBind() {
   document.getElementById("stConfirm").onchange = e => { STR.s.exit.confirm = Number(e.target.value); stRender(); };
   for (const k of ["stopLoss", "takeProfit", "trailing", "maxHold"]) document.getElementById(`stSf_${k}`).onchange = e => { STR.s.exit.safety ??= {}; STR.s.exit.safety[k] = e.target.value === "" ? undefined : Number(e.target.value); stRender(); };
   document.getElementById("stAddGroup").onclick = () => { if (STR.s.entry.groups.length < 4) STR.s.entry.groups.push({ op: "all", conds: [{ type: "price_ma", sym: STR.s.target, ...DEF_ENTRY.price_ma }] }); stRender(); };
+  document.getElementById("stAddDetK").onclick = () => { if (STR.s.exit.detectors.length < 10) STR.s.exit.detectors.push({ type: "candle", pat: "engulf_bear" }); stRender(); };
   document.getElementById("stAddDet").onclick = () => { if (STR.s.exit.detectors.length < 10) STR.s.exit.detectors.push({ type: "zret", sym: STR.s.target, ...DEF_EXIT.zret }); stRender(); };
-  document.getElementById("stPreset").onchange = e => { if (e.target.value === "sox") { STR.s = presetSOX(STR.s.target); STR.id = null; stRender(); } e.target.value = ""; };
+  document.getElementById("stPreset").onchange = e => { if (e.target.value === "sox" || e.target.value === "candle") { STR.s = (e.target.value === "sox" ? presetSOX : presetCandle)(STR.s.target); STR.id = null; stRender(); if (CD.sel != null) cdInspect(CD.sel); } e.target.value = ""; };
   document.getElementById("stFill").onchange = e => { STR.fill = e.target.value; };
   document.getElementById("stSplit").onchange = e => { STR.split = Number(e.target.value); };
   document.getElementById("stRun").onclick = stBacktest;
@@ -122,7 +136,7 @@ async function stBacktest() {
   st.textContent = "백테스트 중… (백그라운드)";
   STR.worker?.terminate(); STR.worker = new Worker("strat-worker.js", { type: "module" }); const t0 = performance.now();
   STR.worker.onerror = e => { st.textContent = `계산 오류 (${e.message})`; };
-  STR.worker.onmessage = ({ data }) => { if (data.err) { st.textContent = data.err; return; } STR.last = { ...data, s, trunc, ms: Math.round(performance.now() - t0) }; stResults(); };
+  STR.worker.onmessage = ({ data }) => { if (data.err) { st.textContent = data.err; return; } STR.last = { ...data, s, trunc, ms: Math.round(performance.now() - t0) }; STR.lastBars = bars; stResults(); };
   STR.worker.postMessage({ s, bars, startTs, fill: STR.fill, comm: Number(document.getElementById("stComm").value) / 100, tax: Number(document.getElementById("stTax").value) / 100, split: STR.split, perYear: s.timeframe === "1d" ? 252 : 252 * 381 });
 }
 const stPct = v => (v == null ? "—" : `${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%`);
@@ -139,10 +153,7 @@ function stResults() {
   const cutLine = d.cutAt ? { id: "cut", afterDraw(c) { const x = c.scales.x.getPixelForValue(d.cutIdx), y = c.scales.y; const g = c.ctx; g.save(); g.strokeStyle = "#f59e0b"; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(x, y.top); g.lineTo(x, y.bottom); g.stroke(); g.restore(); } } : { id: "none" };
   stChart("stEq", { type: "line", data: { labels: lab, datasets: [{ label: "전략 (비용 포함)", data: d.equity, borderColor: "#22c55e", borderWidth: 2, pointRadius: 0 }, { label: "매수 후 보유", data: d.bh, borderColor: "#94a3b8", borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0 }] },
     options: { animation: false, interaction: { mode: "index", intersect: false }, plugins: { title: { display: true, text: "누적 수익률 % (주황 점선 = 확인 구간 시작)", color: "#cbd5e1" }, legend: { labels: { color: "#cbd5e1" } } }, scales: axes() }, plugins: [cutLine] });
-  stChart("stPx", { type: "line", data: { labels: lab, datasets: [{ label: nameOf(s.target), data: d.price, borderColor: "#f8fafc", borderWidth: 1.2, pointRadius: 0 },
-      { label: "매수", data: buys, showLine: false, pointStyle: "triangle", pointRadius: 6, backgroundColor: "#22c55e", borderColor: "#22c55e" },
-      { label: "매도", data: sells, showLine: false, pointStyle: "triangle", rotation: 180, pointRadius: 6, backgroundColor: "#ef4444", borderColor: "#ef4444" }] },
-    options: { animation: false, plugins: { title: { display: true, text: `가격과 체결 표시 (${STR.fill === "next_open" ? "다음 봉 시가" : "다음 봉 종가"} 체결)`, color: "#cbd5e1" }, legend: { labels: { color: "#cbd5e1" } } }, scales: axes() }, plugins: [cutLine] });
+  cdSet(STR.lastBars, s.timeframe, d);   // 봉차트에 체결 화살표
   document.getElementById("stTrades").innerHTML = `<thead class="text-gray-400 text-xs"><tr><th class="text-left">#</th><th class="text-left">매수</th><th class="text-right">가격</th><th class="text-left">매도</th><th class="text-right">가격</th><th class="text-right">수익(비용 후)</th><th class="text-right">보유</th><th class="text-left">매도 사유</th></tr></thead>` +
     [...d.trades].reverse().map((t, i) => `<tr class="border-t border-gray-800"><td>${d.trades.length - i}</td><td>${mode === "1d" ? t.entryAt : lab[t.entryIdx]}</td><td class="text-right">${t.entryPx.toLocaleString()}</td><td>${mode === "1d" ? t.exitAt : lab[t.exitIdx]}</td><td class="text-right">${t.exitPx.toLocaleString()}</td>
       <td class="text-right ${t.ret >= 0 ? "positive" : "negative"}">${stPct(t.ret)}</td><td class="text-right">${t.bars}봉</td><td class="text-xs">${why(t.reason)}</td></tr>`).join("") +

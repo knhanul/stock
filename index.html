@@ -262,7 +262,7 @@
           <label>수량 기준<select id="stSzT" class="bg-gray-800 rounded px-2 py-1" style="display:block"><option value="qty">주식 수</option><option value="amount">금액(원)</option></select></label>
           <label>값<input id="stSzV" type="number" class="block w-28 bg-gray-800 rounded px-2 py-1 mt-1"></label>
           <span class="px-3 py-1 rounded bg-blue-900 text-blue-200 text-xs">PAPER 전용 · 실제 주문 없음</span>
-          <label>프리셋<select id="stPreset" class="bg-gray-800 rounded px-2 py-1" style="display:block"><option value="">선택…</option><option value="sox">SOX·동종업계 상승추세 매수 / 동종업계 급변 시 매도</option></select></label>
+          <label>프리셋<select id="stPreset" class="bg-gray-800 rounded px-2 py-1" style="display:block"><option value="">선택…</option><option value="sox">SOX·동종업계 상승추세 매수 / 동종업계 급변 시 매도</option><option value="candle">봉차트: 장악형·망치형·신고가 + 거래량 매수 / 볼린저·장악형 매도</option></select></label>
         </div>
       </section>
       <section class="grid md:grid-cols-2 gap-4 mb-4">
@@ -274,7 +274,7 @@
         <div class="card p-4"><div class="flex items-center gap-2 mb-2"><h3 class="font-semibold text-red-400">매도 조건 (변화 시작 감지)</h3>
             <select id="stExitOp" class="bg-gray-800 rounded px-1 py-0.5 text-xs"><option value="any">하나라도 감지</option><option value="all">모두 감지</option></select>
             <label class="text-xs text-gray-400">확인 <input id="stConfirm" type="number" min="1" max="10" class="w-12 bg-gray-800 rounded px-1">봉 연속</label>
-            <button id="stAddDet" class="ml-auto px-2 py-0.5 rounded bg-gray-700 text-xs">+ 감지기</button></div>
+            <button id="stAddDet" class="ml-auto px-2 py-0.5 rounded bg-gray-700 text-xs">+ 감지기</button><button id="stAddDetK" class="px-2 py-0.5 rounded bg-gray-700 text-xs">+ 봉 조건</button></div>
           <div id="stExit"></div>
           <div class="mt-2 flex flex-wrap gap-3 text-xs text-gray-400"><b class="text-gray-300">안전장치</b>
             <label>손절 % <input id="stSf_stopLoss" type="number" step="any" class="w-14 bg-gray-800 rounded px-1"></label>
@@ -283,6 +283,14 @@
             <label>최대 보유(봉) <input id="stSf_maxHold" type="number" class="w-14 bg-gray-800 rounded px-1"></label></div>
           <p class="text-xs text-gray-500 mt-1">z-score: 이번 봉 수익률이 직전 창 평균에서 kσ 이상 벗어남. 변동성 급등: 단기/장기 표준편차 비. CUSUM: 표준화 수익률 누적합이 h를 넘는 순간(넘으면 초기화).</p></div>
       </section>
+      <section class="card p-4 mb-4 text-xs">
+        <div class="flex flex-wrap items-center gap-3 mb-2"><h3 class="font-semibold text-sm text-gray-200">🕯 봉차트</h3>
+          <label><input id="cdOv_ma5" type="checkbox"> MA5</label><label><input id="cdOv_ma20" type="checkbox"> MA20</label><label><input id="cdOv_ma60" type="checkbox"> MA60</label>
+          <label><input id="cdOv_bb" type="checkbox"> 볼린저</label><label><input id="cdOv_rsi" type="checkbox"> RSI</label><label><input id="cdOv_macd" type="checkbox"> MACD</label>
+          <button id="cdLoad" class="px-2 py-0.5 rounded bg-gray-700">차트 새로고침</button><span id="cdLegend" class="text-gray-400"></span></div>
+        <div class="grid md:grid-cols-4 gap-3"><div class="md:col-span-3"><div id="cdMain"></div><div id="cdRsi" class="mt-1"></div><div id="cdMacd" class="mt-1 hidden"></div></div>
+          <div id="cdInfo" class="card p-2 bg-gray-900 text-xs overflow-y-auto" style="max-height:620px">봉을 클릭하세요.</div></div>
+        <p id="cdStatus" class="text-gray-500 mt-1"></p></section>
       <section class="card p-3 mb-4 text-xs text-gray-300"><div id="stText"></div><div id="stValid" class="mt-1"></div></section>
       <section class="card p-4 mb-4 text-xs">
         <div class="flex flex-wrap items-center gap-3"><div id="stPeriods" class="flex gap-1"></div>
@@ -297,7 +305,7 @@
       </section>
       <section class="card p-3 mb-4 text-xs text-yellow-400">⚠ 백테스트는 과거 재현일 뿐입니다. 규칙·숫자를 결과를 보며 여러 번 고치면 과최적화됩니다 — '확인 구간'은 규칙을 정한 뒤 한 번만 보세요. 신호는 봉 종가에 판단하고 다음 봉에 체결(미래 데이터 미사용), 수수료·매도세 포함, 슬리피지 미포함. 저장한 전략은 서버가 장중에 PAPER로만 평가해 결정 기록에 남기며 실제 주문은 하지 않습니다.</section>
       <section id="stMetrics" class="grid md:grid-cols-3 gap-3 mb-4"></section>
-      <section class="grid md:grid-cols-2 gap-4 mb-4"><div class="card p-4"><canvas id="stEq" height="200"></canvas></div><div class="card p-4"><canvas id="stPx" height="200"></canvas></div></section>
+      <section class="card p-4 mb-4"><canvas id="stEq" height="90"></canvas></section>
       <section class="card p-4 mb-4 overflow-x-auto max-h-96"><h3 class="text-sm text-gray-300 mb-2">거래 내역 (모의)</h3><table id="stTrades" class="w-full text-sm"></table></section>
       <section class="card p-4 mb-4 overflow-x-auto"><div class="flex items-center mb-2"><h3 class="text-sm text-gray-300">저장된 전략 (서버 · PAPER)</h3><button onclick="stLoadSaved()" class="ml-auto text-xs text-blue-400">새로고침</button></div><table id="stSaved" class="w-full text-sm"></table></section>
     </div>
@@ -351,6 +359,8 @@
   <script src="macro.js"></script>
   <script src="scanner.js"></script>
   <script src="opt.js"></script>
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="candle.js"></script>
   <script src="strategy.js"></script>
   <script src="approvals.js"></script>
 </body>
