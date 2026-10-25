@@ -39,6 +39,7 @@
       <button data-tab="strategy" onclick="showTab('strategy')" class="px-3 py-1 rounded bg-gray-800">전략</button>
       <button data-tab="macro" onclick="showTab('macro')" class="px-3 py-1 rounded bg-gray-800">경제지표</button>
       <button data-tab="approvals" onclick="showTab('approvals')" class="px-3 py-1 rounded bg-gray-800">승인 내역</button>
+      <button data-tab="collect" onclick="showTab('collect')" class="px-3 py-1 rounded bg-gray-800">데이터 수집</button>
     </nav>
     <div id="tabDash">
     <!-- Market Regime -->
@@ -346,6 +347,26 @@
         <div id="apPager" class="mt-3 flex gap-2 items-center text-sm"></div></section>
     </div>
 
+    <div id="tabCollect" class="hidden">
+      <section id="coTop" class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4"></section>
+      <section class="card p-4 mb-4 text-sm">
+        <h3 class="font-semibold mb-2">종목 추가</h3>
+        <div class="flex flex-wrap gap-3 items-end">
+          <label class="flex-1 min-w-[16rem]">종목 검색 (이름 또는 6자리 코드)<input id="coQ" class="w-full bg-gray-800 rounded px-2 py-1 mt-1" placeholder="예: NAVER, 035420"></label>
+          <label>실시간 간격<select id="coIv" class="block bg-gray-800 rounded px-2 py-1 mt-1"><option value="1">1분</option><option value="2">2분</option><option value="3">3분</option><option value="5">5분</option><option value="10">10분</option><option value="15">15분</option><option value="30">30분</option><option value="60">60분</option></select></label>
+          <label><input id="coMin" type="checkbox" checked> 분봉 과거 전체 (2022-11~)</label>
+          <label><input id="coDay" type="checkbox" checked> 일봉 과거 전체</label>
+          <label>우선순위<input id="coPri" type="number" min="0" max="100" value="50" class="block w-20 bg-gray-800 rounded px-2 py-1 mt-1"></label>
+        </div>
+        <div id="coResults" class="mt-2 text-sm"></div>
+        <p id="coMsg" class="text-xs mt-1 text-gray-400"></p>
+      </section>
+      <section class="card p-4 mb-4 overflow-x-auto"><h3 class="font-semibold mb-2 text-sm">수집 대상 <span class="text-xs text-gray-500">(우선순위 높은 순으로 과거 데이터를 먼저 받습니다 · 삭제해도 데이터는 보존)</span></h3><table id="coTable" class="w-full text-xs"></table></section>
+      <section class="card p-4 mb-4 overflow-x-auto"><h3 class="font-semibold mb-2 text-sm">관심 섹터 유니버스 (반도체·석유화학, 자동 · 읽기 전용) <span id="coUniSum" class="text-xs text-gray-500"></span></h3>
+        <details><summary class="text-xs text-blue-300 cursor-pointer">종목별 보기</summary><table id="coUni" class="w-full text-xs mt-2"></table></details></section>
+      <section class="card p-4 mb-4 text-xs" id="coRate"></section>
+    </div>
+
     <footer class="mt-6 text-xs text-gray-500 text-center">
       <div id="dataStatus">데이터 불러오는 중…</div>
       <div class="mt-1">신호는 참고용 (PAPER). 실제 주문은 하지 않습니다.</div>
@@ -363,5 +384,6 @@
   <script src="candle.js"></script>
   <script src="strategy.js"></script>
   <script src="approvals.js"></script>
+  <script src="collect.js"></script>
 </body>
 </html>

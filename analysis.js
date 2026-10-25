@@ -15,6 +15,7 @@ function showTab(name) {
   document.getElementById("tabOpt").classList.toggle("hidden", name !== "opt");
   document.getElementById("tabStrategy").classList.toggle("hidden", name !== "strategy");
   document.getElementById("tabApprovals").classList.toggle("hidden", name !== "approvals");
+  document.getElementById("tabCollect").classList.toggle("hidden", name !== "collect");
   for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("bg-blue-700", b.dataset.tab === name);
   if (name === "analysis" && !A.target) initAnalysis();
   if (name === "leadlag" && !L.ready) initLeadLag();
@@ -23,6 +24,7 @@ function showTab(name) {
   if (name === "opt" && !OP.ready) initOpt();
   if (name === "strategy" && !STR.ready) initStrategy();
   if (name === "approvals") apLoad(AP.page);
+  if (name === "collect") coInit();
 }
 
 async function api(path) {
