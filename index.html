@@ -34,6 +34,7 @@
       <button data-tab="dash" onclick="showTab('dash')" class="px-3 py-1 rounded bg-blue-700">대시보드</button>
       <button data-tab="analysis" onclick="showTab('analysis')" class="px-3 py-1 rounded bg-gray-800">종목 분석</button>
       <button data-tab="leadlag" onclick="showTab('leadlag')" class="px-3 py-1 rounded bg-gray-800">선행·후행</button>
+      <button data-tab="scanner" onclick="showTab('scanner')" class="px-3 py-1 rounded bg-gray-800">선행 스캐너</button>
       <button data-tab="macro" onclick="showTab('macro')" class="px-3 py-1 rounded bg-gray-800">경제지표</button>
     </nav>
     <div id="tabDash">
@@ -180,6 +181,29 @@
       <p class="text-xs text-gray-500 mb-4">주의: 미국 지수·금리·달러는 한국 장 마감 후에 끝나므로, 국내 날짜마다 '직전 미국 종가'로 맞춰도 "미국 → 한국 다음날" 효과는 상당 부분 시차(시간대) 때문입니다. 금리는 %p 차분, 나머지는 로그수익률. 분봉은 국내 종목끼리, 거래가 있던 분만 사용.</p>
     </div>
 
+    <!-- 선행 스캐너 -->
+    <div id="tabScanner" class="hidden">
+      <section class="card p-4 mb-4">
+        <div class="flex flex-col md:flex-row gap-3 text-sm">
+          <label class="flex-1">대상<input id="scTarget" list="scList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1"></label>
+          <label class="flex-1">후보 추가 (최대 20)<input id="scAdd" list="scList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1" placeholder="종목·지수·거시 지표"></label>
+          <datalist id="scList"></datalist>
+          <label>모드<select id="scMode" class="block bg-gray-800 rounded px-2 py-1 mt-1"><option value="1d">일봉 (±10일)</option><option value="1m">분봉 (±30분)</option></select></label>
+        </div>
+        <div id="scChips" class="mt-2 flex flex-wrap gap-1 items-center"></div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs"><div id="scPeriods" class="flex gap-1"></div>
+          <button id="scRun" class="ml-2 px-3 py-1 rounded bg-blue-700 text-sm">스캔</button></div>
+        <p class="text-xs text-gray-500 mt-2" id="scStatus">후보를 고르고 스캔을 누르세요.</p>
+      </section>
+      <section class="card p-4 mb-4 overflow-x-auto"><table id="scTable" class="w-full text-sm"></table></section>
+      <section class="card p-4 mb-4 text-xs text-gray-400 space-y-1">
+        <p class="text-yellow-500">⚠ 미국 지수·금리·달러(US 표시)는 이미 국내 각 날짜에 '직전 미국 종가'로 맞췄습니다. 그래도 미국 장은 한국 장이 끝난 뒤 열리므로 "미국이 하루 선행"은 대부분 시간대 때문이며, 거래 가능한 우위가 아닐 수 있습니다.</p>
+        <p>모든 지표는 수익률 기준(금리는 %p 차분). 상관 시차 k&gt;0 = 후보가 k봉 앞섬. '밴드' = ±1.96/√n. BH 보정 p = 후보×시차(0 제외) 전체에 Benjamini-Hochberg. 그랜저 = 시차 ${"{"}일봉 1~5 / 분봉 1,2,5,10{"}"} 중 최소 p에 시차 수만큼 본페로니. 전반/후반 = 기간을 반으로 나눠 각자의 최선 선행 시차·상관(±1 이내·같은 부호면 초록). 표본외 = 앞 70%에서 고른 시차를 뒤 30%에 적용(같은 부호·p&lt;0.05면 초록).</p>
+        <p>선행 점수(0~100, 휴리스틱) = min(100, 10×|선행 상관|×√n) × BH 미통과 0.4 × 불안정 0.7 × 표본외 실패 0.6 × 그랜저 미통과 0.8.</p>
+        <p>분봉: 국내 종목·KOSPI·KOSDAQ만, 정규장 09:00~15:30. 거래 없는 분은 채우지 않고 결측 처리(수익률은 바로 앞 1분 봉이 있을 때만), 날짜를 넘는 시차는 쓰지 않음. API 한도(종목당 분봉 4,000행)로 실제 기간이 짧아질 수 있음.</p>
+      </section>
+    </div>
+
     <!-- 경제지표 -->
     <div id="tabMacro" class="hidden">
       <section class="card p-4 mb-4">
@@ -209,5 +233,6 @@
   <script src="analysis.js"></script>
   <script src="leadlag.js"></script>
   <script src="macro.js"></script>
+  <script src="scanner.js"></script>
 </body>
 </html>

@@ -11,10 +11,12 @@ function showTab(name) {
   document.getElementById("tabAnalysis").classList.toggle("hidden", name !== "analysis");
   document.getElementById("tabLeadlag").classList.toggle("hidden", name !== "leadlag");
   document.getElementById("tabMacro").classList.toggle("hidden", name !== "macro");
+  document.getElementById("tabScanner").classList.toggle("hidden", name !== "scanner");
   for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("bg-blue-700", b.dataset.tab === name);
   if (name === "analysis" && !A.target) initAnalysis();
   if (name === "leadlag" && !L.ready) initLeadLag();
   if (name === "macro" && !M.ready) initMacro();
+  if (name === "scanner" && !SC.ready) initScanner();
 }
 
 async function api(path) {
