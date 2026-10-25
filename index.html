@@ -38,6 +38,7 @@
       <button data-tab="opt" onclick="showTab('opt')" class="px-3 py-1 rounded bg-gray-800">조합 최적화</button>
       <button data-tab="strategy" onclick="showTab('strategy')" class="px-3 py-1 rounded bg-gray-800">전략</button>
       <button data-tab="macro" onclick="showTab('macro')" class="px-3 py-1 rounded bg-gray-800">경제지표</button>
+      <button data-tab="approvals" onclick="showTab('approvals')" class="px-3 py-1 rounded bg-gray-800">승인 내역</button>
     </nav>
     <div id="tabDash">
     <!-- Market Regime -->
@@ -319,6 +320,24 @@
         <p class="text-xs text-gray-500 mt-2">CPI·고용 등은 '기준월' 값만 있고 실제 발표일은 무료 키 없이 받을 수 없어 이벤트 스터디에 쓰지 않습니다 (FRED API 키 등록 시 추가 가능). 한국 CPI·한국은행 결정은 ECOS 키 필요.</p></section>
     </div>
 
+    <div id="tabApprovals" class="hidden">
+      <section class="card p-4 mb-4 text-sm flex flex-wrap gap-4 items-center" id="apHead">불러오는 중…</section>
+      <section id="apCounts" class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4"></section>
+      <section class="card p-4 mb-4 flex flex-wrap gap-3 items-end text-sm">
+        <label>상태<br><select id="apStatus" class="bg-gray-800 rounded px-2 py-1"><option value="">전체</option>
+          <option value="pending">대기</option><option value="filled_paper">PAPER 체결</option><option value="approved">승인</option>
+          <option value="rejected">거절</option><option value="expired">만료</option></select></label>
+        <label>전략<br><select id="apStrategy" class="bg-gray-800 rounded px-2 py-1"><option value="">전체</option></select></label>
+        <label>시작일<br><input id="apFrom" type="date" class="bg-gray-800 rounded px-2 py-1"></label>
+        <label>종료일<br><input id="apTo" type="date" class="bg-gray-800 rounded px-2 py-1"></label>
+        <button onclick="apLoad(1)" class="px-3 py-1 rounded bg-blue-700">조회</button>
+        <button onclick="apReset()" class="px-3 py-1 rounded bg-gray-700">초기화</button>
+        <span class="text-xs text-gray-400">읽기 전용 · 승인/거절은 텔레그램 @NuniTrBot 에서</span>
+      </section>
+      <section class="card p-4 mb-4 overflow-x-auto"><table id="apTable" class="w-full text-xs"></table>
+        <div id="apPager" class="mt-3 flex gap-2 items-center text-sm"></div></section>
+    </div>
+
     <footer class="mt-6 text-xs text-gray-500 text-center">
       <div id="dataStatus">데이터 불러오는 중…</div>
       <div class="mt-1">신호는 참고용 (PAPER). 실제 주문은 하지 않습니다.</div>
@@ -333,5 +352,6 @@
   <script src="scanner.js"></script>
   <script src="opt.js"></script>
   <script src="strategy.js"></script>
+  <script src="approvals.js"></script>
 </body>
 </html>
