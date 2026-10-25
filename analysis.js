@@ -3,14 +3,18 @@ const A = { symbols: null, target: null, comps: [], period: "1Y", win: 20, chart
 const PERIODS = { "1D": { iv: "1m", days: 1 }, "5D": { iv: "1m", days: 5 }, "1M": { iv: "1d", days: 31 }, "3M": { iv: "1d", days: 92 },
   "6M": { iv: "1d", days: 183 }, "1Y": { iv: "1d", days: 366 }, "3Y": { iv: "1d", days: 1096 }, "5Y": { iv: "1d", days: 1827 } };
 const COLORS = ["#f8fafc", "#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ef4444", "#14b8a6", "#ec4899"];
-const isUS = s => s.startsWith("IDX:");
+const isUS = s => /^(IDX:|MAC:)/.test(s) || s === "RATE:US10Y";  // 미국 날짜 기준 시리즈
 const kst = ts => new Date(ts * 1000 + 9 * 3600e3).toISOString().slice(0, 10);
 
 function showTab(name) {
   document.getElementById("tabDash").classList.toggle("hidden", name !== "dash");
   document.getElementById("tabAnalysis").classList.toggle("hidden", name !== "analysis");
+  document.getElementById("tabLeadlag").classList.toggle("hidden", name !== "leadlag");
+  document.getElementById("tabMacro").classList.toggle("hidden", name !== "macro");
   for (const b of document.querySelectorAll("[data-tab]")) b.classList.toggle("bg-blue-700", b.dataset.tab === name);
-  if (name === "analysis" && !A.symbols) initAnalysis();
+  if (name === "analysis" && !A.target) initAnalysis();
+  if (name === "leadlag" && !L.ready) initLeadLag();
+  if (name === "macro" && !M.ready) initMacro();
 }
 
 async function api(path) {
@@ -23,9 +27,8 @@ const nameOf = sym => A.all.find(x => x.symbol === sym)?.name ?? sym;
 
 async function initAnalysis() {
   try {
-    A.symbols = await api("symbols");
+    await ensureSymbols();
   } catch (e) { document.getElementById("anStatus").textContent = `목록을 불러오지 못했습니다 (${e.message})`; return; }
-  A.all = [...A.symbols.stocks.map(s => ({ ...s, group: s.sectors.join("·") })), ...A.symbols.indices];
   const dl = document.getElementById("anList");
   dl.innerHTML = A.all.map(x => `<option value="${x.name} (${x.symbol})"></option>`).join("");
   document.getElementById("anPeriods").innerHTML = Object.keys(PERIODS).map(p =>
@@ -142,13 +145,13 @@ async function run() {
       <td class="text-right ${chgClass((last / first - 1) * 100)}">${first && last ? formatChg((last / first - 1) * 100) : "—"}</td>
       <td class="text-right">${(sd * 100).toFixed(1)}%</td><td class="text-right negative">${(mdd(v) * 100).toFixed(1)}%</td>
       <td class="text-right">${cb.corr == null ? "—" : cb.corr.toFixed(2)}</td><td class="text-right">${cb.beta == null ? "—" : cb.beta.toFixed(2)}</td>
-      <td class="text-right text-xs text-gray-400">${ll == null || ll.c < -1 ? "—" : ll.k === 0 ? "동시" : ll.k > 0 ? `비교가 ${ll.k}${P.iv === "1d" ? "일" : "분"} 선행` : `대상이 ${-ll.k}${P.iv === "1d" ? "일" : "분"} 선행`}</td></tr>`;
+      <td class="text-right text-xs text-gray-400">${ll == null || ll.c < -1 ? "—" : ll.k === 0 ? "동시" : ll.k > 0 ? `비교가 ${ll.k}${P.iv === "1d" ? "일" : "분"} 선행` : `대상이 ${-ll.k}${P.iv === "1d" ? "일" : "분"} 선행`}${i ? ` <a href="#" class="text-blue-400" onclick="openLeadLag('${s}','${A.target}','${P.iv}');return false">검정→</a>` : ""}</td></tr>`;
   };
   document.getElementById("anTable").innerHTML = `<thead class="text-gray-400 text-left"><tr><th>종목</th><th class="text-right">기간수익</th>
     <th class="text-right">변동성${P.iv === "1d" ? "(연율)" : "(분)"}</th><th class="text-right">최대낙폭</th><th class="text-right">상관</th><th class="text-right">베타</th><th class="text-right">선후행(±3)</th></tr></thead>
     <tbody>${all.map(([s, v], i) => row(s, v, i)).join("")}</tbody>`;
   const hasUS = A.comps.some(isUS);
-  st.textContent = `${labels[0]} ~ ${labels.at(-1)} · ${tVals.length}개 ${P.iv === "1d" ? "일봉" : "분봉"} · 출처: 토스증권(국내), 한국투자증권(미국 지수) · NAS DB` +
+  st.textContent = `${labels[0]} ~ ${labels.at(-1)} · ${tVals.length}개 ${P.iv === "1d" ? "일봉" : "분봉"} · 출처: 토스증권(국내), 한국투자증권(미국 지수·환율·금리), FRED(달러지수·WTI) · NAS DB` +
     (hasUS ? (P.iv === "1d" ? " · 미국 지수는 국내 각 날짜에 '직전 미국 종가'로 맞춤(시차 반영)" : " · 분봉 구간에서 미국 지수는 일봉뿐이라 같은 값으로 이어짐") : "") +
     (P.iv === "1m" ? " · 거래 없는 분은 직전 값으로 채움" : "");
 }
