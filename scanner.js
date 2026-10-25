@@ -22,7 +22,7 @@ function scRender() {
   SC.mode = SC_PER[SC.period][0];
   document.getElementById("scTarget").value = `${nameOf(SC.target)} (${SC.target})`;
   document.getElementById("scChips").innerHTML = SC.cands.map(s => `<span class="px-2 py-0.5 rounded text-xs ${SC.mode === "1m" && !minuteOK(s) ? "bg-gray-900 text-gray-600 line-through" : "bg-gray-800"}">${nameOf(s)} <button onclick="scRemove('${s}')" class="text-gray-400">×</button></span>`).join(" ") +
-    ` <button onclick="scPeers()" class="px-2 py-0.5 rounded text-xs bg-gray-700">+ 같은 업종</button> <span class="text-xs text-gray-500">${SC.cands.length}/20</span>`;
+    ` <button onclick="scPeers()" class="px-2 py-0.5 rounded text-xs bg-gray-700">+ 같은 업종</button> <span class="text-xs text-gray-500">${SC.cands.length}/20</span> <button onclick="sendToOpt()" class="px-2 py-0.5 rounded text-xs bg-purple-700">조합 최적화로 보내기 →</button>`;
   document.getElementById("scPeriods").innerHTML = Object.keys(SC_PER).map(p => `<button onclick="SC.period='${p}';scRender()" class="px-2 py-1 rounded ${p === SC.period ? "bg-blue-700" : "bg-gray-800"}">${p}</button>`).join("");
   document.getElementById("scModeNote").textContent = SC.mode === "1m"
     ? `분봉 · 시차 ±30분 · 국내 종목·KOSPI·KOSDAQ만 (정규장 ${SC_PER[SC.period][1]}거래일)`
@@ -35,18 +35,8 @@ async function runScanner() {
   if (SC.mode === "1m" && !minuteOK(SC.target)) { st.textContent = "분봉 모드는 국내 종목 대상만 가능합니다."; return; }
   const cands = SC.cands.filter(s => s !== SC.target && (SC.mode === "1d" || minuteOK(s)));
   if (!cands.length) { st.textContent = "후보를 추가하세요."; return; }
-  const days = SC_PER[SC.period][1], from = Math.floor(Date.now() / 1000) - days * 86400 - (SC.mode === "1m" ? 4 * 86400 : 0);
-  const syms = [SC.target, ...cands], bars = {}; let truncated = [];
-  btn.disabled = true; st.textContent = `데이터 불러오는 중… (${syms.length}개)`;
-  try { for (let i = 0; i < syms.length; i += 8) { const part = syms.slice(i, i + 8);
-      const r = await api(`bars?iv=${SC.mode}&symbols=${encodeURIComponent(part.join(","))}&from=${from}`);
-      for (const s of part) { bars[s] = r.data[s]?.bars ?? []; if (r.data[s]?.truncated) truncated.push(s); } } }
-  catch (e) { st.textContent = `데이터 오류 (${e.message})`; btn.disabled = false; return; }
-  if (SC.mode === "1m") {  // 대상 기준 최근 N 거래일, 정규장만
-    const keep = new Set([...new Set(bars[SC.target].map(b => kst(b[0])))].sort().slice(-days));
-    for (const s of syms) bars[s] = bars[s].filter(b => { const d = kst(b[0]), hm = (b[0] + 9 * 3600) % 86400; return keep.has(d) && hm >= 9 * 3600 && hm <= 15.5 * 3600; });
-  } else { const cut = Math.floor(Date.now() / 1000) - days * 86400; bars[SC.target] = bars[SC.target].filter(b => b[0] >= cut); }
-  if ((bars[SC.target]?.length ?? 0) < 15) { st.textContent = "대상 데이터가 부족합니다 (분봉 백필 전이거나 휴장)."; btn.disabled = false; return; }
+  btn.disabled = true; st.textContent = `데이터 불러오는 중… (${cands.length + 1}개)`;
+  let bars, truncated; try { ({ bars, truncated } = await fetchBars(SC.target, cands, SC.period)); } catch (e) { st.textContent = e.message; btn.disabled = false; return; }
   st.textContent = "계산 중… (백그라운드)";
   SC.worker?.terminate(); SC.worker = new Worker("scan-worker.js");
   const t0 = performance.now();
@@ -123,4 +113,19 @@ function scDetail() {
       { label: `${nameOf(r.sym)} 원래 시점`, data: z(cum(x, 0)), borderColor: "#64748b", borderWidth: 1, borderDash: [3, 3], pointRadius: 0 }] },
     options: { animation: false, interaction: { mode: "index", intersect: false }, plugins: { title: { display: true, text: `누적 수익률 표준화 겹쳐보기 (후보를 ${k}${u} 늦춰 그림, 같은 축이면 선행 관계)`, color: "#cbd5e1" }, legend: { labels: { color: "#cbd5e1", boxWidth: 10 } } },
       scales: { x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { color: "#2a2e3a" } }, y: { ticks: { color: "#94a3b8" }, grid: { color: "#2a2e3a" } } } } });
+}
+
+// 공통: 기간에 맞는 봉을 8개씩 나눠 받고, 분봉은 대상 기준 최근 N 거래일·정규장만 남김. (조합 최적화 탭도 사용)
+async function fetchBars(target, cands, period) {
+  const [mode, days] = SC_PER[period], from = Math.floor(Date.now() / 1000) - days * 86400 - (mode === "1m" ? 4 * 86400 : 0);
+  const syms = [target, ...cands], bars = {}, truncated = [];
+  try { for (let i = 0; i < syms.length; i += 8) { const part = syms.slice(i, i + 8);
+      const r = await api(`bars?iv=${mode}&symbols=${encodeURIComponent(part.join(","))}&from=${from}`);
+      for (const s of part) { bars[s] = r.data[s]?.bars ?? []; if (r.data[s]?.truncated) truncated.push(s); } } }
+  catch (e) { throw new Error(`데이터 오류 (${e.message})`); }
+  if (mode === "1m") { const keep = new Set([...new Set(bars[target].map(b => kst(b[0])))].sort().slice(-days));
+    for (const s of syms) bars[s] = bars[s].filter(b => { const d = kst(b[0]), hm = (b[0] + 9 * 3600) % 86400; return keep.has(d) && hm >= 9 * 3600 && hm <= 15.5 * 3600; });
+  } else { const cut = Math.floor(Date.now() / 1000) - days * 86400; bars[target] = bars[target].filter(b => b[0] >= cut); }
+  if ((bars[target]?.length ?? 0) < 15) throw new Error("대상 데이터가 부족합니다 (분봉 백필 전이거나 휴장).");
+  return { bars, truncated, mode };
 }

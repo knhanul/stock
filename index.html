@@ -35,6 +35,7 @@
       <button data-tab="analysis" onclick="showTab('analysis')" class="px-3 py-1 rounded bg-gray-800">종목 분석</button>
       <button data-tab="leadlag" onclick="showTab('leadlag')" class="px-3 py-1 rounded bg-gray-800">선행·후행</button>
       <button data-tab="scanner" onclick="showTab('scanner')" class="px-3 py-1 rounded bg-gray-800">선행 스캐너</button>
+      <button data-tab="opt" onclick="showTab('opt')" class="px-3 py-1 rounded bg-gray-800">조합 최적화</button>
       <button data-tab="macro" onclick="showTab('macro')" class="px-3 py-1 rounded bg-gray-800">경제지표</button>
     </nav>
     <div id="tabDash">
@@ -209,6 +210,46 @@
       </section>
     </div>
 
+    <!-- 조합 최적화 -->
+    <div id="tabOpt" class="hidden">
+      <section class="card p-4 mb-4">
+        <div class="flex flex-col md:flex-row gap-3 text-sm">
+          <label class="flex-1">대상<input id="opTarget" list="opList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1"></label>
+          <label class="flex-1">후보 추가 (최대 20)<input id="opAdd" list="opList" class="w-full bg-gray-800 rounded px-2 py-1 mt-1" placeholder="종목·지수·거시 지표"></label>
+          <datalist id="opList"></datalist>
+        </div>
+        <div id="opChips" class="mt-2 flex flex-wrap gap-1 items-center"></div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-xs"><div id="opPeriods" class="flex flex-wrap gap-1"></div><span id="opModeNote" class="text-gray-400"></span></div>
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-xs">
+          <label>예측<select id="opH" class="ml-1 bg-gray-800 rounded px-2 py-1"></select></label>
+          <label>모델<select id="opModel" class="ml-1 bg-gray-800 rounded px-2 py-1"><option value="ridge">Ridge</option><option value="lasso">Lasso</option></select></label>
+          <label>창<select id="opScheme" class="ml-1 bg-gray-800 rounded px-2 py-1"><option value="expanding">확장</option><option value="rolling">롤링</option></select></label>
+          <label>구간<select id="opFolds" class="ml-1 bg-gray-800 rounded px-2 py-1"><option>3</option><option selected>5</option><option>8</option></select></label>
+          <label>수수료(편도 %)<input id="opComm" type="number" step="0.005" value="0.015" class="ml-1 w-16 bg-gray-800 rounded px-1 py-1"></label>
+          <label>매도세(%)<input id="opTax" type="number" step="0.01" value="0.18" class="ml-1 w-14 bg-gray-800 rounded px-1 py-1"></label>
+          <label><input id="opLS" type="checkbox"> 롱/숏도 표시</label>
+          <button id="opRun" class="px-3 py-1 rounded bg-blue-700 text-sm">학습·검증</button>
+        </div>
+        <p class="text-xs text-gray-500 mt-2" id="opStatus">조건을 고르고 학습·검증을 누르세요. 선행 스캐너에서 '조합 최적화로 보내기'로 가져올 수도 있습니다.</p>
+      </section>
+      <section class="card p-3 mb-4 text-xs text-yellow-400" id="opWarn">⚠ 과최적화 주의: 성과는 학습에 쓰지 않은 구간(표본외)만 표시합니다.</section>
+      <section id="opMetrics" class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-4"></section>
+      <section class="grid md:grid-cols-2 gap-4 mb-4">
+        <div class="card p-4"><canvas id="opW" height="220"></canvas></div>
+        <div class="card p-4"><canvas id="opPnl" height="220"></canvas></div>
+      </section>
+      <section class="card p-4 mb-4"><canvas id="opPA" height="90"></canvas></section>
+      <section class="card p-4 mb-4 overflow-x-auto"><h3 class="text-sm text-gray-300 mb-2">워크포워드 구간</h3><table id="opFoldTable" class="w-full text-sm"></table></section>
+      <section class="card p-4 mb-4"><label class="text-sm"><input id="opManual" type="checkbox"> 수동 가중치 모드 (인샘플)</label>
+        <div id="opManualBox" class="hidden mt-2"><p class="text-xs text-yellow-400 mb-2">수동 모드는 전체 기간 데이터로 시차·표준화를 정하고 같은 데이터에서 평가합니다(인샘플). 성과 지표가 아니라 '이 조합이 과거에 어떻게 움직였나'를 보는 용도입니다.</p>
+          <div id="opSliders" class="grid md:grid-cols-2 gap-x-6 gap-y-1"></div><p class="text-xs mt-2" id="opManualMetrics"></p></div></section>
+      <section class="card p-4 mb-4 text-xs text-gray-400 space-y-1">
+        <p>방법: 대상의 다음 h봉 누적 로그수익률을 예측. 특성 = 각 후보 수익률을 t−m 시점으로(m은 0~(일봉 10일 / 분봉 30분) 중 학습 구간에서 예측 대상과 상관이 가장 큰 값). t 종가 기준 신호, t+1부터 수익(종가 체결 가정).</p>
+        <p>워크포워드: 처음 50%로 학습해 다음 구간을 예측하고, 구간마다 다시 학습(확장 = 처음부터 누적, 롤링 = 같은 길이). 학습 끝과 검증 시작 사이 h봉을 비워 겹침 방지. 시차·표준화·alpha(학습 구간 안의 시계열 교차검증) 모두 학습 구간에서만 결정.</p>
+        <p>손익: h봉마다 예측 부호로 포지션(롱/현금, 선택 시 롱/숏), 포지션 변화 시 수수료(편도)와 매도세(국내 종목 대상일 때만) 차감, 단리 합. 슬리피지·호가 단위·공매도 제약은 반영하지 않음. 미국 지수·환율·금리는 국내 날짜에 '직전 미국 종가'로 맞춤.</p>
+      </section>
+    </div>
+
     <!-- 경제지표 -->
     <div id="tabMacro" class="hidden">
       <section class="card p-4 mb-4">
@@ -239,5 +280,6 @@
   <script src="leadlag.js"></script>
   <script src="macro.js"></script>
   <script src="scanner.js"></script>
+  <script src="opt.js"></script>
 </body>
 </html>
