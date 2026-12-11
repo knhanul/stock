@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>종목 상세 — 이야기가 있는 주식</title>
+  <link rel="stylesheet" href="css/style.css?v=20261206b">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1><a href="./">이야기가 있는 주식</a></h1>
+    <nav class="menu"><a href="./">메인</a><a href="opinions.html">AI 의견</a><a href="guide.html">기준 설명</a><a href="../" class="back">← 기존 대시보드</a></nav>
+  </header>
+
+  <!-- 종목 머리말 -->
+  <section class="card">
+    <h2 id="title">불러오는 중…</h2>
+    <div id="badges"></div>
+    <div id="aiSummary"></div>
+    <a class="btn" href="#ai" style="margin-top:6px">🤖 AI 의견 (프롬프트 복사·붙여넣기 · 저장된 의견)</a>
+    <div class="kpi" id="kpi" style="margin-top:8px"></div>
+  </section>
+
+  <!-- 봉차트 -->
+  <section class="card">
+    <div class="toolbar">
+      <div class="seg" id="perSeg"><button data-n="10">15일</button><button data-n="21">1개월</button><button data-n="63" class="on">3개월</button><button data-n="250">1년</button></div>
+      <span class="muted small">▲ 표시 = 중요 공시 (누르면 내용)</span>
+    </div>
+    <div class="legend"><i style="background:#f5c542"></i>20일선<i style="background:#a78bfa"></i>60일선<i style="background:#55607a"></i>거래량</div>
+    <div id="chart" class="chart"></div>
+  </section>
+
+  <!-- 시장 대비 초과선 -->
+  <section class="card">
+    <h2>시장(지수) 대비 <span class="muted small" id="exNote"></span></h2>
+    <div class="legend"><i style="background:#FC6719"></i>초과선(종목÷지수)<i style="background:#7fb2ff"></i>종목<i style="background:#8b93a7"></i>지수 <span>(기간 시작=100)</span></div>
+    <div id="chart2" class="chart small"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>이야기</h2><div class="story" id="story"></div></section>
+    <div>
+      <section class="card"><h2>회사 개요</h2><div id="company" class="small"></div></section>
+      <section class="card"><h2>분기 실적 <span class="muted small">(연결, 억원)</span></h2><div id="fin"></div></section>
+      <section class="card"><h2>오너리스크 점검 <span class="muted small">(DART 최근 12개월, 공시 제목 기준)</span></h2><div id="risk" class="small"></div></section>
+    </div>
+  </div>
+
+  <!-- AI 의견: 공시·뉴스 목록보다 위에 두어, 저장한 카드가 바로 보이게 -->
+  <section class="card" id="ai">
+    <h2>AI 의견 <span class="muted small">참고용 · 투자 판단은 본인 책임</span></h2>
+    <p class="muted small">사용법: 프롬프트 복사 → AI 앱에 붙여 넣어 질문 → 답변 원문과 JSON을 아래에 붙여 넣고 저장. 저장되면 이 칸과 위쪽 요약, <a href="opinions.html">모아보기</a>에 나타납니다. 다음으로 같은 프롬프트를 다른 AI에게도 물어 비교하거나, 적어 둔 조건을 기준으로 시세를 지켜보면 됩니다. 주문 기능은 없습니다.</p>
+    <div id="aipanel"><p class="muted small">불러오는 중…</p></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>중요 공시 <span class="muted small" id="discCnt"></span></h2><div id="discs"></div>
+      <details style="margin-top:8px"><summary class="muted small" style="cursor:pointer">나머지 공시 전체 보기 (정기·반복 공시 포함)</summary><div id="discsAll"></div></details></section>
+    <section class="card"><h2>뉴스 <span class="muted small">(네이버 뉴스 · 회사명이 제목에 있는 기사만)</span></h2><div id="news"></div></section>
+  </div>
+
+  <div class="pop" id="pop"><button class="x" onclick="this.parentNode.style.display='none'">×</button><div id="popBody"></div></div>
+  <footer id="foot"></footer>
+</div>
+<script src="js/vendor/lightweight-charts.standalone.production.js?v=20261206b"></script>
+<script src="js/common.js?v=20261206b"></script>
+<script src="js/ai.js?v=20261206b"></script>
+<script src="js/ai-panel.js?v=20261206b"></script>
+<script src="js/stock.js?v=20261206b"></script>
+</body>
+</html>

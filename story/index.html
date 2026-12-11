@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>이야기가 있는 주식</title>
+  <link rel="stylesheet" href="css/style.css?v=20261206b">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1><a href="./">이야기가 있는 주식</a></h1>
+    <nav class="menu">
+      <a href="./" class="on">메인</a>
+      <a href="opinions.html">AI 의견</a>
+      <a href="guide.html">기준 설명</a>
+      <a href="../" class="back">← 기존 대시보드</a>
+    </nav>
+  </header>
+  <div class="notice">시총 상위 100개 보통주를 <b>(A) 절대 기준</b>과 <b>(B) 시장 대비 상대강도</b> 두 가지로 걸러 봅니다. 지난 데이터와 공시·뉴스 사실만 보여주며, 매수·매도 의견이 아닙니다. 종목 이름을 누르면 차트·공시·뉴스·이야기를 볼 수 있습니다.</div>
+
+  <!-- 시장 배경 -->
+  <section class="card">
+    <h2>시장 배경 <span class="muted" id="asof"></span></h2>
+    <div class="grid2">
+      <div><div class="muted">코스피</div><div class="kpi" id="kospi"></div></div>
+      <div><div class="muted">코스닥</div><div class="kpi" id="kosdaq"></div></div>
+    </div>
+    <p class="small" id="summary" style="margin:10px 0 0"></p>
+  </section>
+
+  <!-- 기간 토글 -->
+  <div class="toolbar">
+    <div class="seg" id="perSeg">
+      <button data-p="3M" class="on">3개월</button><button data-p="1M">1개월</button><button data-p="15D">보름</button>
+    </div>
+    <span class="muted small" id="perNote"></span>
+  </div>
+
+  <!-- 두 화면 나란히 -->
+  <div class="grid2">
+    <section class="card"><h2>(A) 절대 기준 — 꾸준히 올랐나</h2><div class="muted small" id="aNote"></div><ul class="slist" id="listA"></ul></section>
+    <section class="card"><h2>(B) 상대강도 — 시장보다 강했나</h2><div class="muted small" id="bNote"></div><ul class="slist" id="listB"></ul></section>
+  </div>
+
+  <!-- 전체 100 -->
+  <section class="card">
+    <h2>전체 100종목 <span class="muted small">(제목 눌러 정렬 · 옆으로 밀어 보기)</span></h2>
+    <div class="toolbar"><input id="q" placeholder="종목 검색" style="background:#141824;border:1px solid #2a2e3a;color:#e8eaed;border-radius:8px;padding:6px 10px;font-size:14px"></div>
+    <div class="tablewrap"><table class="t" id="all"></table></div>
+    <p class="muted small">🔗 = 상세 페이지 있음. 나머지는 표에만 있습니다. 🚩 = DART 12개월 오너리스크 점검에 걸린 항목(점검하지 않은 종목은 "미점검").</p>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<script src="js/common.js?v=20261206b"></script>
+<script src="js/main.js?v=20261206b"></script>
+</body>
+</html>

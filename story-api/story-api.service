@@ -1,0 +1,21 @@
+[Unit]
+Description=story-api (이야기가 있는 주식 · AI 의견 저장)
+After=network.target
+
+[Service]
+User=story-api
+Group=story-api
+ExecStart=/usr/bin/python3 /opt/story-api/story_api.py
+Environment=STORY_DATA_DIR=/srv/stock/story-data
+Restart=on-failure
+RestartSec=5
+# 가볍게·안전하게: 메모리 상한, 쓰기 가능한 곳은 데이터 폴더뿐
+MemoryMax=64M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/stock/story-data
+
+[Install]
+WantedBy=multi-user.target
