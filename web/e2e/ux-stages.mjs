@@ -78,3 +78,41 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   await post("/api/feed", { scenario: "normal" });
   await shot("ux01-top", false);
 });
+
+// ------------------------------------------------------------------ UX-02
+S("UX-02", async ({ page, BASE, check, shot, url, get }) => {
+  await page.goto(BASE + "/");
+  await page.locator(".hero .lede").waitFor();
+  const lede = await page.locator(".hero .lede").innerText();
+  const why = await page.locator(".hero .why li").count();
+  check("첫 화면: 핵심 문장 1줄 + 근거 2줄", lede.length > 10 && why === 2, lede);
+  const meta = await page.locator(".hero .meta-line").innerText();
+  check("기준 시각·관측 범위 표시", meta.includes("기준 2026-12-17 10:30") && meta.includes("종목"), meta);
+  const api = (await get("/api/market")).data;
+  check("문장 숫자 = 원자료", (await page.locator(".hero .why li").first().innerText()).includes(`오른 종목 ${api.breadth.up}개`));
+  const ratioCard = await page.locator(".stat", { hasText: "상승 종목 비율" }).locator(".stat-v").innerText();
+  check("문장 상승 비율 = 숫자 카드", (await page.locator(".hero .why li").first().innerText()).includes(`상승 비율 ${ratioCard}`), ratioCard);
+  await page.locator(".hero .why .evchip").first().click();
+  check("근거 펼침", await page.locator(".hero .evidence").isVisible());
+  await shot("ux02-market");
+  await page.locator(".hero .actions button").first().click();
+  await page.waitForURL(/\/theme/);
+  check("관련 테마 보기 → 테마 화면(선택 유지)", !!url().searchParams.get("theme"), url().search);
+  await page.locator(".stagepath").waitFor();
+  check("테마 단계 경로·현재 단계 표시", (await page.locator(".stagepath .stg.cur").count()) === 1);
+  check("먼저 움직인 종목·거래대금 1위·상승률 1위 구분", (await page.locator(".role").count()) === 3);
+  check("돌아가기 버튼 표시", await page.getByRole("button", { name: /오늘의 시장\(으\)로 돌아가기/ }).isVisible());
+  await shot("ux02-theme");
+  await page.locator(".roles .role button").nth(1).click();
+  await page.waitForURL(/\/symbol/);
+  check("구성 종목 선택 → 같은 기준 시각의 종목 화면", !!url().searchParams.get("symbol") && !url().searchParams.get("mode"), url().search);
+  await page.goto(BASE + "/");
+  await page.locator(".tl li button").first().click();
+  await page.waitForTimeout(400);
+  check("시간표 항목 → 그 시각으로 고정", url().searchParams.get("mode") === "fixed" && /\d\d:\d\d:\d\d/.test(url().searchParams.get("t") || ""), url().search);
+  await page.locator(".hero .lede").waitFor();
+  await page.getByRole("button", { name: "현재 시점으로 돌아가기" }).click();
+  await page.waitForTimeout(300);
+  check("현재로 복귀", !url().searchParams.get("mode"));
+  check("기존 순위표·정렬 유지", (await page.getByLabel("테마 정렬").count()) === 1 && (await page.locator("table caption", { hasText: "테마 순위" }).count()) === 1);
+});

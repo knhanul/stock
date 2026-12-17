@@ -58,19 +58,19 @@ async function main() {
 
     // 1. 시장
     await page.goto(BASE + "/");
-    await page.getByText("지금 시장").waitFor();
+    await page.locator(".lede").first().waitFor();
     check("합성 배지 표시", await page.getByText("합성 자료 · 실제 시장 아님").isVisible());
     check("기준 시각 09:30 표시", (await page.locator(".tb-ctx").innerText()).includes("09:30:00"));
     check("수신 상태 정상", (await page.locator(".feedbox .pill").first().innerText()) === "정상");
     await page.locator(".evchip").first().click();
-    check("근거 숫자 펼침", await page.locator(".evidence").isVisible());
+    check("근거 숫자 펼침", await page.locator(".evidence").first().isVisible());
     await shot("01-market");
 
     // 2. 테마(행 클릭 → 선택 유지)
     await page.locator("tr.click", { hasText: "조선" }).first().click();
     await page.waitForURL(/\/theme/);
     check("테마 선택이 주소에 유지", url().searchParams.get("theme") === "T04", page.url());
-    await page.getByText("구성 종목").waitFor();
+    await page.getByRole("heading", { name: "구성 종목", exact: true }).waitFor();
     await shot("02-theme");
 
     // 3. 종목
@@ -172,11 +172,11 @@ async function main() {
 
     // 11. 수신 상태: 빈 데이터·지연·끊김
     await page.goto(BASE + "/");
-    await page.getByText("지금 시장").waitFor();
+    await page.locator(".lede").first().waitFor();
     await page.getByRole("button", { name: "개발자 도구" }).click(); // 장애 주입은 개발자 도구 안에 있다
     const feed = page.getByLabel("피드 장면");
     await feed.selectOption("empty");
-    await page.getByText(/자료가 없을 때는 값을 0으로 채우지 않고/).waitFor();
+    await page.getByText(/0으로 채우지 않/).first().waitFor();
     check("빈 데이터: 값 대신 '데이터 없음'", (await page.locator(".feedbox .pill").first().innerText()) === "데이터 없음");
     await shot("11-empty");
     await feed.selectOption("delayed");

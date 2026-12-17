@@ -413,7 +413,8 @@ def fmt_num(v: Any, unit: str) -> str:
     if unit == "원":
         return f"{int(round(v)):,}원"
     if unit == "비율":
-        return f"{v * 100:.0f}%"
+        # 화면(JS Math.round)과 같은 반올림(0.5 올림)으로 문장과 숫자 카드가 같은 값을 보이게 한다
+        return f"{math.floor(v * 100 + 0.5):.0f}%"
     if unit in ("%", "%p"):
         return f"{v:+.2f}{unit}"
     if unit == "배":

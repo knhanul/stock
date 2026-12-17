@@ -230,3 +230,18 @@ details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600
 .aimode button { min-width: 170px; }
 .tbl td.num { white-space: nowrap; }
 .groups { grid-template-columns: 1fr; }
+.moves { display: flex; flex-direction: column; gap: 10px; }
+.move { border: 1px solid var(--line-2); border-radius: var(--r); padding: 8px 12px; background: var(--surface-2); }
+.move-h { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.move-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 3px 0; }
+.tl { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.tl li { padding: 4px 0 4px 12px; position: relative; font-size: var(--fs-sm); }
+.tl li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--strong); position: absolute; left: -5px; top: 11px; }
+.stagepath { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
+.stagepath .stg { padding: 4px 10px; border-radius: 999px; border: 1px dashed var(--line); color: var(--text3); font-size: var(--fs-sm); }
+.stagepath .stg.seen { border-style: solid; color: var(--text); background: var(--surface-2); }
+.stagepath .stg.cur { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+.stagepath .arr { color: var(--text3); }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.role { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--surface-2); }
+.role .rl { font-size: var(--fs-xs); color: var(--text2); } .role .rn { font-weight: 800; font-size: var(--fs-lg); }
