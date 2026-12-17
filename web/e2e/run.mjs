@@ -77,16 +77,15 @@ async function main() {
     await page.locator("tr.click", { hasText: "합성조선B" }).first().click();
     await page.waitForURL(/\/symbol/);
     check("종목·테마 선택 함께 유지", url().searchParams.get("symbol") === "900402" && url().searchParams.get("theme") === "T04", page.url());
-    await page.getByText("기법으로 보기").waitFor();
-    await page.getByRole("button", { name: "관찰 추가" }).click();
-    await page.getByText(/관찰 목록에 추가했습니다|이미 관찰 중입니다/).waitFor();
+    await page.getByRole("button", { name: /관찰 등록 ·/ }).click();
+    await page.getByText(/관찰 등록:|이미 관찰 중입니다/).first().waitFor();
     check("관찰 추가", true);
     await shot("03-symbol");
 
     // 4. 관찰
     await navTo("실시간 관찰");
-    await page.getByText("상태 전환").first().waitFor();
-    check("관찰 카드 표시", (await page.locator(".card", { hasText: "합성조선B" }).count()) > 0);
+    await page.getByText("상태 이력").first().waitFor();
+    check("관찰 행 표시", (await page.locator("table.tbl tr", { hasText: "합성조선B" }).count()) > 0);
     check("관찰 이동 후에도 종목 선택 유지", url().searchParams.get("symbol") === "900402");
     await shot("04-watch");
 

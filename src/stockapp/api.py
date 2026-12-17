@@ -260,7 +260,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             s = lab.get(st.repo, sid, version)
             ev = evaluate_at(st.repo, ctx, s["spec"], symbol, analysis=s["analysis"])
             themes = [{"theme_id": t_, "name": st.repo.themes()[t_]} for t_ in st.repo.themes_of(symbol, ctx.date, ctx.as_of)]
+            story_ = discovery.symbol_story(st.repo, ctx, symbol)
             return _ok(st, ctx, {"symbol": info, "themes": themes, "data_state": symbol_data_state(st.repo, ctx, symbol),
+                                 "discovery": story_, "watches": monitor.watches_for(st.repo, symbol, ctx.date),
                                  "listed": symbol in st.repo.listed_on(ctx.date),
                                  "strategy": {"strategy_id": sid, "version": s["version"], "name": s["name"], "status": s["status"],
                                               "label": s["analysis"]["label"]}, "evaluation": ev})
@@ -341,13 +343,33 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def watch_add(body: dict = Body(...)) -> dict[str, Any]:
         with st.lock:
             ver = int(body.get("version") or lab.latest_version(st.repo, body["sid"]))
-            return _ok(st, None, monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date))
+            r = monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date)
+            s_ = lab.get(st.repo, body["sid"], ver)
+            return _ok(st, None, r | {"symbol": body["symbol"], "strategy_id": body["sid"], "version": ver, "strategy_name": s_["name"],
+                                      "date": body.get("date") or st.settings.live_date})
 
     @app.delete("/api/watch/{wid}")
     def watch_del(wid: int) -> dict[str, Any]:
         with st.lock:
             monitor.remove_watch(st.repo, wid)
-        return {"ok": True}
+        return {"ok": True, "undo": f"/api/watch/{wid}/restore"}
+
+    @app.post("/api/watch/{wid}/restore")
+    def watch_restore(wid: int) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, monitor.restore_watch(st.repo, wid))
+
+    @app.get("/api/bars/{symbol}")
+    def bars(symbol: str, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """기준 시각까지 이용 가능한 분봉(미래 봉 없음). 관찰 상세의 작은 차트용."""
+        ctx = C(date, t, mode)
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        with st.lock:
+            k = st.repo.cutoff(ctx, symbol)
+            b = st.repo.day(ctx.date).get(symbol)
+            rows = [] if b is None else [{"i": i, "t": f"{9 + i // 60:02d}:{i % 60:02d}", "c": b.c[i], "v": b.v[i]} for i in range(k) if b.c[i] is not None]
+        return _ok(st, ctx, {"symbol": symbol, "bars": rows})
 
     @app.get("/api/alerts")
     def alerts(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:

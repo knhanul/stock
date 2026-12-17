@@ -245,3 +245,7 @@ details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600
 .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .role { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--surface-2); }
 .role .rl { font-size: var(--fs-xs); color: var(--text2); } .role .rn { font-weight: 800; font-size: var(--fs-lg); }
+/* UX-03 관찰 */
+.badge-new { background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; font-size: var(--fs-xs); font-weight: 700; margin-right: 4px; }
+.btns { gap: 8px; margin: 4px 0 8px; } .btns button { font-size: var(--fs-sm); min-height: 32px; padding: 3px 12px; }
+.tag { display: inline-block; background: var(--accent-bg); color: var(--accent-2); border-radius: 6px; padding: 0 8px; font-size: var(--fs-sm); font-weight: 700; margin-right: 6px; }

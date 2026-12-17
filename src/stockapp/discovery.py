@@ -108,6 +108,90 @@ def discover(repo: Repo, ctx: Ctx, f: Filters | None = None) -> dict[str, Any]:
             "first_movers": first,
         },
         "history": hist["events"],
+        "quick": quick_filters(repo, ctx, cur["rows"], i),
+    }
+
+
+QUICK_FILTERS = {
+    "value_surge": {"label": "거래대금 급증", "formula": "최근 15분 상대 거래량 ≥ 3배 이면서 거래대금 순위 10위 이내"},
+    "theme_spread": {"label": "상승 확산 테마", "formula": "속한 테마의 움직임 유형이 '상승 확산'(여러 종목 동반 상승)"},
+    "theme_leader": {"label": "테마 주도", "formula": "확산·주도 상태 테마에서 최근 10분 거래대금 1위(대장주)"},
+    "laggard": {"label": "후발 상승", "formula": "확산·주도 테마 소속, 등락률이 테마 평균보다 낮고 최근 5분 +0.5% 이상"},
+    "slow_volume": {"label": "완만한 거래량 증가", "formula": "최근 5분 거래량 ÷ 직전 5분 1.2~2배 이면서 누적 상대 거래량 ≥ 1.2배"},
+    "exec_strength": {"label": "체결강도 증가", "formula": "체결 틱(매수·매도 구분) 필요", "available": False,
+                      "reason": "1분봉 자료로는 계산할 수 없어 비활성(분봉으로 꾸며내지 않음)"},
+}
+
+
+def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> dict[str, Any]:
+    """빠른 필터: 실제로 계산 가능한 유형만 활성화하고, 각 유형의 계산식과 해당 종목을 돌려준다."""
+    from .market import MarketView
+
+    out = {k: dict(v, available=v.get("available", True), symbols=[]) for k, v in QUICK_FILTERS.items()}
+    if i < 0:
+        for v in out.values():
+            v["available"], v["reason"] = False, v.get("reason") or "기준 시각에 자료 없음"
+        return out
+    e = engine_for(repo, ctx.date)
+    mv = MarketView(repo, ctx)
+    themes = {t["theme_id"]: t for t in mv.themes(mv.i)}
+    for r in rows:
+        s, inp = r["symbol"], r["inputs"]
+        ii = min(i, repo.cutoff(ctx, s) - 1)
+        if ii < 0:
+            continue
+        rv15, rank = inp["rel_volume_15m"], inp["value_rank"]
+        if rv15 is not None and rank is not None and rv15 >= 3 and rank <= 10:
+            out["value_surge"]["symbols"].append(s)
+        tids = repo.themes_of(s, ctx.date, ctx.as_of)
+        ch5 = e.value(node_key("change_5m", s), ii)
+        for t in tids:
+            th = themes.get(t)
+            if not th:
+                continue
+            if th["movement"]["kind"] == "상승 확산" and s not in out["theme_spread"]["symbols"]:
+                out["theme_spread"]["symbols"].append(s)
+            if th["state"] in ("확산", "주도"):
+                if th["leader"] == s and s not in out["theme_leader"]["symbols"]:
+                    out["theme_leader"]["symbols"].append(s)
+                if (inp["change_pct"] is not None and th["avg_change_pct"] is not None and inp["change_pct"] < th["avg_change_pct"]
+                        and ch5 is not None and ch5 >= 0.5 and s not in out["laggard"]["symbols"]):
+                    out["laggard"]["symbols"].append(s)
+        vt, rvc = e.value(node_key("vol_trend", s), ii), inp["rel_volume_cum"]
+        if vt is not None and rvc is not None and 1.2 <= vt <= 2 and rvc >= 1.2:
+            out["slow_volume"]["symbols"].append(s)
+    return out
+
+
+def symbol_story(repo: Repo, ctx: Ctx, symbol: str, f: Filters | None = None) -> dict[str, Any]:
+    """종목의 발견 이야기: 최초 발견 시각·그때의 근거(그 시각 자료로 남긴 값), 현재 변화, 탈락 조건.
+    현재 수치로 과거 선정 근거를 다시 만들지 않는다. 발견 이력이 없으면 '직접 선택'."""
+    f = f or Filters()
+    i = repo.market_cutoff(ctx) - 1
+    ev = [e for e in history(repo, ctx, f)["events"] if e["symbol"] == symbol]
+    first = next((e for e in ev if e["action"] == "편입"), None)
+    cur = None
+    if i >= 0:
+        cur = next((r for r in candidates_at(repo, ctx, i, f)["rows"] if r["symbol"] == symbol), None)
+    inp = cur["inputs"] if cur else None
+    drop = []
+    if inp and None not in (inp["value_rank"], inp["rel_volume_15m"], inp["rel_strength"]):
+        drop = [
+            {"cond": f"거래대금 순위가 {f.min_value_rank}위 밖으로 밀리면", "now": f"지금 {inp['value_rank']}위", "ok": inp["value_rank"] <= f.min_value_rank},
+            {"cond": f"최근 15분 상대 거래량이 {f.min_rel_volume:g}배 아래로 내려가면", "now": f"지금 {inp['rel_volume_15m']:.2f}배",
+             "ok": inp["rel_volume_15m"] >= f.min_rel_volume},
+            {"cond": f"시장 대비 강도가 {f.min_rel_strength:+g}%p 아래로 내려가면", "now": f"지금 {inp['rel_strength']:+.2f}%p",
+             "ok": inp["rel_strength"] >= f.min_rel_strength},
+        ]
+    status = ev[-1]["action"] if ev else None
+    return {
+        "origin": "발굴" if first else "직접 선택",
+        "origin_note": None if first else "기준 시각까지 이 종목을 후보로 뽑은 기록이 없습니다(직접 고른 종목).",
+        "first_found": first and {"t": first["t"], "reasons": first["reasons"], "inputs": first["inputs"],
+                                  "note": "발견 당시 자료로 남긴 근거(현재 값으로 다시 만들지 않음)"},
+        "events": ev, "status": status,
+        "now": cur and {"candidate": cur["candidate"], "reasons": cur["reasons"], "inputs": inp, "t": minute_label(i)},
+        "drop_conditions": drop, "filters": asdict(f),
     }
 
 

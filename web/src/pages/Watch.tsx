@@ -1,65 +1,219 @@
+// 실시간 관찰: 요약(전체·근접·충족·무효·지연·관찰 중) → 목록(상태와 남은 조건 먼저) → 상세 패널(조건표·상태 이력·이 관찰의 알림·차트).
+// 관찰 해제는 되돌리기를 제공한다. 새 알림은 새로고침 없이 같은 응답(같은 날짜·기준 시각)에서 갱신된다.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
-import { useTimed } from "../hooks";
-import { Card, Empty, ErrorBox, Loading, Pill, Table } from "../ui";
+import { useApi, useScrollMemory, useTimed, useViewState } from "../hooks";
+import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
 import { EvalView } from "./Symbol";
 
+const BUCKETS = ["전체", "근접", "충족", "무효", "지연", "관찰 중"] as const;
+type Bucket = (typeof BUCKETS)[number];
+const BUCKET_HELP: Record<Bucket, string> = {
+  전체: "모든 관찰",
+  근접: "남은 조건이 하나(정의된 기법만)",
+  충족: "조건 충족·결과 추적",
+  무효: "무효 조건 발생",
+  지연: "자료 지연·끊김으로 판단 보류",
+  "관찰 중": "그 밖의 관찰",
+};
+
+interface View { bucket: Bucket; sel: number | null }
+
 export function Watch() {
-  const { go } = useSel();
+  const { set, go, timeParams, backRow } = useSel();
   const q = useTimed<any>("/api/monitor");
-  // 알림은 관찰 목록과 같은 응답(같은 날짜·기준 시각)에서 함께 갱신한다
   const d = q.data;
-  async function remove(id: number) {
-    await api(`/api/watch/${id}`, { method: "DELETE" });
+  const [view, setView] = useViewState<View>("watch", { bucket: "전체", sel: null });
+  const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  useScrollMemory("watch", !!d);
+
+  // 돌아왔을 때 원래 관찰 행을 다시 선택
+  useEffect(() => {
+    if (backRow) setView({ ...view, sel: Number(backRow) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backRow]);
+
+  // 새 알림 표시: 화면을 연 뒤 처음 보는 알림 키
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!d?.alerts) return;
+    const keys: string[] = d.alerts.map((a: any) => a.alert_key);
+    if (seen.current === null) { seen.current = new Set(keys); return; }
+    const nw = keys.filter((k) => !seen.current!.has(k));
+    if (nw.length) {
+      nw.forEach((k) => seen.current!.add(k));
+      setFresh((p) => new Set([...p, ...nw]));
+    }
+  }, [d?.alerts]);
+
+  const items: any[] = d?.items ?? [];
+  const shown = useMemo(() => (view.bucket === "전체" ? items : items.filter((w) => w.bucket === view.bucket)), [items, view.bucket]);
+  const cur = items.find((w) => w.watch_id === view.sel) ?? (shown.length ? shown[0] : null);
+
+  async function remove(w: any) {
+    await api(`/api/watch/${w.watch_id}`, { method: "DELETE" });
+    setUndo({ id: w.watch_id, name: `${w.name} · ${w.strategy_name} v${w.version}` });
+    setMsg(null);
+    if (view.sel === w.watch_id) setView({ ...view, sel: null });
     q.reload();
   }
+  async function restore() {
+    if (!undo) return;
+    const r = (await api<any>(`/api/watch/${undo.id}/restore`, { method: "POST" })).data;
+    setMsg(r.restored ? `${undo.name} 관찰을 되살렸습니다.` : `되살리지 않았습니다: ${r.reason ?? "이미 관찰 중"}`);
+    setView({ ...view, sel: r.watch_id });
+    setUndo(null);
+    q.reload();
+  }
+  function openAlert(a: any) {
+    // 알림 시각으로 이동(고정 시각 조회)
+    set({ mode: "fixed", date: a.date, t: a.kst.slice(11, 16) });
+  }
+
+  if (q.error && !d) return <ErrorBox error={q.error} what="관찰 목록" onRetry={q.reload} />;
+  if (!d) return <Loading />;
+
+  const sum = d.summary ?? {};
   return (
-    <div className="grid g-main">
-      <div className="col">
-        {q.error && <ErrorBox error={q.error} what="관찰 목록" />}
-        {!d && !q.error && <Loading />}
-        {d && d.items.length === 0 && (
-          <Card title="관찰 목록"><Empty>관찰 중인 종목이 없습니다. 종목 화면에서 "관찰 추가"를 누르세요.</Empty></Card>
-        )}
-        {d?.items.map((w: any) => (
-          <Card key={w.watch_id}
-            title={<>{w.name} <span className="muted small">{w.symbol}</span> <Pill s={w.state} /></>}
-            sub={`${w.strategy_name} v${w.version} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}
-            right={
-              <>
-                <button className="ghost" onClick={() => go("/story", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) })}>이야기 차트</button>
-                <button className="ghost" onClick={() => remove(w.watch_id)}>관찰 해제</button>
-              </>
-            }>
-            <div>
-              <EvalView ev={w.evaluation} />
-              <div>
-                <h4>상태 전환</h4>
-                <ol className="timeline">
-                  {w.transitions.map((t: any, i: number) => (
-                    <li key={i}><b>{t.t}</b> {t.from && <span className="muted small">{t.from} → </span>}<Pill s={t.state} /> <span className="small">{t.reason}</span>
-                      {t.after_signal_pct !== undefined && t.after_signal_pct !== null && <span className="small"> · 신호 후 {t.after_signal_pct}%</span>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </div>
+    <div className="col">
+      <StaleBar on={!!q.stale} />
+      {q.error && <ErrorBox error={q.error} what="관찰 목록 갱신" onRetry={q.reload} />}
+      <Card title="관찰 요약" sub={`${d.date} · ${d.as_of_kst?.slice(11, 16)} 기준 · ${d.alerts_note}`}>
+        <div className="chips" role="group" aria-label="관찰 상태 필터">
+          {BUCKETS.map((b) => (
+            <button key={b} className={`chip ${view.bucket === b ? "on" : ""}`} aria-pressed={view.bucket === b}
+              title={BUCKET_HELP[b]} onClick={() => setView({ ...view, bucket: b })}>
+              {b} <b className="num">{sum[b] ?? 0}</b>
+            </button>
+          ))}
+        </div>
+        <details className="more small">
+          <summary>집계 기준</summary>
+          <p>{d.bucket_rule}</p>
+          <p>{d.near_rule}</p>
+        </details>
+      </Card>
+
+      {undo && (
+        <div className="notice notice-muted" role="status">
+          {undo.name} 관찰을 해제했습니다. <button className="link" onClick={restore}>되돌리기</button>
+          <button className="link" onClick={() => setUndo(null)} aria-label="안내 닫기">닫기</button>
+        </div>
+      )}
+      {msg && <div className="notice notice-muted" role="status">{msg}</div>}
+
+      <div className="grid g-main">
+        <div className="col">
+          <Card title={`관찰 목록 · ${view.bucket} ${shown.length}개`}>
+            {items.length === 0 ? (
+              <Empty action={<button onClick={() => go("/symbol", {}, { from: "실시간 관찰" })}>종목 발굴로 가기</button>}>
+                관찰 중인 종목이 없습니다. 종목 화면에서 "관찰 등록"을 누르세요.
+              </Empty>
+            ) : shown.length === 0 ? (
+              <Empty action={<button className="ghost" onClick={() => setView({ ...view, bucket: "전체" })}>전체 보기</button>}>
+                '{view.bucket}' 상태인 관찰이 없습니다.
+              </Empty>
+            ) : (
+              <Table caption="관찰 목록" rowKey={(w) => String(w.watch_id)} selected={cur ? String(cur.watch_id) : undefined}
+                onRow={(w) => setView({ ...view, sel: w.watch_id })}
+                rowLabel={(w) => `${w.name} ${w.strategy_name} 상세 보기`}
+                cols={[
+                  { k: "name", h: "종목", r: (w) => <><b>{w.name}</b> <span className="muted small">{w.symbol}</span></> },
+                  { k: "st", h: "기법", r: (w) => <span className="small">{w.strategy_name} v{w.version}</span> },
+                  { k: "state", h: "상태", r: (w) => <><Pill s={w.state} />{w.bucket !== w.state && <span className="small muted"> {w.bucket}</span>}{w.hold_reason && <div className="small muted">보류: {w.hold_reason}</div>}</> },
+                  { k: "prog", h: "진행", r: (w) => <span className="small">{w.progress ?? "-"}</span> },
+                  { k: "rem", h: "남은 조건", r: (w) => <span className="small">{remainText(w)}</span> },
+                  { k: "upd", h: "변화 시각", r: (w) => <span className="small num">{(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}</span> },
+                ]} rows={shown} />
+            )}
           </Card>
-        ))}
-      </div>
-      <div className="col side">
-        <Card title="알림 이력" sub={d?.alert_policy?.channel}>
-          <p className="small muted">{d?.alert_policy?.rule} · 쿨다운 {d?.alert_policy?.cooldown_min}분</p>
-          <p className="small muted">{d?.date} · {d?.as_of_kst?.slice(11)} 기준 · {d?.alerts_note}</p>
-          {d?.alerts?.length ? (
-            <Table cols={[
-              { k: "t", h: "시각", r: (r) => r.kst?.slice(11, 16) },
-              { k: "s", h: "상태", r: (r) => <Pill s={r.state} /> },
-              { k: "m", h: "내용", r: (r) => <span className="small">{r.message}{r.suppressed_repeats ? ` (반복 ${r.suppressed_repeats}회 억제)` : ""}</span> },
-            ]} rows={d.alerts} />
-          ) : <Empty>알림 없음</Empty>}
-        </Card>
+        </div>
+        <div className="col side">
+          {cur ? <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
+            timeParams={timeParams} onRemove={() => remove(cur)} onAlert={openAlert}
+            onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
+            onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
+            : items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
+          <Card title="알림 이력" sub={d.alert_policy?.channel}>
+            <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
+            <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
+            {d.alerts?.length ? (
+              <Table caption="알림 이력" rowKey={(a) => a.alert_key} onRow={openAlert}
+                rowLabel={(a) => `${a.date} ${a.kst.slice(11, 16)} 알림 시각으로 이동`}
+                cols={[
+                  { k: "t", h: "날짜·시각", r: (a) => <span className="num">{fresh.has(a.alert_key) && <span className="badge-new">새</span>} {a.date.slice(5)} {a.kst.slice(11, 16)}</span> },
+                  { k: "s", h: "상태", r: (a) => <Pill s={a.state} /> },
+                  { k: "m", h: "내용", r: (a) => <span className="small">{a.message}{a.suppressed_repeats ? ` (반복 ${a.suppressed_repeats}회 억제)` : ""}</span> },
+                ]} rows={[...d.alerts].reverse()} />
+            ) : <Empty>이 시각까지 알림이 없습니다.</Empty>}
+          </Card>
+        </div>
       </div>
     </div>
+  );
+}
+
+function remainText(w: any): string {
+  if (w.state === "무효") return "무효(다시 관찰 조건 대기)";
+  if (w.state === "충족" || w.state === "결과 추적") return "없음(충족)";
+  const r: string[] = w.remaining ?? [];
+  if (!r.length) return "-";
+  return r.length === 1 ? r[0] : `${r[0]} 외 ${r.length - 1}개`;
+}
+
+function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLab }: {
+  w: any; alerts: any[]; fresh: Set<string>; timeParams: Record<string, string | undefined>;
+  onRemove: () => void; onAlert: (a: any) => void; onStory: () => void; onLab: () => void;
+}) {
+  const qs = new URLSearchParams(Object.entries({ ...timeParams, date: w.date }).filter(([, v]) => v) as [string, string][]).toString();
+  const b = useApi<any>(`/api/bars/${w.symbol}?${qs}`);
+  const bars: any[] = b.data?.bars ?? [];
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => setConfirm(false), [w.watch_id]);
+  return (
+    <Card title={<>{w.name} <span className="muted small">{w.symbol}</span> <Pill s={w.state} /></>}
+      sub={`${w.strategy_name} v${w.version} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}>
+      <div className="rowbtn btns">
+        <button onClick={onStory}>이야기 차트</button>
+        <button className="ghost" onClick={onLab}>기법 수정</button>
+        {!confirm ? <button className="ghost" onClick={() => setConfirm(true)}>관찰 해제</button>
+          : <span className="small">해제할까요? <button className="ghost" onClick={onRemove}>해제</button> <button className="link" onClick={() => setConfirm(false)}>취소</button></span>}
+      </div>
+      {w.bucket !== "충족" && w.bucket !== "무효" && <p className="small">{w.near?.applicable ? (w.near.near ? "근접: 남은 조건이 하나입니다." : `남은 조건 ${w.near.left ?? "-"}개`) : "이 기법은 근접 판단을 하지 않습니다."}</p>}
+      <h4>가격(기준 시각까지)</h4>
+      {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? (
+        <LineChart height={140} xLabels={bars.map((r) => r.t)} yFmt={(v) => v.toLocaleString("ko-KR")}
+          ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
+          series={[{ name: "종가", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
+      ) : <Empty>{b.data ? "기준 시각까지 이용 가능한 봉이 없습니다." : "불러오는 중…"}</Empty>}
+      <EvalView ev={w.evaluation} />
+      <h4>상태 이력</h4>
+      {w.transitions.length ? (
+        <ol className="timeline">
+          {w.transitions.map((t: any, i: number) => (
+            <li key={i}><b className="num">{t.t}</b> {t.from && <span className="muted small">{t.from} → </span>}<Pill s={t.state} /> <span className="small">{t.reason}</span>
+              {t.bar_end_kst && <span className="small muted"> · 봉 {t.bar_end_kst.slice(11, 16)} 마감 자료</span>}
+              {t.after_signal_pct !== undefined && t.after_signal_pct !== null && <span className="small"> · 신호 후 {t.after_signal_pct}%</span>}
+            </li>
+          ))}
+        </ol>
+      ) : <Empty>아직 상태 변화가 없습니다.</Empty>}
+      <h4>이 관찰의 알림</h4>
+      {alerts.length ? (
+        <ul className="plain">
+          {alerts.map((a) => (
+            <li key={a.alert_key}>
+              <button className="link" onClick={() => onAlert(a)} aria-label={`${a.date} ${a.kst.slice(11, 16)} 시각으로 이동`}>
+                {fresh.has(a.alert_key) && <span className="badge-new">새</span>} {a.date} {a.kst.slice(11, 16)}
+              </button> <Pill s={a.state} /> <span className="small">{a.message}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <Empty>이 관찰의 알림이 없습니다.</Empty>}
+    </Card>
   );
 }

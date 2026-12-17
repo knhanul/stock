@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useTimed } from "../hooks";
-import { Card, Empty, ErrorBox, KV, Loading, Pill, Table, Tabs } from "../ui";
+import { useApi, useScrollMemory, useTimed, useViewState } from "../hooks";
+import { Card, Empty, ErrorBox, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 
 export function EvalView({ ev }: { ev: any }) {
   if (!ev) return null;
@@ -13,12 +13,12 @@ export function EvalView({ ev }: { ev: any }) {
         {ev.reason && <div className="note">{ev.reason}</div>}
         {ev.invalid_reason && <div className="note bad-text">무효 이유: {ev.invalid_reason}</div>}
       </div>
-      <Table cols={[
+      <Table caption="조건표" cols={[
         { k: "role", h: "구분", r: (r) => (r.role === "invalidate" ? <span className="bad-text small">무효 조건</span> : r.role === "step" ? <span className="small">{r.step}단계</span> : "") },
         { k: "text", h: "조건" },
         { k: "cur", h: "현재값", num: true, r: (r) => (r.missing ? <span className="muted">판단 불가</span> : r.current_text ?? "—") },
         { k: "ref", h: "기준", num: true, r: (r) => r.reference_text ?? "—" },
-        { k: "ok", h: "지금", r: (r) => (r.missing ? <Pill s="판단 불가" /> : r.role === "invalidate" ? (r.satisfied_now ? <span className="bad-text">⚠ 무효 발생</span> : <span className="muted">해당 없음</span>) : r.satisfied_now ? <span className="ok-text">✓ 충족</span> : <span className="muted">✗ 미충족</span>) },
+        { k: "ok", h: "지금", r: (r) => (r.missing ? <Pill s="판단 불가" /> : r.role === "invalidate" ? (r.satisfied_now ? <span className="bad-text">■ 무효 발생</span> : <span className="muted">해당 없음</span>) : r.satisfied_now ? <span className="ok-text">✓ 충족</span> : <span className="muted">✗ 미충족</span>) },
         { k: "first", h: "처음 충족", r: (r) => r.first_satisfied_kst?.slice(11, 16) || "—" },
       ]} rows={ev.conditions || []} />
       {ev.remaining?.length > 0 && <div className="small">남은 조건: {ev.remaining.join(" · ")}</div>}
@@ -33,94 +33,158 @@ export function EvalView({ ev }: { ev: any }) {
   );
 }
 
+const DEF_F = { min_value_rank: 15, min_rel_volume: 2.0, min_rel_strength: 1.0, kinds: "stock" };
+type View = { f: typeof DEF_F; tab: "cand" | "not" | "ex" | "hist"; quick: string };
+
 export function Symbol() {
-  const { sel, set, go, timeParams } = useSel();
-  const [tab, setTab] = useState<"cand" | "not" | "ex" | "hist">("cand");
-  const [f, setF] = useState({ min_value_rank: 15, min_rel_volume: 2.0, min_rel_strength: 1.0, kinds: "stock" });
+  const { sel, set, go, timeParams, backRow } = useSel();
+  const [view, setView] = useViewState<View>("symbol", { f: DEF_F, tab: "cand", quick: "" });
+  const { f, tab, quick } = view;
   const disc = useTimed<any>("/api/discovery", f);
   const sid = sel.sid || "builtin:orb_story";
   const sq = useTimed<any>(sel.symbol ? `/api/symbols/${sel.symbol}` : null, { sid, version: sel.v });
   const strategies = useApi<any[]>("/api/strategies");
-  const [msg, setMsg] = useState<string>("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const D = disc.data;
+  useScrollMemory("symbol", !!D);
+  useEffect(() => setMsg(null), [sel.symbol, sid]);
+  useEffect(() => {
+    if (backRow && backRow !== sel.symbol) set({ symbol: backRow }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backRow]);
 
   async function watch() {
     try {
       const r = await api<any>("/api/watch", { method: "POST", body: { sid, version: sel.v, symbol: sel.symbol, date: sq.env?.context.date } });
-      setMsg(r.data.existing ? "이미 관찰 중입니다" : "관찰 목록에 추가했습니다");
+      const d = r.data;
+      setMsg({ ok: true, text: d.existing ? `이미 관찰 중입니다: ${d.strategy_name} v${d.version} (${d.date})` : `관찰 등록: ${S.symbol.name} · ${d.strategy_name} v${d.version} · ${d.date}` });
+      sq.reload();
     } catch (e: any) {
-      setMsg(`추가 실패: ${e.message}`);
+      setMsg({ ok: false, text: `등록 실패: ${e.message}` });
     }
   }
   async function snapshot() {
     const qs2 = new URLSearchParams({ ...(timeParams as any), ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, String(v)])) });
     const r = await api<any>(`/api/discovery/snapshot?${qs2}`, { method: "POST" });
-    setMsg(`후보 스냅숏 #${r.data.snap_id} 저장 (${r.data.new ? "새로 저장" : "같은 입력 재현 확인"}, 해시 ${r.data.payload_hash})`);
+    setMsg({ ok: true, text: `후보 스냅숏 #${r.data.snap_id} 저장 (${r.data.new ? "새로 저장" : "같은 입력 재현 확인"})` });
   }
+  const setF = (nf: typeof DEF_F) => setView({ ...view, f: nf });
+  const changed = JSON.stringify(f) !== JSON.stringify(DEF_F) || !!quick;
+  const qset: Set<string> | null = quick && D?.quick?.[quick] ? new Set(D.quick[quick].symbols) : null;
+  const filt = (rows: any[]) => (qset ? rows.filter((r) => qset.has(r.symbol)) : rows);
 
   const S = sq.data;
+  const st = S?.strategy;
+  const ds = S?.discovery;
   return (
     <div className="grid g-side-left wide-side">
       <div className="col side">
-        <Card title="종목 발굴" sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지 · 필터 ${D.filter_hash}` : ""}
-          right={<button className="ghost" onClick={snapshot}>후보 저장</button>}>
-          <div className="filters">
-            <label>거래대금 순위 이내 <input type="number" min={1} max={40} value={f.min_value_rank} onChange={(e) => setF({ ...f, min_value_rank: Number(e.target.value) })} /></label>
-            <label>최근 15분 상대 거래량 ≥ <input type="number" step={0.1} value={f.min_rel_volume} onChange={(e) => setF({ ...f, min_rel_volume: Number(e.target.value) })} /></label>
-            <label>시장 대비(%p) ≥ <input type="number" step={0.5} value={f.min_rel_strength} onChange={(e) => setF({ ...f, min_rel_strength: Number(e.target.value) })} /></label>
-            <label>유형
-              <select value={f.kinds} onChange={(e) => setF({ ...f, kinds: e.target.value })}>
-                <option value="stock">보통주만</option>
-                <option value="stock,etf,preferred,spac">보통주+ETF·우선주·스팩</option>
-                <option value="stock,unclassified">보통주+미분류</option>
-              </select>
-            </label>
+        <Card title="종목 발굴" sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
+          right={<button className="ghost small-btn" onClick={snapshot}>후보 저장</button>}>
+          <StaleBar on={disc.stale} />
+          {D?.quick && (
+            <div className="chips" role="group" aria-label="빠른 필터">
+              {Object.entries(D.quick).map(([k, q]: [string, any]) => (
+                <button key={k} className={`chip ${quick === k ? "on" : ""}`} aria-pressed={quick === k} disabled={!q.available}
+                  title={q.available ? q.formula : q.reason} onClick={() => setView({ ...view, quick: quick === k ? "" : k })}>
+                  {q.label}{q.available ? ` ${q.symbols.length}` : " (자료 없음)"}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="small muted" style={{ margin: "6px 0" }}>
+            적용 조건: 거래대금 {f.min_value_rank}위 이내 · 15분 상대 거래량 ≥ {f.min_rel_volume}배 · 시장 대비 ≥ {f.min_rel_strength}%p · {f.kinds === "stock" ? "보통주만" : f.kinds}
+            {quick && D?.quick?.[quick] && <> · 빠른 필터 <b>{D.quick[quick].label}</b>({D.quick[quick].formula})</>}
+            {changed && <> <button className="link" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>초기화</button></>}
           </div>
-          {disc.error && <ErrorBox error={disc.error} what="발굴" />}
+          <details className="more">
+            <summary>상세 필터(종목 유형·수치)</summary>
+            <div className="filters">
+              <label>거래대금 순위 이내 <input type="number" min={1} max={40} value={f.min_value_rank} onChange={(e) => setF({ ...f, min_value_rank: Number(e.target.value) })} /></label>
+              <label>최근 15분 상대 거래량 ≥ <input type="number" step={0.1} value={f.min_rel_volume} onChange={(e) => setF({ ...f, min_rel_volume: Number(e.target.value) })} /></label>
+              <label>시장 대비(%p) ≥ <input type="number" step={0.5} value={f.min_rel_strength} onChange={(e) => setF({ ...f, min_rel_strength: Number(e.target.value) })} /></label>
+              <label>종목 유형
+                <select value={f.kinds} onChange={(e) => setF({ ...f, kinds: e.target.value })}>
+                  <option value="stock">보통주만</option>
+                  <option value="stock,etf,preferred,spac">보통주+ETF·우선주·스팩</option>
+                  <option value="stock,unclassified">보통주+미분류</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          {disc.error && <ErrorBox error={disc.error} what="발굴" onRetry={disc.reload} />}
           {D && (
             <>
               <div className="highlights small">
-                {D.highlights.top_gain && <div>상승률 1위: <a onClick={() => set({ symbol: D.highlights.top_gain.symbol })}>{D.highlights.top_gain.name}</a> {fmt.pct(D.highlights.top_gain.change_pct)} <span className="muted">— {D.highlights.top_gain.why}</span></div>}
-                {D.highlights.top_value && <div>거래대금 1위: <a onClick={() => set({ symbol: D.highlights.top_value.symbol })}>{D.highlights.top_value.name}</a> {fmt.big(D.highlights.top_value.value_cum)} <span className="muted">— {D.highlights.top_value.why}</span></div>}
-                {D.highlights.first_movers?.length > 0 && <div>먼저 움직인 종목: {D.highlights.first_movers.map((x: any) => x.name).join(", ")}</div>}
+                {D.highlights.top_gain && <div>상승률 1위: <button className="link" onClick={() => set({ symbol: D.highlights.top_gain.symbol })}>{D.highlights.top_gain.name}</button> {fmt.pct(D.highlights.top_gain.change_pct)} <span className="muted">— {D.highlights.top_gain.why}</span></div>}
+                {D.highlights.top_value && <div>거래대금 1위: <button className="link" onClick={() => set({ symbol: D.highlights.top_value.symbol })}>{D.highlights.top_value.name}</button> {fmt.big(D.highlights.top_value.value_cum)} <span className="muted">— {D.highlights.top_value.why}</span></div>}
+                {D.highlights.first_movers?.length > 0 && <div>먼저 움직인 종목: {D.highlights.first_movers.map((x: any) => `${x.name}(${x.at})`).join(", ")}</div>}
               </div>
-              <Tabs value={tab} onChange={setTab} options={[["cand", `후보 ${D.candidates.length}`], ["not", `미선정 ${D.not_selected.length}`], ["ex", `제외 ${D.excluded.length}`], ["hist", `이력 ${D.history.length}`]]} />
-              {tab === "cand" && (D.candidates.length ? <CandTable rows={D.candidates} sel={sel.symbol} onPick={(s) => set({ symbol: s })} /> : <Empty>조건을 만족하는 후보가 없습니다</Empty>)}
-              {tab === "not" && <CandTable rows={D.not_selected} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
-              {tab === "ex" && <Table cols={[{ k: "name", h: "종목" }, { k: "kind", h: "유형" }, { k: "reason", h: "제외 이유" }]} rows={D.excluded} />}
-              {tab === "hist" && <Table cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "action", h: "변화", r: (r) => <Pill s={r.action} /> }, { k: "r", h: "이유", r: (r) => (r.reasons || []).join(" · ") }]} rows={D.history} />}
+              <Tabs value={tab} onChange={(t) => setView({ ...view, tab: t })} options={[["cand", `후보 ${filt(D.candidates).length}`], ["not", `미선정 ${filt(D.not_selected).length}`], ["ex", `제외 ${D.excluded.length}`], ["hist", `이력 ${D.history.length}`]]} />
+              {tab === "cand" && (filt(D.candidates).length ? <CandTable rows={filt(D.candidates)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />
+                : <Empty action={changed && <button className="ghost" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>필터 초기화</button>}>조건을 만족하는 후보가 없습니다</Empty>)}
+              {tab === "not" && <CandTable rows={filt(D.not_selected)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
+              {tab === "ex" && <Table caption="제외 종목" cols={[{ k: "name", h: "종목" }, { k: "kind", h: "유형" }, { k: "reason", h: "제외 이유" }]} rows={D.excluded} />}
+              {tab === "hist" && <Table caption="편입·탈락 이력" rowKey={(r) => r.t + r.symbol} onRow={(r) => set({ symbol: r.symbol })} cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "action", h: "변화", r: (r) => <Pill s={r.action} /> }, { k: "r", h: "그때의 이유", r: (r) => <span className="small">{(r.reasons || []).join(" · ")}</span> }]} rows={D.history} />}
             </>
           )}
         </Card>
       </div>
       <div className="col">
-        {!sel.symbol && <Card title="종목"><Empty>왼쪽 후보나 테마 화면에서 종목을 고르세요</Empty></Card>}
-        {sq.error && <ErrorBox error={sq.error} what="종목" />}
+        {!sel.symbol && <Card title="종목"><Empty>왼쪽 후보나 테마 화면에서 종목을 고르세요.</Empty></Card>}
+        {sq.error && <ErrorBox error={sq.error} what="종목" onRetry={sq.reload} />}
         {sel.symbol && !S && !sq.error && <Loading />}
         {S && (
           <>
-            <Card title={<>{S.symbol.name} <span className="muted small">{S.symbol.symbol} · {S.symbol.market} · {S.symbol.kind}</span></>}
+            <StaleBar on={sq.stale} />
+            <Card className="hero" title={<>{S.symbol.name} <span className="muted small">{S.symbol.market} · {S.symbol.kind === "stock" ? "보통주" : S.symbol.kind}</span></>}
               right={<Pill s={S.data_state.state} title={S.data_state.reason} />}>
+              {ds && (
+                <div className="found">
+                  {ds.origin === "발굴" ? (
+                    <>
+                      <p className="lede">{ds.first_found.t}에 후보로 처음 발견됐습니다{ds.status && ds.status !== "편입" ? ` · 최근 변화: ${ds.status}` : ""}.</p>
+                      <div className="small"><b>발견 당시 근거</b>({ds.first_found.note}): {ds.first_found.reasons.join(" · ")}</div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="lede"><span className="tag">직접 선택</span> 발굴 목록에 오른 적 없이 직접 고른 종목입니다.</p>
+                      <div className="small muted">{ds.origin_note}</div>
+                    </>
+                  )}
+                  {ds.now && <div className="small" style={{ marginTop: 6 }}><b>지금({ds.now.t})</b>: 등락 <span className={signClass(ds.now.inputs.change_pct)}>{fmt.pct(ds.now.inputs.change_pct)}</span> · {ds.now.reasons.join(" · ")}</div>}
+                  {ds.drop_conditions.length > 0 && (
+                    <div className="small" style={{ marginTop: 6 }}>
+                      <b>{ds.now?.candidate ? "이 조건 중 하나라도 깨지면 후보에서 빠집니다" : "후보가 되려면 아직 부족한 조건"}</b>
+                      <ul className="plain">{ds.drop_conditions.map((c: any, i: number) => <li key={i} className={c.ok ? "" : "warn-text"}>{c.ok ? "✓" : "✗"} {c.cond} — {c.now}</li>)}</ul>
+                    </div>
+                  )}
+                </div>
+              )}
               <KV items={[
-                ["테마", S.themes.length ? S.themes.map((t: any) => <a key={t.theme_id} onClick={() => go("/theme", { theme: t.theme_id })}>{t.name} </a>) : "테마 없음"],
+                ["테마", S.themes.length ? S.themes.map((t: any) => <button key={t.theme_id} className="link" onClick={() => go("/theme", { theme: t.theme_id })}>{t.name}&nbsp;</button>) : "테마 없음"],
                 ["상장", `${S.symbol.listed_date}${S.symbol.delisted_date ? ` · 폐지 ${S.symbol.delisted_date}` : ""}${S.listed ? "" : " (기준일에 존재하지 않음)"}`],
                 ["자료 상태", `${S.data_state.state}${S.data_state.reason ? ` — ${S.data_state.reason}` : ""}`],
               ]} />
               <div className="actions">
-                <button onClick={watch} disabled={!S.listed}>관찰 추가</button>
-                <button className="ghost" onClick={() => go("/story")}>이야기 차트</button>
-                <button className="ghost" onClick={() => go("/lab", { sid })}>연구소에서 수정</button>
-                <button className="ghost" onClick={() => go("/experiment", { sid })}>가상 실험</button>
-                {msg && <span className="small">{msg}</span>}
+                <label className="small">기법
+                  <select aria-label="전략 선택" value={sid} onChange={(e) => set({ sid: e.target.value, v: undefined })}>
+                    {(strategies.data || []).map((s: any) => <option key={s.strategy_id} value={s.strategy_id}>{s.name} (v{s.latest})</option>)}
+                  </select>
+                </label>
+                <button className="primary" onClick={watch} disabled={!S.listed}>관찰 등록 · {st?.name} v{st?.version}</button>
+                <button className="ghost" onClick={() => go("/story", {}, { from: "종목" })}>이야기 차트</button>
+                <button className="ghost" onClick={() => go("/experiment", { sid, v: String(st?.version) }, { from: "종목" })}>과거 사례(가상 실험)</button>
+                <button className="ghost" onClick={() => go("/lab", { sid }, { from: "종목" })}>연구소에서 수정</button>
               </div>
+              {msg && <div className={msg.ok ? "note ok-text" : "errorbox"} role="status">{msg.text}</div>}
+              {S.watches?.length > 0 && (
+                <div className="note small">이미 관찰 중({S.watches[0].date}): {S.watches.map((w: any) => `${w.strategy_name} v${w.version}`).join(" · ")}{" "}
+                  <button className="link" onClick={() => go("/watch", {}, { from: "종목" })}>관찰 목록 보기</button></div>
+              )}
             </Card>
-            <Card title="기법으로 보기" sub="완성 봉 기준. 진행 정도는 수익 확률이 아닙니다"
-              right={
-                <select aria-label="전략 선택" value={sid} onChange={(e) => set({ sid: e.target.value, v: undefined })}>
-                  {(strategies.data || []).map((s: any) => <option key={s.strategy_id} value={s.strategy_id}>{s.name} (v{s.latest}, {s.label})</option>)}
-                </select>
-              }>
-              <div className="small muted">전략 {S.strategy.name} v{S.strategy.version} · <Pill s={S.strategy.label} /></div>
+            <Card title="기법으로 보기" sub="완성 봉 기준. 진행 정도는 수익 확률이 아닙니다">
+              <div className="small muted">{st?.name} v{st?.version} · <Pill s={st?.label} /></div>
               <EvalView ev={S.evaluation} />
             </Card>
           </>
@@ -132,8 +196,8 @@ export function Symbol() {
 
 function CandTable({ rows, sel, onPick }: { rows: any[]; sel?: string; onPick: (s: string) => void }) {
   return (
-    <Table rowKey={(r) => r.symbol} selected={sel} onRow={(r) => onPick(r.symbol)} cols={[
-      { k: "name", h: "종목", r: (r) => <><b>{r.name}</b>{r.history_status && <> <Pill s={r.history_status} /></>}</> },
+    <Table caption="후보 종목" rowKey={(r) => r.symbol} selected={sel} onRow={(r) => onPick(r.symbol)} rowLabel={(r) => `${r.name} 선택`} cols={[
+      { k: "name", h: "종목", r: (r) => <>{r.name}{r.history_status && <> <Pill s={r.history_status} /></>}</> },
       { k: "c", h: "등락", num: true, r: (r) => <span className={signClass(r.inputs.change_pct)}>{fmt.pct(r.inputs.change_pct)}</span> },
       { k: "rank", h: "대금순위", num: true, r: (r) => r.inputs.value_rank ?? "—" },
       { k: "rv", h: "15분 거래", num: true, r: (r) => fmt.x(r.inputs.rel_volume_15m) },

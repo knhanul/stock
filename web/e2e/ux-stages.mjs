@@ -116,3 +116,145 @@ S("UX-02", async ({ page, BASE, check, shot, url, get }) => {
   check("현재로 복귀", !url().searchParams.get("mode"));
   check("기존 순위표·정렬 유지", (await page.getByLabel("테마 정렬").count()) === 1 && (await page.locator("table caption", { hasText: "테마 순위" }).count()) === 1);
 });
+
+// ------------------------------------------------------------------ UX-03
+S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
+  const WL = () => page.locator("table.tbl:has(caption:text-is('관찰 목록'))");
+  const clock = (t) => post("/api/clock", { action: "set", t });
+  await post("/api/feed", { scenario: "normal" });
+  await clock("09:15");
+  // 관찰 0개
+  const before = await get("/api/monitor");
+  for (const w of before.data.items) await fetch(BASE + `/api/watch/${w.watch_id}`, { method: "DELETE" });
+  await page.goto(BASE + "/watch");
+  await page.getByText("관찰 중인 종목이 없습니다").waitFor();
+  check("관찰 0개: 빈 안내와 다음 행동(종목 발굴로 가기)", await page.getByRole("button", { name: "종목 발굴로 가기" }).isVisible());
+  // 종목: 직접 선택 / 발견 이야기
+  await clock("10:30");
+  await page.goto(BASE + "/symbol?symbol=900402&sid=builtin%3Aorb5&v=1");
+  await page.getByRole("button", { name: /관찰 등록 ·/ }).waitFor();
+  await page.locator(".found").waitFor();
+  const hero = await page.locator(".found").innerText();
+  const disc = await get("/api/discovery");
+  const quickOn = Object.entries(disc.data.quick).filter(([, q]) => q.available);
+  check("발견 이력 없는 종목은 '직접 선택'", hero.includes("직접 선택"), hero.slice(0, 80));
+  // 빠른 필터: 개수 표시, 비활성 사유
+  const chipTxt = await page.locator(".chips").first().innerText();
+  const disabled = await page.locator(".chips .chip:disabled").count();
+  check("빠른 필터 5개 + 계산 불가 1개 비활성", quickOn.length === 5 && disabled === 1 && chipTxt.includes("거래대금"), chipTxt.replace(/\n/g, " "));
+  await page.locator(".chips .chip", { hasText: "상승 확산" }).click();
+  await page.waitForTimeout(200);
+  const nRows1 = await page.locator("table.tbl tbody tr").first().locator("..").locator("tr").count();
+  await page.locator("nav.nav a", { hasText: "실시간 관찰" }).click();
+  await page.waitForURL(/\/watch/);
+  await page.goBack();
+  await page.getByRole("button", { name: /관찰 등록 ·/ }).waitFor();
+  const pressed = await page.locator(".chips .chip[aria-pressed=true]").innerText().catch(() => "");
+  const nRows2 = await page.locator("table.tbl tbody tr").first().locator("..").locator("tr").count();
+  check("빠른 필터·목록이 다른 화면 다녀와도 복원", pressed.includes("상승 확산") && nRows1 === nRows2, `${pressed} ${nRows1}/${nRows2}`);
+  // 발굴된 종목의 발견 이야기
+  const sym = disc.data.candidates[0]?.symbol;
+  if (sym) {
+    await page.goto(BASE + `/symbol?symbol=${sym}&sid=builtin%3Aorb5&v=1`);
+    await page.getByRole("button", { name: /관찰 등록 ·/ }).waitFor();
+    await page.locator(".found").waitFor();
+    const h = await page.locator(".found").innerText();
+    check("발굴 종목: 처음 발견 시각·그때 근거·지금·탈락 조건", /처음 발견/.test(h) && /탈락|무효/.test(h), h.slice(0, 120).replace(/\n/g, " "));
+  }
+  // 관찰 등록 → 등록 표시
+  await clock("09:15");
+  await page.goto(BASE + "/symbol?symbol=900402&sid=builtin%3Aorb5&v=1");
+  await page.getByRole("button", { name: /관찰 등록 ·/ }).click();
+  await page.getByText(/관찰 등록:|이미 관찰 중/).first().waitFor();
+  await page.reload();
+  await page.getByText("이미 관찰 중").first().waitFor({ timeout: 5000 }).catch(() => {});
+  check("등록 후 '이미 관찰 중' 표시", (await page.getByText("이미 관찰 중").count()) > 0);
+  // 같은 종목 다른 전략
+  await post("/api/watch", { symbol: "900402", sid: "builtin:orb_story", version: 1 });
+  await clock("09:20");
+  await page.goto(BASE + "/watch");
+  await WL().waitFor();
+  const rows = await WL().locator("tbody tr").count();
+  check("같은 종목 다른 전략 2행", rows === 2, String(rows));
+  await shot("ux03-watch-0920");
+  // 요약 합계 = 전체, 근접·충족 같이 보임
+  const chips = await page.locator("[aria-label='관찰 상태 필터'] .chip").allInnerTexts();
+  const num = (s) => Number((s.match(/(\d+)\s*$/) || [0, 0])[1]);
+  const total = num(chips[0]);
+  const parts = chips.slice(1).reduce((a, s) => a + num(s), 0);
+  check("요약: 칸 합 = 전체(한 관찰은 한 칸)", total === 2 && parts === total && chips.some((c) => c.startsWith("근접") && num(c) === 1) && chips.some((c) => c.startsWith("충족") && num(c) === 1), chips.join(" / "));
+  await page.locator("summary", { hasText: "집계 기준" }).click();
+  check("집계 기준(우선순위·근접 정의) 설명", (await page.getByText(/우선순위/).count()) > 0 && (await page.getByText(/추정하지 않음/).count()) > 0);
+  // 필터
+  await page.locator("[aria-label='관찰 상태 필터'] .chip", { hasText: "근접" }).click();
+  const fr = await WL().locator("tbody tr").innerText();
+  check("근접 필터: 형성 중 행만", fr.includes("형성 중") && (await WL().locator("tbody tr").count()) === 1, fr.replace(/\s+/g, " ").slice(0, 100));
+  // 목록 열: 기법·진행·상태·남은 조건·변화 시각
+  const head = await WL().locator("thead").innerText();
+  check("목록 열(종목·기법·상태·진행·남은 조건·변화 시각)", ["종목", "기법", "상태", "진행", "남은 조건", "변화 시각"].every((h) => head.includes(h)), head.replace(/\s+/g, " "));
+  await page.locator("[aria-label='관찰 상태 필터'] .chip", { hasText: "전체" }).click();
+  // 상세: 조건표·상태 이력·이 관찰의 알림·차트
+  await WL().locator("tbody tr", { hasText: "결과 추적" }).locator(".rowlink").click();
+  const det = page.locator(".side .card").first();
+  await det.locator("svg").first().waitFor();
+  const dt = await det.innerText();
+  check("상세: 차트·조건표·상태 이력·이 관찰의 알림", /상태 이력/.test(dt) && /이 관찰의 알림/.test(dt) && (await det.locator("svg").count()) > 0 && (await det.locator("table").count()) > 0, dt.slice(0, 80).replace(/\n/g, " "));
+  // 알림 → 그 날짜·시각으로 이동
+  await det.getByRole("button", { name: /시각으로 이동/ }).first().click();
+  await page.waitForFunction(() => new URL(location.href).searchParams.get("mode") === "fixed");
+  check("알림 누르면 그 날짜·시각(고정 조회)으로 이동", url().searchParams.get("date") === "2026-12-17" && /^09:/.test(url().searchParams.get("t") || ""), url().search);
+  await page.goBack();
+  await page.waitForFunction(() => !new URL(location.href).searchParams.get("mode"));
+  // 이야기 차트로 이동 후 돌아오면 같은 행 선택
+  await WL().locator("tbody tr", { hasText: "형성 중" }).locator(".rowlink").click();
+  const wid = await WL().locator("tbody tr[aria-selected=true]").innerText();
+  await page.locator(".side .card").first().getByRole("button", { name: "이야기 차트" }).click();
+  await page.waitForURL(/\/story/);
+  check("이야기 차트로 같은 종목·전략 전달", url().searchParams.get("sid") === "builtin:orb_story" && url().searchParams.get("symbol") === "900402", url().search);
+  await page.getByRole("button", { name: /돌아가기/ }).first().click();
+  await page.waitForURL(/\/watch/);
+  await WL().waitFor();
+  const back = await WL().locator("tbody tr[aria-selected=true]").innerText().catch(() => "");
+  check("돌아오면 원래 관찰 행 다시 선택", back && back === wid, back.replace(/\s+/g, " ").slice(0, 60));
+  // 해제 확인 → 되돌리기
+  await page.locator(".side .card").first().getByRole("button", { name: "관찰 해제" }).click();
+  await page.locator(".side .card").first().getByRole("button", { name: "해제", exact: true }).click();
+  await page.getByText(/관찰을 해제했습니다/).waitFor();
+  const afterDel = await WL().locator("tbody tr").count();
+  await page.getByRole("button", { name: "되돌리기" }).click();
+  await page.getByText(/되살렸습니다/).waitFor();
+  await page.waitForTimeout(300);
+  check("관찰 해제는 확인 후, 되돌리기로 복원", afterDel === 1 && (await WL().locator("tbody tr").count()) === 2);
+  // 새로고침 없이 새 알림: 시계를 09:30으로 → 5초 갱신에서 orb_story 충족 알림(09:23)
+  await clock("09:30");
+  await page.locator(".badge-new").first().waitFor({ timeout: 12000 }).catch(() => {});
+  const live = await page.locator("[aria-live=polite]").innerText();
+  check("새로고침 없이 새 알림 표시(읽던 행 유지)", (await page.locator(".badge-new").count()) > 0 && live.includes("새 알림") && (await WL().locator("tbody tr[aria-selected=true]").count()) === 1, live);
+  // 지연 중 새 충족 알림 없음
+  const fulfilled = async () => (await get("/api/alerts")).data.alerts.filter((a) => a.state === "충족").length;
+  const nAlerts = await fulfilled();
+  const meta0 = await get("/api/meta");
+  const other = Object.entries(meta0.data.symbols).find(([k, s]) => s.kind === "stock" && k !== "900402")[0];
+  await post("/api/watch", { symbol: other, sid: "builtin:orb5", version: 1 });
+  await post("/api/feed", { scenario: "delayed", delay_s: 900 });
+  await clock("09:40");
+  await page.waitForTimeout(6000);
+  const chips2 = await page.locator("[aria-label='관찰 상태 필터'] .chip").allInnerTexts();
+  const nAlerts2 = await fulfilled();
+  const delayed = chips2.find((c) => c.startsWith("지연"));
+  check("지연 중: 지연 칸에 모이고 새 충족 알림 없음", num(delayed || "") === 3 && nAlerts2 === nAlerts, `${chips2.join(" / ")} 알림 ${nAlerts}→${nAlerts2}`);
+  await shot("ux03-watch-delayed");
+  await post("/api/feed", { scenario: "normal" });
+  // 관찰 12개
+  const meta = await get("/api/meta");
+  const stocks = Object.entries(meta.data.symbols).filter(([, s]) => s.kind === "stock").map(([k]) => k);
+  for (const s of stocks.slice(0, 12)) await post("/api/watch", { symbol: s, sid: "builtin:orb5", version: 1 });
+  await page.reload();
+  await WL().waitFor();
+  const t0 = Date.now();
+  const c12 = await WL().locator("tbody tr").count();
+  const chips3 = await page.locator("[aria-label='관찰 상태 필터'] .chip").allInnerTexts();
+  check("관찰 12개 이상: 목록·요약 합계 일치", c12 >= 12 && num(chips3[0]) === c12 && chips3.slice(1).reduce((a, s) => a + num(s), 0) === c12, `${c12}행 ${Date.now() - t0}ms ${chips3.join(" / ")}`);
+  await shot("ux03-watch-12");
+  await clock("10:30");
+});
