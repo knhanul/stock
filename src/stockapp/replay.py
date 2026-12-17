@@ -156,7 +156,8 @@ class TruncatedRepo(Repo):
     """기준 시각 이후 봉을 지운 저장소 보기(실시간 기록 흉내). 같은 DB를 읽지만 미래 봉은 None."""
 
     def __init__(self, base: Repo, date: str, as_of: int) -> None:
-        super().__init__(base.db, live_date=base.live_date, bar_latency_s=base.bar_latency_s, seed=base.seed)
+        super().__init__(base.db, live_date=base.live_date, bar_latency_s=base.bar_latency_s, seed=base.seed, origin=base.origin,
+                         today=base._today)
         self._base, self._date, self._as_of = base, date, as_of
         self._meta_cache = base._meta_cache
         self.data_version = base.data_version

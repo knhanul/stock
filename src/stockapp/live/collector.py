@@ -1,0 +1,434 @@
+"""장중 상시 수집 워커(`stockapp collect`).
+
+흐름(거래일 하루):
+  1) 구독 대상 = 거래대금 상위 N(ka10032) ∪ 관찰 목록 종목(최대 190+관찰, 키움 세션당 200종목 한도 안)
+  2) 시작이 장중이면 지금까지의 분봉을 REST(ka10080, 실패 시 한투 FHKST03010200)로 먼저 채운다
+  3) WebSocket 0B(체결)를 받아 1분봉으로 모으고, 분이 바뀐 뒤 grace 초가 지나면 직전 분봉을 확정 저장(src=kiwoom_ws)
+  4) 매분 지수 분봉(ka20005)을 갱신, live_universe_refresh_s 마다 순위로 구독 대상을 넓힌다
+  5) 연결이 끊기면 지수 백오프(1→2→4…최대 live_reconnect_max_s)로 무기한 재접속하고, 끊긴 구간을 feed_gaps 에 남긴 뒤 REST로 보완
+  6) 구독 직후·재접속 직후처럼 일부만 받은 분은 WebSocket 봉을 쓰지 않고 REST 봉으로 채운다(부분 봉 저장 금지)
+장 마감 후에는 남은 분봉을 모두 저장하고 다음 거래일까지 쉰다. 비밀값은 로그에 남기지 않는다.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import time
+from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import Any, Callable
+
+from stockp0.clock import Clock
+from stockp0.market_calendar import load_holidays
+from stockp0.models import MarketEvent
+from stockp0.providers.base import ProviderError
+from stockp0.ratelimit import RetryPolicy
+from stockp0.realtime import ConnectionLost, RealtimeSession
+
+from ..db import Database
+from ..timeutil import KST, MINUTES, day_open_ts, minute_index
+from .source import LiveSource
+from .store import HotStore
+
+log = logging.getLogger("stockapp.collect")
+WS_SYMBOL_LIMIT = 200  # 키움 이용안내: 세션당 200종목(0차 evidence, 미실측)
+
+
+class MinuteAggregator:
+    """체결 이벤트 → 종목별 1분봉. 거래대금은 체결가×수량 합(정확값). 늦게 온 체결은 '다시 받기' 대상으로 넘긴다."""
+
+    def __init__(self, date: str) -> None:
+        self.date = date
+        self.base = day_open_ts(date)
+        self.bars: dict[tuple[str, int], list[int]] = {}
+        self.flushed_upto = 0            # 이 분 미만은 저장 끝
+        self.partial: set[tuple[str, int]] = set()
+        self.late: set[tuple[str, int]] = set()
+        self.events = 0
+        self.last_event_wall: float | None = None
+
+    def minute_of(self, ev: MarketEvent) -> int | None:
+        st = ev.source_time
+        if st and len(st) >= 6 and st[:6].isdigit():
+            hh, mm, ss = int(st[:2]), int(st[2:4]), int(st[4:6])
+            ts = self.base + (hh - 9) * 3600 + mm * 60 + ss
+        else:
+            ts = ev.recv_wall_ns / 1e9
+        if ts < self.base - 600 or ts > self.base + MINUTES * 60 + 600:
+            return None
+        return max(0, minute_index(ts, self.date))
+
+    def add(self, ev: MarketEvent) -> None:
+        if ev.event_type != "trade" or not ev.price or not ev.qty or "stale" in ev.flags:
+            return
+        m = self.minute_of(ev)
+        if m is None:
+            return
+        self.events += 1
+        self.last_event_wall = ev.recv_wall_ns / 1e9
+        if m < self.flushed_upto:
+            self.late.add((ev.symbol, m))
+            return
+        p, q = int(ev.price), abs(int(ev.qty))
+        b = self.bars.get((ev.symbol, m))
+        if b is None:
+            self.bars[(ev.symbol, m)] = [p, p, p, p, q, p * q]
+        else:
+            b[1], b[2], b[3], b[4], b[5] = max(b[1], p), min(b[2], p), p, b[4] + q, b[5] + p * q
+
+    def mark_partial(self, symbols, m: int) -> None:
+        for s in symbols:
+            self.partial.add((s, m))
+
+    def flush(self, upto: int) -> tuple[dict[str, list[tuple]], dict[str, set[int]]]:
+        """upto 미만 분을 꺼낸다. 반환 (종목별 완성 봉, 종목별 REST 로 다시 받을 분)."""
+        done: dict[str, list[tuple]] = defaultdict(list)
+        refetch: dict[str, set[int]] = defaultdict(set)
+        for (s, m) in [k for k in self.bars if k[1] < upto]:
+            o, h, l, c, v, val = self.bars.pop((s, m))
+            if (s, m) in self.partial:
+                refetch[s].add(m)
+            else:
+                done[s].append((m, o, h, l, c, v, val))
+        for (s, m) in [k for k in self.partial if k[1] < upto]:
+            self.partial.discard((s, m))
+            refetch[s].add(m)
+        for (s, m) in list(self.late):
+            refetch[s].add(m)
+        self.late.clear()
+        self.flushed_upto = max(self.flushed_upto, upto)
+        return done, refetch
+
+
+class Collector:
+    def __init__(self, settings, db: Database, source: LiveSource, *, clock: Clock | None = None,
+                 holidays: set[str] | None = None, stop: Callable[[], bool] | None = None,
+                 session_factory: Callable[..., RealtimeSession] | None = None) -> None:
+        self.s = settings
+        self.db = db
+        self.store = HotStore(db)
+        self.src = source
+        self.clock = clock or source.clock
+        self.holidays = holidays if holidays is not None else (
+            load_holidays(os.environ.get("STOCKAPP_HOLIDAYS_FILE")) or load_holidays())
+        self._stop = stop or (lambda: False)
+        self._session_factory = session_factory or RealtimeSession
+        self.universe: list[str] = []
+        self.refetch: dict[str, set[int]] = defaultdict(set)
+        self.reconnects = 0
+        self.gaps = 0
+        self.ws_state = "idle"
+        self.errors: list[str] = []
+        self._last_heartbeat = 0.0
+        self.date: str | None = None
+        self.agg: MinuteAggregator | None = None
+
+    # ---------------------------------------------------------------- 시각
+    def now(self) -> float:
+        return self.clock.wall_ns() / 1e9
+
+    def now_kst(self) -> datetime:
+        return datetime.fromtimestamp(self.now(), tz=KST)
+
+    def is_trading_day(self, date: str) -> bool:
+        if self.db.scalar("SELECT COUNT(*) FROM trading_days WHERE date=?", (date,)):
+            return True
+        d = datetime.strptime(date, "%Y-%m-%d")
+        if d.weekday() >= 5:
+            return False
+        return not (self.holidays and date in self.holidays)
+
+    def _err(self, msg: str) -> None:
+        log.warning(msg)
+        self.errors = (self.errors + [f"{datetime.now(tz=KST):%H:%M:%S} {msg}"])[-20:]
+
+    def heartbeat(self, state: str, force: bool = False, **extra: Any) -> None:
+        if not force and self.now() - self._last_heartbeat < self.s.live_heartbeat_s:
+            return
+        self._last_heartbeat = self.now()
+        agg = self.agg
+        self.store.set_status(state=state, pid=os.getpid(), date=self.date, ws=self.ws_state, universe=len(self.universe),
+                              reconnects=self.reconnects, gaps=self.gaps, events=agg.events if agg else 0,
+                              last_event_ts=int(agg.last_event_wall) if agg and agg.last_event_wall else None,
+                              refetch_pending=sum(len(v) for v in self.refetch.values()), source=self.src.status().to_dict(),
+                              source_stats=self.src.stats, recent_errors=self.errors[-5:], heartbeat_s=self.s.live_heartbeat_s, **extra)
+
+    # ---------------------------------------------------------------- 상시 실행
+    def run(self, *, once: bool = False) -> dict[str, Any]:
+        """무기한 실행(컨테이너용). once=True 면 오늘 하루(또는 다음 거래일 하나)만 수집하고 끝낸다."""
+        last: dict[str, Any] = {}
+        while not self._stop():
+            nk = self.now_kst()
+            today = nk.date().isoformat()
+            open_ts = day_open_ts(today)
+            close_ts = open_ts + MINUTES * 60
+            if self.is_trading_day(today) and self.now() < close_ts + 120:
+                wait = (open_ts - 60) - self.now()
+                if wait > 0:
+                    self.heartbeat("waiting_open", force=True, next_open=today)
+                    self._sleep(min(wait, 60.0))
+                    continue
+                last = self.run_session(today)
+                if once:
+                    return last
+                continue
+            if once and last:
+                return last
+            nxt = (nk + timedelta(days=1)).replace(hour=8, minute=50, second=0, microsecond=0)
+            self.heartbeat("idle", force=True, next_check=nxt.isoformat(timespec="minutes"))
+            if once and not self.is_trading_day(today):
+                return {"status": "휴장일 또는 주말", "date": today}
+            if once:
+                return {"status": "장 마감 이후", "date": today}
+            self._sleep(min(300.0, max(1.0, nxt.timestamp() - self.now())))
+        self.heartbeat("stopped", force=True)
+        return last
+
+    def _sleep(self, s: float) -> None:
+        end = self.now() + s
+        while self.now() < end and not self._stop():
+            self.clock.sleep(min(1.0, end - self.now()))
+
+    # ---------------------------------------------------------------- 하루 수집
+    def run_session(self, date: str) -> dict[str, Any]:
+        self.date = date
+        self.agg = agg = MinuteAggregator(date)
+        base = day_open_ts(date)
+        close = base + MINUTES * 60
+        if not self.db.scalar("SELECT COUNT(*) FROM trading_days WHERE date=?", (date,)):
+            self.store.ensure_trading_day(date, self.store.last_trading_day_before(date), "collect 가 등록(sync-master 전)")
+        self.heartbeat("starting", force=True)
+        self.universe = self._initial_universe(date)
+        self.store.ensure_placeholder_symbols(self.universe, date)
+        started_m = self._cur_m(date)
+        if started_m > 0:
+            for s in self.universe:
+                self.refetch[s].update(range(0, started_m + 1))
+            self._refresh_index(date)
+        session = None
+        backoff = 1.0
+        disc_from: float | None = None
+        last_index_m = -1
+        last_universe = self.now()
+        while not self._stop() and self.now() < close + self.s.live_bar_grace_s + 60:
+            # --- 연결
+            if session is None or session.stats.gave_up or not session.connected:
+                if session is not None:
+                    disc_from = disc_from or self.now()
+                    try:
+                        session.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    session = None
+                if self.now() < close:
+                    try:
+                        session = self._open_session()
+                        if disc_from is not None:
+                            self._record_gap(date, disc_from, self.now(), "ws_disconnect")
+                            disc_from = None
+                        cm = self._cur_m(date)
+                        if 0 <= cm < MINUTES:
+                            agg.mark_partial(self.universe, cm)
+                        backoff = 1.0
+                    except Exception as e:  # noqa: BLE001
+                        self.ws_state = "reconnecting"
+                        disc_from = disc_from or self.now()
+                        self._err(f"WebSocket 연결 실패({type(e).__name__}): {e}. {backoff:.0f}초 뒤 재시도")
+                        self.reconnects += 1
+                        self.heartbeat("reconnecting", force=True)
+                        self._work(date, budget_s=backoff)  # 기다리는 동안 REST 보완은 계속
+                        backoff = min(self.s.live_reconnect_max_s, backoff * 2)
+                        continue
+            # --- 수신
+            if session is not None:
+                n_before = len(session.stats.reconnects)
+                try:
+                    session.pump_until(self.clock.mono_ns() + int(1e9))
+                except (ConnectionLost, OSError) as e:
+                    self._err(f"수신 중 끊김: {e}")
+                    session.connected = False
+                session.events.clear()  # 이벤트는 집계기로 넘겼으므로 메모리에 쌓지 않는다
+                for rec in session.stats.reconnects[n_before:]:
+                    self.reconnects += 1
+                    now_w, now_m = self.now(), self.clock.mono_ns()
+                    t0 = now_w - (now_m - rec.disconnected_mono_ns) / 1e9
+                    if rec.reconnected_mono_ns is not None:  # 세션 안에서 재접속 성공
+                        self._record_gap(date, t0, now_w, "ws_reconnect")
+                    else:  # 세션이 포기함 → 바깥 재접속 루프가 끊김 구간을 기록
+                        disc_from = disc_from or t0
+                self.ws_state = "connected" if session.connected and not session.stats.gave_up else "reconnecting"
+            else:
+                self._sleep(1.0)
+            # --- 분봉 확정
+            upto = min(MINUTES, minute_index(self.now() - self.s.live_bar_grace_s, date)) if self.now() - self.s.live_bar_grace_s >= base else 0
+            if self.now() >= close + self.s.live_bar_grace_s:
+                upto = MINUTES
+            if upto > agg.flushed_upto:
+                self._flush(date, upto)
+            # --- 지수·구독 대상
+            if upto - 1 > last_index_m and upto > 0:
+                last_index_m = upto - 1
+                self._refresh_index(date)
+            if self.now() - last_universe >= self.s.live_universe_refresh_s and self.now() < close and session is not None:
+                last_universe = self.now()
+                self._grow_universe(session, date)
+            self._work(date, budget_s=0.0)
+            self.heartbeat("collecting")
+        if session is not None:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self.ws_state = "closed"
+        self._flush(date, MINUTES)
+        self._refresh_index(date)
+        self._work(date, budget_s=None)  # 남은 보완 모두
+        res = {"status": "장 마감 수집 종료", "date": date, "universe": len(self.universe), "events": agg.events,
+               "reconnects": self.reconnects, "gaps": self.gaps, "bars": self.db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date=?", (date,)),
+               "source_stats": dict(self.src.stats)}
+        self.heartbeat("closed", force=True, last_session=res)
+        return res
+
+    # ---------------------------------------------------------------- 부품
+    def _cur_m(self, date: str) -> int:
+        return int((self.now() - day_open_ts(date)) // 60)
+
+    def _initial_universe(self, date: str) -> list[str]:
+        top = max(1, min(self.s.live_universe_top_n, WS_SYMBOL_LIMIT - 10))
+        syms: list[str] = []
+        try:
+            syms = [r["symbol"] for r in self.src.ranking(top)]
+        except ProviderError as e:
+            self._err(f"거래대금 순위 조회 실패: {e.safe_message}")
+        if len(syms) < top:  # 장 시작 전 순위가 비면 직전 거래일 거래대금 상위로 시작
+            prev = self.store.last_trading_day_before(date)
+            if prev:
+                for (s,) in self.db.rows("SELECT symbol FROM bars_1m WHERE date=? GROUP BY symbol ORDER BY SUM(value) DESC LIMIT ?", (prev, top)):
+                    if s not in syms:
+                        syms.append(s)
+        watched = [r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1")]
+        out = list(dict.fromkeys(syms[:top] + watched))
+        return out[:WS_SYMBOL_LIMIT]
+
+    def _open_session(self) -> RealtimeSession:
+        self.ws_state = "connecting"
+        sess = self._session_factory(self.src.ws_protocol(), self.src.ws_connect, self.clock, ack_timeout_s=5.0,
+                                     max_reconnect_attempts=3, reconnect_backoff=RetryPolicy(max_attempts=3, base_backoff_s=1.0, max_backoff_s=8.0),
+                                     on_event=self.agg.add if self.agg else None)
+        sess.open()
+        if self.universe:
+            recs = sess.subscribe(self.universe)
+            bad = [r.symbol for r in recs if r.status != "ok"]
+            if bad:
+                self._err(f"구독 거절·무응답 {len(bad)}종목(REST로 보완): {bad[:5]}")
+                for s in bad:
+                    self.refetch[s].update(range(0, max(0, self._cur_m(self.date or "")) + 1))
+        self.ws_state = "connected"
+        return sess
+
+    def _grow_universe(self, session: RealtimeSession, date: str) -> None:
+        try:
+            ranked = [r["symbol"] for r in self.src.ranking(self.s.live_universe_top_n)]
+        except ProviderError as e:
+            self._err(f"순위 갱신 실패: {e.safe_message}")
+            return
+        new = [s for s in ranked if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
+        if not new:
+            return
+        self.store.ensure_placeholder_symbols(new, date)
+        try:
+            session.subscribe(new)
+        except ConnectionLost:
+            session.connected = False
+        self.universe += new
+        cm = self._cur_m(date)
+        if self.agg is not None and 0 <= cm < MINUTES:
+            self.agg.mark_partial(new, cm)
+        for s in new:  # 편입 전 분봉은 REST로
+            self.refetch[s].update(range(0, max(0, cm) + 1))
+
+    def _flush(self, date: str, upto: int) -> None:
+        assert self.agg is not None
+        done, refetch = self.agg.flush(upto)
+        now = int(self.now())
+        with self.db.tx():
+            for s, rows in done.items():
+                self.store.write_bars(s, date, rows, src="kiwoom_ws", avail=now, overwrite=True)
+        for s, ms in refetch.items():
+            self.refetch[s].update(ms)
+
+    def _refresh_index(self, date: str) -> None:
+        try:
+            rows = self.src.index_bars(date)
+        except ProviderError as e:
+            self._err(f"지수 분봉 조회 실패: {e.safe_message}")
+            return
+        cut = self._cur_m(date)
+        rows = [(m, v) for m, v in rows if m < cut]  # 진행 중인 분은 저장하지 않는다
+        self.store.write_index(date, rows, avail=int(self.now()), overwrite=True)
+
+    def _work(self, date: str, budget_s: float | None) -> None:
+        """REST 보완 대기열 처리. budget_s=0 이면 이번 회차에 1종목만, None 이면 전부."""
+        t_end = None if budget_s is None else self.now() + budget_s
+        done_any = False
+        cut = self._cur_m(date)
+        if self.agg is not None:
+            cut = min(cut, self.agg.flushed_upto)  # 확정 저장이 끝난 분만 REST로 덮는다(부분 봉과 경합 방지)
+        for s in list(self.refetch):
+            if self._stop():
+                return
+            need = {m for m in self.refetch[s] if m < cut and m < MINUTES}
+            if not need:
+                if not any(m >= cut for m in self.refetch[s]):
+                    self.refetch.pop(s, None)
+                continue
+            if done_any and t_end is not None and self.now() >= t_end:
+                break
+            try:
+                rows, src = self.src.symbol_bars(s, date, need)
+            except Exception as e:  # noqa: BLE001 — 한 종목 실패가 수집 전체를 멈추지 않게
+                self._err(f"분봉 보완 실패 {s}: {type(e).__name__}")
+                rows, src = [], "none"
+            self.store.write_bars(s, date, rows, src=src, avail=int(self.now()), overwrite=True)
+            self.refetch[s] -= need
+            if not self.refetch[s]:
+                self.refetch.pop(s, None)
+            done_any = True
+            if budget_s == 0.0:
+                break
+        if budget_s and t_end is not None and self.now() < t_end:
+            self._sleep(t_end - self.now())
+
+    def _record_gap(self, date: str, t0: float, t1: float, kind: str) -> None:
+        base = day_open_ts(date)
+        if t1 <= base or t0 >= base + MINUTES * 60:
+            return
+        m0 = max(0, int((t0 - base) // 60))
+        m1 = min(MINUTES - 1, int((t1 - base) // 60))
+        self.gaps += 1
+        self.store.add_gap(date, None, m0, m1, kind, f"실시간 수신 끊김 {int(t1 - t0)}초. 해당 분은 REST 분봉으로 보완 시도(틱 순서는 복원 안 함)")
+        for m in range(m0, m1 + 1):
+            if self.agg is not None:
+                self.agg.mark_partial(self.universe, m)  # 끊긴 분의 WebSocket 봉은 쓰지 않음
+            for s in self.universe:
+                self.refetch[s].add(m)
+
+
+def install_signal_stop() -> Callable[[], bool]:
+    flag = {"stop": False}
+
+    def _h(*_: Any) -> None:
+        flag["stop"] = True
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, _h)
+        except (ValueError, OSError):
+            pass
+    return lambda: flag["stop"]
+
+
+def epoch() -> float:
+    return time.time()

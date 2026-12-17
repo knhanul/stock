@@ -2,7 +2,8 @@
 
 - 매개변수 표기는 '?'로 쓰고 PostgreSQL에서는 '%s'로 바꾼다.
 - 마이그레이션은 migrations/<방언>/NNN_*.sql 을 순서대로 한 번씩 적용하고 schema_migrations에 기록한다.
-- 합성 전용: meta.origin 이 'synthetic'이 아니면 열지 않는다.
+- 출처 잠금: meta.origin 이 실행 모드(STOCKAPP_MODE=synthetic|live)와 다르면 열지 않는다(Repo.assert_origin).
+- 마이그레이션 첫 줄에 '-- @foreign_keys_off' 가 있으면(SQLite 표 재생성) 외래키 검사를 끄고 적용한 뒤 foreign_key_check 로 확인한다.
 """
 
 from __future__ import annotations
@@ -29,7 +30,8 @@ class Database:
                 raise ValueError("sqlite 경로 필요")
             d = os.path.dirname(os.path.abspath(path))
             os.makedirs(d, exist_ok=True)
-            self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+            # 수집 워커(별도 프로세스)와 화면 서버가 같은 파일을 쓰므로 잠금 대기 시간을 둔다(WAL: 읽기는 막히지 않음)
+            self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=30.0)
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
@@ -121,17 +123,39 @@ class Database:
             if name in done:
                 continue
             sql = open(f, encoding="utf-8").read()
-            with self.tx():
-                if self.backend == "sqlite":
-                    clean = "\n".join(ln for ln in sql.splitlines() if not ln.strip().startswith("--"))
-                    for stmt in clean.split(";"):
-                        if stmt.strip():
-                            self.conn.execute(stmt)
-                else:
-                    self.conn.execute(sql)
-                self.execute("INSERT INTO schema_migrations VALUES (?, ?)", (name, int(time.time())))
+            fk_off = self.backend == "sqlite" and sql.lstrip().startswith("-- @foreign_keys_off")
+            if fk_off:
+                self.conn.execute("PRAGMA foreign_keys=OFF")  # 트랜잭션 밖에서만 바꿀 수 있다
+            try:
+                self._apply_migration(name, sql)
+            finally:
+                if fk_off:
+                    self.conn.execute("PRAGMA foreign_keys=ON")
             applied.append(name)
         return applied
+
+    def _apply_migration(self, name: str, sql: str) -> None:
+        with self.tx():
+            if self.backend == "sqlite":
+                clean = "\n".join(ln for ln in sql.splitlines() if not ln.strip().startswith("--"))
+                for stmt in clean.split(";"):
+                    if stmt.strip():
+                        self.conn.execute(stmt)
+                bad = self.conn.execute("PRAGMA foreign_key_check").fetchall()
+                if bad:
+                    raise RuntimeError(f"마이그레이션 {name}: 외래키 위반 {len(bad)}건")
+            else:
+                self.conn.execute(sql)
+            self.execute("INSERT INTO schema_migrations VALUES (?, ?)", (name, int(time.time())))
+
+    def upsert(self, table: str, cols: list[str], keys: list[str], rows: list[Iterable[Any]], *, update: list[str] | None = None) -> None:
+        """멱등 저장(SQLite·PostgreSQL 공통 ON CONFLICT). update=None 이면 키가 아닌 열을 모두 갱신, []이면 기존 행 유지."""
+        if not rows:
+            return
+        upd = [c for c in cols if c not in keys] if update is None else update
+        tail = ("DO UPDATE SET " + ", ".join(f"{c}=excluded.{c}" for c in upd)) if upd else "DO NOTHING"
+        sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)}) ON CONFLICT ({', '.join(keys)}) {tail}"
+        self.executemany(sql, rows)
 
     def table_counts(self) -> dict[str, int]:
         if self.backend == "sqlite":

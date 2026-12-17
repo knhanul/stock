@@ -1,7 +1,10 @@
 """통합 API(FastAPI). 모든 응답은 맥락(출처·기준 시각·수신 상태·관측 범위·자료 버전)을 함께 돌려준다.
 
-- 합성 전용: 실제 증권사·외부 AI·실제 알림 경로는 연결하지 않고, 차단 사유를 /api/settings 로 보여준다.
-- 기준 시각: mode=live 는 서버의 합성 시계(설정 live_start_hhmm·live_speed), mode=fixed|replay 는 요청의 date·t.
+- STOCKAPP_MODE=synthetic(기본): 합성 자료·합성 시계. 실제 증권사·외부 AI·실제 알림 경로는 연결하지 않는다.
+- STOCKAPP_MODE=live: 수집 워커(stockapp collect)가 OVH DB에 쌓은 실시세를 실제 시계로 읽는다. 화면 서버는 증권사·NAS에 직접 붙지 않는다
+  (장중 조회는 OVH 로컬 DB만 읽어 NAS/VPN 상태와 격리). 합성 시계 조작·피드 장면 주입은 막는다.
+- 기준 시각: mode=live 는 서버 시계(합성: live_start_hhmm·live_speed, 실시세: 실제 시각), mode=fixed|replay 는 요청의 date·t.
+- 내부 배치 API(/api/internal/jobs/<job>)는 X-Internal-Token(STOCKAPP_INTERNAL_TOKEN)으로만 열린다.
 - 서버 오류는 오류 그대로(HTTP 5xx와 메시지) 돌려준다. 합성 값으로 바꾸지 않는다.
 """
 
@@ -14,7 +17,9 @@ import traceback
 from dataclasses import asdict, fields
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
+import hmac
+
+from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -26,7 +31,7 @@ from .engine.indicators import IND
 from .market import MarketView, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
-from .timeutil import MINUTES, at, day_open_ts, kst
+from .timeutil import MINUTES, at, date_of, day_open_ts, kst
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "web", "static")
 FEED_SCENARIOS = {"normal": "정상", "delayed": "지연(2분 늦게 도착)", "disconnected": "끊김(전환 시각 이후 수신 없음)", "empty": "빈 데이터(수신 0건)"}
@@ -67,15 +72,44 @@ class AppClock:
                 "note": "합성 시계(실제 시각 아님)"}
 
 
+class RealClock:
+    """실시세 모드 시계: 실제 시각. 조작할 수 없다."""
+
+    def __init__(self, repo: Repo, wall=time.time) -> None:
+        self.repo = repo
+        self.wall = wall
+        self.paused = False
+
+    @property
+    def date(self) -> str:
+        return self.repo.live_date
+
+    def now(self) -> int:
+        return int(self.wall())
+
+    def info(self) -> dict[str, Any]:
+        return {"date": self.date, "now": self.now(), "now_kst": kst(self.now()), "speed": 1.0, "paused": False, "note": "실제 시각(실시세)"}
+
+
+ORIGIN_LABEL = {"synthetic": "합성 자료(실제 시장 아님)", "live": "실시세(키움 주력·한투 보조, 조회 전용)"}
+VERIFICATION = {"synthetic": "합성 검증(실제 운영 검증 아님)", "live": "실시세 수집 자료(품질은 stockapp quality·reconcile 로 대조)"}
+
+
 class State:
     def __init__(self, settings: Settings, db: Database | None = None, *, wall=time.time) -> None:
         self.settings = settings
         self.db = db or open_db(settings)
-        self.repo = Repo(self.db, live_date=settings.live_date, bar_latency_s=settings.bar_latency_s, seed=settings.seed)
-        init = self.repo.init_synthetic()
-        self.repo.assert_synthetic()
+        self.live = settings.is_live
+        self.repo = Repo(self.db, live_date=settings.live_date, bar_latency_s=settings.bar_latency_s, seed=settings.seed,
+                         origin=settings.mode, today=lambda: date_of(int(wall())))
+        if self.live:
+            init = self.repo.init_live()
+            self.repo.assert_origin()
+        else:
+            init = self.repo.init_synthetic()
+            self.repo.assert_synthetic()
         lab.seed_builtins(self.repo)
-        self.clock = AppClock(settings.live_date, settings.live_start_hhmm, settings.live_speed, wall)
+        self.clock = RealClock(self.repo, wall) if self.live else AppClock(settings.live_date, settings.live_start_hhmm, settings.live_speed, wall)
         self.feed = Feed()
         self.lock = threading.RLock()
         self.started = int(time.time())
@@ -85,8 +119,9 @@ class State:
     def ctx(self, date: str | None, t: str | None, mode: str | None, scope: str | None = None) -> Ctx:
         mode = mode or "live"
         scope = scope or self.settings.observation_scope
+        self.repo.maybe_refresh()
         if mode == "live":
-            return Ctx(self.settings.live_date, self.clock.now(), self.feed, "live", scope)
+            return Ctx(self.repo.live_date, self.clock.now(), self.feed, "live", scope)
         if not date:
             raise HTTPException(400, "date 필요(fixed·replay)")
         if date not in self.repo.days():
@@ -95,28 +130,51 @@ class State:
             ts = at(date, t or "15:31")
         except ValueError as e:
             raise HTTPException(400, f"시각 형식 오류(HH:MM[:SS]): {t}") from e
-        feed = self.feed if (mode == "fixed" and date == self.settings.live_date) else Feed()
+        feed = self.feed if (mode == "fixed" and date == self.repo.live_date) else Feed()
         return Ctx(date, ts, feed, "replay" if mode == "replay" else "fixed", scope)
 
     def context(self, ctx: Ctx) -> dict[str, Any]:
         fs = self.repo.feed_status(ctx, self.settings.stale_after_s, self.settings.disconnected_after_s)
-        return {"origin": "synthetic", "origin_label": "합성 자료(실제 시장 아님)", "date": ctx.date, "as_of": ctx.as_of,
-                "as_of_kst": kst(ctx.as_of), "mode": ctx.mode, "mode_label": {"live": "실시간(합성 시계)", "fixed": "시각 고정", "replay": "재생"}[ctx.mode],
+        o = self.repo.origin
+        return {"origin": o, "origin_label": ORIGIN_LABEL[o], "date": ctx.date, "as_of": ctx.as_of,
+                "as_of_kst": kst(ctx.as_of), "mode": ctx.mode,
+                "mode_label": {"live": "실시간(실제 시각)" if self.live else "실시간(합성 시계)", "fixed": "시각 고정", "replay": "재생"}[ctx.mode],
                 "feed": fs, "feed_scenario": ctx.feed.scenario, "scope": ctx.scope,
                 "scope_label": "전체 시장" if ctx.scope == "full" else f"상위 {ctx.scope.split(':')[1]}종목만 관측(전체 시장 아님)",
                 "data_version": self.repo.data_version, "app_version": __version__,
-                "verification": "합성 검증(실제 운영 검증 아님)"}
+                "verification": VERIFICATION[o]}
+
+    def collector(self) -> dict[str, Any]:
+        """수집 워커(별도 프로세스)가 meta 에 남긴 상태. 하트비트가 오래되면 '응답 없음'으로 본다."""
+        from .live.store import HotStore
+
+        if not self.live:
+            return {"state": "synthetic", "note": "합성 모드: 실시세 수집기 없음"}
+        stt = HotStore(self.db).get_status()
+        if not stt:
+            return {"state": "not_started", "note": "수집 기록 없음(stockapp collect 미실행)"}
+        age = int(time.time()) - int(stt.get("updated_at") or 0)
+        limit = max(30, 6 * int(stt.get("heartbeat_s") or 5))
+        keep = {k: stt.get(k) for k in ("state", "ws", "date", "universe", "reconnects", "gaps", "events", "last_event_ts",
+                                         "refetch_pending", "recent_errors", "next_open", "next_check")}
+        return keep | {"heartbeat_age_s": age, "alive": age <= limit if stt.get("state") not in ("idle", "stopped") else age <= 900}
 
 
 def _ok(state: State, ctx: Ctx | None, data: Any) -> dict[str, Any]:
-    return {"context": state.context(ctx) if ctx else {"origin": "synthetic", "data_version": state.repo.data_version}, "data": data}
+    return {"context": state.context(ctx) if ctx else {"origin": state.repo.origin, "data_version": state.repo.data_version}, "data": data}
+
+
+def jsonable(o: Any) -> Any:
+    import json as _j
+
+    return _j.loads(_j.dumps(o, ensure_ascii=False, default=str))
 
 
 def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time,
                auth_env: dict[str, str] | None = None, auth_fetch=None) -> FastAPI:
     settings = settings or Settings()
     st = State(settings, db, wall=wall)
-    app = FastAPI(title="이야기가 있는 스톡(합성)", version=__version__)
+    app = FastAPI(title="이야기가 있는 스톡" + ("(실시세)" if settings.is_live else "(합성)"), version=__version__)
     app.state.st = st
     # 누니 ID(카카오) 로그인 — STOCKAPP_AUTH_MODE=nuni_id 일 때만 잠금. 화면 catch-all 보다 먼저 등록해야 한다.
     app.state.auth = auth.install(app, env=auth_env, fetch=auth_fetch)
@@ -142,18 +200,65 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # ------------------------------------------------------------ 기본
     @app.get("/api/health")
     def health() -> dict[str, Any]:
-        return {"ok": True, "origin": "synthetic", "version": __version__, "pid": os.getpid()}
+        from .live.store import HotStore
+
+        lb = HotStore(st.db).last_bar_ts() if st.live else None
+        return {"ok": True, "origin": st.repo.origin, "mode": settings.mode, "version": __version__, "pid": os.getpid(),
+                "collector": st.collector(), "last_bar_ts": lb, "last_bar_kst": kst(lb) if lb else None}
+
+    # ------------------------------------------------------------ 내부 배치(n8n)
+    def _check_token(token: str | None) -> None:
+        want = os.environ.get("STOCKAPP_INTERNAL_TOKEN", "")
+        if not want:
+            raise HTTPException(503, "내부 작업 API 꺼짐(STOCKAPP_INTERNAL_TOKEN 미설정)")
+        if not token or not hmac.compare_digest(token.encode(), want.encode()):
+            raise HTTPException(401, "내부 토큰 불일치")
+
+    job_lock = threading.Lock()
+
+    @app.post("/api/internal/jobs/{job}")
+    def internal_job(job: str, x_internal_token: str | None = Header(default=None)) -> JSONResponse:
+        from . import jobs as jobs_mod
+
+        _check_token(x_internal_token)
+        if job not in jobs_mod.JOBS:
+            raise HTTPException(404, f"없는 작업: {job} (가능: {', '.join(jobs_mod.JOBS)})")
+        if not job_lock.acquire(blocking=False):
+            return JSONResponse(status_code=409, content={"ok": False, "job": job, "error": "다른 내부 작업 실행 중"})
+        try:
+            # 화면 연결과 분리된 연결로 실행(긴 작업이 화면 조회를 막지 않게)
+            db2 = Database("sqlite", path=st.db.path) if st.db.backend == "sqlite" else Database("postgres", dsn=settings.pg_dsn)
+            try:
+                r = jobs_mod.run_job(job, settings, triggered_by="api", db=db2, **app.state.job_overrides.get(job, {}))
+            finally:
+                if db2 is not st.db:
+                    db2.close()
+        except jobs_mod.JobBusy as e:
+            return JSONResponse(status_code=409, content={"ok": False, "job": job, "error": str(e)})
+        finally:
+            job_lock.release()
+        st.repo.invalidate()
+        return JSONResponse(status_code=200 if r.get("ok") else 500, content=jsonable(r))
+
+    @app.get("/api/internal/jobs")
+    def internal_jobs(x_internal_token: str | None = Header(default=None)) -> dict[str, Any]:
+        from . import jobs as jobs_mod
+
+        _check_token(x_internal_token)
+        return {"jobs": list(jobs_mod.JOBS), "recent": jobs_mod.recent_runs(st.db)}
+
+    app.state.job_overrides = {}  # 시험용: {"sync-master": {"source": 모의 공급원}}
 
     @app.get("/api/context")
     def context(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
-        return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.settings.live_date,
+        return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.repo.live_date,
                              "feed_scenarios": FEED_SCENARIOS})
 
     @app.get("/api/meta")
     def meta(date: str | None = None) -> dict[str, Any]:
         """화면 표시용 이름표(테마·종목·전략)와 그 날짜의 테마 구성. 선택 요약과 테마 전환 시 선택 규칙에 쓴다."""
-        d = date if date in st.repo.days() else st.settings.live_date
+        d = date if date in st.repo.days() else st.repo.live_date
         end = day_open_ts(d) + MINUTES * 60 + 3600
         with st.lock:
             members = {t: st.repo.members(t, d, end) for t in st.repo.themes()}
@@ -166,6 +271,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/clock")
     def clock(body: dict = Body(...)) -> dict[str, Any]:
+        if st.live:
+            raise HTTPException(409, "실시세 모드에서는 시계를 바꿀 수 없음(실제 시각)")
         a = body.get("action")
         if a == "pause":
             st.clock.pause()
@@ -183,6 +290,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/feed")
     def feed(body: dict = Body(...)) -> dict[str, Any]:
+        if st.live:
+            raise HTTPException(409, "실시세 모드에서는 피드 장면을 주입할 수 없음")
         sc = body.get("scenario", "normal")
         if sc not in FEED_SCENARIOS:
             raise HTTPException(400, f"알 수 없는 피드 장면: {sc}")
@@ -380,10 +489,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def watch_add(body: dict = Body(...)) -> dict[str, Any]:
         with st.lock:
             ver = int(body.get("version") or lab.latest_version(st.repo, body["sid"]))
-            r = monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date)
+            r = monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.repo.live_date)
             s_ = lab.get(st.repo, body["sid"], ver)
             return _ok(st, None, r | {"symbol": body["symbol"], "strategy_id": body["sid"], "version": ver, "strategy_name": s_["name"],
-                                      "date": body.get("date") or st.settings.live_date})
+                                      "date": body.get("date") or st.repo.live_date})
 
     @app.delete("/api/watch/{wid}")
     def watch_del(wid: int) -> dict[str, Any]:

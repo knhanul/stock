@@ -3,6 +3,8 @@
 - 모든 화면·계산은 Ctx(date, as_of, feed)를 받는다. 분봉은 avail ≤ as_of 인 것만 보인다.
 - 실시간(합성 피드)과 재생은 같은 함수를 쓰고 시계(as_of)와 피드 상태만 다르다.
 - 피드 장면(지연·끊김·빈 데이터)은 실시간 날짜에만 적용한다. 원천 자료를 바꾸지 않고 이용 가능 시각만 바꾼다.
+- origin=live(실시세)이면 오늘(KST) 분봉은 수집 워커가 계속 채우므로 짧은 주기(live_ttl_s)로 캐시를 새로 읽는다.
+  실시세에는 체결이 없는 분(무체결)·동시호가 구간(15:20~15:30)이 정상적으로 비어 있으므로 빈 분은 건너뛴다.
 """
 
 from __future__ import annotations
@@ -17,7 +19,11 @@ from typing import Any
 from . import ORIGIN
 from .db import Database
 from .synth import DATA_VERSION, THEMES, generate
-from .timeutil import MINUTES, day_open_ts, kst
+from .timeutil import MINUTES, day_open_ts, kst, today_kst
+
+LIVE_ORIGIN = "live"
+LIVE_DATA_VERSION = "live-v1"
+CLOSING_AUCTION_M = 380  # 15:20 — 실시세는 15:20~15:30 사이 체결이 없고 15:30 단일가 체결만 m=389 에 들어간다
 
 
 @dataclass(frozen=True)
@@ -56,9 +62,14 @@ class DayBars:
 
 
 class Repo:
-    def __init__(self, db: Database, *, live_date: str = "2026-12-17", bar_latency_s: int = 2, seed: int = 20261217) -> None:
+    def __init__(self, db: Database, *, live_date: str = "2026-12-17", bar_latency_s: int = 2, seed: int = 20261217,
+                 origin: str = ORIGIN, live_ttl_s: float = 5.0, today=today_kst) -> None:
         self.db = db
-        self.live_date = live_date
+        self.origin = origin
+        self._live_date = live_date
+        self._today = today
+        self.live_ttl_s = live_ttl_s
+        self._refreshed = time.monotonic()
         self.bar_latency_s = bar_latency_s
         self.seed = seed
         self._day_cache: dict[str, dict[str, DayBars]] = {}
@@ -67,12 +78,65 @@ class Repo:
         self._meta_cache: dict[str, Any] = {}
         self._cut_cache: dict[tuple, int] = {}
 
+    @property
+    def is_live(self) -> bool:
+        return self.origin == LIVE_ORIGIN
+
+    @property
+    def live_date(self) -> str:
+        """실시간 기준 날짜. 합성은 설정값, 실시세는 오늘(KST)이 거래일이면 오늘, 아니면 가장 최근 거래일."""
+        if not self.is_live:
+            return self._live_date
+        v = self._meta_cache.get("live_date")
+        if v is None:
+            t = self._today()
+            ds = [d for d in self.days() if d <= t]
+            v = self._meta_cache["live_date"] = t if (t in ds or not ds) else ds[-1]
+        return v
+
+    @live_date.setter
+    def live_date(self, v: str) -> None:
+        self._live_date = v
+
     # ------------------------------------------------------------ 초기화
     def is_initialized(self) -> bool:
         try:
-            return self.db.scalar("SELECT v FROM meta WHERE k='origin'") == ORIGIN
+            return self.db.scalar("SELECT v FROM meta WHERE k='origin'") == self.origin
         except Exception:  # noqa: BLE001
             return False
+
+    def stored_origin(self) -> str | None:
+        try:
+            return self.db.scalar("SELECT v FROM meta WHERE k='origin'")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def init_live(self) -> dict[str, Any]:
+        """실시세 DB 준비: 마이그레이션 후 빈 DB면 출처를 live 로 표시한다. 합성 DB를 실시세로 바꾸지 않는다(폴더를 분리)."""
+        self.db.migrate()
+        cur = self.stored_origin()
+        if cur is None:
+            n = self.db.scalar("SELECT COUNT(*) FROM bars_1m") or 0
+            if n:
+                raise RuntimeError("출처 표시가 없는데 분봉이 있는 DB는 실시세로 쓰지 않음")
+            self.db.upsert("meta", ["k", "v"], ["k"], [("origin", LIVE_ORIGIN), ("data_version", LIVE_DATA_VERSION),
+                                                      ("created_at", str(int(time.time())))])
+            cur = LIVE_ORIGIN
+        if cur != LIVE_ORIGIN:
+            raise RuntimeError(f"출처가 '{cur}'인 DB는 실시세(live) 모드로 열지 않음. 다른 STOCKAPP_DATA_DIR(또는 DB)을 쓰세요")
+        self.data_version = self.db.scalar("SELECT v FROM meta WHERE k='data_version'") or LIVE_DATA_VERSION
+        self.invalidate()
+        return {"status": "실시세 DB 준비", "origin": LIVE_ORIGIN, "data_version": self.data_version}
+
+    def maybe_refresh(self) -> None:
+        """실시세: 오늘 분봉·기준정보 캐시를 live_ttl_s 마다 새로 읽는다(수집 워커가 다른 프로세스에서 쓰므로)."""
+        if not self.is_live or time.monotonic() - self._refreshed < self.live_ttl_s:
+            return
+        with self._lock:
+            self._refreshed = time.monotonic()
+            self._day_cache.pop(self._today(), None)
+            self._meta_cache.clear()
+            self._cut_cache.clear()
 
     def init_synthetic(self, *, force: bool = False) -> dict[str, Any]:
         self.db.migrate()
@@ -86,7 +150,7 @@ class Repo:
                 self.db.execute(f"DELETE FROM {t}")
             self.db.executemany("INSERT INTO meta VALUES (?,?)", [("origin", ORIGIN), ("data_version", DATA_VERSION),
                                                                   ("seed", str(self.seed)), ("generated_at", str(int(time.time())))])
-            self.db.executemany("INSERT INTO symbols VALUES (?,?,?,?,?,?,?)",
+            self.db.executemany("INSERT INTO symbols (symbol, name, kind, market, listed_date, delisted_date, origin) VALUES (?,?,?,?,?,?,?)",
                                 [(s["symbol"], s["name"], s["kind"], s["market"], s["listed_date"], s["delisted_date"], s["origin"]) for s in uni.symbols])
             self.db.executemany("INSERT INTO themes VALUES (?,?)", list(THEMES.items()))
             self.db.executemany("INSERT INTO theme_membership VALUES (?,?,?,?,?)",
@@ -94,7 +158,8 @@ class Repo:
             self.db.executemany("INSERT INTO trading_days VALUES (?,?,?,?,?)",
                                 [(d, days[i - 1] if i else None, day_open_ts(d), day_open_ts(d) + 390 * 60, None) for i, d in enumerate(days)])
             for i in range(0, len(bars), 20000):
-                self.db.executemany("INSERT INTO bars_1m VALUES (?,?,?,?,?,?,?,?,?,?,?)", bars[i:i + 20000])
+                self.db.executemany("INSERT INTO bars_1m (symbol, date, m, ts, o, h, l, c, volume, value, avail) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                                    bars[i:i + 20000])
             self.db.executemany("INSERT INTO prev_close VALUES (?,?,?)", pcs)
             self.db.executemany("INSERT INTO index_1m VALUES (?,?,?,?,?)", idx)
             self.db.executemany("INSERT INTO feed_gaps VALUES (?,?,?,?,?,?)", gaps)
@@ -105,10 +170,22 @@ class Repo:
         if self.db.scalar("SELECT v FROM meta WHERE k='origin'") != ORIGIN:
             raise RuntimeError("합성 출처가 아닌 DB는 열지 않음")
 
+    def assert_origin(self) -> None:
+        cur = self.stored_origin()
+        if cur != self.origin:
+            raise RuntimeError(f"DB 출처({cur})가 실행 모드({self.origin})와 다름: 열지 않음")
+
     # ------------------------------------------------------------ 기준 정보
     def days(self) -> list[str]:
         if "days" not in self._meta_cache:
-            self._meta_cache["days"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date")]
+            if self.is_live:
+                # 실시세: Hot DB 보관 기간을 지나 분봉이 NAS로 옮겨진 날은 화면 계산에서 뺀다(거래일 표는 그대로 둠)
+                oldest = self.db.scalar("SELECT MIN(date) FROM bars_1m")
+                t = self._today()
+                self._meta_cache["days"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days WHERE date <= ? ORDER BY date", (t,))
+                                            if oldest is None or r[0] >= oldest]
+            else:
+                self._meta_cache["days"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date")]
         return self._meta_cache["days"]
 
     def prev_day(self, d: str) -> str | None:
@@ -226,6 +303,8 @@ class Repo:
         k = 0
         for m in range(MINUTES):
             if arr[m] is None:
+                if self.is_live:
+                    continue  # 실시세: 체결 없는 분·동시호가 구간은 비어 있는 게 정상
                 break
             av = self.eff_avail(ctx, arr[m][1], base + 60 * m)
             if av is None or av > ctx.as_of:
@@ -248,6 +327,8 @@ class Repo:
                     "last_data_kst": None, "age_s": None}
         last_bar_end = base + 60 * k
         expected_end = min(close, ctx.as_of - self.bar_latency_s)
+        if self.is_live and base + 60 * CLOSING_AUCTION_M < expected_end < close:
+            expected_end = base + 60 * CLOSING_AUCTION_M  # 15:20~15:30 동시호가: 단일가 체결 전까지 새 분봉이 없는 게 정상
         age = max(0, expected_end - last_bar_end)
         if ctx.as_of >= close + self.bar_latency_s and k == MINUTES:
             state = "장 마감(확정)"
@@ -258,7 +339,7 @@ class Repo:
         else:
             state = "정상"
         return {"state": state, "last_data_kst": kst(last_bar_end), "age_s": age, "stale_after_s": stale_after_s,
-                "scenario": ctx.feed.scenario if ctx.date == self.live_date and ctx.mode != "replay" else "기록",
+                "scenario": ("실시세" if self.is_live else ctx.feed.scenario) if ctx.date == self.live_date and ctx.mode != "replay" else "기록",
                 "note": "수신 상태(정상·지연·끊김)와 값의 성격(잠정·확정)은 따로 표시한다"}
 
     def data_hash(self, d: str) -> str:
