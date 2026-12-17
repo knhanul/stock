@@ -102,29 +102,31 @@ async function main() {
     // 6. 연구소: 수정·새 전략 저장·버전
     await page.goto(BASE + "/lab" + url().search.replace(/sid=[^&]*&?/, "") + (url().search ? "&" : "?") + "sid=builtin:orb_story");
     await page.getByText("조합 검증").waitFor();
-    const hold = page.locator(".step label", { hasText: "유지" }).nth(1).locator("input");
+    const hold = page.getByLabel("2단계 유지(분)");
     await hold.fill("8");
-    await page.getByRole("button", { name: "새 전략으로 저장" }).click();
+    await page.getByRole("button", { name: "복사해서 내 전략으로 저장" }).click();
     await page.waitForURL(/sid=user/);
     const sid = url().searchParams.get("sid");
     check("새 전략 저장(버전 v1)", !!sid && url().searchParams.get("v") === "1", sid || "");
-    await page.locator(".step label", { hasText: "유지" }).nth(1).locator("input").fill("9");
-    await page.getByRole("button", { name: "새 버전 저장" }).click();
+    await page.getByLabel("2단계 유지(분)").fill("9");
+    await page.getByRole("button", { name: /새 버전 저장/ }).click();
     await page.waitForURL(/v=2/);
     check("새 버전 v2 저장", url().searchParams.get("v") === "2");
-    await page.locator("table tr", { hasText: "v1" }).getByRole("button", { name: "비교" }).click();
+    await page.locator("table:has(caption:text-is('버전 목록')) tr", { hasText: "v1" }).getByRole("button", { name: "비교" }).click();
     await page.locator(".compare").waitFor();
     check("버전 비교 표시", (await page.locator(".compare").innerText()).includes("v1"));
     await shot("06-lab");
     // 충돌 조합은 실행 차단
+    await page.getByRole("tab", { name: "고급(구조)" }).click();
     await page.locator("select", { has: page.locator("option", { hasText: "고르기…" }) }).selectOption({ label: "충돌: RSI ≥70 ∧ ≤30" });
     await page.locator(".analysis .pill", { hasText: "논리 충돌" }).waitFor();
-    check("충돌 조합 실행 차단 표시", await page.getByText("이 조합은 실행이 차단됩니다").isVisible());
+    check("충돌 조합 실행 차단 표시", await page.getByText("실행이 차단됩니다").isVisible());
     await shot("06b-lab-conflict");
-    await page.getByRole("button", { name: "되돌리기" }).click();
+    await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
+    await page.getByRole("tab", { name: "기본(문장)" }).click();
 
     // 7. 가상 실험(전략·버전 유지)
-    await page.getByRole("button", { name: "가상 실험으로" }).click();
+    await page.getByRole("button", { name: "가상 실험", exact: true }).click();
     await page.waitForURL(/\/experiment/);
     check("실험 화면에 전략·버전 유지", url().searchParams.get("sid") === sid && url().searchParams.get("v") === "2", page.url());
     await page.getByRole("button", { name: "실험 실행" }).click();

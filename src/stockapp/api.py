@@ -337,6 +337,23 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             return _ok(st, None, lab.compare(st.repo, sid, a, b))
 
+    @app.post("/api/lab/check")
+    def lab_check(body: dict = Body(...)) -> dict[str, Any]:
+        """편집 초안 검사: 자연어 요약·입력 위치별 문제·바로 바꿀 값. 저장하지 않는다."""
+        return _ok(st, None, lab.check(body.get("spec")))
+
+    @app.post("/api/lab/diff")
+    def lab_diff(body: dict = Body(...)) -> dict[str, Any]:
+        """저장 전 변경표(기준 버전 → 초안)."""
+        with st.lock:
+            base = lab.get(st.repo, body["sid"], int(body["base_version"]))
+        return _ok(st, None, {"base_version": base["version"], "rows": lab.spec_diff(base["spec"], body["spec"])})
+
+    @app.get("/api/lab/guide")
+    def lab_guide(sid: str, version: int | None = None) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.guide(st.repo, sid, version))
+
     @app.post("/api/analyze")
     def analyze_spec(body: dict = Body(...)) -> dict[str, Any]:
         return _ok(st, None, analyze(body["spec"]))

@@ -341,8 +341,8 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.waitForURL(/\/lab/);
   await page.getByText("이야기 차트에서 바꾼 조건").waitFor();
   const labVals = async () => ({
-    w: await page.locator(".leaf label", { hasText: "기간" }).first().locator("input").inputValue(),
-    v: await page.locator(".leaf input[aria-label='값']").first().inputValue(),
+    w: await page.getByLabel("c1 기간(분)").inputValue(),
+    v: await page.getByLabel("c2 기준값").inputValue(),
   });
   const lv1 = await labVals();
   check("연구소에 초안 반영(기간 15, 배수 2.5)", lv1.w === "15" && lv1.v === "2.5", JSON.stringify(lv1));
@@ -366,7 +366,7 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.getByText("편집 초안").first().waitFor();
   await page.getByRole("button", { name: "연구소에서 이 조건으로 수정" }).first().click();
   await page.waitForURL(/\/lab/);
-  await page.getByRole("button", { name: "새 버전 저장" }).click();
+  await page.getByRole("button", { name: /새 버전 저장/ }).click();
   await page.waitForURL(/v=2/);
   await page.getByRole("button", { name: "차트로 확인" }).click();
   await page.waitForURL(/\/story/);
@@ -374,4 +374,129 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   const v2 = await page.locator(".sentences").innerText();
   check("사용자 전략 v2: 저장 후 차트가 v2·15분, 초안 없음", url().searchParams.get("v") === "2" && v2.includes("처음 15분") && (await page.getByText("편집 초안").count()) === 0, url().search);
   await shot("ux04-user-v2");
+});
+
+// ------------------------------------------------------------------ UX-05
+S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
+  await post("/api/clock", { action: "set", t: "10:30" });
+  await page.goto(BASE + "/");
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  const expertText = async () => {
+    await page.getByRole("tab", { name: "전문가(JSON)" }).click();
+    return JSON.parse(await page.getByLabel("전략 JSON").inputValue());
+  };
+  // 기법 안내
+  await page.goto(BASE + "/lab?sid=builtin%3Aorb5");
+  await page.locator(".guide").waitFor();
+  const gd = await page.locator(".card.hero").innerText();
+  check("안내: 목적·필요 자료·성립 예시·무효 예시·차트로 배우기", ["필요 자료", "성립 예시", "무효 예시"].every((x) => gd.includes(x)) && (await page.getByRole("button", { name: "차트로 배우기" }).count()) === 1, gd.slice(0, 100).replace(/\n/g, " "));
+  const main = await page.locator("main").innerText();
+  check("검증되지 않은 수익률 표시 없음", !/승률|평균 수익|누적 수익/.test(main) && gd.includes("검증되지 않은 수익률은 표시하지 않습니다"));
+  // 기본: 문장 속 입력 → 요약·변경표 실시간
+  await page.getByLabel("c2 기준값").fill("2.5");
+  await page.locator("ol.summary", { hasText: "2.5배 이상" }).waitFor();
+  await page.locator("table:has(caption:text-is('변경표'))").waitFor();
+  const dt = await page.locator("table:has(caption:text-is('변경표'))").innerText();
+  check("기본 편집 → 자연어 요약·변경표 동시 갱신", dt.includes("조건 c2") && dt.includes("2.5배"), dt.replace(/\s+/g, " ").slice(0, 120));
+  await page.locator(".preview svg").first().waitFor();
+  check("같은 시점 차트 미리보기", (await page.locator(".preview").innerText()).includes("기준 판단"));
+  // 기본 전략은 복사로만 저장
+  check("기본 전략: '새 버전 저장' 없음, 복사로 저장", (await page.getByRole("button", { name: /새 버전 저장/ }).count()) === 0 && (await page.getByRole("button", { name: "복사해서 내 전략으로 저장" }).count()) === 1);
+  // 고급 → 기본 → 고급: 의미 보존
+  await page.getByRole("tab", { name: "고급(구조)" }).click();
+  await page.locator(".group-h").first().getByRole("button", { name: "+ 조건" }).click();
+  const s1 = await expertText();
+  await page.getByRole("tab", { name: "기본(문장)" }).click();
+  const basicSents = await page.locator(".basic .sent").count();
+  await page.getByRole("tab", { name: "고급(구조)" }).click();
+  const s2 = await expertText();
+  check("고급→기본→고급 전환 후 초안 동일(추가한 조건 포함)", JSON.stringify(s1) === JSON.stringify(s2) && s1.root.args.length === 3 && basicSents === 3, `조건 ${s1.root.args.length}개, 문장 ${basicSents}개`);
+  // 표현할 수 없는 조건(NOT)은 지우지 않음
+  const withNot = { ...s2, root: { ...s2.root, args: [...s2.root.args, { op: "NOT", id: "n1", arg: { op: "CMP", id: "n1a", ind: "change_pct", cmp: ">=", value: 10 } }] } };
+  await page.getByLabel("전략 JSON").fill(JSON.stringify(withNot, null, 2));
+  await page.getByRole("button", { name: "JSON 적용" }).click();
+  await page.getByRole("tab", { name: "기본(문장)" }).click();
+  const ro = await page.locator(".basic .readonly").count();
+  await page.getByRole("tab", { name: "고급(구조)" }).click();
+  const s3 = await expertText();
+  check("기본에서 표현 못 하는 조건(NOT)은 읽기 전용으로 남고 삭제되지 않음", ro === 1 && JSON.stringify(s3).includes('"op":"NOT"'), `읽기 전용 ${ro}`);
+  // 잘못된 JSON은 적용하지 않음
+  await page.getByLabel("전략 JSON").fill("{ \"root\": ");
+  await page.getByRole("button", { name: "JSON 적용" }).click();
+  const je = await page.locator(".fielderr").first().innerText();
+  const s4 = JSON.parse(await page.evaluate(() => localStorage.getItem("stockapp.draft.builtin:orb5") || "{}")).spec;
+  check("JSON 오류: 위치 안내, 초안 유지", je.includes("적용하지 않았습니다") && JSON.stringify(s4) === JSON.stringify(s3), je.slice(0, 80));
+  await page.getByRole("tab", { name: "기본(문장)" }).click();
+  await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
+  // 잘못된 단위 → 입력 옆 오류·실행 차단
+  const bad = await expertText();
+  bad.root.args[1].unit = "%";
+  await page.getByLabel("전략 JSON").fill(JSON.stringify(bad, null, 2));
+  await page.getByRole("button", { name: "JSON 적용" }).click();
+  await page.getByRole("tab", { name: "기본(문장)" }).click();
+  await page.locator("#cond-c2 .fielderr").waitFor();
+  const fe = await page.locator("#cond-c2 .fielderr").innerText();
+  check("잘못된 단위: 입력 옆 오류 + 실행 차단", fe.includes("단위 불일치") && (await page.getByText("실행이 차단됩니다").count()) === 1, fe);
+  await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
+  // 논리 모순 vs 데이터 부족 구분, 위치로 이동
+  await page.getByRole("tab", { name: "고급(구조)" }).click();
+  await page.locator("select", { has: page.locator("option", { hasText: "고르기…" }) }).selectOption({ label: "충돌: 등락 >3% ∧ ≤3%" });
+  await page.locator(".issues", { hasText: "논리 모순" }).waitFor();
+  const it = await page.locator(".issues").innerText();
+  await page.locator(".issues").getByRole("button", { name: "위치로 이동" }).first().click();
+  await page.waitForTimeout(300);
+  const focusIn = await page.evaluate(() => document.activeElement?.closest("[id^=cond-]")?.id || `${document.activeElement?.tagName}:${document.activeElement?.textContent?.slice(0, 20)}`);
+  const runDisabled = await page.getByRole("button", { name: "가상 실험", exact: true }).isDisabled();
+  check("논리 모순: 위치 안내·이동·실행 차단", it.includes("논리 모순") && focusIn === "cond-a" && runDisabled, `${focusIn} ${it.replace(/\n/g, " ")} ids=${await page.evaluate(() => [...document.querySelectorAll("[id^=cond-]")].map((e) => e.id).join(","))}`);
+  await page.locator("select", { has: page.locator("option", { hasText: "고르기…" }) }).selectOption({ label: "자료 없음: 체결강도" });
+  await page.locator(".issues", { hasText: "데이터 부족" }).waitFor();
+  const it2 = await page.locator(".issues").innerText();
+  check("데이터 부족은 논리 모순과 구분해 표시", it2.includes("데이터 부족") && !it2.includes("논리 모순"), it2.replace(/\n/g, " ").slice(0, 100));
+  await shot("ux05-lab-issues");
+  await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
+  await page.getByRole("tab", { name: "기본(문장)" }).click();
+  // 차트에서 넘어온 값 → 저장 → 새로고침 → 복원
+  const base = (await get("/api/strategy?sid=builtin:orb5")).data.spec;
+  const mine = await post("/api/strategy", { name: "연구소 시험", spec: base });
+  const usid = encodeURIComponent(mine.data.strategy_id);
+  await page.goto(BASE + `/story?symbol=900402&sid=${usid}&v=1`);
+  await page.locator(".filters select").first().selectOption("15");
+  await page.getByText("편집 초안").first().waitFor();
+  await page.getByRole("button", { name: "연구소에서 이 조건으로 수정" }).first().click();
+  await page.waitForURL(/\/lab/);
+  await page.getByLabel("c1 기간(분)").waitFor();
+  check("차트에서 넘어온 값(15분) 표시", (await page.getByLabel("c1 기간(분)").inputValue()) === "15");
+  await page.getByRole("button", { name: "새 버전 저장(v2)" }).click();
+  await page.waitForURL(/v=2/);
+  await page.getByText("새 버전 v2").waitFor();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === "가상 실험"); return b && !b.disabled; }, null, { timeout: 8000 }).catch(() => {});
+  check("저장 후 실험·일괄 검증·관찰로 이어짐", !(await page.getByRole("button", { name: "가상 실험", exact: true }).isDisabled()) && !(await page.getByRole("button", { name: "종목에 관찰 등록" }).isDisabled()));
+  await page.reload();
+  await page.getByLabel("c1 기간(분)").waitFor();
+  const afterReload = await page.getByLabel("c1 기간(분)").inputValue();
+  await page.locator("table:has(caption:text-is('버전 목록')) tr", { hasText: "v1" }).getByRole("button", { name: "복원" }).click();
+  await page.waitForURL(/v=3/);
+  await page.getByLabel("c1 기간(분)").waitFor();
+  const v3 = await page.getByLabel("c1 기간(분)").inputValue();
+  await page.locator("table:has(caption:text-is('버전 목록')) tr", { hasText: "v2" }).getByRole("button", { name: "열기" }).click();
+  await page.waitForURL(/v=2/);
+  await page.waitForFunction(() => document.querySelector("[aria-label='c1 기간(분)']")?.value === "15", null, { timeout: 5000 }).catch(() => {});
+  const v2 = await page.getByLabel("c1 기간(분)").inputValue();
+  check("저장·새로고침·복원 후에도 값 유지(v2=15, 복원 v3=5)", afterReload === "15" && v3 === "5" && v2 === "15", `${afterReload}/${v3}/${v2}`);
+  // 동시 편집 충돌: 다른 창에서 먼저 저장 → 이 창 저장 거부, 초안 보존
+  await page.goto(BASE + `/lab?sid=${usid}&v=3`);
+  await page.getByLabel("c2 기준값").fill("3");
+  await post("/api/strategy/version", { sid: mine.data.strategy_id, spec: { ...base, exit: { ...base.exit, stop_pct: -1.5 } }, base_version: 3 });
+  await page.getByRole("button", { name: /새 버전 저장/ }).click();
+  await page.getByText(/동시 편집 충돌/).waitFor();
+  const kept = JSON.parse(await page.evaluate((k) => localStorage.getItem(k) || "{}", `stockapp.draft.${mine.data.strategy_id}`));
+  check("동시 편집 충돌: 저장 거부·안내, 초안 보존", kept?.spec?.root?.args?.[1]?.value === 3 && (await page.getByRole("button", { name: "최신 버전 열기" }).count()) === 1);
+  await shot("ux05-conflict", false);
+  // 미저장 이탈 후 복귀: 초안 유지
+  await page.goto(BASE + "/");
+  await page.goto(BASE + `/lab?sid=${usid}&v=3`);
+  await page.getByText("저장하지 않은 편집 초안").waitFor();
+  check("미저장 상태로 화면을 떠났다 돌아와도 초안 유지", (await page.getByLabel("c2 기준값").inputValue()) === "3");
+  await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
+  await shot("ux05-lab");
 });

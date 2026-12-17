@@ -256,3 +256,18 @@ details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600
 .clockctl { margin-left: auto; display: inline-flex; gap: 4px; align-items: center; color: var(--text2); border-left: 1px solid var(--line); padding-left: 10px; }
 .scenes button.notready { opacity: .55; border-style: dashed; }
 pre.evid { white-space: pre-wrap; font-size: var(--fs-xs); max-height: 180px; overflow: auto; background: var(--muted-bg); padding: 6px; border-radius: 6px; }
+/* UX-05 기법 연구소 */
+.sent { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; line-height: 2; }
+.inl { padding: 2px 6px; min-height: 28px; font-size: var(--fs-sm); }
+.bgroup ul, .bsteps { margin: 4px 0; padding-left: 20px; }
+.bsteps > li { margin: 6px 0; }
+.binv { margin-top: 6px; }
+.readonly { border: 1px dashed var(--line); border-radius: var(--r-sm); padding: 6px; background: #fff; display: flex; flex-direction: column; gap: 4px; }
+.fielderr { flex-basis: 100%; font-size: var(--fs-sm); background: var(--bad-bg); color: var(--bad); border-radius: 6px; padding: 4px 8px; margin: 2px 0; }
+.issues ul { margin-top: 4px; }
+.kv2 { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; margin: 8px 0; font-size: var(--fs-sm); }
+.kv2 dt { color: var(--text2); }
+.kv2 dd { margin: 0; }
+textarea.json { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+ol.summary { padding-left: 18px; font-size: var(--fs-sm); }
+.preview .chart svg { max-height: 220px; }

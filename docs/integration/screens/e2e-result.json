@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-17T12:39:36.299Z",
+  "when": "2026-12-17T12:50:55.905Z",
   "passed": 32,
   "failed": 0,
   "results": [
@@ -61,7 +61,7 @@
     {
       "name": "새 전략 저장(버전 v1)",
       "ok": true,
-      "detail": "user:5분_ORB_유지_확인_이야기_사례___내_수정_-1164874"
+      "detail": "user:5분_ORB_유지_확인_이야기_사례___내_수정_-1843867"
     },
     {
       "name": "새 버전 v2 저장",
@@ -81,12 +81,12 @@
     {
       "name": "실험 화면에 전략·버전 유지",
       "ok": true,
-      "detail": "http://127.0.0.1:8799/experiment?theme=T04&symbol=900402&sid=user%3A5%EB%B6%84_ORB_%EC%9C%A0%EC%A7%80_%ED%99%95%EC%9D%B8_%EC%9D%B4%EC%95%BC%EA%B8%B0_%EC%82%AC%EB%A1%80___%EB%82%B4_%EC%88%98%EC%A0%95_-1164874&v=2"
+      "detail": "http://127.0.0.1:8799/experiment?theme=T04&symbol=900402&sid=user%3A5%EB%B6%84_ORB_%EC%9C%A0%EC%A7%80_%ED%99%95%EC%9D%B8_%EC%9D%B4%EC%95%BC%EA%B8%B0_%EC%82%AC%EB%A1%80___%EB%82%B4_%EC%88%98%EC%A0%95_-1843867&v=2"
     },
     {
       "name": "결과에 전략 버전 기록",
       "ok": true,
-      "detail": "user:5분_ORB_유지_확인_이야기_사례___내_수정_-1164874 v2 (조건 해시 e4a12db11333b535)"
+      "detail": "user:5분_ORB_유지_확인_이야기_사례___내_수정_-1843867 v2 (조건 해시 e4a12db11333b535)"
     },
     {
       "name": "결과 해시 표시",
@@ -96,7 +96,7 @@
     {
       "name": "재생 모드·시각이 주소에 유지",
       "ok": true,
-      "detail": "http://127.0.0.1:8799/replay?mode=replay&date=2026-12-17&t=09%3A21&theme=T04&symbol=900402&sid=user%3A5%EB%B6%84_ORB_%EC%9C%A0%EC%A7%80_%ED%99%95%EC%9D%B8_%EC%9D%B4%EC%95%BC%EA%B8%B0_%EC%82%AC%EB%A1%80___%EB%82%B4_%EC%88%98%EC%A0%95_-1164874&v=2"
+      "detail": "http://127.0.0.1:8799/replay?mode=replay&date=2026-12-17&t=09%3A21&theme=T04&symbol=900402&sid=user%3A5%EB%B6%84_ORB_%EC%9C%A0%EC%A7%80_%ED%99%95%EC%9D%B8_%EC%9D%B4%EC%95%BC%EA%B8%B0_%EC%82%AC%EB%A1%80___%EB%82%B4_%EC%88%98%EC%A0%95_-1843867&v=2"
     },
     {
       "name": "상단 맥락이 재생 시각",

@@ -130,6 +130,11 @@ def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
             errors.append({"cond": cid, "reason": f"지원하지 않는 비교: {n['cmp']}"})
         if LEVEL_ORDER[d.level] > LEVEL_ORDER[DATA_LEVEL]:
             data_missing.append({"cond": cid, "indicator": ind, "reason": f"{d.ko}: '{d.level}' 수준 자료 필요(보유: {DATA_LEVEL}). {d.note}".strip()})
+        for pk, pv in (n.get("params") or {}).items():
+            if pk == "window" and (not isinstance(pv, (int, float)) or int(pv) != pv or pv < 1):
+                errors.append({"cond": cid, "field": "params.window", "reason": f"기간은 1 이상의 정수(분)여야 합니다: {pv}"})
+        if "cmp" in n and not isinstance(n.get("value"), (int, float)):
+            errors.append({"cond": cid, "field": "value", "reason": "기준값은 숫자여야 합니다"})
         if d.scope == "theme" and not n.get("theme"):
             errors.append({"cond": cid, "reason": "테마 지표에는 theme 지정 필요"})
         k = _leaf_key(n, target)
@@ -147,6 +152,9 @@ def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
         if op == "CROSS":
             k = leaf_check(n)
             ref = n.get("ref") or {}
+            for pk, pv in (ref.get("params") or {}).items():
+                if pk == "window" and (not isinstance(pv, (int, float)) or int(pv) != pv or pv < 1):
+                    errors.append({"cond": n.get("id"), "field": "ref.params.window", "reason": f"기간은 1 이상의 정수(분)여야 합니다: {pv}"})
             if "ind" in ref:
                 if ref["ind"] not in IND:
                     errors.append({"cond": n.get("id"), "reason": f"알 수 없는 기준 지표: {ref['ind']}"})
@@ -184,6 +192,8 @@ def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
             if len(steps) < 2:
                 errors.append({"cond": n.get("id"), "reason": "THEN은 2단계 이상"})
             for i, st in enumerate(steps):
+                if st.get("hold_min") is not None and (not isinstance(st["hold_min"], (int, float)) or st["hold_min"] < 0):
+                    errors.append({"cond": n.get("id"), "field": f"steps.{i}.hold_min", "reason": f"{i + 1}단계 유지 시간은 0분 이상"})
                 if i > 0 and st.get("within_min") is not None and int(st["within_min"]) < 1:
                     errors.append({"cond": n.get("id"), "reason": f"{i + 1}단계 WITHIN ≥ 1분"})
                 walk(st["cond"], ctx_path + f"THEN{i}")  # 단계끼리는 교집합하지 않는다
