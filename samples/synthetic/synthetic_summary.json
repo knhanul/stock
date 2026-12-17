@@ -1,0 +1,272 @@
+{
+  "origin": "synthetic",
+  "result_dir": "samples/synthetic (원본 실행 폴더는 runs/synthetic/...)",
+  "summary": {
+    "baseline": {
+      "events": 2995,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "full",
+        "planned_s": 600.0,
+        "actual_s": 600.0,
+        "partial": false
+      },
+      "rank_polls": 60,
+      "rounds": {
+        "new": 6
+      },
+      "error": null
+    },
+    "duplicate_and_out_of_order": {
+      "events": 298,
+      "invalid": 0,
+      "flags": {
+        "same_as_previous": 1,
+        "out_of_order": 1
+      },
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "stale_previous_day": {
+      "events": 298,
+      "invalid": 1,
+      "flags": {
+        "stale": 1
+      },
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "no_trade_symbol": {
+      "events": 197,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "disconnect_reconnect": {
+      "events": 284,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 1,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "subscription_rejected": {
+      "events": 202,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "rate_limited": {
+      "events": 284,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "outage": {
+      "events": 76,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 1,
+      "gave_up": true,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 23.44,
+        "partial": true
+      },
+      "rank_polls": 2,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "theme_partial": {
+      "events": 297,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "candidate_reentry": {
+      "events": 144,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 30.0,
+        "actual_s": 30.0,
+        "partial": false
+      },
+      "rank_polls": 3,
+      "rounds": {
+        "new": 4,
+        "reentry": 1
+      },
+      "error": null
+    },
+    "ack_never": {
+      "events": 0,
+      "invalid": 0,
+      "flags": {},
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    },
+    "same_second_trades": {
+      "events": 297,
+      "invalid": 0,
+      "flags": {
+        "same_as_previous": 1
+      },
+      "reconnects": 0,
+      "gave_up": false,
+      "window": {
+        "mode": "short_test",
+        "planned_s": 60.0,
+        "actual_s": 60.0,
+        "partial": false
+      },
+      "rank_polls": 6,
+      "rounds": {
+        "new": 3
+      },
+      "error": null
+    }
+  },
+  "recording": {
+    "kiwoom_blocked": true,
+    "kiwoom_block_reason": "kiwoom.short_term_recording 권한이 'unknown' → 녹화 차단",
+    "kiwoom_file_created": false,
+    "synthetic_roundtrip": {
+      "written": 63,
+      "read": 63,
+      "count_match": true,
+      "order_match": true,
+      "gaps": 0
+    }
+  },
+  "staleness": {
+    "fresh": {
+      "status": "ok",
+      "alert_allowed": true,
+      "reasons": [],
+      "alert_emitted": true
+    },
+    "stale_trade": {
+      "status": "unknown",
+      "alert_allowed": false,
+      "reasons": [
+        "trade: 데이터 나이 60.0s > 허용 5.0s"
+      ],
+      "alert_emitted": false
+    },
+    "missing_strength": {
+      "status": "unknown",
+      "alert_allowed": false,
+      "reasons": [
+        "필수 입력 누락: execution_strength"
+      ],
+      "alert_emitted": false
+    },
+    "fresh_again": {
+      "status": "ok",
+      "alert_allowed": true,
+      "reasons": [],
+      "alert_emitted": false
+    }
+  }
+}

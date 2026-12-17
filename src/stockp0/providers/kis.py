@@ -18,7 +18,7 @@ from ..clock import Clock
 from ..config import KIS_HOSTS, ProviderCredentials
 from ..http import HttpResponse, Transport
 from ..models import MarketEvent, MinuteBar, Unsupported
-from ..ratelimit import RateLimiter, RetryPolicy
+from ..ratelimit import RateLimiter, RetryPolicy, shared_limiter
 from ..secrets import REDACTOR
 from .base import AuthError, CachedToken, CallExecutor, ProviderError, to_abs_int, to_int
 
@@ -39,11 +39,11 @@ def is_rate_limited(resp: HttpResponse) -> bool:
 
 class KisRest:
     def __init__(self, creds: ProviderCredentials, transport: Transport, clock: Clock, *, min_interval_s: float = 0.5,
-                 retry: RetryPolicy | None = None, timeout_s: float = 5.0, base_url: str | None = None) -> None:
+                 retry: RetryPolicy | None = None, timeout_s: float = 5.0, base_url: str | None = None, limiter: RateLimiter | None = None) -> None:
         self.creds = creds
         self.clock = clock
         self.base_url = base_url or KIS_HOSTS[creds.env][0]
-        self.exec = CallExecutor(PROVIDER, transport, clock, RateLimiter(clock, min_interval_s), retry or RetryPolicy(), timeout_s, is_rate_limited)
+        self.exec = CallExecutor(PROVIDER, transport, clock, limiter or shared_limiter((PROVIDER, creds.env, self.base_url), clock, min_interval_s=min_interval_s, max_calls=2, window_s=1.0, max_wait_s=10.0), retry or RetryPolicy(), timeout_s, is_rate_limited)
         self._token: CachedToken | None = None
         self._approval: str | None = None
         self.token_issues = 0

@@ -4,7 +4,7 @@ from stockp0.runner import SYNTHETIC_SCENARIOS, build_synthetic, run_synthetic_s
 
 
 def test_reconnect_resubscribes_and_measures_separately():
-    out = run_synthetic_scenario("disconnect_reconnect", observe_s=60)
+    out = run_synthetic_scenario("disconnect_reconnect", window_s=60)
     rc = out["session"]["reconnects"]
     assert len(rc) == 1
     r = rc[0]
@@ -13,8 +13,10 @@ def test_reconnect_resubscribes_and_measures_separately():
     assert r["resubscribed_to_first_valid_data_ms"] > 0
     assert r["gap_recovered"] is False
     assert out["session"]["gave_up"] is False
-    subs = out["session"]["subscriptions"]
-    assert subs == {} or all(v["status"] == "ok" for v in subs.values())
+    subs = out["session"]["subscriptions_active"]
+    assert subs and all(v["status"] == "ok" for v in subs.values())
+    # 재접속 후에도 같은 구독 기록을 이어 쓰고, 재구독 승인 시각을 따로 남긴다
+    assert all(v["resubscribed"] >= 1 for v in subs.values())
 
 
 def test_resubscription_packets_are_sent_after_reconnect():
@@ -33,7 +35,7 @@ def test_resubscription_packets_are_sent_after_reconnect():
 
 
 def test_outage_gives_up_after_bounded_attempts():
-    out = run_synthetic_scenario("outage", observe_s=60)
+    out = run_synthetic_scenario("outage", window_s=60)
     assert out["session"]["gave_up"] is True
     r = out["session"]["reconnects"][0]
     assert r["attempts"] == 3 and r["disconnect_to_reconnected_ms"] is None

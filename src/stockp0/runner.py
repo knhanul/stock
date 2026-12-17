@@ -7,23 +7,24 @@ import logging
 import os
 import platform
 import socket
-import threading
 import zlib
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from .clock import KST, Clock, FakeClock, ns_to_kst_iso
 from .config import ProviderCredentials, load_credentials
 from .http import UrllibTransport
-from .market_calendar import load_holidays, session_info
+from .measurement import MeasurementRun, RunConfig
 from .models import DataOrigin
-from .permissions import Permission, load_policy
-from .pipeline import compare_providers, poll_ranking, run_discovery, summarize_session
+from .permissions import load_policy
+from .pipeline import compare_bars, summarize_session
+from .preflight import MAX_SYMBOLS, preflight
 from .providers.base import ProviderError
-from .providers.kis import KisRest, KisWsProtocol
+from .providers.kis import KisRest
 from .providers.kiwoom import KiwoomRest, KiwoomWsProtocol
-from .quality import AlertGate, IndicatorSpec, InputValue, classify_silence, evaluate
+from .quality import AlertGate, IndicatorSpec, InputValue, evaluate
+from .ratelimit import RateBudgetExceeded, RateLimiter
 from .realtime import RealtimeSession, WebsocketsConnection
 from .recording import Recorder, RecordingBlocked, RecordingLimits, verify_roundtrip
 from .secrets import REDACTOR, Secret
@@ -41,7 +42,13 @@ SYNTHETIC_SCENARIOS: dict[str, Scenario] = {
     "rate_limited": Scenario(name="rate_limited", rate_limit_first_n=2),
     "outage": Scenario(name="outage", disconnect_at_s=15.0, outage=True),
     "theme_partial": Scenario(name="theme_partial", theme_member_partial=True),
+    # R1 추가
+    "candidate_reentry": Scenario(name="candidate_reentry", ranking_script=[
+        ["900001", "900002", "900004"], ["900002", "900003", "900004"], ["900001", "900002", "900004"]]),
+    "ack_never": Scenario(name="ack_never", ack_never=True),
+    "same_second_trades": Scenario(name="same_second_trades", same_second_trades=True),
 }
+SCENARIO_WINDOW_S = {"baseline": 600.0, "candidate_reentry": 30.0}
 
 
 def run_dir(base: str, origin: DataOrigin, stamp: str | None = None) -> str:
@@ -70,38 +77,37 @@ def build_synthetic(scenario: Scenario, *, start_kst: datetime | None = None, se
     clock = FakeClock()
     clock.set_kst(start_kst or datetime(2026, 12, 17, 9, 0, 5, tzinfo=KST))
     market = SyntheticMarket(clock, scenario, seed=seed)
-    rest = KiwoomRest(_synthetic_creds(), market.transport(), clock, min_interval_s=0.25, base_url="https://synthetic.invalid")
+    # 합성은 운영 기준 예산(1초당 4회, 최소 간격 0.25초)을 흉내 낸다
+    limiter = RateLimiter(clock, 0.25, max_calls=4, window_s=1.0, max_wait_s=10.0)
+    rest = KiwoomRest(_synthetic_creds(), market.transport(), clock, base_url="https://synthetic.invalid", limiter=limiter)
     proto = KiwoomWsProtocol(rest.token)
     server = market.ws_server()
     session = RealtimeSession(proto, server.connect, clock, ack_timeout_s=2.0, max_reconnect_attempts=3)
     return clock, market, rest, session, server
 
 
-def run_synthetic_scenario(name: str, *, observe_s: float = 60.0, poll_s: float = 60.0) -> dict[str, Any]:
+def run_synthetic_scenario(name: str, *, window_s: float | None = None, rank_interval_s: float = 10.0,
+                           theme_interval_s: float = 30.0, top_n: int = 3, flow: str = "parallel") -> dict[str, Any]:
     sc = SYNTHETIC_SCENARIOS[name]
     clock, market, rest, session, server = build_synthetic(sc)
+    w = window_s if window_s is not None else SCENARIO_WINDOW_S.get(name, 60.0)
+    cfg = RunConfig(window_s=w, rank_interval_s=rank_interval_s, theme_interval_s=theme_interval_s, top_n=top_n, flow=flow)
     out: dict[str, Any] = {"scenario": name, "origin": DataOrigin.SYNTHETIC.value}
     try:
         session.open()
-        out["discovery"] = run_discovery(rest, session, clock, top_n=3, observe_s=observe_s)
+        out["measurement"] = MeasurementRun(rest, session, clock, cfg).run()
     except ProviderError as e:
         out["error"] = e.safe_message
     out["session"] = summarize_session(session)
     out["rest_retry"] = asdict(rest.exec.log)
+    out["rest_calls"] = rest.exec.limiter.calls
     out["token_issues"] = rest.token_issues
     if name == "baseline":
-        out["ranking_poll"] = poll_ranking(rest, clock, interval_s=5.0, duration_s=poll_s, top_n=10)
         bars, complete = rest.minute_bars("900001")
-        out["minute_bars"] = {"count": len(bars), "complete": complete, "first": bars[0].bar_time if bars else None}
+        out["minute_bars"] = {"count": len(bars), "complete": complete}
         out["unsupported"] = [rest.condition_search().to_dict(), rest.intraday_investor_flow().to_dict()]
-    if name == "no_trade_symbol":
-        last = {s: max((e.recv_mono_ns for e in session.events if e.symbol == s), default=None) for s in session.subscribed}
-        now = clock.mono_ns()
-        silent = (now - last["900001"]) / 1e9 if last.get("900001") else observe_s
-        others = [now - v for s, v in last.items() if s != "900001" and v]
-        out["silence_classification"] = classify_silence(silent, True, (min(others) / 1e9) if others else None)
     session.close()
-    out["clean_shutdown"] = {"unsubscribed": not session.subscribed, "closed": True}
+    out["clean_shutdown"] = {"unsubscribed": not session.subscribed}
     return out
 
 
@@ -130,14 +136,15 @@ def recording_demo(base_dir: str) -> dict[str, Any]:
     session.run(20.0)
     policy = load_policy(None)
     out: dict[str, Any] = {}
+    blocked_path = os.path.join(base_dir, "should_not_exist.jsonl")
     try:
         Recorder(enabled=True, provider="kiwoom", origin=DataOrigin.LIVE.value, policy=policy,
-                 limits=RecordingLimits({"900001"}, 60, 1_000_000, 1), out_path=os.path.join(base_dir, "should_not_exist.jsonl"), clock=clock)
+                 limits=RecordingLimits({"900001"}, 60, 1_000_000, 1), out_path=blocked_path, clock=clock)
         out["kiwoom_blocked"] = False
     except RecordingBlocked as e:
         out["kiwoom_blocked"] = True
         out["kiwoom_block_reason"] = str(e)
-        out["kiwoom_file_created"] = os.path.exists(os.path.join(base_dir, "should_not_exist.jsonl"))
+        out["kiwoom_file_created"] = os.path.exists(blocked_path)
     path = os.path.join(base_dir, "synthetic_recording.jsonl")
     rec = Recorder(enabled=True, provider="synthetic", origin=DataOrigin.SYNTHETIC.value, policy=policy,
                    limits=RecordingLimits({"900001", "900002"}, 600, 5_000_000, 1), out_path=path, clock=clock)
@@ -161,8 +168,8 @@ def run_synthetic_all(base: str = "runs", scenarios: list[str] | None = None) ->
 
 
 def _host() -> dict[str, Any]:
-    return {"hostname_crc": zlib.crc32(socket.gethostname().encode()) % 10_000, "python": platform.python_version(), "platform": platform.platform(),
-            "clock": Clock.resolution()}
+    return {"hostname_crc": zlib.crc32(socket.gethostname().encode()) % 10_000, "python": platform.python_version(),
+            "platform": platform.platform(), "clock": Clock.resolution()}
 
 
 # ------------------------------------------------------------------ 실서버
@@ -172,118 +179,147 @@ class LiveGuardError(Exception):
     pass
 
 
-def live_guard(provider: str, creds: ProviderCredentials, *, now: datetime, allow_off_session: bool, auth_only: bool) -> dict[str, Any]:
-    policy = load_policy()
-    q = policy[provider]["personal_intraday_query"]
-    if q.status not in (Permission.ALLOWED, Permission.CONDITIONAL):
-        raise LiveGuardError(f"{provider} 개인 장중 조회 권한이 '{q.status.value}' → 실서버 조회 보류 ({q.basis})")
-    if not creds.configured:
-        raise LiveGuardError(f"{provider} 인증정보 미설정 → 실서버 조회 불가 (환경변수 이름은 .env.example 참조)")
-    si = session_info(now, load_holidays())
-    if not auth_only and not si.in_regular_session and not allow_off_session:
-        raise LiveGuardError(f"정규장 시간이 아님({si.now_kst}, phase={si.phase}). 장외에는 대기하지 않고 종료한다")
-    return {"permission": q.status.value, "session": asdict(si)}
-
-
-def run_live(provider: str, *, base: str = "runs", top_n: int = 3, observe_s: float = 600.0, poll_interval_s: float = 10.0,
-             poll_s: float = 120.0, auth_only: bool = False, allow_off_session: bool = False, max_symbols: int = 5) -> tuple[str, dict[str, Any]]:
-    """실서버(모의 또는 운영) 측정. 결과에는 측정 통계만 남기고 가격 등 원천 시세 값은 남기지 않는다."""
-    if top_n > max_symbols:
-        raise LiveGuardError(f"종목 수 {top_n} > 상한 {max_symbols}")
-    creds = load_credentials(provider)
-    origin = DataOrigin.LIVE if creds.env == "real" else DataOrigin.MOCK_SERVER
-    d = run_dir(base, origin, datetime.now(tz=KST).strftime("%Y%m%dT%H%M%S") + f"_{provider}")
-    clock = Clock()
-    result: dict[str, Any] = {"origin": origin.value, "provider": provider, "env": creds.env, "host": _host(), "status": "started",
-                              "started_kst": ns_to_kst_iso(clock.wall_ns())}
-    try:
-        result["guard"] = live_guard(provider, creds, now=clock.now_kst(), allow_off_session=allow_off_session, auth_only=auth_only)
-        if provider == "kiwoom":
-            rest = KiwoomRest(creds, UrllibTransport(), clock)
-            t0 = clock.mono_ns()
-            rest.token()
-            result["auth"] = {"ok": True, "ms": (clock.mono_ns() - t0) / 1e6}
-            if not auth_only:
-                proto = KiwoomWsProtocol(rest.token)
-                session = RealtimeSession(proto, lambda: WebsocketsConnection(proto.url(creds.env)), clock)
-                try:
-                    session.open()
-                    result["discovery"] = _strip_values(run_discovery(rest, session, clock, top_n=top_n, observe_s=observe_s))
-                    result["session"] = summarize_session(session)
-                finally:
-                    session.close()
-                result["ranking_poll"] = _strip_values(poll_ranking(rest, clock, interval_s=poll_interval_s, duration_s=poll_s))
-            result["rest_retry"] = asdict(rest.exec.log)
-        elif provider == "kis":
-            rest_k = KisRest(creds, UrllibTransport(), clock)
-            t0 = clock.mono_ns()
-            rest_k.token()
-            result["auth"] = {"ok": True, "ms": (clock.mono_ns() - t0) / 1e6}
-            result["rest_retry"] = asdict(rest_k.exec.log)
-        else:
-            raise LiveGuardError(f"알 수 없는 공급원 {provider}")
-        result["status"] = "completed"
-    except (LiveGuardError, ProviderError, OSError, TimeoutError, ConnectionError, RuntimeError) as e:
-        # 실패 그대로 기록. 합성 결과로 대체하지 않는다.
-        result["status"] = "failed"
-        result["error"] = REDACTOR.text(str(e))
-    result["finished_kst"] = ns_to_kst_iso(clock.wall_ns())
-    _write(d, "result.json", result)
-    return d, result
-
-
-def run_compare_live(symbol: str, *, base: str = "runs", observe_s: float = 600.0, allow_off_session: bool = False) -> tuple[str, dict[str, Any]]:
-    """키움·KIS 동일 종목 실시간 체결 비교(KRX). 두 세션을 별도 스레드로 동시에 받는다."""
-    ck, cs = load_credentials("kiwoom"), load_credentials("kis")
-    origin = DataOrigin.LIVE if (ck.env == "real" and cs.env == "real") else DataOrigin.MOCK_SERVER
-    d = run_dir(base, origin)
-    clock = Clock()
-    result: dict[str, Any] = {"origin": origin.value, "symbol": symbol, "status": "started", "host": _host()}
-    try:
-        live_guard("kiwoom", ck, now=clock.now_kst(), allow_off_session=allow_off_session, auth_only=False)
-        live_guard("kis", cs, now=clock.now_kst(), allow_off_session=allow_off_session, auth_only=False)
-        kw = KiwoomRest(ck, UrllibTransport(), clock)
-        ks = KisRest(cs, UrllibTransport(), clock)
-        pk, ps = KiwoomWsProtocol(kw.token, types=("0B",)), KisWsProtocol(ks.approval_key)
-        sk = RealtimeSession(pk, lambda: WebsocketsConnection(pk.url(ck.env)), clock)
-        ss = RealtimeSession(ps, lambda: WebsocketsConnection(ps.url(cs.env)), clock)
-        errors: list[str] = []
-
-        def go(sess: RealtimeSession) -> None:
-            try:
-                sess.open()
-                sess.subscribe([symbol])
-                sess.run(observe_s)
-            except Exception as e:  # noqa: BLE001
-                errors.append(REDACTOR.text(str(e)))
-            finally:
-                sess.close()
-
-        th = [threading.Thread(target=go, args=(s,)) for s in (sk, ss)]
-        for t in th:
-            t.start()
-        for t in th:
-            t.join()
-        result["kiwoom_session"] = summarize_session(sk)
-        result["kis_session"] = summarize_session(ss)
-        result["compare_kiwoom_minus_kis"] = compare_providers(sk.events, ss.events)
-        bars_k, _ = kw.minute_bars(symbol)
-        bars_s, _ = ks.minute_bars(symbol)
-        result["minute_bar_counts"] = {"kiwoom": len(bars_k), "kis": len(bars_s)}
-        result["errors"] = errors
-        result["status"] = "completed" if not errors else "partial"
-    except (LiveGuardError, ProviderError, OSError, RuntimeError) as e:
-        result["status"] = "failed"
-        result["error"] = REDACTOR.text(str(e))
-    _write(d, "result.json", result)
-    return d, result
+STRIP_KEYS = {"price", "trade_value_million_krw", "cur_prc", "flu_rt", "change_rate", "name", "main_symbols", "stk_nm"}
 
 
 def _strip_values(obj: Any) -> Any:
-    """결과 파일에서 가격·거래대금 같은 시세 값을 제거한다(권한 미확인 상태의 원천 자료 저장 방지)."""
-    banned = {"price", "trade_value_million_krw", "cur_prc", "flu_rt", "change_rate"}
+    """결과 파일에서 가격·등락률·거래대금·종목명 같은 시세 값을 제거한다(권한 미확인 상태의 원천 자료 저장 방지)."""
     if isinstance(obj, dict):
-        return {k: _strip_values(v) for k, v in obj.items() if k not in banned}
+        return {k: _strip_values(v) for k, v in obj.items() if k not in STRIP_KEYS}
     if isinstance(obj, list):
         return [_strip_values(v) for v in obj]
     return obj
+
+
+def _origin_for(env: str) -> DataOrigin:
+    # 모의 서버 결과는 어떤 경우에도 실측(live)으로 표시하지 않는다
+    return DataOrigin.LIVE if env == "real" else DataOrigin.MOCK_SERVER
+
+
+def run_live(provider: str = "kiwoom", *, base: str = "runs", segment: str = "adhoc", window_s: float = 600.0,
+             rank_interval_s: float = 10.0, theme_interval_s: float = 30.0, top_n: int = 3, auth_only: bool = False,
+             allow_off_session: bool = False, assume_trading_day: bool = False, compare_kis: bool = False,
+             flow: str = "parallel", location: str = "미기재", _build: Callable[[ProviderCredentials, Clock], tuple] | None = None,
+             _clock: Clock | None = None, _now: datetime | None = None) -> tuple[str, dict[str, Any]]:
+    """실서버(모의 또는 운영) 측정. 결과에는 측정 통계만 남기고 시세 값은 남기지 않는다.
+
+    _build/_clock/_now는 테스트용 주입점(가짜 서버). 주입해도 출처 표시는 자격증명의 환경(real/mock)으로만 정해진다.
+    """
+    creds = load_credentials(provider)
+    origin = _origin_for(creds.env)
+    d = run_dir(base, origin, datetime.now(tz=KST).strftime("%Y%m%dT%H%M%S") + f"_{provider}_{segment}")
+    clock = _clock or Clock()
+    result: dict[str, Any] = {"origin": origin.value, "provider": provider, "env": creds.env, "host": _host(),
+                              "location": location[:40], "segment": segment,
+                              "status": "started", "started_kst": ns_to_kst_iso(clock.wall_ns()),
+                              "data_kind": "실서버 측정 통계(시세 값 제외)" if origin == DataOrigin.LIVE else "모의 서버 측정(실제 시장 실측 아님)"}
+    session = None
+    try:
+        if top_n > MAX_SYMBOLS:
+            raise LiveGuardError(f"종목 수 {top_n} > 상한 {MAX_SYMBOLS}")
+        pf = preflight(provider, creds, now=_now or clock.now_kst(), segment=segment, window_s=window_s, top_n=top_n,
+                       auth_only=auth_only, assume_trading_day=assume_trading_day, allow_off_session=allow_off_session,
+                       compare_kis=compare_kis)
+        result["preflight"] = pf
+        if not pf["ok"]:
+            raise LiveGuardError("사전 점검 차단: " + "; ".join(f"{c['item']}={c['detail']}" for c in pf["blocked"]))
+        if provider == "kis":
+            rest_k = KisRest(creds, UrllibTransport(), clock)
+            t0 = clock.mono_ns()
+            rest_k.token()
+            result["auth"] = {"ok": True, "ms": round((clock.mono_ns() - t0) / 1e6, 3)}
+            result["status"] = "completed"
+            return d, result
+        if _build:
+            rest, session = _build(creds, clock)
+        else:
+            rest = KiwoomRest(creds, UrllibTransport(), clock)
+            proto = KiwoomWsProtocol(rest.token)
+            session = RealtimeSession(proto, lambda: WebsocketsConnection(proto.url(creds.env), clock), clock)
+        t0 = clock.mono_ns()
+        rest.token()
+        result["auth"] = {"ok": True, "ms": round((clock.mono_ns() - t0) / 1e6, 3)}
+        if not auth_only:
+            session.open()
+            cfg = RunConfig(window_s=window_s, rank_interval_s=rank_interval_s, theme_interval_s=theme_interval_s,
+                            top_n=top_n, segment=segment, flow=flow)
+            result["measurement"] = _strip_values(MeasurementRun(rest, session, clock, cfg).run())
+            result["session"] = summarize_session(session)
+            if compare_kis:
+                result["kis_compare"] = _compare_kis(rest, clock, result["measurement"])
+        result["rest_retry"] = asdict(rest.exec.log)
+        result["rest_calls"] = rest.exec.limiter.calls
+        result["status"] = "completed"
+    except (LiveGuardError, ProviderError, RateBudgetExceeded, OSError, TimeoutError, ConnectionError, RuntimeError) as e:
+        # 실패 그대로 기록. 합성 결과로 대체하지 않는다. 오류 문구는 비밀값을 가리고 길이를 제한한다.
+        result["status"] = "failed"
+        result["error"] = REDACTOR.text(str(e))[:300]
+    finally:
+        if session is not None:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
+        result["finished_kst"] = ns_to_kst_iso(clock.wall_ns())
+        _write(d, "result.json", result)
+    return d, result
+
+
+def _compare_kis(kiwoom_rest, clock: Clock, measurement: dict[str, Any]) -> dict[str, Any]:
+    """같은 구간의 키움·KIS 완성 1분봉 비교. KIS 실시간은 평문 주소라 사용하지 않는다."""
+    out: dict[str, Any] = {"realtime": {"status": "비교 불가", "reason": "KIS 공식 실시간 주소가 ws://(평문). 인증값을 평문 전송하지 않음"}}
+    syms = [r["symbol"] for r in measurement.get("rounds", [])][:1]
+    if not syms:
+        out["bars"] = {"status": "비교 불가", "reason": "후보 없음"}
+        return out
+    try:
+        kis = KisRest(load_credentials("kis"), UrllibTransport(), clock)
+        now = clock.now_kst()
+        kb, _ = kiwoom_rest.minute_bars(syms[0])
+        sb, _ = kis.minute_bars(syms[0], until_hhmmss=now.strftime("%H%M%S"))
+        cut = now.strftime("%Y%m%d%H%M")
+        out["bars"] = {"symbol": syms[0]} | compare_bars(kb, sb, completed_before=cut)
+    except (ProviderError, RateBudgetExceeded, OSError) as e:
+        out["bars"] = {"status": "실패", "reason": REDACTOR.text(str(e))[:200]}
+    return out
+
+
+def summarize_runs(base: str = "runs") -> dict[str, Any]:
+    """runs/ 아래 결과를 출처별로 나눠 구간 표를 만든다. 모의·합성은 실측 표에 들어가지 않는다."""
+    table: dict[str, list[dict[str, Any]]] = {"live": [], "mock_server": [], "synthetic": []}
+    for origin in table:
+        root = os.path.join(base, origin)
+        if not os.path.isdir(root):
+            continue
+        for name in sorted(os.listdir(root)):
+            p = os.path.join(root, name, "result.json")
+            if not os.path.exists(p):
+                continue
+            r = json.load(open(p, encoding="utf-8"))
+            if r.get("origin") != origin:
+                continue  # 폴더와 출처 표기가 다르면 제외(승격 방지)
+            m = r.get("measurement") or {}
+            w = m.get("window") or {}
+            rp, tp = m.get("rank_poll") or {}, m.get("theme_poll") or {}
+            se = r.get("session") or {}
+            table[origin].append({
+                "run": name, "origin": origin, "status": r.get("status"), "location": r.get("location"), "platform": (r.get("host") or {}).get("platform"),
+                "segment": w.get("segment"), "mode": w.get("mode"), "market_session": "KRX 정규장",
+                "start_kst": w.get("start_kst"), "end_kst": w.get("end_kst"), "actual_s": w.get("actual_s"),
+                "partial": w.get("partial"), "partial_reasons": w.get("partial_reasons"),
+                "symbols": se.get("symbols_observed"), "events": se.get("events"),
+                "rank": {k: rp.get(k) for k in ("requests", "successes", "first_success_kst", "last_success_kst",
+                                                "max_gap_between_successes_s", "failures")},
+                "theme": {k: tp.get(k) for k in ("requests", "successes", "first_success_kst", "last_success_kst",
+                                                 "max_gap_between_successes_s", "failures")},
+                "error": r.get("error"),
+            })
+    full_live = [x for x in table["live"] if x["mode"] == "full" and x["status"] == "completed" and not x["partial"]]
+    segs = {x["segment"] for x in full_live}
+    table["two_segment_status"] = {
+        "early": "충족" if "early" in segs else "미측정",
+        "regular": "충족" if "regular" in segs else "미측정",
+        "verdict": ("두 구간 600초 실측 확보" if {"early", "regular"} <= segs
+                    else "미완료: 운영 서버(live) 출처의 완전한 600초 측정이 장 초반·정규장 각각 필요. 모의·합성·짧은 시험은 세지 않음"),
+    }
+    return table

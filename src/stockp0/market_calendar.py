@@ -27,6 +27,7 @@ class SessionInfo:
     in_regular_session: bool
     phase: str  # pre_open | early | regular | closed
     note: str
+    confirmed: bool = False  # 휴장일 목록이 있어 개장일 여부를 확인했는가 (단축장·개장 지연은 별도 미확인)
 
 
 def load_holidays(path: str | None = None) -> set[str] | None:
@@ -53,5 +54,5 @@ def session_info(now: datetime, holidays: set[str] | None = None) -> SessionInfo
         phase = "early"
     else:
         phase = "regular"
-    note = "" if known else "휴장일 목록 미설정: 평일이면 개장일로 가정(미확인)"
-    return SessionInfo(now.isoformat(timespec="seconds"), weekday, known, is_hol, in_reg, phase, note)
+    note = ("" if known else "휴장일 목록 미설정: 개장일 여부 미확인. ") + "단축장·개장 시각 변경은 반영하지 않음(미확인)"
+    return SessionInfo(now.isoformat(timespec="seconds"), weekday, known, is_hol, in_reg, phase, note, confirmed=known)

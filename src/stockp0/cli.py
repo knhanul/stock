@@ -57,12 +57,16 @@ def cmd_synthetic(a: argparse.Namespace) -> int:
     summary = {}
     for n, r in res["scenarios"].items():
         s = r.get("session", {})
+        m = r.get("measurement", {})
         summary[n] = {
             "events": s.get("events"),
             "invalid": s.get("invalid_events"),
             "flags": s.get("flags"),
             "reconnects": len(s.get("reconnects", [])),
             "gave_up": s.get("gave_up"),
+            "window": {k: m.get("window", {}).get(k) for k in ("mode", "planned_s", "actual_s", "partial")},
+            "rank_polls": m.get("rank_poll", {}).get("requests"),
+            "rounds": m.get("round_counts"),
             "error": r.get("error"),
         }
     _print({"origin": "synthetic", "result_dir": d, "summary": summary,
@@ -70,21 +74,35 @@ def cmd_synthetic(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_preflight(a: argparse.Namespace) -> int:
+    from .config import load_credentials
+    from .preflight import preflight
+
+    creds = load_credentials(a.provider)
+    r = preflight(a.provider, creds, now=Clock().now_kst(), segment=a.segment, window_s=a.window, top_n=a.top_n,
+                  auth_only=a.auth_only, assume_trading_day=a.assume_trading_day, allow_off_session=a.allow_off_session,
+                  compare_kis=a.compare_kis)
+    _print(r)
+    return 0 if r["ok"] else 3
+
+
 def cmd_live(a: argparse.Namespace) -> int:
     from .runner import run_live
 
-    d, res = run_live(a.provider, base=a.out, top_n=a.top_n, observe_s=a.observe, poll_interval_s=a.poll_interval, poll_s=a.poll_duration,
-                      auth_only=a.auth_only, allow_off_session=a.allow_off_session)
-    _print({"result_dir": d, "status": res["status"], "origin": res["origin"], "error": res.get("error")})
-    return 0 if res["status"] == "completed" else 2
+    d, res = run_live(a.provider, base=a.out, segment=a.segment, window_s=a.window, rank_interval_s=a.rank_interval,
+                      theme_interval_s=a.theme_interval, top_n=a.top_n, auth_only=a.auth_only,
+                      allow_off_session=a.allow_off_session, assume_trading_day=a.assume_trading_day,
+                      compare_kis=a.compare_kis, flow=a.flow, location=a.location)
+    _print({"result_dir": d, "status": res["status"], "origin": res["origin"], "error": res.get("error"),
+            "blocked": res.get("preflight", {}).get("blocked")})
+    return 0 if res["status"] in ("completed", "partial") else 2
 
 
-def cmd_compare(a: argparse.Namespace) -> int:
-    from .runner import run_compare_live
+def cmd_summarize(a: argparse.Namespace) -> int:
+    from .runner import summarize_runs
 
-    d, res = run_compare_live(a.symbol, base=a.out, observe_s=a.observe, allow_off_session=a.allow_off_session)
-    _print({"result_dir": d, "status": res["status"], "error": res.get("error")})
-    return 0 if res["status"] == "completed" else 2
+    _print(summarize_runs(a.out))
+    return 0
 
 
 def cmd_verify_recording(a: argparse.Namespace) -> int:
@@ -112,23 +130,34 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", default="runs")
     s.set_defaults(fn=cmd_synthetic)
 
-    l = sub.add_parser("live", help="실서버(모의/운영) 측정. 인증정보·권한·장중 조건이 맞을 때만 실행")
-    l.add_argument("--provider", choices=["kiwoom", "kis"], required=True)
-    l.add_argument("--top-n", type=int, default=3)
-    l.add_argument("--observe", type=float, default=600.0, help="실시간 관찰 초 (기본 10분)")
-    l.add_argument("--poll-interval", type=float, default=10.0)
-    l.add_argument("--poll-duration", type=float, default=120.0)
-    l.add_argument("--auth-only", action="store_true", help="토큰 발급만 확인(장외 가능)")
-    l.add_argument("--allow-off-session", action="store_true", help="장외에도 실행(모의 서버 점검용)")
+    def _common(x: argparse.ArgumentParser) -> None:
+        x.add_argument("--provider", choices=["kiwoom", "kis"], default="kiwoom")
+        x.add_argument("--segment", choices=["early", "regular", "adhoc"], default="adhoc",
+                       help="early=장 초반, regular=정규장 중간, adhoc=임시 점검")
+        x.add_argument("--window", type=float, default=600.0, help="공통 관측 창(초). 600 미만은 짧은 시험 모드")
+        x.add_argument("--top-n", type=int, default=3, help="후보 수(상한 5)")
+        x.add_argument("--auth-only", action="store_true", help="토큰 발급만 확인(장외 가능)")
+        x.add_argument("--allow-off-session", action="store_true", help="장외 실행 허용(모의 서버에만 적용)")
+        x.add_argument("--assume-trading-day", action="store_true", help="휴장일 목록 없이 오늘을 개장일로 간주(사용자 확인)")
+        x.add_argument("--compare-kis", action="store_true", help="같은 창에서 KIS 완성 분봉 비교(실시간은 평문이라 차단)")
+
+    pf = sub.add_parser("preflight", help="실행 전 점검(인증정보 유무·권한·세션·기간·종목 수). 서버 호출 없음")
+    _common(pf)
+    pf.set_defaults(fn=cmd_preflight)
+
+    l = sub.add_parser("live", help="실서버(모의/운영) 측정. 사전 점검을 통과할 때만 실행")
+    _common(l)
+    l.add_argument("--rank-interval", type=float, default=10.0, help="거래대금 순위 조회 간격(초, 목표 5~15)")
+    l.add_argument("--theme-interval", type=float, default=30.0, help="테마 순위 조회 간격(초, 목표 10~30)")
+    l.add_argument("--flow", choices=["parallel", "sequential"], default="parallel",
+                   help="parallel=구독 먼저·테마 조회 병행, sequential=테마 확인 후 구독")
+    l.add_argument("--location", default="미기재", help="측정 장소 표시(예: 집PC-유선). 개인정보는 넣지 말 것")
     l.add_argument("--out", default="runs")
     l.set_defaults(fn=cmd_live)
 
-    k = sub.add_parser("compare", help="키움·KIS 동일 종목 실시간 체결 비교")
-    k.add_argument("--symbol", required=True)
-    k.add_argument("--observe", type=float, default=600.0)
-    k.add_argument("--allow-off-session", action="store_true")
-    k.add_argument("--out", default="runs")
-    k.set_defaults(fn=cmd_compare)
+    sm = sub.add_parser("summarize", help="runs/ 아래 결과를 출처별(synthetic/mock_server/live)로 요약")
+    sm.add_argument("--out", default="runs")
+    sm.set_defaults(fn=cmd_summarize)
 
     v = sub.add_parser("verify-recording", help="녹화 파일 재독출 점검")
     v.add_argument("path")

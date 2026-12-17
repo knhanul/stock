@@ -86,12 +86,14 @@ def test_compare_providers_matches_same_trades_without_claiming_miss_rate():
     def ev(t, q, wall):
         return MarketEvent("x", "KRX", "900001", "trade", t, "s", wall, wall, 1, price=100, qty=q)
 
-    a = [ev("090001", 1, 1_000_000_000), ev("090001", 1, 1_100_000_000), ev("090002", 2, 2_000_000_000)]
-    b = [ev("090001", 1, 900_000_000), ev("090001", 1, 1_000_000_000), ev("090003", 5, 3_000_000_000)]
+    a = [ev("090001", 1, 1_000_000_000), ev("090001", 1, 1_100_000_000), ev("090002", 2, 2_000_000_000), ev("090004", 3, 4_100_000_000)]
+    b = [ev("090001", 1, 900_000_000), ev("090001", 1, 1_000_000_000), ev("090003", 5, 3_000_000_000), ev("090004", 3, 4_000_000_000)]
     r = compare_providers(a, b)
-    assert r["matched"] == 2 and r["unmatched_a"] == 1 and r["unmatched_b"] == 1
-    assert r["recv_diff_ms_a_minus_b"]["median"] == 100.0
-    assert "누락률" in r["note"]
+    # 같은 초·가격·수량 2건씩은 짝을 확정할 수 없어 모호로 제외, 유일 키만 매칭
+    assert r["unique_matches"] == 1 and r["ambiguous_keys"] == 1 and r["ambiguous_events_a"] == 2
+    assert r["unmatched_a"] == 1 and r["unmatched_b"] == 1
+    assert r["recv_diff_ms_a_minus_b_estimate"]["median"] == 100.0
+    assert "누락률" in r["note"] and "추정" in r["note"]
 
 
 def test_metrics_unmeasured_instead_of_zero():
