@@ -1,0 +1,393 @@
+{
+  "note": "flood: 가상 시간 세션을 이 컴퓨터에서 가능한 빠르게 밀어넣은 결과(실제 600초 부하 아님). paced: 가상 수신 시각에 맞춰 실제 시간으로 흘려보낸 짧은 구간. 배수는 스트레스 가정. 합격선 없음",
+  "runs": [
+    {
+      "run_id": "20261217T150823_baseline_1062579",
+      "status": "completed",
+      "status_reasons": [],
+      "db_path": "runs/phase1a/synthetic/store.db",
+      "report_path": "runs/phase1a/synthetic/20261217T150823_baseline_1062579/report.json",
+      "scenario": "baseline",
+      "seed": 7,
+      "rate_multiplier": 6.0,
+      "session_events": 18012,
+      "counts": {
+        "received": 18012,
+        "rejected_origin": 0,
+        "rejected_after_close": 0,
+        "enqueued": 18012,
+        "committed_new": 18012,
+        "confirmed_stored": 18012,
+        "duplicates_on_retry": 0,
+        "conflicts": 0,
+        "batches": 59,
+        "lost_total": 0
+      },
+      "max_queue_depth": 580,
+      "real_elapsed_s": 1.624,
+      "real_throughput_events_per_s": 11093.6,
+      "stage_ms_total": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 18012,
+        "median": 41.529,
+        "p95": 53.789,
+        "max": 65.747,
+        "min": 8.806
+      },
+      "verify": {
+        "input_count": 18012,
+        "reread_count": 18012,
+        "match": true
+      },
+      "gaps": 3,
+      "ranking_snapshots": 60,
+      "theme_versions_new": 2,
+      "mode": "flood",
+      "virtual_window_s": 600.0,
+      "virtual_input_events_per_s": 30.0,
+      "stage_ms": {
+        "handler": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 18012,
+          "median": 0.022,
+          "p95": 0.031,
+          "max": 5.14,
+          "min": 0.019
+        },
+        "queue_wait": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 18012,
+          "median": 14.646,
+          "p95": 24.653,
+          "max": 37.3,
+          "min": 3.442
+        },
+        "write": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 18012,
+          "median": 26.253,
+          "p95": 32.191,
+          "max": 34.584,
+          "min": 5.225
+        },
+        "total": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 18012,
+          "median": 41.529,
+          "p95": 53.789,
+          "max": 65.747,
+          "min": 8.806
+        }
+      },
+      "batch_write_ms": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 59,
+        "median": 26.133,
+        "p95": 34.045,
+        "max": 34.469,
+        "min": 5.087
+      },
+      "process_max_rss_mb_so_far": 43.6
+    },
+    {
+      "run_id": "20261217T150825_baseline_1062616",
+      "status": "completed",
+      "status_reasons": [],
+      "db_path": "runs/phase1a/synthetic/store.db",
+      "report_path": "runs/phase1a/synthetic/20261217T150825_baseline_1062616/report.json",
+      "scenario": "baseline",
+      "seed": 7,
+      "rate_multiplier": 60.0,
+      "session_events": 180721,
+      "counts": {
+        "received": 180721,
+        "rejected_origin": 0,
+        "rejected_after_close": 0,
+        "enqueued": 180721,
+        "committed_new": 180721,
+        "confirmed_stored": 180721,
+        "duplicates_on_retry": 0,
+        "conflicts": 0,
+        "batches": 362,
+        "lost_total": 0
+      },
+      "max_queue_depth": 20000,
+      "real_elapsed_s": 16.795,
+      "real_throughput_events_per_s": 10760.2,
+      "stage_ms_total": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 180721,
+        "median": 1873.513,
+        "p95": 1995.604,
+        "max": 2042.368,
+        "min": 169.038
+      },
+      "verify": {
+        "input_count": 180721,
+        "reread_count": 180721,
+        "match": true
+      },
+      "gaps": 3,
+      "ranking_snapshots": 60,
+      "theme_versions_new": 2,
+      "mode": "flood",
+      "virtual_window_s": 600.0,
+      "virtual_input_events_per_s": 301.2,
+      "stage_ms": {
+        "handler": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 180721,
+          "median": 0.022,
+          "p95": 0.038,
+          "max": 117.388,
+          "min": 0.019
+        },
+        "queue_wait": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 180721,
+          "median": 1826.32,
+          "p95": 1949.888,
+          "max": 1987.959,
+          "min": 5.52
+        },
+        "write": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 180721,
+          "median": 43.822,
+          "p95": 67.914,
+          "max": 231.527,
+          "min": 4.379
+        },
+        "total": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 180721,
+          "median": 1873.513,
+          "p95": 1995.604,
+          "max": 2042.368,
+          "min": 169.038
+        }
+      },
+      "batch_write_ms": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 362,
+        "median": 43.416,
+        "p95": 67.554,
+        "max": 231.219,
+        "min": 4.124
+      },
+      "process_max_rss_mb_so_far": 192.9
+    },
+    {
+      "run_id": "20261217T150844_baseline_1062832",
+      "status": "completed",
+      "status_reasons": [],
+      "db_path": "runs/phase1a/synthetic/store.db",
+      "report_path": "runs/phase1a/synthetic/20261217T150844_baseline_1062832/report.json",
+      "scenario": "baseline",
+      "seed": 7,
+      "rate_multiplier": 6.0,
+      "session_events": 876,
+      "counts": {
+        "received": 876,
+        "rejected_origin": 0,
+        "rejected_after_close": 0,
+        "enqueued": 876,
+        "committed_new": 876,
+        "confirmed_stored": 876,
+        "duplicates_on_retry": 0,
+        "conflicts": 0,
+        "batches": 151,
+        "lost_total": 0
+      },
+      "max_queue_depth": 11,
+      "real_elapsed_s": 29.712,
+      "real_throughput_events_per_s": 29.5,
+      "stage_ms_total": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 876,
+        "median": 105.418,
+        "p95": 191.197,
+        "max": 201.488,
+        "min": 0.9
+      },
+      "verify": {
+        "input_count": 876,
+        "reread_count": 876,
+        "match": true
+      },
+      "gaps": 0,
+      "ranking_snapshots": 3,
+      "theme_versions_new": 1,
+      "mode": "paced",
+      "virtual_window_s": 30.0,
+      "virtual_input_events_per_s": 29.2,
+      "stage_ms": {
+        "handler": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 876,
+          "median": 0.206,
+          "p95": 0.298,
+          "max": 2.269,
+          "min": 0.034
+        },
+        "queue_wait": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 876,
+          "median": 104.454,
+          "p95": 190.109,
+          "max": 199.773,
+          "min": 0.21
+        },
+        "write": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 876,
+          "median": 0.573,
+          "p95": 2.09,
+          "max": 5.782,
+          "min": 0.123
+        },
+        "total": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 876,
+          "median": 105.418,
+          "p95": 191.197,
+          "max": 201.488,
+          "min": 0.9
+        }
+      },
+      "batch_write_ms": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 151,
+        "median": 0.543,
+        "p95": 1.865,
+        "max": 5.761,
+        "min": 0.116
+      },
+      "process_max_rss_mb_so_far": 192.9
+    },
+    {
+      "run_id": "20261217T150914_baseline_1062098",
+      "status": "completed",
+      "status_reasons": [],
+      "db_path": "runs/phase1a/synthetic/store.db",
+      "report_path": "runs/phase1a/synthetic/20261217T150914_baseline_1062098/report.json",
+      "scenario": "baseline",
+      "seed": 7,
+      "rate_multiplier": 60.0,
+      "session_events": 8866,
+      "counts": {
+        "received": 8866,
+        "rejected_origin": 0,
+        "rejected_after_close": 0,
+        "enqueued": 8866,
+        "committed_new": 8866,
+        "confirmed_stored": 8866,
+        "duplicates_on_retry": 0,
+        "conflicts": 0,
+        "batches": 206,
+        "lost_total": 0
+      },
+      "max_queue_depth": 69,
+      "real_elapsed_s": 29.745,
+      "real_throughput_events_per_s": 298.1,
+      "stage_ms_total": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 8866,
+        "median": 101.702,
+        "p95": 192.457,
+        "max": 206.929,
+        "min": 0.261
+      },
+      "verify": {
+        "input_count": 8866,
+        "reread_count": 8866,
+        "match": true
+      },
+      "gaps": 0,
+      "ranking_snapshots": 3,
+      "theme_versions_new": 1,
+      "mode": "paced",
+      "virtual_window_s": 30.0,
+      "virtual_input_events_per_s": 295.5,
+      "stage_ms": {
+        "handler": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 8866,
+          "median": 0.065,
+          "p95": 0.186,
+          "max": 1.961,
+          "min": 0.022
+        },
+        "queue_wait": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 8866,
+          "median": 99.877,
+          "p95": 190.188,
+          "max": 200.614,
+          "min": 0.115
+        },
+        "write": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 8866,
+          "median": 1.656,
+          "p95": 3.411,
+          "max": 7.18,
+          "min": 0.076
+        },
+        "total": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 8866,
+          "median": 101.702,
+          "p95": 192.457,
+          "max": 206.929,
+          "min": 0.261
+        }
+      },
+      "batch_write_ms": {
+        "status": "measured",
+        "unit": "ms",
+        "n": 206,
+        "median": 1.412,
+        "p95": 2.674,
+        "max": 7.156,
+        "min": 0.073
+      },
+      "process_max_rss_mb_so_far": 192.9
+    }
+  ],
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39",
+    "cpu_count": 4,
+    "sqlite": "3.53.1",
+    "timing_clock": {
+      "clock": "time.perf_counter_ns",
+      "implementation": "clock_gettime(CLOCK_MONOTONIC)",
+      "monotonic": true,
+      "resolution_s": 1e-09
+    }
+  }
+}

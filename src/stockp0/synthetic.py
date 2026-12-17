@@ -54,6 +54,7 @@ class Scenario:
     same_second_trades: bool = False    # 같은 초·같은 가격·같은 수량 체결 2건
     ranking_script: list[list[str]] | None = None  # 폴링 회차별 순위 상위 종목(테스트용)
     marker_price: int | None = None     # 유출 검사용 표식 가격
+    rate_multiplier: float = 1.0        # 1A 부하 시험용 체결·호가 발생 배수(기본 1.0이면 0차와 동일)
 
 
 class SyntheticMarket:
@@ -260,8 +261,8 @@ class _SynConn:
                         self._push(ack_at + int(offset_s * 1e9), kind, sym)
                     continue
                 rng = random.Random(_h(sym))
-                self._push(ack_at + int((0.3 + rng.random() * 2.0) * 1e9), "trade", sym)
-                self._push(ack_at + int((0.1 + rng.random() * 0.5) * 1e9), "quote", sym)
+                self._push(ack_at + int((0.3 + rng.random() * 2.0) / self.m.sc.rate_multiplier * 1e9), "trade", sym)
+                self._push(ack_at + int((0.1 + rng.random() * 0.5) / self.m.sc.rate_multiplier * 1e9), "quote", sym)
             if self.m.sc.stale_prev_day and items:
                 self._push(ack_at + 1, "stale", items[0])
         elif trnm == "REMOVE":
@@ -324,11 +325,11 @@ class _SynConn:
         rng = random.Random(_h(sym, self.trade_count.get(sym, 0), kind))
         if kind == "quote":
             if not scripted:
-                self._push(at + int((0.5 + rng.random()) * 1e9), "quote", sym)
+                self._push(at + int((0.5 + rng.random()) / self.m.sc.rate_multiplier * 1e9), "quote", sym)
             return rec(self._quote_msg(sym, self._hhmmss(at), self.m.price(sym)))
         n = self.trade_count[sym] = self.trade_count.get(sym, 0) + 1
         if not scripted:
-            self._push(at + int((0.4 + rng.random() * 2.5) * 1e9), "trade", sym)
+            self._push(at + int((0.4 + rng.random() * 2.5) / self.m.sc.rate_multiplier * 1e9), "trade", sym)
         hhmmss = self._hhmmss(at)
         prev_time = self.last_trade_time.get(sym)
         price, qty = self.m.price(sym), 10 + n

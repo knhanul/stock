@@ -6,6 +6,7 @@
 - 실행 방법: [docs/phase0/runbook.md](docs/phase0/runbook.md)
 - 근거와 권한: [docs/phase0/evidence.md](docs/phase0/evidence.md)
 - 결과 보고: [docs/phase0/report.md](docs/phase0/report.md)
+- 1A 합성 수집·저장·복구 검증: `stockp1a` (`src/stockp0/phase1a`), 문서 [docs/phase1a/](docs/phase1a/report.md). 합성 전용, 증권사 호출 없음
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
