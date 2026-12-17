@@ -180,10 +180,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         s = st.settings
         provisional = ["rank_refresh_s", "theme_refresh_s", "market_comment_refresh_s", "alert_cooldown_min", "stale_after_s",
                        "disconnected_after_s", "bar_latency_s"]
-        return {"settings": s.to_dict(), "blocked": s.blocked_features(), "measured": s.measured,
+        return _ok(st, None, {"settings": s.to_dict(), "blocked": s.blocked_features(), "measured": s.measured,
                 "provisional": [{"name": n, "value": getattr(s, n), "env": f"STOCKAPP_{n.upper()}",
                                  "state": "실측 확정" if s.measured else "임시값(실측 후 조정)"} for n in provisional],
-                "all_env": [f"STOCKAPP_{f.name.upper()}" for f in fields(Settings)]}
+                "all_env": [f"STOCKAPP_{f.name.upper()}" for f in fields(Settings)]})
 
     # ------------------------------------------------------------ 1·2차 시장·테마
     @app.get("/api/market")

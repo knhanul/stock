@@ -76,6 +76,14 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
     root = spec["root"]
     s, states = root_series(ev, root)
     lv = leaves(root)
+    role: dict[str, tuple[str, int | None]] = {}
+    if root.get("op") == "THEN":
+        for si, stp in enumerate(root["steps"]):
+            for x in leaves(stp["cond"]):
+                role[x["id"]] = ("step", si + 1)
+        if root.get("invalidate"):
+            for x in leaves(root["invalidate"]):
+                role[x["id"]] = ("invalidate", None)
     conds = []
     for lf in lv:
         d = IND[lf["ind"]]
@@ -90,7 +98,8 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
                       "current": val, "current_text": fmt_num(val, d.unit), "reference": ref_val,
                       "reference_text": fmt_num(ref_val, d.unit) if ref_val is not None else None,
                       "satisfied_now": cur, "first_satisfied_kst": kst(day_open_ts(ctx.date) + 60 * (first + 1)) if first is not None else None,
-                      "data_level": d.level, "missing": val is None})
+                      "data_level": d.level, "missing": val is None,
+                      "role": role.get(lf["id"], ("condition", None))[0], "step": role.get(lf["id"], ("condition", None))[1]})
     if an["status"] == "data_missing":
         return base | {"status": "평가 불가", "reason": "필요 데이터 없음: " + "; ".join(x["reason"] for x in an["data_missing"]),
                        "conditions": conds, "progress": None, "alert_allowed": False, "data_state": ds}
@@ -136,9 +145,23 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
         inv_reason = next((e.get("reason") for e in states[idx]["events"] if e["type"] == "무효"), None)
     return base | {"status": status, "reason": reason, "conditions": conds, "progress": progress,
                    "progress_note": "진행 정도이며 수익 확률이 아님",
-                   "remaining": [c["text"] for c in conds if c["satisfied_now"] is not True],
+                   "remaining": _remaining(conds, states[idx]["step"] if states is not None and idx >= 0 else None),
                    "invalid_reason": inv_reason, "timeline": timeline[-60:], "data_state": ds,
                    "alert_allowed": status == "충족" and ds["state"] == "정상"}
+
+
+def _remaining(conds: list[dict], done_steps: int | None) -> list[str]:
+    """남은 조건: 무효 조건은 빼고, 순서 조건이면 아직 완료하지 않은 단계의 조건만."""
+    out = []
+    for c in conds:
+        if c["role"] == "invalidate":
+            continue
+        if c["role"] == "step" and done_steps is not None:
+            if c["step"] > done_steps:
+                out.append(f"{c['step']}단계: {c['text']}")
+        elif c["satisfied_now"] is not True:
+            out.append(c["text"])
+    return out
 
 
 def evidence_hash(obj: Any) -> str:
