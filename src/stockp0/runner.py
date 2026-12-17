@@ -199,7 +199,7 @@ def _origin_for(env: str) -> DataOrigin:
 def run_live(provider: str = "kiwoom", *, base: str = "runs", segment: str = "adhoc", window_s: float = 600.0,
              rank_interval_s: float = 10.0, theme_interval_s: float = 30.0, top_n: int = 3, auth_only: bool = False,
              allow_off_session: bool = False, assume_trading_day: bool = False, compare_kis: bool = False,
-             flow: str = "parallel", location: str = "미기재", _build: Callable[[ProviderCredentials, Clock], tuple] | None = None,
+             flow: str = "parallel", location: str = "미기재", diagnostics: bool = False, _build: Callable[[ProviderCredentials, Clock], tuple] | None = None,
              _clock: Clock | None = None, _now: datetime | None = None) -> tuple[str, dict[str, Any]]:
     """실서버(모의 또는 운영) 측정. 결과에는 측정 통계만 남기고 시세 값은 남기지 않는다.
 
@@ -214,6 +214,12 @@ def run_live(provider: str = "kiwoom", *, base: str = "runs", segment: str = "ad
                               "status": "started", "started_kst": ns_to_kst_iso(clock.wall_ns()),
                               "data_kind": "실서버 측정 통계(시세 값 제외)" if origin == DataOrigin.LIVE else "모의 서버 측정(실제 시장 실측 아님)"}
     session = None
+    diag = None
+    if diagnostics:
+        from .diagnostics import LiveDiagnostics
+
+        diag = LiveDiagnostics()
+        result["diagnostics_file"] = "diagnostics.json"
     try:
         if top_n > MAX_SYMBOLS:
             raise LiveGuardError(f"종목 수 {top_n} > 상한 {MAX_SYMBOLS}")
@@ -235,7 +241,9 @@ def run_live(provider: str = "kiwoom", *, base: str = "runs", segment: str = "ad
         else:
             rest = KiwoomRest(creds, UrllibTransport(), clock)
             proto = KiwoomWsProtocol(rest.token)
-            session = RealtimeSession(proto, lambda: WebsocketsConnection(proto.url(creds.env), clock), clock)
+            session = RealtimeSession(proto, lambda: WebsocketsConnection(proto.url(creds.env), clock, diag_stamps=diagnostics), clock)
+        if diag is not None:
+            session.diag = diag
         t0 = clock.mono_ns()
         rest.token()
         result["auth"] = {"ok": True, "ms": round((clock.mono_ns() - t0) / 1e6, 3)}
@@ -262,6 +270,11 @@ def run_live(provider: str = "kiwoom", *, base: str = "runs", segment: str = "ad
                 pass
         result["finished_kst"] = ns_to_kst_iso(clock.wall_ns())
         _write(d, "result.json", result)
+        if diag is not None:
+            rep = diag.report()
+            rep.update({"origin": origin.value, "provider": provider, "segment": segment, "status": result["status"],
+                        "window_planned_s": window_s})
+            _write(d, "diagnostics.json", rep)
     return d, result
 
 

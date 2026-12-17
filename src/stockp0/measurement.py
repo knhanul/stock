@@ -321,6 +321,9 @@ class MeasurementRun:
         next_rank, next_theme = start, start + int(min(1.0, self.cfg.theme_interval_s / 2) * 1e9)
         rank_ns, theme_ns = int(self.cfg.rank_interval_s * 1e9), int(self.cfg.theme_interval_s * 1e9)
         interrupted = False
+        diag = getattr(self.session, "diag", None)
+        if diag is not None:
+            diag.start(start)
         try:
             while c.mono_ns() < end:
                 if self.session.stats.gave_up:
@@ -328,13 +331,23 @@ class MeasurementRun:
                     break
                 now = c.mono_ns()
                 if now >= next_rank:
-                    self._poll_rank()
+                    if diag is None:
+                        self._poll_rank()
+                    else:
+                        p0 = c.mono_ns()
+                        self._poll_rank()
+                        diag.on_stall("rank_poll", c.mono_ns() - p0)
                     next_rank += rank_ns
                     while next_rank <= c.mono_ns():
                         next_rank += rank_ns
                         self.rank.overruns += 1
                 elif now >= next_theme:
-                    self._poll_theme()
+                    if diag is None:
+                        self._poll_theme()
+                    else:
+                        p0 = c.mono_ns()
+                        self._poll_theme()
+                        diag.on_stall("theme_poll", c.mono_ns() - p0)
                     next_theme += theme_ns
                     while next_theme <= c.mono_ns():
                         next_theme += theme_ns
@@ -345,6 +358,8 @@ class MeasurementRun:
             interrupted = True
             self.partial_reasons.append("사용자 중단(Ctrl+C)")
         actual_end = c.mono_ns()
+        if diag is not None:
+            diag.stop(min(actual_end, end))
         actual_s = (actual_end - start) / 1e9
         if actual_s + 1e-6 < self.cfg.window_s and not self.partial_reasons:
             self.partial_reasons.append("관측 창보다 일찍 종료")

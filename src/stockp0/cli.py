@@ -92,9 +92,12 @@ def cmd_live(a: argparse.Namespace) -> int:
     d, res = run_live(a.provider, base=a.out, segment=a.segment, window_s=a.window, rank_interval_s=a.rank_interval,
                       theme_interval_s=a.theme_interval, top_n=a.top_n, auth_only=a.auth_only,
                       allow_off_session=a.allow_off_session, assume_trading_day=a.assume_trading_day,
-                      compare_kis=a.compare_kis, flow=a.flow, location=a.location)
-    _print({"result_dir": d, "status": res["status"], "origin": res["origin"], "error": res.get("error"),
-            "blocked": res.get("preflight", {}).get("blocked")})
+                      compare_kis=a.compare_kis, flow=a.flow, location=a.location, diagnostics=a.diagnostics)
+    out = {"result_dir": d, "status": res["status"], "origin": res["origin"], "error": res.get("error"),
+           "blocked": res.get("preflight", {}).get("blocked")}
+    if a.diagnostics:
+        out["diagnostics_file"] = res.get("diagnostics_file")
+    _print(out)
     return 0 if res["status"] in ("completed", "partial") else 2
 
 
@@ -153,6 +156,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="parallel=구독 먼저·테마 조회 병행, sequential=테마 확인 후 구독")
     l.add_argument("--location", default="미기재", help="측정 장소 표시(예: 집PC-유선). 개인정보는 넣지 말 것")
     l.add_argument("--out", default="runs")
+    l.add_argument("--diagnostics", action="store_true",
+                   help="선택: 수신 1초·100ms 구간별 건수, 처리 단계별 지연, 루프 정체를 diagnostics.json에 집계(원문·가격 없음)")
     l.set_defaults(fn=cmd_live)
 
     sm = sub.add_parser("summarize", help="runs/ 아래 결과를 출처별(synthetic/mock_server/live)로 요약")
