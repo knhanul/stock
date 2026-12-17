@@ -181,6 +181,21 @@ def _job(name: str):
         kw = {}
         if name == "reconcile" and getattr(a, "date", None):
             kw["date"] = a.date
+        if name == "backfill":
+            if getattr(a, "days", None) is not None:
+                kw["days"] = a.days
+            if getattr(a, "date_from", None):
+                kw["date_from"] = a.date_from
+            if getattr(a, "date_to", None):
+                kw["date_to"] = a.date_to
+            if getattr(a, "top_n", None) is not None:
+                kw["top_n"] = a.top_n
+            if getattr(a, "symbols", None):
+                kw["symbols"] = [x.strip() for x in a.symbols.split(",") if x.strip()]
+            if getattr(a, "with_index", None) is not None:
+                kw["with_index"] = a.with_index
+            if getattr(a, "max_pages", None) is not None:
+                kw["max_pages"] = a.max_pages
         r = jobs.run_job(name, s, triggered_by="cli", **kw)
         _p(r)
         return 0 if r.get("ok") else 1
@@ -291,6 +306,15 @@ def build_parser() -> argparse.ArgumentParser:
     add("sync-master", _job("sync-master"), "거래일·종목·테마 마스터·전일종가 갱신(live)")
     sp = add("reconcile", _job("reconcile"), "당일 분봉 누락 보정 + 품질 대조(live)")
     sp.add_argument("--date", help="보정할 거래일(기본 오늘)")
+    sp = add("backfill", _job("backfill"), "키움·한투 REST 과거 분봉·지수·전일종가 백필(live)")
+    sp.add_argument("--days", type=int, default=3, help="백필할 최근 거래일 수(기본 3)")
+    sp.add_argument("--from", dest="date_from", help="시작 거래일(YYYY-MM-DD)")
+    sp.add_argument("--to", dest="date_to", help="종료 거래일(YYYY-MM-DD, 기본 최근 마감 거래일)")
+    sp.add_argument("--top-n", type=int, help="거래대금 상위 종목 수(기본 live_universe_top_n)")
+    sp.add_argument("--symbols", help="특정 종목코드 쉼표 구분(예: 005930,000660)")
+    sp.add_argument("--with-index", dest="with_index", action="store_true", default=True, help="지수 분봉 포함(기본)")
+    sp.add_argument("--no-index", dest="with_index", action="store_false", help="지수 분봉 제외")
+    sp.add_argument("--max-pages", type=int, default=10, help="종목당 연속조회 최대 페이지 수(기본 10)")
     add("archive-nas", _job("archive-nas"), "NAS MySQL 이관 + 대조 + OVH 정리(live)")
     add("nas-migrate", cmd_nas_migrate, "NAS MySQL 스키마 적용")
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")

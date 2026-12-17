@@ -10,7 +10,7 @@ const AI_MODES: [string, string][] = [
 ];
 
 export function Ops() {
-  const { timeParams } = useSel();
+  const { timeParams, isLive } = useSel();
   const st = useApi<any>("/api/ops/status");
   const cfg = useApi<any>("/api/settings");
   const scen = useApi<any>("/api/context");
@@ -52,7 +52,7 @@ export function Ops() {
         <a href="#ops-general">일반 설정</a>
         <a href="#ops-diag">진단</a>
         <a href="#ops-backup">백업·복원</a>
-        <a href="#ops-fault">시험용 장애 설정</a>
+        {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
       </nav>
 
       <section id="ops-general" aria-labelledby="ops-general-h">
@@ -80,7 +80,7 @@ export function Ops() {
                 ["메모리", `${S.rss_mb ?? "—"} MB`],
                 ["저장소", `${S.db_backend} · ${S.db_path || ""}`],
                 ["DB 무결성", <Pill s={S.integrity.ok ? "정상" : S.integrity.ok === null ? "미측정" : "무효"} title={S.integrity.reason || S.integrity.result} />],
-                ["합성 시계", `${S.clock.now_kst} · ${S.clock.speed}배속${S.clock.paused ? " · 멈춤" : ""}`],
+                [isLive ? "기준 시각" : "합성 시계", isLive ? S.clock.now_kst : `${S.clock.now_kst} · ${S.clock.speed}배속${S.clock.paused ? " · 멈춤" : ""}`],
                 ["피드 장면", S.feed.scenario],
                 ["분봉 수", S.tables.bars_1m?.toLocaleString("ko-KR")],
               ]} />
@@ -102,7 +102,7 @@ export function Ops() {
 
       <section id="ops-backup" aria-labelledby="ops-backup-h">
         <h2 id="ops-backup-h" className="ops-h">백업·복원</h2>
-        <Card title="백업" sub="합성 DB를 백업하고 체크섬 목록을 남깁니다">
+        <Card title="백업" sub={isLive ? "실시세 DB를 백업하고 체크섬 목록을 남깁니다" : "합성 DB를 백업하고 체크섬 목록을 남깁니다"}>
           <button onClick={runBackup}>지금 백업</button>
           <ErrorBox error={err} />
           {backup && <div className="note small">{backup.backup}<br />sha256 {backup.sha256.slice(0, 16)}… · {Math.round(backup.bytes / 1024)} KB</div>}
@@ -113,7 +113,7 @@ export function Ops() {
         </Card>
       </section>
 
-      <section id="ops-fault" aria-labelledby="ops-fault-h" className="ops-fault">
+      {!isLive && <section id="ops-fault" aria-labelledby="ops-fault-h" className="ops-fault">
         <h2 id="ops-fault-h" className="ops-h">시험용 장애 설정 <span className="muted small">합성 환경에서 지연·끊김·AI 실패를 일부러 만들어 화면 반응을 확인합니다. 일반 사용에는 필요 없습니다</span></h2>
         <div className="grid g2">
           <Card title="피드와 시계" sub="상단 ⚙ 옆 개발자 도구와 같은 기능입니다">
@@ -139,7 +139,7 @@ export function Ops() {
             </div>
           </Card>
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

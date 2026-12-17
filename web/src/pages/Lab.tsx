@@ -6,7 +6,7 @@ import { api } from "../api";
 import { StoryChart } from "../Chart";
 import { useSel } from "../ctx";
 import { clearDraft, loadDraft, saveDraft } from "../draft";
-import { useApi, useViewState } from "../hooks";
+import { useApi, useMeta, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, Loading, Pill, Table } from "../ui";
 import { BasicEditor, JsonEditor, NodeEditor, TEMPLATES, type Issue, type IssueMap } from "./LabEditors";
 
@@ -273,12 +273,18 @@ export function Lab() {
 
 /** 실시간 동기화: 자연어 요약 · 기준값 · 충돌·문제 · 같은 기준 시각의 차트 미리보기 */
 function LivePanel({ spec, chk, sid, symbol, timeParams }: { spec: any; chk: any; sid: string; symbol?: string; timeParams: Record<string, string | undefined> }) {
-  const sym = symbol || "900402";
+  const { isLive } = useSel();
+  const meta = useMeta();
+  const fallbackSym = isLive
+    ? (meta.data?.symbols ? (meta.data.symbols["005930"] ? "005930" : Object.keys(meta.data.symbols)[0] || "") : "")
+    : "900402";
+  const sym = symbol || fallbackSym;
+  const fallbackName = sym ? (meta.data?.symbols?.[sym]?.name || sym) : "";
   const [pv, setPv] = useState<{ d: any; err: string | null }>({ d: null, err: null });
   const runnable = !!chk?.runnable;
   const key = JSON.stringify(spec) + JSON.stringify(timeParams) + sym;
   useEffect(() => {
-    if (!runnable) { setPv({ d: null, err: null }); return; }
+    if (!runnable || !sym) { setPv({ d: null, err: null }); return; }
     let live = true;
     const id = window.setTimeout(() => {
       api<any>(`/api/story/${sym}`, { method: "POST", body: { spec, sid, ...timeParams } })
@@ -307,7 +313,7 @@ function LivePanel({ spec, chk, sid, symbol, timeParams }: { spec: any; chk: any
       {missing.length > 0 && <ul className="plain small warn-text">{missing.map((x: Issue, i: number) => <li key={i}>데이터 부족({x.cond}): {x.reason}</li>)}</ul>}
       {notes.length > 0 && <ul className="plain small muted">{notes.map((x: Issue, i: number) => <li key={i}>{x.reason}</li>)}</ul>}
       <AnalysisBox an={chk?.analysis} />
-      <h4>같은 시점 차트 미리보기 {!symbol && <span className="small muted">(예시 종목 합성조선B)</span>}</h4>
+      <h4>같은 시점 차트 미리보기 {!symbol && <span className="small muted">{fallbackName ? `(예시 종목 ${fallbackName})` : "(종목을 선택하세요)"}</span>}</h4>
       {!runnable ? <Empty>실행 차단 상태라 미리보기를 만들지 않습니다.</Empty>
         : pv.err ? <div className="errorbox">{pv.err}</div>
           : !pv.d ? <Loading />

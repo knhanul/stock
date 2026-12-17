@@ -30,6 +30,17 @@ BarRow = tuple[int, int, int, int, int, int, int]
 MARKETS = {"0": "KOSPI", "10": "KOSDAQ"}
 
 
+def bar_date_minute(bar_time: str, label: str) -> tuple[str, int] | None:
+    """공급원 시각 'YYYYMMDDHHMMSS' → (YYYY-MM-DD, 분 인덱스). 범위 밖은 0·389로 모은다."""
+    s = str(bar_time or "").strip()
+    if len(s) != 14 or not s.isdigit():
+        return None
+    d = f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    hh, mm = int(s[8:10]), int(s[10:12])
+    m = (hh - 9) * 60 + mm - (1 if label == "end" else 0)
+    return d, max(0, min(MINUTES - 1, m))
+
+
 def bar_minute(bar_time: str, date: str, label: str) -> int | None:
     """공급원 시각 'YYYYMMDDHHMMSS'(또는 HHMMSS) → 분 인덱스. 다른 날짜면 None. 범위 밖은 0·389로 모은다."""
     s = str(bar_time or "").strip()
@@ -200,6 +211,47 @@ class LiveSource:
                     src = "kis_rest" if not have else "kiwoom_rest+kis_rest"
         return rows, src
 
+    def kiwoom_bars_multi(self, symbol: str, dates: set[str], *, base_dt: str | None = None, max_pages: int = 10) -> dict[str, list[BarRow]]:
+        """키움 ka10080 연속조회로 여러 거래일 분봉을 한 번에 수집한다."""
+        if not dates:
+            return {}
+        self.stats["kiwoom_bars_calls"] += 1
+        min_dt = min(dates).replace("-", "")
+        end_dt = (base_dt or max(dates)).replace("-", "")
+        bars, _ = self.kw.minute_bars(symbol, exchange=self.s.live_exchange, base_dt=end_dt, max_pages=max_pages, stop_before_dt=min_dt)
+        grouped: dict[str, list[tuple[int, str, int, int, int, int, int]]] = {}
+        for b in bars:
+            dm = bar_date_minute(b.bar_time, self.s.kiwoom_bar_label)
+            if dm is None or dm[0] not in dates:
+                continue
+            grouped.setdefault(dm[0], []).append((dm[1], b.bar_time, b.open, b.high, b.low, b.close, b.volume))
+        return {d: merge_bars(rs) for d, rs in grouped.items()}
+
+    def symbol_bars_multi(self, symbol: str, dates: set[str], *, base_dt: str | None = None, max_pages: int = 10) -> tuple[dict[str, list[BarRow]], dict[str, str]]:
+        """과거 여러 거래일 분봉 조회(키움 주력, 당일 누락 시 한투 읽기 전용 보조)."""
+        by_day: dict[str, list[BarRow]] = {}
+        src_by_day: dict[str, str] = {}
+        try:
+            by_day = self.kiwoom_bars_multi(symbol, dates, base_dt=base_dt, max_pages=max_pages)
+            for d, rs in by_day.items():
+                if rs:
+                    src_by_day[d] = "kiwoom_rest:backfill"
+        except ProviderError as e:
+            self.stats["errors"] += 1
+            log.warning("키움 과거 분봉 실패 %s: %s", symbol, e.safe_message)
+        today = datetime.fromtimestamp(self.clock.wall_ns() / 1e9, tz=KST).date().isoformat()
+        if today in dates and not by_day.get(today) and self.s.kis_fallback and self.kis is not None:
+            try:
+                extra = self.kis_bars(symbol, today)
+                if extra:
+                    self.stats["kis_fallback_used"] += 1
+                    by_day[today] = extra
+                    src_by_day[today] = "kis_rest:backfill"
+            except ProviderError as e:
+                self.stats["errors"] += 1
+                log.warning("한투 당일 분봉 보조 실패 %s: %s", symbol, e.safe_message)
+        return by_day, src_by_day
+
     def index_bars(self, date: str) -> list[tuple[int, float]]:
         bars, _ = self.kw.index_minute_bars(self.s.live_index_code, base_dt=date.replace("-", ""), max_pages=2)
         by: dict[int, tuple[str, float]] = {}
@@ -210,6 +262,24 @@ class LiveSource:
             if m not in by or b["bar_time"] > by[m][0]:
                 by[m] = (b["bar_time"], b["close"])
         return [(m, v) for m, (_, v) in sorted(by.items())]
+
+    def index_bars_multi(self, dates: set[str], *, base_dt: str | None = None, max_pages: int = 10) -> dict[str, list[tuple[int, float]]]:
+        """키움 ka20005 연속조회로 여러 거래일 업종/지수 분봉을 수집한다."""
+        if not dates:
+            return {}
+        min_dt = min(dates).replace("-", "")
+        end_dt = (base_dt or max(dates)).replace("-", "")
+        bars, _ = self.kw.index_minute_bars(self.s.live_index_code, base_dt=end_dt, max_pages=max_pages, stop_before_dt=min_dt)
+        by: dict[str, dict[int, tuple[str, float]]] = {}
+        for b in bars:
+            dm = bar_date_minute(b["bar_time"], self.s.kiwoom_bar_label)
+            if dm is None or dm[0] not in dates:
+                continue
+            d, m = dm
+            slot = by.setdefault(d, {})
+            if m not in slot or b["bar_time"] > slot[m][0]:
+                slot[m] = (b["bar_time"], b["close"])
+        return {d: [(m, v) for m, (_, v) in sorted(slot.items())] for d, slot in by.items()}
 
     # ---------------------------------------------------------------- 실시간
     def ws_protocol(self) -> KiwoomWsProtocol:

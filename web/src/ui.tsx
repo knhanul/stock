@@ -47,7 +47,7 @@ export function ErrorBox({ error, what, onRetry }: { error: Error | null; what?:
       <b>{what ? `${what}: ` : ""}{e.status ? `서버 응답 ${e.status}` : "연결 오류"}</b> — {e.message}
       {onRetry && <button className="ghost" onClick={onRetry}>다시 시도</button>}
       {hint && <div className="small">{hint}</div>}
-      {e.status && e.status >= 500 && <div className="small">서버 오류를 그대로 표시합니다(합성 값으로 바꾸지 않음).</div>}
+      {e.status && e.status >= 500 && <div className="small">서버 오류를 그대로 표시합니다(임의 값으로 바꾸지 않음).</div>}
       {e.status === 409 && e.body?.analysis && <AnalysisBox an={e.body.analysis} />}
     </div>
   );

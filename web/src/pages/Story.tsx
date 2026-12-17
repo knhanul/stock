@@ -21,11 +21,15 @@ const EX_SID = "builtin:orb_story";
 const LS_LAYERS = "stockapp.story.layers";
 
 export function Story() {
-  const { sel, set, go, timeParams } = useSel();
+  const { sel, set, go, timeParams, isLive } = useSel();
   const meta = useMeta();
   const exSym = !sel.symbol;
   const exSid = !sel.sid;
-  const symbol = sel.symbol || EX_SYMBOL;
+  const fallbackSym = isLive
+    ? (meta.data?.symbols ? (meta.data.symbols["005930"] ? "005930" : Object.keys(meta.data.symbols)[0] || "") : "")
+    : EX_SYMBOL;
+  const symbol = sel.symbol || fallbackSym;
+  const exSymName = symbol ? (meta.data?.symbols?.[symbol]?.name || symbol) : "종목";
   const sid = sel.sid || EX_SID;
   const example = exSym && exSid;
 
@@ -45,12 +49,12 @@ export function Story() {
 
   // 저장한 버전으로 그리기(GET) 또는 초안으로 그리기(POST)
   const tq = new URLSearchParams(Object.entries(timeParams).filter(([, v]) => v) as [string, string][]).toString();
-  const g = useApi<any>(useDraft ? null : `/api/story/${symbol}?sid=${encodeURIComponent(sid)}${vq}&${tq}${example ? "&example=true" : ""}`,
+  const g = useApi<any>(useDraft || !symbol ? null : `/api/story/${symbol}?sid=${encodeURIComponent(sid)}${vq}&${tq}${example ? "&example=true" : ""}`,
     { poll: sel.mode === "live" ? 5000 : undefined });
   const [dq, setDq] = useState<{ data: any; error: Error | null; loading: boolean }>({ data: null, error: null, loading: false });
   const dkey = useDraft ? JSON.stringify(draft!.spec) + tq + symbol : "";
   useEffect(() => {
-    if (!useDraft) return;
+    if (!useDraft || !symbol) return;
     let live = true;
     const run = () => {
       setDq((p) => ({ ...p, loading: true }));
@@ -128,8 +132,8 @@ export function Story() {
       <StaleBar on={!!g.stale && !useDraft} />
       {(exSym || exSid) && (
         <div className="notice notice-muted" role="note">
-          {example ? <><b>예시</b> 선택한 종목·기법이 없어 예시(합성조선B · 5분 ORB 유지 확인)를 보여줍니다.</>
-            : exSym ? <><b>예시 종목</b> 종목을 고르지 않아 합성조선B로 보여줍니다.</> : <><b>예시 기법</b> 기법을 고르지 않아 '5분 ORB 유지 확인'으로 보여줍니다.</>}
+          {example ? <><b>예시</b> 선택한 종목·기법이 없어 예시({exSymName} · 5분 ORB 유지 확인)를 보여줍니다.</>
+            : exSym ? <><b>예시 종목</b> 종목을 고르지 않아 {exSymName}(으)로 보여줍니다.</> : <><b>예시 기법</b> 기법을 고르지 않아 '5분 ORB 유지 확인'으로 보여줍니다.</>}
           <button className="ghost" onClick={() => go("/symbol", {}, { from: "이야기 차트" })}>종목 고르기</button>
           <button className="ghost" onClick={() => go("/lab", {}, { from: "이야기 차트" })}>기법 고르기</button>
         </div>

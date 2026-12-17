@@ -11,7 +11,7 @@ import hashlib
 import json
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from ..clock import KST, Clock
 from ..config import KIWOOM_HOSTS, ProviderCredentials
@@ -145,7 +145,7 @@ class KiwoomRest:
         self._token = None
 
     # ---------- 공통 호출 ----------
-    def call_tr(self, key: str, body: dict[str, Any], *, max_pages: int = 1) -> tuple[list[dict[str, Any]], bool, float]:
+    def call_tr(self, key: str, body: dict[str, Any], *, max_pages: int = 1, stop_when: Callable[[dict[str, Any]], bool] | None = None) -> tuple[list[dict[str, Any]], bool, float]:
         """연속조회(cont-yn/next-key)를 max_pages까지 따른다.
 
         반환: (페이지 본문 목록, 완전성, 첫 페이지 왕복 ms)
@@ -183,6 +183,8 @@ class KiwoomRest:
             if not pages:
                 first_rtt = resp.elapsed_mono_ns / 1e6
             pages.append(b)
+            if stop_when is not None and stop_when(b):
+                return pages, True, first_rtt
             cont_yn = (resp.headers.get("cont-yn") or "N").upper()
             next_key = resp.headers.get("next-key") or ""
             if cont_yn != "Y":
@@ -251,11 +253,12 @@ class KiwoomRest:
         ]
         return members, rows, complete
 
-    def minute_bars(self, symbol: str, *, exchange: str = "KRX", tic_scope: str = "1", base_dt: str | None = None, adjusted: bool = True, max_pages: int = 1) -> tuple[list[MinuteBar], bool]:
+    def minute_bars(self, symbol: str, *, exchange: str = "KRX", tic_scope: str = "1", base_dt: str | None = None, adjusted: bool = True, max_pages: int = 1, stop_before_dt: str | None = None) -> tuple[list[MinuteBar], bool]:
         body = {"stk_cd": market_symbol(symbol, exchange), "tic_scope": tic_scope, "upd_stkpc_tp": "1" if adjusted else "0"}
         if base_dt:
             body["base_dt"] = base_dt
-        pages, complete, _ = self.call_tr("minute_chart", body, max_pages=max_pages)
+        stop_fn = _stop_before("stk_min_pole_chart_qry", stop_before_dt) if stop_before_dt else None
+        pages, complete, _ = self.call_tr("minute_chart", body, max_pages=max_pages, stop_when=stop_fn)
         bars = [
             MinuteBar(
                 symbol=symbol,
@@ -291,12 +294,13 @@ class KiwoomRest:
         ]
         return rows, complete
 
-    def index_minute_bars(self, inds_cd: str = "001", *, tic_scope: str = "1", base_dt: str | None = None, max_pages: int = 1) -> tuple[list[dict[str, Any]], bool]:
+    def index_minute_bars(self, inds_cd: str = "001", *, tic_scope: str = "1", base_dt: str | None = None, max_pages: int = 1, stop_before_dt: str | None = None) -> tuple[list[dict[str, Any]], bool]:
         """ka20005 업종분봉. 지수 값은 명세상 소수점 제거 100배 값 → 100으로 나눈다."""
         body = {"inds_cd": inds_cd, "tic_scope": tic_scope}
         if base_dt:
             body["base_dt"] = base_dt
-        pages, complete, _ = self.call_tr("index_minute_chart", body, max_pages=max_pages)
+        stop_fn = _stop_before(("inds_min_pole_qry", "inds_dt_pole_qry"), stop_before_dt) if stop_before_dt else None
+        pages, complete, _ = self.call_tr("index_minute_chart", body, max_pages=max_pages, stop_when=stop_fn)
         out = []
         for p in pages:
             for r in (p.get("inds_min_pole_qry") or p.get("inds_dt_pole_qry") or []):
@@ -332,6 +336,21 @@ def _theme_groups(pages: list[dict[str, Any]]) -> list[ThemeGroup]:
         for p in pages
         for r in (p.get("thema_grp") or [])
     ]
+
+
+def _stop_before(keys: str | tuple[str, ...], stop_before_dt: str) -> Callable[[dict[str, Any]], bool]:
+    ks = (keys,) if isinstance(keys, str) else keys
+    def _fn(page: dict[str, Any]) -> bool:
+        rows = []
+        for k in ks:
+            rows = page.get(k) or []
+            if rows:
+                break
+        if not rows:
+            return True
+        dts = [str(r.get("cntr_tm", ""))[:8] for r in rows if len(str(r.get("cntr_tm", ""))) >= 8]
+        return bool(dts) and min(dts) < stop_before_dt
+    return _fn
 
 
 def _yyyymmdd(v: Any) -> str | None:

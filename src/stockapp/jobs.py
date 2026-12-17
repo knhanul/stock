@@ -26,7 +26,7 @@ from .db import Database, open_db
 from .repo import Repo
 from .timeutil import KST, MINUTES, day_open_ts
 
-JOBS = ("sync-master", "reconcile", "archive-nas", "backup")
+JOBS = ("sync-master", "reconcile", "archive-nas", "backup", "backfill")
 STALE_RUNNING_S = 3 * 3600
 
 
@@ -45,6 +45,42 @@ def is_trading_day(date: str, holidays: set[str] | None) -> tuple[bool, str]:
     if holidays is not None and date in holidays:
         return False, "휴장일(휴장일 파일)"
     return True, "평일" + ("" if holidays is not None else "(휴장일 파일 미설정: 공휴일 미확인)")
+
+
+def prev_trading_day_cal(date: str, holidays: set[str] | None) -> str:
+    d = datetime.strptime(date, "%Y-%m-%d")
+    for _ in range(30):
+        d -= timedelta(days=1)
+        s = d.date().isoformat()
+        if is_trading_day(s, holidays)[0]:
+            return s
+    return (datetime.strptime(date, "%Y-%m-%d") - timedelta(days=1)).date().isoformat()
+
+
+def recent_trading_days(date_to: str, days: int, holidays: set[str] | None) -> list[str]:
+    out: list[str] = []
+    d = datetime.strptime(date_to, "%Y-%m-%d")
+    for _ in range(max(days * 4, 30)):
+        s = d.date().isoformat()
+        if is_trading_day(s, holidays)[0]:
+            out.append(s)
+            if len(out) >= days:
+                break
+        d -= timedelta(days=1)
+    return sorted(out)
+
+
+def trading_days_between(date_from: str, date_to: str, holidays: set[str] | None) -> list[str]:
+    d0 = datetime.strptime(date_from, "%Y-%m-%d")
+    d1 = datetime.strptime(date_to, "%Y-%m-%d")
+    out: list[str] = []
+    cur = d0
+    while cur <= d1:
+        s = cur.date().isoformat()
+        if is_trading_day(s, holidays)[0]:
+            out.append(s)
+        cur += timedelta(days=1)
+    return out
 
 
 def prev_trading_day(db: Database, date: str, holidays: set[str] | None) -> str:
@@ -164,6 +200,186 @@ def archive_nas(settings, db: Database, *, now: float | None = None, nas_factory
     return r
 
 
+def backfill(
+    settings,
+    db: Database,
+    source,
+    *,
+    now: float | None = None,
+    holidays: set[str] | None = None,
+    days: int = 3,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    top_n: int | None = None,
+    symbols: list[str] | None = None,
+    with_index: bool = True,
+    max_pages: int = 10,
+) -> dict[str, Any]:
+    """키움(주력)·한투(당일 보조) REST 연속조회로 최근 거래일 과거 분봉·지수·전일종가를 적재한다."""
+    from .live.store import HotStore
+
+    t0 = time.perf_counter()
+    now = now or time.time()
+    holidays = holidays if holidays is not None else _holidays()
+    today = kst_date(now)
+    now_dt = datetime.fromtimestamp(now, tz=KST)
+    if not date_to:
+        if is_trading_day(today, holidays)[0] and (now_dt.hour, now_dt.minute) >= (9, 5):
+            date_to = today
+        else:
+            date_to = prev_trading_day_cal(today, holidays)
+    if date_from:
+        target_days = trading_days_between(date_from, date_to, holidays)
+    else:
+        target_days = recent_trading_days(date_to, max(1, int(days)), holidays)
+    if not target_days:
+        return {"ok": False, "error": f"대상 거래일 없음(from={date_from}, to={date_to})"}
+
+    anchor_day = prev_trading_day_cal(target_days[0], holidays)
+    fetch_days = set(target_days) | {anchor_day}
+    st = HotStore(db)
+
+    # 1) 대상 종목 선정
+    sym_list: list[str] = []
+    seen: set[str] = set()
+    def _add(s: str) -> None:
+        s = s.strip()
+        if s and s not in seen:
+            seen.add(s)
+            sym_list.append(s)
+
+    if symbols:
+        for s in symbols:
+            _add(s)
+    else:
+        n = int(top_n) if top_n is not None else int(settings.live_universe_top_n)
+        try:
+            for r in source.ranking(n):
+                _add(str(r.get("symbol", "")))
+        except Exception:  # noqa: BLE001
+            pass
+        if len(sym_list) < n:
+            for (s,) in db.rows(
+                "SELECT DISTINCT tm.symbol FROM theme_membership tm JOIN symbols s ON s.symbol=tm.symbol "
+                "WHERE tm.valid_to IS NULL AND s.delisted_date IS NULL AND s.kind='stock' ORDER BY tm.symbol LIMIT ?",
+                (n,),
+            ):
+                _add(s)
+                if len(sym_list) >= n:
+                    break
+        if len(sym_list) < n:
+            for (s,) in db.rows(
+                "SELECT symbol FROM symbols WHERE delisted_date IS NULL AND kind='stock' ORDER BY symbol LIMIT ?",
+                (n,),
+            ):
+                _add(s)
+                if len(sym_list) >= n:
+                    break
+        for (s,) in db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1"):
+            _add(s)
+
+    if not sym_list:
+        return {"ok": False, "dates": target_days, "error": "백필할 종목이 없습니다(--symbols 지정 또는 sync-master 먼저 실행)"}
+
+    # 2) 거래일·종목 기준 정보 준비
+    with db.tx():
+        prev_d: str | None = anchor_day
+        for d in target_days:
+            st.ensure_trading_day(d, prev_d, "backfill")
+            prev_d = d
+        st.ensure_placeholder_symbols(sym_list, target_days[0])
+
+    end_dt = target_days[-1].replace("-", "")
+    per_day: dict[str, dict[str, int]] = {
+        d: {"bars": 0, "symbols": 0, "index_rows": 0, "prev_close": 0} for d in target_days
+    }
+    errors = 0
+    error_samples: list[dict[str, str]] = []
+
+    # 3) 지수 분봉
+    index_rows_total = 0
+    if with_index:
+        try:
+            idx_by_day = source.index_bars_multi(set(target_days), base_dt=end_dt, max_pages=max_pages)
+            with db.tx():
+                for d in target_days:
+                    rows = idx_by_day.get(d) or []
+                    if rows:
+                        n_idx = st.write_index(d, rows, avail=0, overwrite=True)
+                        per_day[d]["index_rows"] = n_idx
+                        index_rows_total += n_idx
+        except Exception as e:  # noqa: BLE001
+            errors += 1
+            error_samples.append({"symbol": "INDEX", "error": REDACTOR.text(f"{type(e).__name__}: {e}")[:200]})
+
+    # 4) 종목 분봉
+    last_close: dict[tuple[str, str], int] = {}
+    first_open: dict[tuple[str, str], int] = {}
+    bars_total = 0
+    syms_with_bars: set[str] = set()
+    day_syms: dict[str, set[str]] = {d: set() for d in target_days}
+
+    for s in sym_list:
+        try:
+            by_day, src_by_day = source.symbol_bars_multi(s, fetch_days, base_dt=end_dt, max_pages=max_pages)
+        except Exception as e:  # noqa: BLE001
+            errors += 1
+            if len(error_samples) < 10:
+                error_samples.append({"symbol": s, "error": REDACTOR.text(f"{type(e).__name__}: {e}")[:200]})
+            continue
+        if by_day.get(anchor_day):
+            last_close[(s, anchor_day)] = by_day[anchor_day][-1][4]
+        with db.tx():
+            for d in target_days:
+                rows = by_day.get(d) or []
+                if not rows:
+                    continue
+                src = src_by_day.get(d, "kiwoom_rest:backfill")
+                n_bars = st.write_bars(s, d, rows, src=src, avail=0, overwrite=True)
+                bars_total += n_bars
+                per_day[d]["bars"] += n_bars
+                per_day[d]["symbols"] += 1
+                syms_with_bars.add(s)
+                day_syms[d].add(s)
+                first_open[(s, d)] = rows[0][1]
+                last_close[(s, d)] = rows[-1][4]
+
+    # 5) 전일종가(prev_close)·상장일·테마 소속 확장
+    prev_close_total = 0
+    with db.tx():
+        for i, d in enumerate(target_days):
+            if day_syms[d]:
+                st.clamp_listed_date(day_syms[d], d)
+            prev_d = anchor_day if i == 0 else target_days[i - 1]
+            existing_pc = {r[0]: r[1] for r in db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (d,))}
+            pc_rows: list[tuple[str, int]] = []
+            for s in sorted(day_syms[d]):
+                pc = last_close.get((s, prev_d)) or existing_pc.get(s) or first_open.get((s, d))
+                if pc:
+                    pc_rows.append((s, int(pc)))
+            if pc_rows:
+                n_pc = st.write_prev_close(d, pc_rows)
+                per_day[d]["prev_close"] = n_pc
+                prev_close_total += n_pc
+        theme_extended = st.extend_theme_membership_back(target_days[0])
+
+    return {
+        "ok": bars_total > 0 or (with_index and index_rows_total > 0),
+        "dates": target_days,
+        "anchor_date": anchor_day,
+        "symbols_requested": len(sym_list),
+        "symbols_with_bars": len(syms_with_bars),
+        "bars_written": bars_total,
+        "index_rows": index_rows_total,
+        "prev_close_written": prev_close_total,
+        "theme_membership_extended": theme_extended,
+        "per_day": per_day,
+        "errors": errors,
+        "error_samples": error_samples,
+        "elapsed_s": round(time.perf_counter() - t0, 2),
+    }
+
+
 def backup(settings, db: Database, *, keep: int | None = None, out_dir: str | None = None) -> dict[str, Any]:
     keep = keep or settings.backup_keep
     if db.backend != "sqlite":
@@ -196,7 +412,7 @@ def run_job(name: str, settings, *, triggered_by: str = "cli", db: Database | No
             now: float | None = None, **kw: Any) -> dict[str, Any]:
     if name not in JOBS:
         raise KeyError(name)
-    if name in ("sync-master", "reconcile", "archive-nas") and not settings.is_live:
+    if name in ("sync-master", "reconcile", "archive-nas", "backfill") and not settings.is_live:
         return {"ok": False, "job": name, "error": "실시세 작업은 STOCKAPP_MODE=live 에서만 실행"}
     own = db is None
     db = db or open_db(settings)
@@ -221,7 +437,7 @@ def run_job(name: str, settings, *, triggered_by: str = "cli", db: Database | No
                     from .live.source import LiveSource
 
                     source = LiveSource.from_env(settings)
-                fn = sync_master if name == "sync-master" else reconcile
+                fn = {"sync-master": sync_master, "reconcile": reconcile, "backfill": backfill}[name]
                 res = fn(settings, db, source, now=now, **kw)
         except Exception as e:  # noqa: BLE001
             res = {"ok": False, "error": REDACTOR.text(f"{type(e).__name__}: {e}")[:500]}

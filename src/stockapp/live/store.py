@@ -81,6 +81,41 @@ class HotStore:
             self.db.execute("UPDATE symbols SET delisted_date=? WHERE symbol=?", (prev, s))
         return len(gone)
 
+    def clamp_listed_date(self, symbols: Iterable[str], date: str) -> int:
+        """실제 분봉이 존재하는 종목의 상장일이 그 거래일보다 뒤로 잡혀 있으면(임시 등록 등) 해당 거래일로 맞춘다."""
+        n = 0
+        for s in set(symbols):
+            cur = self.db.scalar("SELECT listed_date FROM symbols WHERE symbol=?", (s,))
+            if cur and cur > date:
+                self.db.execute("UPDATE symbols SET listed_date=? WHERE symbol=?", (date, s))
+                n += 1
+        return n
+
+    def extend_theme_membership_back(self, earliest_date: str) -> int:
+        """백필된 과거 거래일에도 테마 구성이 조회되도록, 열린 소속의 시작일을 earliest_date 로 확장한다."""
+        rows = self.db.rows(
+            "SELECT theme_id, symbol, valid_from, known_at FROM theme_membership WHERE valid_to IS NULL AND valid_from > ?",
+            (earliest_date,),
+        )
+        if not rows:
+            return 0
+        target_known = day_open_ts(earliest_date) - 3600
+        moved = 0
+        for tid, sym, vf, ka in rows:
+            exists = self.db.scalar(
+                "SELECT COUNT(*) FROM theme_membership WHERE theme_id=? AND symbol=? AND valid_from=?",
+                (tid, sym, earliest_date),
+            )
+            if exists:
+                continue
+            new_ka = min(int(ka), target_known)
+            self.db.execute(
+                "UPDATE theme_membership SET valid_from=?, known_at=? WHERE theme_id=? AND symbol=? AND valid_from=?",
+                (earliest_date, new_ka, tid, sym, vf),
+            )
+            moved += 1
+        return moved
+
     def write_prev_close(self, date: str, rows: Iterable[tuple[str, int]]) -> int:
         data = [(s, date, int(c)) for s, c in rows if c]
         self.db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], data)

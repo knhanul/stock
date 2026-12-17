@@ -72,7 +72,7 @@ export function Replay() {
     setBusy(true);
     try {
       const syms = (fq.data?.candidates || []).slice(0, 3).map((c: any) => c.symbol);
-      const symbols = sel.symbol && !syms.includes(sel.symbol) ? [sel.symbol, ...syms] : syms.length ? syms : [sel.symbol || "900402"];
+      const symbols = sel.symbol && !syms.includes(sel.symbol) ? [sel.symbol, ...syms] : syms.length ? syms : (sel.symbol ? [sel.symbol] : []);
       const r = await api<any>("/api/replay/record", { method: "POST", body: { date, sid, version: sel.v ? Number(sel.v) : undefined, symbols } });
       const v = await api<any>(`/api/replay/verify/${encodeURIComponent(r.data.rec_id)}`);
       setRec({ ...r.data, verify: v.data });

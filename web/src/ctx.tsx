@@ -9,7 +9,7 @@
 // 선택 규칙
 // - 테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제한다. 전략·버전·기준 시각은 유지한다.
 // - 전략을 바꾸면 버전은 최신으로(버전 해제). 종목만 바꾸면 테마는 유지한다.
-import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 export interface Sel {
@@ -49,6 +49,9 @@ interface Ctx {
   /** 돌아온 화면에서 다시 선택할 행(한 번만 소비) */
   backRow: string | null;
   goBack: () => void;
+  /** 서버 자료 출처("live" | "synthetic" | null 로딩 중) */
+  origin: "live" | "synthetic" | null;
+  isLive: boolean;
 }
 
 const SelCtx = createContext<Ctx | null>(null);
@@ -74,6 +77,17 @@ export function SelProvider({ children }: { children: ReactNode }) {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const loc = useLocation();
+  const [origin, setOrigin] = useState<"live" | "synthetic" | null>(null);
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.origin === "live" || j?.origin === "synthetic") setOrigin(j.origin);
+        else if (j?.mode === "live" || j?.mode === "synthetic") setOrigin(j.mode);
+      })
+      .catch(() => {});
+  }, []);
 
   const sel: Sel = useMemo(() => {
     const s: Sel = { mode: (sp.get("mode") as Sel["mode"]) || "live" };
@@ -121,7 +135,7 @@ export function SelProvider({ children }: { children: ReactNode }) {
   }, [nav, returnTo]);
   const timeParams = useMemo(() => (sel.mode === "live" ? { mode: "live" } : { mode: sel.mode, date: sel.date, t: sel.t }), [sel]);
 
-  return <SelCtx.Provider value={{ sel, set, go, link, timeParams, returnTo, backRow, goBack }}>{children}</SelCtx.Provider>;
+  return <SelCtx.Provider value={{ sel, set, go, link, timeParams, returnTo, backRow, goBack, origin, isLive: origin === "live" }}>{children}</SelCtx.Provider>;
 }
 
 export function useSel(): Ctx {

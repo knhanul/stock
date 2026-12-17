@@ -25,14 +25,16 @@ const DEF = { symbol: "", date_from: "2026-12-01", date_to: "2026-12-17", capita
   commission_bps: 1.5, sell_tax_bps: 18, slippage_ticks: 1, latency_bars: 1, max_participation: 0.1, fill_bars: 3 };
 
 export function Experiment() {
-  const { sel, set, go, backRow } = useSel();
+  const { sel, set, go, backRow, isLive } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const meta = useApi<any>("/api/meta");
   const days = useApi<any>("/api/context").data?.days || [];
   const hist = useApi<any[]>("/api/experiments");
   const sid = sel.sid || "builtin:orb5";
   const [view, setView] = useViewState<{ expId: number | null; row: string | null; form: typeof DEF }>("experiment", { expId: null, row: null, form: DEF });
-  const form = { ...view.form, symbol: view.form.symbol || sel.symbol || "900402" };
+  const firstLiveSym = meta.data?.symbols ? (meta.data.symbols["005930"] ? "005930" : Object.keys(meta.data.symbols)[0] || "") : "";
+  const defaultSym = isLive ? firstLiveSym : "900402";
+  const form = { ...view.form, symbol: (isLive && view.form.symbol === "900402" ? "" : view.form.symbol) || sel.symbol || defaultSym };
   const setForm = (f: typeof DEF) => setView({ ...view, form: f });
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<Error | null>(null);
@@ -85,7 +87,7 @@ export function Experiment() {
   return (
     <div className="grid g-side-left">
       <div className="col side">
-        <Card title="가상 실험" sub="합성 손익은 기능 확인용입니다">
+        <Card title="가상 실험" sub={isLive ? "과거 분봉 기반 가상 손익 검증입니다" : "합성 손익은 기능 확인용입니다"}>
           <div className="form">
             <label>기법
               <select value={sid} onChange={(e) => set({ sid: e.target.value, v: undefined })}>

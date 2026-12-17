@@ -41,7 +41,7 @@ const FEED_HELP: Record<string, { cls: string; text: (f: any) => string; action?
 };
 
 export function TopBar() {
-  const { sel, set, go, link, timeParams } = useSel();
+  const { sel, set, go, link, timeParams, origin, isLive } = useSel();
   const loc = useLocation();
   const ctxQ = useApi<any>(`/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
@@ -106,7 +106,12 @@ export function TopBar() {
       <div className="tb-row tb-main">
         <div className="brand">
           <NavLink to={link("/")} className="logo" aria-label="이야기가 있는 스톡 처음 화면">이야기가 있는 스톡</NavLink>
-          <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성<span className="long"> 자료 · 실제 시장 아님</span></span>
+          {origin === "synthetic" && (
+            <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성<span className="long"> 자료 · 실제 시장 아님</span></span>
+          )}
+          {isLive && (
+            <span className="badge-live" title="키움 주력·한투 보조 실시세(조회 전용)">실시세</span>
+          )}
         </div>
         <button ref={menuBtn} className="ghost menu-btn" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenu(!menu)}>{menu ? "닫기" : "메뉴"}</button>
         {menu && <div className="drawer-scrim menu-scrim" aria-hidden onClick={() => closeMenu(true)} />}
@@ -118,7 +123,9 @@ export function TopBar() {
           ))}
         </nav>
         <div className="tb-tools">
-          <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
+          {origin === "synthetic" && (
+            <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
+          )}
           {me?.mode === "nuni_id" && me.user && (
             <span className="tb-user" title={`누니 회원 ID ${me.user.sub}`}>
               <span className="lbl">{me.user.nickname}</span>
@@ -143,7 +150,7 @@ export function TopBar() {
           </div>
           <span className="asof" aria-label="기준 시각">
             <span className="asof-d">{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
-            {sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
+            {!isLive && sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
           </span>
           {sel.mode === "fixed" && (
             <span className="fixed-ctrl">
@@ -177,7 +184,7 @@ export function TopBar() {
           {help.action === "now" && sel.mode !== "live" && <button className="ghost" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로</button>}
         </div>
       )}
-      {dev && <DevTools d={d} c={c} reload={ctxQ.reload} />}
+      {origin === "synthetic" && dev && <DevTools d={d} c={c} reload={ctxQ.reload} />}
     </header>
   );
 }

@@ -138,7 +138,7 @@ class MarketView:
             if arr[j] and arr[j - 1]:
                 rets.append(arr[j][0] / arr[j - 1][0] - 1)
         vol = round(math.sqrt(sum(r * r for r in rets) / len(rets)) * 100, 4) if len(rets) >= 10 else None
-        E("E-idx", "지수 등락률(전일 종가 대비)", idx_chg, "%", "합성 지수")
+        E("E-idx", "지수 등락률(전일 종가 대비)", idx_chg, "%", "코스피 지수" if self.repo.is_live else "합성 지수")
         E("E-adv", "상승 종목 비율", b["ratio"], "비율", f"관측 {b['observed']}종목")
         E("E-up", "상승 종목 수", b["up"], "개", "관측 종목")
         E("E-down", "하락 종목 수", b["down"], "개", "관측 종목")
@@ -177,7 +177,7 @@ class MarketView:
         if self.scope.startswith("top:"):
             n = len(self.observed(i)) if i >= 0 else 0
             return {"mode": self.scope, "observed": n, "universe": full, "label": f"거래대금 상위 {n}종목 기준(전체 시장 아님)", "full_market": False}
-        return {"mode": "full", "observed": full, "universe": full, "label": f"합성 시장 전체 {full}종목(ETF·우선주·스팩·미분류 별도)", "full_market": True}
+        return {"mode": "full", "observed": full, "universe": full, "label": (f"전체 시장 {full}종목(ETF·우선주·스팩·미분류 별도)" if self.repo.is_live else f"합성 시장 전체 {full}종목(ETF·우선주·스팩·미분류 별도)"), "full_market": True}
 
     @staticmethod
     def _divergence(idx: float | None, ratio: float | None) -> dict[str, Any]:
@@ -287,7 +287,7 @@ class MarketView:
         if snap.get("status") != "ok":
             return {"headline": "기준 시각에 이용할 수 있는 자료가 없습니다.", "reasons": [], "themes": []}
         b, idx, tv, sc = snap["breadth"], snap["index"], snap["trade_value"], snap["scope"]
-        where = "합성 시장" if sc["full_market"] else f"관측한 {sc['observed']}종목(전체 시장 아님)"
+        where = ("전체 시장" if self.repo.is_live else "합성 시장") if sc["full_market"] else f"관측한 {sc['observed']}종목(전체 시장 아님)"
         th = snap["themes"]
         spread = [t for t in th if t["movement"]["kind"] == "상승 확산"]
         conc = [t for t in th if t["movement"]["kind"] == "일부 종목 쏠림"]
@@ -440,7 +440,7 @@ class MarketView:
 
         out = []
         b = snap["breadth"]
-        scope = "관측 종목 중" if not snap["scope"]["full_market"] else "합성 시장에서"
+        scope = "관측 종목 중" if not snap["scope"]["full_market"] else ("전체 시장에서" if self.repo.is_live else "합성 시장에서")
         out.append({"id": "S1", "text": f"{scope} 오른 종목은 {b['up']}개, 내린 종목은 {b['down']}개로 상승 비율은 {fmt_num(b['ratio'], '비율')}입니다. "
                                         f"지수는 전일 대비 {fmt_num(snap['index']['change_pct'], '%')}입니다.",
                     "evidence": ["E-up", "E-down", "E-adv", "E-idx"]})

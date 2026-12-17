@@ -1,5 +1,5 @@
 import { Route, Routes } from "react-router-dom";
-import { SelProvider } from "./ctx";
+import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
 import { Experiment } from "./pages/Experiment";
 import { Lab } from "./pages/Lab";
@@ -33,7 +33,26 @@ export function App() {
           <Route path="*" element={<div className="empty">없는 화면입니다</div>} />
         </Routes>
       </main>
-      <footer className="foot"><span className="badge-syn">합성 자료</span> 합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.</footer>
+      <AppFooter />
     </SelProvider>
   );
+}
+
+function AppFooter() {
+  const { origin, isLive } = useSel();
+  if (isLive) {
+    return (
+      <footer className="foot">
+        <span className="badge-live">실시세</span> 실시세 조회 전용입니다. 주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.
+      </footer>
+    );
+  }
+  if (origin === "synthetic") {
+    return (
+      <footer className="foot">
+        <span className="badge-syn">합성 자료</span> 합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.
+      </footer>
+    );
+  }
+  return <footer className="foot">투자 판단 근거가 아닙니다.</footer>;
 }

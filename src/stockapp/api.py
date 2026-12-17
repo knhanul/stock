@@ -217,7 +217,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     job_lock = threading.Lock()
 
     @app.post("/api/internal/jobs/{job}")
-    def internal_job(job: str, x_internal_token: str | None = Header(default=None)) -> JSONResponse:
+    def internal_job(job: str, payload: dict[str, Any] | None = Body(default=None), x_internal_token: str | None = Header(default=None)) -> JSONResponse:
         from . import jobs as jobs_mod
 
         _check_token(x_internal_token)
@@ -228,8 +228,14 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         try:
             # 화면 연결과 분리된 연결로 실행(긴 작업이 화면 조회를 막지 않게)
             db2 = Database("sqlite", path=st.db.path) if st.db.backend == "sqlite" else Database("postgres", dsn=settings.pg_dsn)
+            body_kw: dict[str, Any] = {}
+            if job == "backfill" and isinstance(payload, dict):
+                for k in ("days", "date_from", "date_to", "top_n", "symbols", "with_index", "max_pages"):
+                    if k in payload and payload[k] is not None:
+                        body_kw[k] = payload[k]
             try:
-                r = jobs_mod.run_job(job, settings, triggered_by="api", db=db2, **app.state.job_overrides.get(job, {}))
+                kw = {**body_kw, **app.state.job_overrides.get(job, {})}
+                r = jobs_mod.run_job(job, settings, triggered_by="api", db=db2, **kw)
             finally:
                 if db2 is not st.db:
                     db2.close()

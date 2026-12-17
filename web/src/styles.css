@@ -47,6 +47,7 @@ h3 { margin: 0; font-size: var(--fs-h); } h4 { margin: 12px 0 6px; font-size: va
 .brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .logo { font-weight: 800; font-size: 18px; letter-spacing: -0.5px; color: var(--text); white-space: nowrap; }
 .logo:hover { text-decoration: none; }
+.badge-live { font-size: 11px; font-weight: 600; color: var(--ok, #0f766e); background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
 .badge-syn { background: var(--syn-bg); color: var(--syn); border: 1px solid #f7c8a5; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: var(--fs-xs); white-space: nowrap; }
 .nav { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .nav a { padding: 15px 14px 12px; color: var(--text2); border-bottom: 3px solid transparent; white-space: nowrap; font-weight: 700; }
