@@ -48,7 +48,7 @@ class MockTransport:
             raise TimeoutError("응답 시간 초과(모의)")
         text = " ".join(s["text"] for s in payload["sentences"])
         if self.mode == "change_number":
-            text = NUM_RE.sub(lambda m: f"{float(m.group().replace(',', '')) + 7:g}", text, count=1)
+            text = NUM_RE.sub(lambda m: f"{float(m.group().replace(',', '')) * 3 + 0.73:g}", text, count=1)
         elif self.mode == "add_cause":
             text = text + " 이는 외국인 매수 때문입니다."
         elif self.mode == "empty":

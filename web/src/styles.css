@@ -142,3 +142,5 @@ legend { color: var(--text2); font-size: 12px; }
 .layers label { line-height: 1.6; display: inline-flex; align-items: center; }
 .form label > input:not([type=number]) { width: 150px; }
 .form label { white-space: nowrap; }
+.tbl td.num { white-space: nowrap; }
+.groups { grid-template-columns: 1fr; }

@@ -100,7 +100,7 @@ export function Batch() {
                 ))}
               </div>
             </Card>
-            <div className="grid g3">
+            <div className="grid g3 groups">
               <Card title="시장 환경별"><GroupTable g={res.by_env} /></Card>
               <Card title="시간대별"><GroupTable g={res.by_time} /></Card>
               <Card title="테마별"><GroupTable g={res.by_theme} /></Card>
