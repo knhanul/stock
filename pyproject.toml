@@ -13,16 +13,23 @@ dependencies = []
 # 실서버 WebSocket 측정에만 필요하다. 합성 모드와 테스트는 표준 라이브러리만 사용한다.
 live = ["websockets>=12"]
 dev = ["pytest>=8"]
+# 1B PostgreSQL 저장소(격리 DB 시험·선택 사용)
+pg = ["psycopg[binary]>=3.1"]
+# 서비스(화면+API) 실행. stockp0 live 측정에는 필요 없다.
+app = ["fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.27"]
 
 [project.scripts]
 stockp0 = "stockp0.cli:main"
 stockp1a = "stockp0.phase1a.cli:main"
+stockp1b = "stockp0.phase1b.cli:main"
+stockapp = "stockapp.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 "stockp0.phase1a" = ["*.sql"]
+"stockapp" = ["migrations/*/*.sql", "web/static/*", "web/static/assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

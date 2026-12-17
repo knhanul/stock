@@ -17,3 +17,6 @@ token_cache*/
 # 실행 결과와 녹화 표본: 실시세 응답이 섞일 수 있으므로 Git에 올리지 않는다
 runs/
 recordings/
+
+# 프론트엔드 의존성
+node_modules/

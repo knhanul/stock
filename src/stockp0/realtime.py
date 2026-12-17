@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
@@ -32,6 +33,7 @@ class Received:
     text: str
     wall_ns: int
     mono_ns: int
+    perf_ns: int | None = None  # 진단 모드에서만 기록(time.perf_counter_ns)
 
 
 class WsConnection(Protocol):
@@ -141,6 +143,7 @@ class RealtimeSession:
         self._pending_reconnect: ReconnectRecord | None = None
         self._closed = False
         self.connected = False
+        self.diag = None  # 선택적 진단 수집기(diagnostics.LiveDiagnostics). None이면 기존 경로 그대로
 
     def _next_seq(self) -> int:
         self._seq += 1
@@ -180,6 +183,8 @@ class RealtimeSession:
         else:
             raw, recv_wall, recv_mono = got, self.clock.wall_ns(), self.clock.mono_ns()
         self.stats.messages += 1
+        if self.diag is not None:
+            return self._recv_diag(got, raw, recv_wall, recv_mono)
         kind, msg = self.p.classify(raw)
         if kind == "ping":
             self.stats.pings += 1
@@ -187,6 +192,27 @@ class RealtimeSession:
         elif kind == "data":
             for ev in self.p.parse_data(msg, recv_wall, recv_mono, self._next_seq):
                 self._handle_event(ev)
+        return kind, (msg, recv_mono)
+
+    def _recv_diag(self, got: Any, raw: str, recv_wall: int, recv_mono: int) -> tuple[str, Any]:
+        """진단 모드 전용 처리. 동작은 기본 경로와 같고 집계 통계만 추가로 남긴다."""
+        assert self.conn is not None
+        d = self.diag
+        perf_deq = time.perf_counter_ns()
+        backlog_fn = getattr(self.conn, "backlog", None)
+        d.on_message(recv_mono, self.clock.mono_ns(), getattr(got, "perf_ns", None), perf_deq,
+                     backlog_fn() if callable(backlog_fn) else None)
+        p0 = time.perf_counter_ns()
+        kind, msg = self.p.classify(raw)
+        evs = self.p.parse_data(msg, recv_wall, recv_mono, self._next_seq) if kind == "data" else []
+        d.on_parsed(recv_mono, len(evs), time.perf_counter_ns() - p0)
+        if kind == "ping":
+            self.stats.pings += 1
+            self.conn.send(raw)
+        for ev in evs:
+            h0 = time.perf_counter_ns()
+            self._handle_event(ev)
+            d.on_event(ev.recv_mono_ns, ev.processed_mono_ns or self.clock.mono_ns(), time.perf_counter_ns() - h0)
         return kind, (msg, recv_mono)
 
     def _handle_event(self, ev: MarketEvent) -> None:
@@ -356,7 +382,8 @@ class WebsocketsConnection:
     도착 시각은 실제 도착 순간으로 기록된다. wss:// 가 아닌 주소에는 연결하지 않는다(인증값 평문 전송 방지).
     """
 
-    def __init__(self, url: str, clock: Clock, open_timeout_s: float = 10.0, *, allow_plaintext: bool = False) -> None:
+    def __init__(self, url: str, clock: Clock, open_timeout_s: float = 10.0, *, allow_plaintext: bool = False,
+                 diag_stamps: bool = False) -> None:
         if not url.startswith("wss://") and not allow_plaintext:
             raise ConnectionError(f"암호화되지 않은 WebSocket 주소는 사용하지 않음: {url.split('//')[0]}//…")
         try:
@@ -364,6 +391,7 @@ class WebsocketsConnection:
         except ImportError as e:  # pragma: no cover - 환경 의존
             raise RuntimeError("실서버 WebSocket에는 websockets 패키지가 필요합니다: pip install -e '.[live]'") from e
         self.clock = clock
+        self._diag_stamps = diag_stamps
         self._ws = connect(url, open_timeout=open_timeout_s, ping_interval=None)
         self._q: queue.Queue = queue.Queue()
         self._t = threading.Thread(target=self._reader, daemon=True)
@@ -373,7 +401,10 @@ class WebsocketsConnection:
         try:
             for msg in self._ws:
                 text = msg.decode("utf-8") if isinstance(msg, bytes) else msg
-                self._q.put(Received(text, self.clock.wall_ns(), self.clock.mono_ns()))
+                if self._diag_stamps:
+                    self._q.put(Received(text, self.clock.wall_ns(), self.clock.mono_ns(), time.perf_counter_ns()))
+                else:
+                    self._q.put(Received(text, self.clock.wall_ns(), self.clock.mono_ns()))
         except Exception as e:  # noqa: BLE001
             self._q.put(e)
             return
@@ -386,6 +417,10 @@ class WebsocketsConnection:
             self._ws.send(text)
         except ConnectionClosed as e:
             raise ConnectionLost(str(e)) from e
+
+    def backlog(self) -> int:
+        """수신 스레드→주 스레드 전달 큐에 남은 건수(진단용, 근사치)."""
+        return self._q.qsize()
 
     def recv(self, timeout_s: float) -> Received | None:
         try:

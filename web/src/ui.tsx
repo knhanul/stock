@@ -1,0 +1,147 @@
+import type { ReactNode } from "react";
+import { ApiError } from "./api";
+
+export function Card({ title, sub, right, children, className }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`card ${className || ""}`}>
+      {(title || right) && (
+        <header className="card-h">
+          <div>
+            {title && <h3>{title}</h3>}
+            {sub && <div className="muted small">{sub}</div>}
+          </div>
+          {right && <div className="card-r">{right}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+const PILL: Record<string, string> = {
+  정상: "ok", "장 마감(확정)": "ok", 충족: "ok", "실행 가능": "ok", 완료: "ok", 일치: "ok", 확산: "ok", 주도: "strong",
+  지연: "warn", "형성 중": "warn", "움직임 감지": "warn", 재점화: "warn", "장 시작 전": "muted", 약화: "warn", "결과 추적": "info", 관찰: "info",
+  끊김: "bad", 무효: "bad", "논리 충돌(실행 차단)": "bad", "미지원 연산(실행 차단)": "bad", "형식 오류": "bad", "단위 불일치": "bad", 차단: "bad",
+  "데이터 없음": "muted", "데이터 부족": "muted", "필요 데이터 없음": "muted", "판단 불가": "muted", 잠잠: "muted", 소멸: "muted", 종료: "muted", 대기: "muted",
+  무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", 미측정: "muted",
+};
+
+export function Pill({ s, title }: { s: string | null | undefined; title?: string }) {
+  const k = s ?? "—";
+  return (
+    <span className={`pill pill-${PILL[k] || "info"}`} title={title}>
+      {k}
+    </span>
+  );
+}
+
+export function ErrorBox({ error, what }: { error: Error | null; what?: string }) {
+  if (!error) return null;
+  const e = error as ApiError;
+  return (
+    <div className="errorbox" role="alert">
+      <b>{what ? `${what}: ` : ""}{e.status ? `서버 응답 ${e.status}` : "연결 오류"}</b> — {e.message}
+      {e.status && e.status >= 500 && <div className="small">서버 오류를 그대로 표시합니다(합성 값으로 바꾸지 않음).</div>}
+      {e.status === 409 && e.body?.analysis && <AnalysisBox an={e.body.analysis} />}
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>;
+}
+
+export function Loading() {
+  return <div className="muted small">불러오는 중…</div>;
+}
+
+export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="kv">
+      {items.map(([k, v], i) => (
+        <div key={i}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function Stat({ label, value, cls, sub }: { label: string; value: ReactNode; cls?: string; sub?: ReactNode }) {
+  return (
+    <div className="stat">
+      <div className="stat-l">{label}</div>
+      <div className={`stat-v ${cls || ""}`}>{value}</div>
+      {sub && <div className="stat-s">{sub}</div>}
+    </div>
+  );
+}
+
+export function AnalysisBox({ an }: { an: any }) {
+  if (!an) return null;
+  const items: [string, any[]][] = [
+    ["논리 충돌", an.conflicts],
+    ["형식 오류", an.errors],
+    ["단위 불일치", an.unit_mismatch],
+    ["필요 데이터 없음", an.data_missing],
+    ["합쳐진 조건", an.merged],
+    ["주의", an.warnings],
+  ];
+  return (
+    <div className="analysis">
+      <div>
+        조합 검증: <Pill s={an.label} /> <span className="muted small">계산 노드 {an.nodes ?? "—"}개</span>
+      </div>
+      <ul>
+        {items.flatMap(([k, arr]) =>
+          (arr || []).map((x: any, i: number) => (
+            <li key={k + i}>
+              <b>{k}</b> {typeof x === "string" ? x : x.reason || x.text || x.message || JSON.stringify(x)}
+            </li>
+          )),
+        )}
+      </ul>
+    </div>
+  );
+}
+
+export function Table({ cols, rows, onRow, rowKey, selected }: {
+  cols: { k: string; h: ReactNode; r?: (row: any) => ReactNode; num?: boolean }[];
+  rows: any[];
+  onRow?: (row: any) => void;
+  rowKey?: (row: any, i: number) => string;
+  selected?: string;
+}) {
+  return (
+    <div className="tablewrap">
+      <table className="tbl">
+        <thead>
+          <tr>{cols.map((c) => <th key={c.k} className={c.num ? "num" : ""}>{c.h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => {
+            const key = rowKey ? rowKey(row, i) : String(i);
+            return (
+              <tr key={key} onClick={onRow ? () => onRow(row) : undefined} className={`${onRow ? "click" : ""} ${selected === key ? "sel" : ""}`}>
+                {cols.map((c) => <td key={c.k} className={c.num ? "num" : ""}>{c.r ? c.r(row) : row[c.k]}</td>)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="tabs" role="tablist">
+      {options.map(([v, l]) => (
+        <button key={v} role="tab" aria-selected={v === value} className={v === value ? "on" : ""} onClick={() => onChange(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from ..metrics import summarize
+from ..diagnostics import BoundedHistogram
 from .model import StoredEvent
 from .store import CommitAckLost, OriginRejected, SqliteStore, StoreFault
 
@@ -39,6 +39,7 @@ class IngestConfig:
     write_attempts: int = 3             # 같은 묶음 재시도 상한
     retry_backoff_s: float = 0.05
     drain_timeout_s: float = 30.0       # 종료 시 잔여 큐 처리 상한(실제 시간)
+    stage_sample_cap: int = 20_000      # (1B) 단계별 계측 정확 표본 상한. 넘으면 고정 크기 히스토그램(메모리 상한)
 
 
 @dataclass
@@ -72,8 +73,8 @@ class IngestStats:
     ack_lost_retried: int = 0
     max_queue_depth: int = 0
     lost: list[LostRange] = field(default_factory=list)
-    stage_ns: dict[str, list[int]] = field(default_factory=lambda: {"handler": [], "queue_wait": [], "write": [], "total": []})
-    batch_write_ns: list[int] = field(default_factory=list)
+    stage_ns: dict[str, BoundedHistogram] = field(default_factory=dict)
+    batch_write_ns: BoundedHistogram | None = None
 
 
 class Ingest:
@@ -87,6 +88,9 @@ class Ingest:
         self.closed = False
         self.stop_writer = False
         self.stats = IngestStats()
+        cap = self.cfg.stage_sample_cap
+        self.stats.stage_ns = {k: BoundedHistogram(cap) for k in ("handler", "queue_wait", "write", "total")}
+        self.stats.batch_write_ns = BoundedHistogram(cap)
         self._digest_in = hashlib.sha256()
         self._t_start = time.perf_counter_ns()
         self._t_end: int | None = None
@@ -162,7 +166,7 @@ class Ingest:
                 time.sleep(self.cfg.retry_backoff_s * attempt)
                 continue
             t1 = time.perf_counter_ns()
-            self.stats.batch_write_ns.append(t1 - t0)
+            self.stats.batch_write_ns.add(t1 - t0)
             self.stats.batches += 1
             self.stats.committed_new += r.inserted
             self.stats.confirmed_stored += r.inserted + r.duplicates
@@ -171,10 +175,10 @@ class Ingest:
             st = self.stats.stage_ns
             for ev in batch:
                 ev.t_commit = t1
-                st["handler"].append(ev.t_enq - ev.t_in)
-                st["queue_wait"].append(ev.t_deq - ev.t_enq)
-                st["write"].append(ev.t_commit - ev.t_deq)
-                st["total"].append(ev.t_commit - ev.t_in)
+                st["handler"].add(ev.t_enq - ev.t_in)
+                st["queue_wait"].add(ev.t_deq - ev.t_enq)
+                st["write"].add(ev.t_commit - ev.t_deq)
+                st["total"].add(ev.t_commit - ev.t_in)
             return
         lr = LostRange("storage", batch[0].event_id, batch[-1].event_id, len(batch),
                        f"쓰기 {self.cfg.write_attempts}회 실패", batch[0].recv_utc_ns, batch[-1].recv_utc_ns)
@@ -219,7 +223,6 @@ class Ingest:
 
     def report(self) -> dict[str, Any]:
         s = self.stats
-        to_ms = lambda xs: [x / 1e6 for x in xs]  # noqa: E731
         lost_total = sum(r.count for r in s.lost)
         wall_s = ((self._t_end or time.perf_counter_ns()) - self._t_start) / 1e9
         return {
@@ -234,7 +237,9 @@ class Ingest:
             "real_elapsed_s": round(wall_s, 3),
             "real_throughput_events_per_s": round(s.confirmed_stored / wall_s, 1) if wall_s > 0 else None,
             "timing_clock": clock_info(),
-            "stage_ms": {k: summarize(to_ms(v), unit="ms", reason_if_empty="표본 없음") for k, v in s.stage_ns.items()},
-            "batch_write_ms": summarize(to_ms(s.batch_write_ns), unit="ms", reason_if_empty="표본 없음"),
+            "stage_ms": {k: v.summary_ms("표본 없음") for k, v in s.stage_ns.items()},
+            "batch_write_ms": s.batch_write_ns.summary_ms("표본 없음"),
+            "instrument_memory": {"sample_cap_per_stage": self.cfg.stage_sample_cap,
+                                  "items_held": sum(v.memory_items() for v in s.stage_ns.values()) + s.batch_write_ns.memory_items()},
             "stage_note": "handler=수신 처리 시작→큐 진입(동기 조회 포함), queue_wait=큐 진입→이탈, write=큐 이탈→커밋 확인, total=수신 처리 시작→커밋 확인. 실제 실행시간이며 가상 이벤트 시각과 무관",
         }

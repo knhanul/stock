@@ -1,0 +1,101 @@
+// API 호출. 서버 오류는 숨기지 않고 그대로 화면에 올린다(합성 값으로 바꾸지 않음).
+
+export type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface FeedStatus {
+  state: string;
+  reason?: string;
+  last_data_kst: string | null;
+  age_s: number | null;
+  scenario?: string;
+}
+
+export interface Context {
+  origin: string;
+  origin_label: string;
+  date: string;
+  as_of: number;
+  as_of_kst: string;
+  mode: "live" | "fixed" | "replay";
+  mode_label: string;
+  feed: FeedStatus;
+  feed_scenario: string;
+  scope: string;
+  scope_label: string;
+  data_version: string;
+  verification: string;
+}
+
+export interface Envelope<T = Json> {
+  context: Context;
+  data: T;
+}
+
+export class ApiError extends Error {
+  status: number;
+  body: Json;
+  constructor(status: number, body: Json) {
+    super(body?.reason || body?.detail || body?.error || `HTTP ${status}`);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export async function api<T = Json>(path: string, init?: { method?: string; body?: Json }): Promise<T> {
+  const res = await fetch(path, {
+    method: init?.method || "GET",
+    headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+  let body: Json = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = { error: "응답 해석 실패" };
+  }
+  if (!res.ok) throw new ApiError(res.status, body);
+  return body as T;
+}
+
+export function qs(params: Record<string, string | number | undefined | null | boolean>): string {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") u.set(k, String(v));
+  const s = u.toString();
+  return s ? `?${s}` : "";
+}
+
+export const fmt = {
+  won(v: number | null | undefined): string {
+    if (v === null || v === undefined) return "—";
+    return `${Math.round(v).toLocaleString("ko-KR")}원`;
+  },
+  big(v: number | null | undefined): string {
+    if (v === null || v === undefined) return "—";
+    const a = Math.abs(v);
+    if (a >= 1e12) return `${(v / 1e12).toFixed(2)}조`;
+    if (a >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
+    if (a >= 1e4) return `${(v / 1e4).toFixed(0)}만`;
+    return v.toLocaleString("ko-KR");
+  },
+  pct(v: number | null | undefined, digits = 2): string {
+    if (v === null || v === undefined) return "—";
+    return `${v > 0 ? "+" : ""}${v.toFixed(digits)}%`;
+  },
+  ratio(v: number | null | undefined): string {
+    if (v === null || v === undefined) return "—";
+    return `${Math.round(v * 100)}%`;
+  },
+  x(v: number | null | undefined): string {
+    if (v === null || v === undefined) return "—";
+    return `${v.toFixed(2)}배`;
+  },
+  num(v: number | null | undefined, d = 0): string {
+    if (v === null || v === undefined) return "—";
+    return v.toLocaleString("ko-KR", { maximumFractionDigits: d });
+  },
+};
+
+export function signClass(v: number | null | undefined): string {
+  if (v === null || v === undefined || v === 0) return "flat";
+  return v > 0 ? "up" : "down";
+}
