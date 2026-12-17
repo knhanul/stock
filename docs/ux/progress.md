@@ -12,7 +12,7 @@
 | 단계 | 상태 | 문서 |
 |---|---|---|
 | UX-00 시각·전략·모의 체결 오류 수정 | 완료(합성 검증) | [UX-00.md](UX-00.md) |
-| UX-01 메뉴와 공통 화면 구조 | 미착수 | |
+| UX-01 메뉴와 공통 화면 구조 | 완료(합성 검증) | [UX-01.md](UX-01.md) |
 | UX-02 오늘의 시장과 테마 탐색 | 미착수 | |
 | UX-03 종목 발굴과 실시간 관찰 | 미착수 | |
 | UX-04 이야기 차트 공통화 | 미착수 | |
@@ -22,7 +22,7 @@
 
 ## 재개 지점
 
-- 다음: UX-01.
+- 다음: UX-02.
 
 ## 검증 명령
 
@@ -32,3 +32,7 @@ python -m pytest -q                      # 전체
 python -m pytest -q tests/test_ux00.py   # 단계별
 cd web && npm ci && npm run typecheck && npm run build && node e2e/run.mjs --shots /tmp/shots
 ```
+
+## 단계별 브라우저 검증
+
+`node web/e2e/ux.mjs --shots /tmp/uxs [--only UX-01]` — 단계 완료 기준 시나리오(`web/e2e/ux-stages.mjs`). 기존 전체 흐름은 `node web/e2e/run.mjs`.

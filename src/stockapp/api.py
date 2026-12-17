@@ -147,6 +147,20 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.settings.live_date,
                              "feed_scenarios": FEED_SCENARIOS})
 
+    @app.get("/api/meta")
+    def meta(date: str | None = None) -> dict[str, Any]:
+        """화면 표시용 이름표(테마·종목·전략)와 그 날짜의 테마 구성. 선택 요약과 테마 전환 시 선택 규칙에 쓴다."""
+        d = date if date in st.repo.days() else st.settings.live_date
+        end = day_open_ts(d) + MINUTES * 60 + 3600
+        with st.lock:
+            members = {t: st.repo.members(t, d, end) for t in st.repo.themes()}
+            strategies = [{"strategy_id": x["strategy_id"], "name": x["name"], "latest": x["latest"], "builtin": x["builtin"]}
+                          for x in lab.list_all(st.repo)]
+        return _ok(st, None, {"date": d, "themes": st.repo.themes(), "theme_members": members,
+                              "symbols": {k: {"name": v["name"], "kind": v["kind"], "market": v["market"]} for k, v in st.repo.symbols().items()},
+                              "strategies": strategies,
+                              "selection_rule": "테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제합니다. 전략·버전·기준 시각은 유지합니다."})
+
     @app.post("/api/clock")
     def clock(body: dict = Body(...)) -> dict[str, Any]:
         a = body.get("action")

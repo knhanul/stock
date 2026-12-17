@@ -1,5 +1,14 @@
 // 화면 사이에서 유지되는 맥락: 기준 시각(모드·날짜·시각), 선택(테마·종목·전략·버전).
 // 주소(URL 쿼리)에 담아 새로고침·공유·뒤로 가기에도 같은 맥락을 다시 만든다. 마지막 선택은 localStorage에도 남긴다.
+//
+// 이동 규칙
+// - 사용자가 화면을 옮기거나 선택을 바꾸면 history.push(뒤로 가기로 되돌릴 수 있음)
+// - 자동 재생 틱·주소 정규화처럼 사용자가 의도하지 않은 변경은 history.replace(뒤로 가기 한 번으로 직전 화면)
+// - 다른 화면으로 넘어갈 때 출발 위치(경로+쿼리+선택 행)를 history state에 남겨 '돌아가기'를 제공
+//
+// 선택 규칙
+// - 테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제한다. 전략·버전·기준 시각은 유지한다.
+// - 전략을 바꾸면 버전은 최신으로(버전 해제). 종목만 바꾸면 테마는 유지한다.
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -13,20 +22,38 @@ export interface Sel {
   v?: string;
 }
 
+export interface ReturnTo {
+  path: string;
+  label: string;
+  /** 돌아왔을 때 다시 선택할 행(관찰 행·거래 행 등) */
+  row?: string;
+}
+
+export interface NavOpts {
+  replace?: boolean;
+  /** 출발 화면 이름. 주면 대상 화면에 '← 이름으로 돌아가기'가 나타난다. */
+  from?: string;
+  row?: string;
+}
+
 const KEYS: (keyof Sel)[] = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
 const LS = "stockapp.sel";
 
 interface Ctx {
   sel: Sel;
-  set: (patch: Partial<Sel>) => void;
-  go: (path: string, patch?: Partial<Sel>) => void;
+  set: (patch: Partial<Sel>, opts?: NavOpts) => void;
+  go: (path: string, patch?: Partial<Sel>, opts?: NavOpts) => void;
   link: (path: string, patch?: Partial<Sel>) => string;
   timeParams: { mode: string; date?: string; t?: string };
+  returnTo: ReturnTo | null;
+  /** 돌아온 화면에서 다시 선택할 행(한 번만 소비) */
+  backRow: string | null;
+  goBack: () => void;
 }
 
 const SelCtx = createContext<Ctx | null>(null);
 
-function toQuery(sel: Sel): string {
+export function toQuery(sel: Partial<Sel>): string {
   const u = new URLSearchParams();
   for (const k of KEYS) {
     const v = sel[k];
@@ -34,6 +61,13 @@ function toQuery(sel: Sel): string {
   }
   const s = u.toString();
   return s ? `?${s}` : "";
+}
+
+/** 테마 전환 시 종목 선택 규칙. members가 없으면(아직 모름) 종목을 유지한다. */
+export function themeSwitch(sel: Sel, theme: string | undefined, members?: Record<string, string[]>): Partial<Sel> {
+  if (!theme) return { theme: undefined };
+  const keepSymbol = !!sel.symbol && !!members && (members[theme] || []).includes(sel.symbol);
+  return { theme, symbol: keepSymbol || !members ? sel.symbol : undefined };
 }
 
 export function SelProvider({ children }: { children: ReactNode }) {
@@ -47,13 +81,13 @@ export function SelProvider({ children }: { children: ReactNode }) {
     return s;
   }, [sp]);
 
-  // 처음 열 때 주소에 선택이 없으면 마지막 선택을 되살린다(기준 시각은 되살리지 않음: 실시간이 기본)
+  // 처음 열 때 주소에 선택이 없으면 마지막 선택을 되살린다(기준 시각은 되살리지 않음: 실시간이 기본). 주소 정규화라 replace.
   useEffect(() => {
     if (!sp.toString()) {
       try {
         const last = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>;
         const keep: Partial<Sel> = { theme: last.theme, symbol: last.symbol, sid: last.sid, v: last.v };
-        if (keep.theme || keep.symbol || keep.sid) nav(loc.pathname + toQuery({ mode: "live", ...keep }), { replace: true });
+        if (keep.theme || keep.symbol || keep.sid) nav(loc.pathname + toQuery({ mode: "live", ...keep }), { replace: true, state: loc.state });
       } catch {
         /* 무시 */
       }
@@ -65,12 +99,29 @@ export function SelProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LS, JSON.stringify(sel));
   }, [sel]);
 
+  const returnTo = ((loc.state as { from?: ReturnTo } | null)?.from) || null;
+  const backRow = ((loc.state as { backRow?: string } | null)?.backRow) || null;
+
   const link = useCallback((path: string, patch?: Partial<Sel>) => path + toQuery({ ...sel, ...(patch || {}) }), [sel]);
-  const set = useCallback((patch: Partial<Sel>) => nav(loc.pathname + toQuery({ ...sel, ...patch }), { replace: false }), [nav, loc.pathname, sel]);
-  const go = useCallback((path: string, patch?: Partial<Sel>) => nav(link(path, patch)), [nav, link]);
+  const set = useCallback(
+    (patch: Partial<Sel>, opts?: NavOpts) =>
+      // 같은 화면 안의 변경: 출발 위치 정보(state)는 유지한다
+      nav(loc.pathname + toQuery({ ...sel, ...patch }), { replace: !!opts?.replace, state: loc.state }),
+    [nav, loc.pathname, loc.state, sel],
+  );
+  const go = useCallback(
+    (path: string, patch?: Partial<Sel>, opts?: NavOpts) => {
+      const state = opts?.from ? { from: { path: loc.pathname + loc.search, label: opts.from, row: opts.row } as ReturnTo } : undefined;
+      nav(link(path, patch), { replace: !!opts?.replace, state });
+    },
+    [nav, link, loc.pathname, loc.search],
+  );
+  const goBack = useCallback(() => {
+    if (returnTo) nav(returnTo.path, { state: { backRow: returnTo.row } });
+  }, [nav, returnTo]);
   const timeParams = useMemo(() => (sel.mode === "live" ? { mode: "live" } : { mode: sel.mode, date: sel.date, t: sel.t }), [sel]);
 
-  return <SelCtx.Provider value={{ sel, set, go, link, timeParams }}>{children}</SelCtx.Provider>;
+  return <SelCtx.Provider value={{ sel, set, go, link, timeParams, returnTo, backRow, goBack }}>{children}</SelCtx.Provider>;
 }
 
 export function useSel(): Ctx {

@@ -24,14 +24,15 @@ export function Replay() {
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (sel.mode !== "replay") set({ mode: "replay", date, t });
+    // 주소 정규화(사용자 이동 아님) → replace: 뒤로 가기가 이 화면에 갇히지 않게
+    if (sel.mode !== "replay" || !sel.date || !sel.t) set({ mode: "replay", date, t }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!playing) return;
     timer.current = window.setTimeout(() => {
       if (t >= "15:31") setPlaying(false);
-      else step("next", "bar");
+      else step("next", "bar", true);
     }, 700);
     return () => { if (timer.current) window.clearTimeout(timer.current); };
   }, [playing, t, date, set]);
@@ -39,12 +40,16 @@ export function Replay() {
   const events: any[] = evq.data?.events || [];
   const [stepMsg, setStepMsg] = useState("");
   // 이전·다음 이동은 봉 이름이 아니라 실제 이용 가능 시각으로 서버가 계산한다(다음 봉 = 도착 예정 시각, 미래 자료를 읽지 않음)
-  async function step(dir: "next" | "prev", unit: "bar" | "event") {
+  // auto=true(자동 재생 틱)는 history.replace: 20번 재생해도 뒤로 가기 한 번이면 직전 화면
+  async function step(dir: "next" | "prev", unit: "bar" | "event", auto = false) {
     const r = await api<any>(`/api/replay/step?date=${date}&t=${t}&dir=${dir}&unit=${unit}${sq}`);
     if (r.data.ok) {
       setStepMsg(r.data.basis);
-      set({ mode: "replay", date, t: r.data.t });
-    } else setStepMsg(r.data.reason);
+      set({ mode: "replay", date, t: r.data.t }, { replace: auto });
+    } else {
+      setStepMsg(r.data.reason);
+      if (auto) setPlaying(false);
+    }
   }
   async function recordVerify() {
     if (!sid) return;

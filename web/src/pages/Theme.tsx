@@ -1,11 +1,12 @@
 import { fmt, signClass } from "../api";
 import { LineChart } from "../Chart";
-import { useSel } from "../ctx";
-import { useTimed } from "../hooks";
+import { themeSwitch, useSel } from "../ctx";
+import { useMeta, useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
 export function Theme() {
   const { sel, set, go } = useSel();
+  const meta = useMeta().data;
   const mk = useTimed<any>("/api/market");
   const tid = sel.theme || mk.data?.themes?.[0]?.theme_id;
   const q = useTimed<any>(tid ? `/api/themes/${tid}` : null);
@@ -18,7 +19,7 @@ export function Theme() {
           <ul className="picker">
             {(mk.data?.themes || []).map((t: any) => (
               <li key={t.theme_id}>
-                <button className={t.theme_id === tid ? "on" : ""} onClick={() => set({ theme: t.theme_id })}>
+                <button className={t.theme_id === tid ? "on" : ""} onClick={() => set(themeSwitch(sel, t.theme_id, meta?.theme_members))}>
                   <span>{t.name}</span> <Pill s={t.state} />
                 </button>
               </li>

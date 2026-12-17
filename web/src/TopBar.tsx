@@ -1,132 +1,230 @@
-import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { api, qs } from "./api";
-import { useSel } from "./ctx";
-import { useApi } from "./hooks";
+import { themeSwitch, useSel } from "./ctx";
+import { useApi, useMeta } from "./hooks";
 import { Pill } from "./ui";
 
-export const NAV: [string, string][] = [
-  ["/", "시장"],
-  ["/theme", "테마"],
-  ["/symbol", "종목"],
-  ["/watch", "관찰"],
-  ["/story", "이야기 차트"],
-  ["/lab", "연구소"],
-  ["/experiment", "가상 실험"],
-  ["/replay", "재생"],
-  ["/batch", "일괄 검증"],
-  ["/ops", "운영"],
+/** 상단 메뉴 묶음. 하위 기능은 각 화면의 탭으로 제공한다. 기존 10개 주소는 그대로 쓴다. */
+export const GROUPS: { key: string; label: string; tabs: [string, string][] }[] = [
+  { key: "market", label: "오늘의 시장", tabs: [["/", "오늘의 시장"]] },
+  { key: "discover", label: "종목 발굴", tabs: [["/theme", "테마 탐색"], ["/symbol", "종목"]] },
+  { key: "watch", label: "실시간 관찰", tabs: [["/watch", "관찰 목록"]] },
+  { key: "lab", label: "기법 연구소", tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"]] },
+  { key: "sim", label: "시뮬레이션", tabs: [["/experiment", "종목 실험"], ["/replay", "시장 재생"], ["/batch", "일괄 검증"]] },
 ];
 
+/** 이전 버전 호환: 직접 주소 목록 */
+export const NAV: [string, string][] = [...GROUPS.flatMap((g) => g.tabs), ["/ops", "운영·설정"]];
+
+export function groupOf(path: string) {
+  return GROUPS.find((g) => g.tabs.some(([p]) => p === path)) || null;
+}
+
+const LAST_TAB = "stockapp.lastTab";
+
+function lastTab(g: (typeof GROUPS)[number]): string {
+  try {
+    const m = JSON.parse(sessionStorage.getItem(LAST_TAB) || "{}");
+    if (m[g.key] && g.tabs.some(([p]) => p === m[g.key])) return m[g.key];
+  } catch {
+    /* 무시 */
+  }
+  return g.tabs[0][0];
+}
+
+const FEED_HELP: Record<string, { cls: string; text: (f: any) => string; action?: "reload" | "now" }> = {
+  지연: { cls: "warn", text: (f) => `자료가 ${f.age_s ?? "?"}초 늦게 들어오고 있습니다(허용 ${f.stale_after_s ?? 90}초). 이 동안 판단은 '알 수 없음'으로 두고 새 충족 알림을 보류합니다.`, action: "reload" },
+  끊김: { cls: "bad", text: (f) => `수신이 끊겼습니다${f.last_data_kst ? `(마지막 자료 ${f.last_data_kst.slice(11, 16)})` : ""}. 끊긴 뒤의 값은 채우지 않고 비워 둡니다.`, action: "reload" },
+  "데이터 없음": { cls: "muted", text: () => "이 날짜·시각에 받은 자료가 없습니다. 값을 0으로 채우지 않습니다.", action: "now" },
+  "장 시작 전": { cls: "muted", text: () => "아직 첫 분봉이 완성되지 않았습니다. 09:01 이후 첫 자료가 도착하면 표시합니다.", action: "now" },
+};
+
 export function TopBar() {
-  const { sel, set, link, timeParams } = useSel();
+  const { sel, set, go, link, timeParams } = useSel();
+  const loc = useLocation();
   const ctxQ = useApi<any>(`/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
   const d = ctxQ.data;
-  const [busy, setBusy] = useState(false);
+  const [dev, setDev] = useState(() => localStorage.getItem("stockapp.dev") === "1");
+  const [menu, setMenu] = useState(false);
 
+  useEffect(() => {
+    const g = groupOf(loc.pathname);
+    if (!g) return;
+    try {
+      const m = JSON.parse(sessionStorage.getItem(LAST_TAB) || "{}");
+      m[g.key] = loc.pathname;
+      sessionStorage.setItem(LAST_TAB, JSON.stringify(m));
+    } catch {
+      /* 무시 */
+    }
+    setMenu(false);
+  }, [loc.pathname]);
+
+  function toggleDev() {
+    localStorage.setItem("stockapp.dev", dev ? "0" : "1");
+    setDev(!dev);
+  }
+
+  const hhmm = c?.as_of_kst?.slice(11, 16) || "09:30";
+  const cur = groupOf(loc.pathname);
+  const fs = c?.feed;
+  const help = fs ? FEED_HELP[fs.state] : null;
+  return (
+    <header className="topbar">
+      <div className="tb-row tb-main">
+        <div className="brand">
+          <NavLink to={link("/")} className="logo" aria-label="이야기가 있는 스톡 처음 화면">이야기가 있는 스톡</NavLink>
+          <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성 자료 · 실제 시장 아님</span>
+        </div>
+        <button className="ghost menu-btn" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenu(!menu)}>메뉴</button>
+        <nav id="main-nav" className={`nav ${menu ? "open" : ""}`} aria-label="주 메뉴">
+          {GROUPS.map((g) => (
+            <NavLink key={g.key} to={link(lastTab(g))} className={cur?.key === g.key ? "on" : ""} aria-current={cur?.key === g.key ? "page" : undefined}>
+              {g.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="tb-tools">
+          <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
+          <NavLink to={link("/ops")} className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙ 운영·설정</NavLink>
+        </div>
+      </div>
+      <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
+        <div className="timebox">
+          <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
+            {([["live", "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
+              <button key={m} role="radio" aria-checked={sel.mode === m} className={sel.mode === m ? "on" : ""}
+                onClick={() => {
+                  if (m === sel.mode) return;
+                  if (m === "live") set({ mode: "live", date: undefined, t: undefined });
+                  else if (m === "replay") go("/replay", { mode: "replay", date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
+                  else set({ mode: "fixed", date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
+                }}>{l}</button>
+            ))}
+          </div>
+          <span className="asof" aria-label="기준 시각">
+            <span className="asof-d">{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
+            {sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
+          </span>
+          {sel.mode === "fixed" && (
+            <span className="fixed-ctrl">
+              <select aria-label="날짜" value={sel.date || ""} onChange={(e) => set({ date: e.target.value })}>
+                {(d?.days || []).map((x: string) => <option key={x} value={x}>{x}</option>)}
+              </select>
+              <input aria-label="시각" type="time" step={60} min="09:00" max="15:40" value={(sel.t || "09:30").slice(0, 5)} onChange={(e) => e.target.value && set({ t: e.target.value })} />
+            </span>
+          )}
+          {sel.mode === "replay" && loc.pathname !== "/replay" && <NavLink to={link("/replay")} className="small">재생 조작은 시장 재생 화면에서</NavLink>}
+          {sel.mode !== "live" && (
+            <button className="btn-now" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로 돌아가기</button>
+          )}
+        </div>
+        <span className="feedbox">
+          수신 <Pill s={fs?.state} title={fs?.reason} />
+          {fs?.last_data_kst && <span className="muted small"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
+        </span>
+        <span className={`small ${c?.scope === "full" ? "muted" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
+        <Breadcrumb />
+      </div>
+      {ctxQ.error && (
+        <div className="notice notice-bad" role="alert">
+          서버에 연결할 수 없습니다({ctxQ.error.message}). 서버가 켜져 있는지 확인하세요. <button className="ghost" onClick={ctxQ.reload}>다시 시도</button>
+        </div>
+      )}
+      {help && fs && (
+        <div className={`notice notice-${help.cls}`} role="status">
+          <b>{fs.state}</b> — {help.text(fs)}{" "}
+          {help.action === "reload" && <button className="ghost" onClick={() => window.dispatchEvent(new Event("stockapp:refresh"))}>다시 확인</button>}
+          {help.action === "now" && sel.mode !== "live" && <button className="ghost" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로</button>}
+        </div>
+      )}
+      {dev && <DevTools d={d} c={c} reload={ctxQ.reload} />}
+    </header>
+  );
+}
+
+/** 테마명 › 종목명 › 전략명 v2. 코드·전체 ID는 상세(펼침)에서. 이름이 길면 줄임표로 줄여 다른 정보를 가리지 않는다. */
+function Breadcrumb() {
+  const { sel, set, go } = useSel();
+  const meta = useMeta().data;
+  const th = sel.theme ? meta?.themes?.[sel.theme] || sel.theme : null;
+  const sy = sel.symbol ? meta?.symbols?.[sel.symbol]?.name || sel.symbol : null;
+  const st = sel.sid ? meta?.strategies?.find((x: any) => x.strategy_id === sel.sid) : null;
+  const stName = sel.sid ? `${st?.name || "전략"}${sel.v ? ` v${sel.v}` : st ? ` (최신 v${st.latest})` : ""}` : null;
+  if (!th && !sy && !stName) return <span className="crumbs muted small">선택 없음 · 테마나 종목을 고르면 여기에 이어집니다</span>;
+  return (
+    <span className="crumbs" aria-label="현재 선택">
+      {th && <Crumb label={th} onGo={() => go("/theme")} onX={() => set(themeSwitch(sel, undefined))} kind="테마" />}
+      {th && sy && <span className="sep" aria-hidden>›</span>}
+      {sy && <Crumb label={sy} onGo={() => go("/symbol")} onX={() => set({ symbol: undefined })} kind="종목" />}
+      {(th || sy) && stName && <span className="sep" aria-hidden>›</span>}
+      {stName && <Crumb label={stName} onGo={() => go("/lab")} onX={() => set({ sid: undefined, v: undefined })} kind="전략" />}
+      <details className="crumb-detail">
+        <summary aria-label="선택 상세(코드·ID)">ⓘ</summary>
+        <div className="small">
+          {sel.theme && <div>테마 ID {sel.theme}</div>}
+          {sel.symbol && <div>종목 코드 {sel.symbol}</div>}
+          {sel.sid && <div>전략 ID {sel.sid}{sel.v ? ` · 버전 ${sel.v}` : " · 버전 미고정(최신)"}</div>}
+          <div className="muted">{meta?.selection_rule}</div>
+        </div>
+      </details>
+    </span>
+  );
+}
+
+function Crumb({ label, onGo, onX, kind }: { label: string; onGo: () => void; onX: () => void; kind: string }) {
+  return (
+    <span className="crumb" title={`${kind}: ${label}`}>
+      <button className="crumb-l" onClick={onGo}>{label}</button>
+      <button className="crumb-x" aria-label={`${kind} ${label} 선택 해제`} onClick={onX}>×</button>
+    </span>
+  );
+}
+
+function DevTools({ d, c, reload }: { d: any; c: any; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
   async function clock(body: any) {
     setBusy(true);
     try {
       await api("/api/clock", { method: "POST", body });
-      ctxQ.reload();
+      reload();
+      window.dispatchEvent(new Event("stockapp:refresh"));
     } finally {
       setBusy(false);
     }
   }
   async function feed(scenario: string) {
     await api("/api/feed", { method: "POST", body: { scenario } });
-    ctxQ.reload();
+    reload();
     window.dispatchEvent(new Event("stockapp:refresh"));
   }
-
-  const hhmm = c?.as_of_kst?.slice(11, 16) || "09:30";
   return (
-    <header className="topbar">
-      <div className="tb-row">
-        <div className="brand">
-          <span className="logo">이야기가 있는 스톡</span>
-          <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성 자료 · 실제 시장 아님</span>
-        </div>
-        <div className="tb-ctrl">
-          <label>
-            기준
-            <select aria-label="기준 시각 모드" value={sel.mode}
-              onChange={(e) => {
-                const m = e.target.value as "live" | "fixed" | "replay";
-                if (m === "live") set({ mode: "live", date: undefined, t: undefined });
-                else set({ mode: m, date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
-              }}>
-              <option value="live">실시간(합성 시계)</option>
-              <option value="fixed">시각 고정</option>
-              <option value="replay">재생(과거 시점)</option>
-            </select>
-          </label>
-          {sel.mode !== "live" ? (
-            <>
-              <select aria-label="날짜" value={sel.date || ""} onChange={(e) => set({ date: e.target.value })}>
-                {(d?.days || []).map((x: string) => <option key={x} value={x}>{x}</option>)}
-              </select>
-              <input aria-label="시각" type="time" step={60} min="09:00" max="15:40" value={sel.t || "09:30"} onChange={(e) => set({ t: e.target.value })} />
-              <button className="ghost" onClick={() => set({ t: stepT(sel.t || "09:30", -1) })} title="1분 전">−1분</button>
-              <button className="ghost" onClick={() => set({ t: stepT(sel.t || "09:30", 1) })} title="1분 후">+1분</button>
-            </>
-          ) : (
-            <>
-              <span className="clock" aria-label="합성 시계">{c?.as_of_kst?.slice(11) || "—"}</span>
-              {d?.clock?.paused ? (
-                <button disabled={busy} onClick={() => clock({ action: "resume" })}>▶ 계속</button>
-              ) : (
-                <button disabled={busy} onClick={() => clock({ action: "pause" })}>❚❚ 멈춤</button>
-              )}
-              <select aria-label="배속" value={String(d?.clock?.speed ?? 1)} onChange={(e) => clock({ action: "speed", speed: Number(e.target.value) })}>
-                {[1, 5, 30, 60].map((s) => <option key={s} value={s}>{s}배속</option>)}
-              </select>
-              <input aria-label="합성 시계 이동" type="time" step={60} defaultValue="" onChange={(e) => e.target.value && clock({ action: "set", t: e.target.value })} title="합성 시계를 이 시각으로 이동" />
-              <label>
-                피드
-                <select aria-label="피드 장면" value={c?.feed_scenario || "normal"} onChange={(e) => feed(e.target.value)}>
-                  {Object.entries(d?.feed_scenarios || { normal: "정상" }).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}
-                </select>
-              </label>
-            </>
-          )}
-        </div>
-      </div>
-      <div className="tb-row tb-ctx" aria-label="맥락">
-        <span>
-          기준 시각 <b>{c?.as_of_kst || "—"}</b> <span className="muted">({c?.mode_label || "—"})</span>
-        </span>
-        <span>
-          수신 <Pill s={c?.feed?.state} title={c?.feed?.reason} />
-          {c?.feed?.last_data_kst && <span className="muted small"> 마지막 자료 {c.feed.last_data_kst.slice(11, 16)}{c.feed.age_s ? ` · ${c.feed.age_s}초 전` : ""}</span>}
-        </span>
-        <span className={c?.scope === "full" ? "" : "warn-text"}>관측 범위: {c?.scope_label || "—"}</span>
-        <span className="muted small">{c?.verification}</span>
-        {ctxQ.error && <span className="pill pill-bad">서버 연결 오류: {ctxQ.error.message}</span>}
-        <span className="chips">
-          {sel.theme && <Chip label={`테마 ${sel.theme}`} onX={() => set({ theme: undefined })} />}
-          {sel.symbol && <Chip label={`종목 ${sel.symbol}`} onX={() => set({ symbol: undefined })} />}
-          {sel.sid && <Chip label={`전략 ${sel.sid}${sel.v ? ` v${sel.v}` : ""}`} onX={() => set({ sid: undefined, v: undefined })} />}
-        </span>
-      </div>
-      <nav className="nav">
-        {NAV.map(([p, l]) => (
-          <NavLink key={p} to={link(p)} end={p === "/"} className={({ isActive }) => (isActive ? "on" : "")}>
-            {l}
-          </NavLink>
-        ))}
-      </nav>
-    </header>
-  );
-}
-
-function Chip({ label, onX }: { label: string; onX: () => void }) {
-  return (
-    <span className="chip">
-      {label}
-      <button aria-label={`${label} 선택 해제`} onClick={onX}>×</button>
-    </span>
+    <div className="devtools" role="region" aria-label="개발자 도구">
+      <b>개발자 도구</b> <span className="muted small">시험용(합성 시계·장애 주입). 일반 사용에는 필요 없습니다.</span>
+      <span className="dt-group">
+        합성 시계 <span className="clock">{d?.clock?.now_kst?.slice(11) || "—"}</span>
+        {d?.clock?.paused ? (
+          <button disabled={busy} onClick={() => clock({ action: "resume" })}>▶ 계속</button>
+        ) : (
+          <button disabled={busy} onClick={() => clock({ action: "pause" })}>❚❚ 멈춤</button>
+        )}
+        <label>시험 배속
+          <select aria-label="배속" value={String(d?.clock?.speed ?? 1)} onChange={(e) => clock({ action: "speed", speed: Number(e.target.value) })}>
+            {[1, 5, 30, 60].map((s) => <option key={s} value={s}>{s}배속</option>)}
+          </select>
+        </label>
+        <label>시계 이동 <input aria-label="합성 시계 이동" type="time" step={60} defaultValue="" onChange={(e) => e.target.value && clock({ action: "set", t: e.target.value })} /></label>
+      </span>
+      <span className="dt-group">
+        <label>장애 주입(피드 장면)
+          <select aria-label="피드 장면" value={c?.feed_scenario || "normal"} onChange={(e) => feed(e.target.value)}>
+            {Object.entries(d?.feed_scenarios || { normal: "정상" }).map(([k, v]) => <option key={k} value={k}>{String(v)}</option>)}
+          </select>
+        </label>
+      </span>
+    </div>
   );
 }
 
@@ -135,4 +233,25 @@ export function stepT(t: string, d: number): string {
   let x = h * 60 + m + d;
   x = Math.max(9 * 60, Math.min(15 * 60 + 40, x));
   return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+}
+
+/** 현재 묶음의 하위 화면 탭(같은 맥락 유지) + 돌아가기 */
+export function SectionTabs() {
+  const { link, returnTo, goBack } = useSel();
+  const loc = useLocation();
+  const g = groupOf(loc.pathname);
+  return (
+    <div className="section-bar">
+      {g && g.tabs.length > 1 && (
+        <nav className="subtabs" aria-label={`${g.label} 하위 화면`}>
+          {g.tabs.map(([p, l]) => (
+            <NavLink key={p} to={link(p)} end className={({ isActive }) => (isActive ? "on" : "")}>{l}</NavLink>
+          ))}
+        </nav>
+      )}
+      {g && g.tabs.length === 1 && <h1 className="section-title">{g.tabs[0][1]}</h1>}
+      {loc.pathname === "/ops" && <h1 className="section-title">운영·설정</h1>}
+      {returnTo && <button className="ghost back" onClick={goBack}>← {returnTo.label}(으)로 돌아가기</button>}
+    </div>
+  );
 }

@@ -50,13 +50,18 @@ async function main() {
     page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("409")) errors.push(m.text()); });
     const shot = (n) => page.screenshot({ path: path.join(SHOTS, `${n}.jpg`), fullPage: true, type: "jpeg", quality: 82 });
     const url = () => new URL(page.url());
+    // 새 메뉴: 상단 묶음 → 하위 탭
+    const navTo = async (group, tab) => {
+      await page.locator("nav.nav a", { hasText: group }).click();
+      if (tab) await page.locator("nav.subtabs a", { hasText: tab }).click();
+    };
 
     // 1. 시장
     await page.goto(BASE + "/");
     await page.getByText("지금 시장").waitFor();
     check("합성 배지 표시", await page.getByText("합성 자료 · 실제 시장 아님").isVisible());
     check("기준 시각 09:30 표시", (await page.locator(".tb-ctx").innerText()).includes("09:30:00"));
-    check("수신 상태 정상", (await page.locator(".tb-ctx .pill").first().innerText()) === "정상");
+    check("수신 상태 정상", (await page.locator(".feedbox .pill").first().innerText()) === "정상");
     await page.locator(".evchip").first().click();
     check("근거 숫자 펼침", await page.locator(".evidence").isVisible());
     await shot("01-market");
@@ -79,14 +84,14 @@ async function main() {
     await shot("03-symbol");
 
     // 4. 관찰
-    await page.locator("nav.nav a", { hasText: "관찰" }).click();
+    await navTo("실시간 관찰");
     await page.getByText("상태 전환").first().waitFor();
     check("관찰 카드 표시", (await page.locator(".card", { hasText: "합성조선B" }).count()) > 0);
     check("관찰 이동 후에도 종목 선택 유지", url().searchParams.get("symbol") === "900402");
     await shot("04-watch");
 
     // 5. 이야기 차트
-    await page.locator("nav.nav a", { hasText: "이야기 차트" }).click();
+    await navTo("기법 연구소", "이야기 차트");
     await page.getByText("한 장면씩 보기").waitFor();
     await page.locator(".scenes button", { hasText: /^1$/ }).click();
     const s1 = await page.locator(".story-text").innerText();
@@ -135,7 +140,7 @@ async function main() {
     await page.waitForURL(/\/replay/);
     check("재생 모드·시각이 주소에 유지", url().searchParams.get("mode") === "replay" && !!url().searchParams.get("t"), page.url());
     await page.getByText("그 시점 후보").waitFor();
-    check("상단 맥락이 재생 시각", (await page.locator(".tb-ctx").innerText()).includes("(재생)"));
+    check("상단 맥락이 재생 시각", (await page.locator(".seg [aria-checked=true]").innerText()) === "재생");
     const tBefore = url().searchParams.get("t");
     await page.getByRole("button", { name: "다음 봉 ▶" }).click();
     await page.waitForTimeout(500);
@@ -146,7 +151,7 @@ async function main() {
     await shot("08-replay");
 
     // 9. 일괄 검증
-    await page.locator("nav.nav a", { hasText: "일괄 검증" }).click();
+    await navTo("시뮬레이션", "일괄 검증");
     check("일괄 검증에도 전략 유지", url().searchParams.get("sid") === sid);
     await page.getByRole("button", { name: "일괄 검증 실행" }).click();
     await page.getByText("비교: 사후 선택 편향").waitFor({ timeout: 60000 });
@@ -154,7 +159,7 @@ async function main() {
     await shot("09-batch");
 
     // 10. 운영
-    await page.locator("nav.nav a", { hasText: "운영" }).click();
+    await page.locator(".btn-settings").click();
     await page.getByText("차단된 실제 기능").waitFor();
     await page.getByText("실제 증권사 연결").waitFor();
     await page.getByRole("button", { name: "대조 실행" }).click();
@@ -168,20 +173,21 @@ async function main() {
     // 11. 수신 상태: 빈 데이터·지연·끊김
     await page.goto(BASE + "/");
     await page.getByText("지금 시장").waitFor();
+    await page.getByRole("button", { name: "개발자 도구" }).click(); // 장애 주입은 개발자 도구 안에 있다
     const feed = page.getByLabel("피드 장면");
     await feed.selectOption("empty");
     await page.getByText(/자료가 없을 때는 값을 0으로 채우지 않고/).waitFor();
-    check("빈 데이터: 값 대신 '데이터 없음'", (await page.locator(".tb-ctx .pill").first().innerText()) === "데이터 없음");
+    check("빈 데이터: 값 대신 '데이터 없음'", (await page.locator(".feedbox .pill").first().innerText()) === "데이터 없음");
     await shot("11-empty");
     await feed.selectOption("delayed");
-    await page.locator(".tb-ctx .pill", { hasText: "지연" }).waitFor();
+    await page.locator(".feedbox .pill", { hasText: "지연" }).waitFor();
     check("지연 표시", true);
     await shot("12-delayed");
     await feed.selectOption("disconnected");
     await post("/api/clock", { action: "set", t: "09:34" });
-    await page.locator(".tb-ctx .pill", { hasText: "끊김" }).waitFor({ timeout: 10000 });
+    await page.locator(".feedbox .pill", { hasText: "끊김" }).waitFor({ timeout: 10000 });
     check("끊김 표시", true);
-    await page.locator("nav.nav a", { hasText: "관찰" }).click();
+    await navTo("실시간 관찰");
     await page.getByText(/판단 보류/).first().waitFor({ timeout: 10000 });
     check("끊김 중 관찰은 판단 보류(신규 알림 없음)", true);
     await shot("13-disconnected-watch");

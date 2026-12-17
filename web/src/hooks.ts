@@ -79,3 +79,40 @@ export function useTimed<T = Json>(base: string | null, extra?: Record<string, s
   const path = base ? base + qs({ ...timeParams, ...(extra || {}) }) : null;
   return useApi<T>(path, { poll: sel.mode === "live" ? 5000 : undefined });
 }
+
+/** 이름표(테마·종목·전략)와 그날 테마 구성. 선택 요약·선택 규칙에 쓴다. */
+export function useMeta() {
+  const { sel } = useSel();
+  return useApi<any>(`/api/meta${sel.mode !== "live" && sel.date ? `?date=${sel.date}` : ""}`);
+}
+
+/** 화면별 보기 상태(필터·탭 등)를 세션 동안 기억한다. 다른 화면에 다녀와도 복원. */
+export function useViewState<T>(key: string, init: T): [T, (v: T) => void] {
+  const k = `stockapp.view.${key}`;
+  const [v, setV] = useState<T>(() => {
+    try {
+      const s = sessionStorage.getItem(k);
+      return s ? { ...init, ...JSON.parse(s) } : init;
+    } catch {
+      return init;
+    }
+  });
+  const put = useCallback((x: T) => {
+    setV(x);
+    try { sessionStorage.setItem(k, JSON.stringify(x)); } catch { /* 무시 */ }
+  }, [k]);
+  return [v, put];
+}
+
+/** 스크롤 위치를 화면별로 기억했다가 돌아오면 복원한다. */
+export function useScrollMemory(key: string, ready: boolean) {
+  const k = `stockapp.scroll.${key}`;
+  useEffect(() => {
+    if (!ready) return;
+    const y = Number(sessionStorage.getItem(k) || 0);
+    if (y) window.scrollTo(0, y);
+    const save = () => sessionStorage.setItem(k, String(window.scrollY));
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [k, ready]);
+}
