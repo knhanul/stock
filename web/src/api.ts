@@ -53,8 +53,26 @@ export async function api<T = Json>(path: string, init?: { method?: string; body
   } catch {
     body = { error: "응답 해석 실패" };
   }
+  if (res.status === 401 && body?.login_url && path !== "/api/auth/me") goLogin(body.login_url);
   if (!res.ok) throw new ApiError(res.status, body);
   return body as T;
+}
+
+/** 로그인(누니 ID·카카오)이 필요하면 지금 화면 주소를 들고 로그인으로 이동한다. */
+export function goLogin(loginUrl = "/auth/nuni/login") {
+  const next = window.location.pathname + window.location.search;
+  window.location.assign(`${loginUrl}?next=${encodeURIComponent(next)}`);
+}
+
+/** 로그아웃: 이 사이트 세션을 지우고 누니 ID 로그아웃 주소(있으면)로 이동한다. */
+export async function logout() {
+  try {
+    const r = await fetch("/api/auth/logout", { method: "POST" });
+    const b = await r.json();
+    window.location.assign(b?.redirect || "/");
+  } catch {
+    window.location.assign("/auth/logout");
+  }
 }
 
 export function qs(params: Record<string, string | number | undefined | null | boolean>): string {

@@ -18,7 +18,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, batch, discovery, experiment, lab, monitor, ops, replay, story
+from . import __version__, ai, auth, batch, discovery, experiment, lab, monitor, ops, replay, story
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -112,11 +112,14 @@ def _ok(state: State, ctx: Ctx | None, data: Any) -> dict[str, Any]:
     return {"context": state.context(ctx) if ctx else {"origin": "synthetic", "data_version": state.repo.data_version}, "data": data}
 
 
-def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time) -> FastAPI:
+def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time,
+               auth_env: dict[str, str] | None = None, auth_fetch=None) -> FastAPI:
     settings = settings or Settings()
     st = State(settings, db, wall=wall)
     app = FastAPI(title="이야기가 있는 스톡(합성)", version=__version__)
     app.state.st = st
+    # 누니 ID(카카오) 로그인 — STOCKAPP_AUTH_MODE=nuni_id 일 때만 잠금. 화면 catch-all 보다 먼저 등록해야 한다.
+    app.state.auth = auth.install(app, env=auth_env, fetch=auth_fetch)
 
     @app.exception_handler(lab.Blocked)
     async def _blocked(_: Request, e: lab.Blocked) -> JSONResponse:
