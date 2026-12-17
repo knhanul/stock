@@ -25,7 +25,7 @@ KIND_KO = {"stock": "보통주", "etf": "ETF", "preferred": "우선주", "spac":
 class Filters:
     kinds: list[str] = field(default_factory=lambda: ["stock"])
     min_value_rank: int = 15          # 누적 거래대금 순위 이내
-    min_rel_volume: float = 2.0       # 동시간 상대 거래량(누적)
+    min_rel_volume: float = 2.0       # 최근 15분 상대 거래량(같은 시각 5일 평균 대비)
     min_rel_strength: float = 1.0     # 시장 대비 %p
     exclude_halted: bool = True
     step_min: int = 5
@@ -39,23 +39,23 @@ def _inputs(repo: Repo, ctx: Ctx, i: int, s: str) -> dict[str, Any]:
     e = engine_for(repo, ctx.date)
     ii = min(i, repo.cutoff(ctx, s) - 1) if i >= 0 else -1
     g = lambda ind: e.value(node_key(ind, s), ii) if ii >= 0 else None  # noqa: E731
-    return {"value_rank": g("value_rank"), "value_cum": g("value_cum"), "rel_volume_cum": g("rel_volume_cum"),
+    return {"value_rank": g("value_rank"), "value_cum": g("value_cum"), "rel_volume_15m": g("rel_volume_15m"), "rel_volume_cum": g("rel_volume_cum"),
             "rel_strength": g("rel_strength"), "change_pct": g("change_pct"), "close": g("close"),
             "data_until": minute_label(ii) if ii >= 0 else None, "stale": ii < i}
 
 
 def judge(inp: dict[str, Any], f: Filters) -> tuple[bool | None, list[str]]:
     reasons = []
-    vals = [inp["value_rank"], inp["rel_volume_cum"], inp["rel_strength"]]
-    if inp["rel_volume_cum"] is None:
+    vals = [inp["value_rank"], inp["rel_volume_15m"], inp["rel_strength"]]
+    if inp["rel_volume_15m"] is None:
         return None, ["상대 거래량 비교 표본 부족(최근 5거래일 미만) → 판단 보류"]
     if None in vals:
         return None, ["필수값 누락 → 판단 보류"]
     ok = True
     for cond, txt_ok, txt_no in (
         (inp["value_rank"] <= f.min_value_rank, f"거래대금 {inp['value_rank']}위(기준 {f.min_value_rank}위 이내)", f"거래대금 {inp['value_rank']}위로 기준 밖"),
-        (inp["rel_volume_cum"] >= f.min_rel_volume, f"같은 시각 평소 대비 거래량 {inp['rel_volume_cum']:.2f}배(기준 {f.min_rel_volume}배)",
-         f"상대 거래량 {inp['rel_volume_cum']:.2f}배로 기준 미달"),
+        (inp["rel_volume_15m"] >= f.min_rel_volume, f"최근 15분 거래량이 같은 시각 평소의 {inp['rel_volume_15m']:.2f}배(기준 {f.min_rel_volume}배)",
+         f"최근 15분 상대 거래량 {inp['rel_volume_15m']:.2f}배로 기준 미달"),
         (inp["rel_strength"] >= f.min_rel_strength, f"시장보다 {inp['rel_strength']:+.2f}%p 강함(기준 {f.min_rel_strength}%p)",
          f"시장 대비 {inp['rel_strength']:+.2f}%p로 기준 미달")):
         reasons.append(txt_ok if cond else txt_no)

@@ -118,10 +118,10 @@ def _day_events(d: str, days: list[str]) -> dict:
     else:
         for t in r.sample(sorted(THEMES), 2):
             start = r.choice([5, 12, 30, 60, 120, 200])
-            th[t] = (start, r.uniform(-0.01, 0.04), None, None, None)
-        for _ in range(3):
+            th[t] = (start, r.uniform(0.0, 0.05), None, None, None)
+        for _ in range(6):
             s = r.choice([u[0] for u in _U if u[2] == "stock"])
-            sym.setdefault(s, []).append((r.randint(6, 300), r.randint(5, 40), r.uniform(-0.04, 0.06), r.uniform(1.5, 4.0)))
+            sym.setdefault(s, []).append((r.randint(6, 300), r.randint(15, 60), r.uniform(-0.03, 0.07), r.uniform(2.5, 6.0)))
     return {"themes": th, "symbols": sym}
 
 

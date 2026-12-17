@@ -60,6 +60,7 @@ IND: dict[str, IndDef] = {d.name: d for d in [
     IndDef("value_cum", "누적 거래대금", "원", "minute", "symbol", "volume"),
     IndDef("rel_volume_1m", "동시간 상대 거래량(1분)", "배", "minute", "symbol", "volume", group="prev5d_same_minute"),
     IndDef("rel_volume_cum", "동시간 상대 거래량(누적)", "배", "minute", "symbol", "volume", group="prev5d_same_minute"),
+    IndDef("rel_volume_15m", "최근 15분 상대 거래량", "배", "minute", "symbol", "volume", group="prev5d_same_minute"),
     IndDef("or_high", "장 초반 범위 고가", "원", "minute", "symbol", "price", {"window": 5}),
     IndDef("or_low", "장 초반 범위 저가", "원", "minute", "symbol", "price", {"window": 5}),
     IndDef("vwap", "VWAP", "원", "minute", "symbol", "price"),
@@ -203,6 +204,21 @@ class SeriesEngine:
         hc = [self._cum(x) for x in h]
         cur = self._cum(b.v)
         return [round(cur[i] / (sum(x[i] for x in hc) / len(hc)), 3) if sum(x[i] for x in hc) > 0 else None for i in range(MINUTES)]
+
+    def _s_rel_volume_15m(self, k):
+        h = self._hist_vol(k.target)
+        b = self._bars(k.target)
+        if h is None or b is None:
+            return [None] * MINUTES
+        hc = [self._cum(x) for x in h]
+        cur = self._cum(b.v)
+        out = []
+        for i in range(MINUTES):
+            j = i - 15
+            base = sum(x[i] - (x[j] if j >= 0 else 0) for x in hc) / len(hc)
+            now = cur[i] - (cur[j] if j >= 0 else 0)
+            out.append(round(now / base, 3) if base > 0 else None)
+        return out
 
     def _s_or_high(self, k, f=max, arr="h"):
         b = self._bars(k.target)
