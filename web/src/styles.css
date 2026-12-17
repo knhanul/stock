@@ -273,3 +273,66 @@ ol.summary { padding-left: 18px; font-size: var(--fs-sm); }
 .preview .chart svg { max-height: 220px; }
 .ev.future { opacity: .55; border-style: dashed; }
 .muted-stat .stat-v { font-size: var(--fs-md, 18px); color: var(--text2); } .moments { padding-left: 18px; } .moments li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; } .report section { margin-bottom: 10px; } .report h4 { margin: 8px 0 6px; } figure.eq { margin: 8px 0; }
+
+/* ---------- UX-07 모바일·접근성 ---------- */
+html { scroll-padding-top: 120px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chart-table { margin-top: 4px; font-size: var(--fs-sm); }
+.chart-table summary { cursor: pointer; color: var(--text2); }
+.chart-table .tablewrap { max-height: 240px; overflow: auto; }
+.num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+h1, h2, h3, h4, .card-h h3, .logo, .crumb, .lede { overflow-wrap: anywhere; word-break: keep-all; }
+/* 표 칸은 낱말 단위로만 줄바꿈(글자 단위로 쪼개지지 않게). 넓으면 표 상자 안에서 가로 스크롤 */
+td { overflow-wrap: break-word; word-break: keep-all; }
+.drawer-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .25); z-index: 25; }
+.sheet { position: fixed; inset: auto 0 0 0; max-height: 85vh; overflow: auto; background: var(--surface); z-index: 40; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.18); padding: 8px 12px 24px; }
+.sheet-h { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: var(--surface); padding: 6px 0; z-index: 1; }
+.wlist { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.wlist li > button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; min-height: 56px; }
+.wlist li > button[aria-current="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.wlist .w-name { font-weight: 700; }
+.wlist .w-next { grid-column: 1 / -1; color: var(--text2); font-size: var(--fs-sm); }
+.ops-tabs { position: sticky; top: 0; }
+@media (max-width: 860px) {
+  .tb-row { padding: 0 12px; gap: 8px; }
+  .menu-btn { display: inline-flex; margin-left: auto; }
+  .nav { display: none; }
+  .nav.open { display: flex; flex-direction: column; position: absolute; top: 52px; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0,0,0,.12); z-index: 30; padding: 4px 0; }
+  .nav.open a { padding: 12px 18px; border-bottom: none; border-left: 4px solid transparent; }
+  .nav.open a.on { border-left-color: var(--accent); background: var(--accent-bg); }
+  .tb-tools .small-btn { display: none; }
+  .badge-syn { font-size: 11px; padding: 1px 6px; }
+  .page { padding: 10px 10px 40px; }
+  .card { padding: 12px; }
+  .crumbs { margin-left: 0; flex: 1 1 100%; }
+  .crumb { max-width: 48vw; }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .stat-v { font-size: 22px; }
+  .story-ctrl .clockctl { margin-left: 0; border-left: none; padding-left: 0; }
+  .form select, .form input { max-width: 100%; }
+}
+@media (max-width: 600px) {
+  .badge-syn .long { display: none; }
+  .btn-settings .lbl { display: none; }
+  .tb-ctx { gap: 4px 10px; }
+  .feedbox .feed-more, .scope-note { display: none; }
+  .asof-d { display: none; }
+  .logo { font-size: 16px; }
+  html { scroll-padding-top: 150px; }
+}
+
+/* UX-07 운영·설정 구역 */
+.ops { display: flex; flex-direction: column; gap: 18px; }
+.ops-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.ops-nav a { padding: 5px 12px; border: 1px solid var(--line, #e3e7ef); border-radius: 999px; background: #fff; font-size: 13px; text-decoration: none; }
+.ops-h { font-size: 16px; margin: 4px 0 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.ops-fault { border-top: 2px dashed #f0c36d; padding-top: 10px; }
+@media (max-width: 600px) {
+  /* 좁은 화면: 글 칸이 한두 글자 폭으로 찌그러지지 않게 최소 폭을 두고, 넘치면 표 안에서 스크롤 */
+  .tbl td:not(.num) { min-width: 6.5em; }
+}
+/* 긴 전략명: 선택 상자가 화면 밖으로 밀리지 않게 */
+select { max-width: 100%; text-overflow: ellipsis; }
+.actions { flex-wrap: wrap; }
+.actions label { min-width: 0; max-width: 100%; display: inline-flex; gap: 6px; align-items: center; }
+.actions label select { min-width: 0; flex: 1 1 auto; }

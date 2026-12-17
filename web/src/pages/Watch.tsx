@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
-import { useApi, useScrollMemory, useTimed, useViewState } from "../hooks";
+import { useApi, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
 import { EvalView } from "./Symbol";
 
@@ -29,6 +29,22 @@ export function Watch() {
   const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   useScrollMemory("watch", !!d);
+  const narrow = useNarrow();
+  // 좁은 화면: 목록은 상태·다음 조건 먼저, 상세는 별도 패널(시트). 닫으면 원래 행으로 포커스 복귀
+  const [sheet, setSheet] = useState(false);
+  const lastBtn = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!sheet) return;
+    (document.querySelector(".sheet .sheet-close") as HTMLElement | null)?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeSheet(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet]);
+  function closeSheet() {
+    setSheet(false);
+    window.setTimeout(() => lastBtn.current?.focus(), 0);
+  }
 
   // 돌아왔을 때 원래 관찰 행을 다시 선택
   useEffect(() => {
@@ -117,6 +133,19 @@ export function Watch() {
               <Empty action={<button className="ghost" onClick={() => setView({ ...view, bucket: "전체" })}>전체 보기</button>}>
                 '{view.bucket}' 상태인 관찰이 없습니다.
               </Empty>
+            ) : narrow ? (
+              <ul className="wlist" aria-label="관찰 목록">
+                {shown.map((w) => (
+                  <li key={w.watch_id}>
+                    <button aria-current={cur?.watch_id === w.watch_id} aria-haspopup="dialog"
+                      onClick={(e) => { lastBtn.current = e.currentTarget; setView({ ...view, sel: w.watch_id }); setSheet(true); }}>
+                      <span className="w-name">{w.name} <span className="muted small">{w.strategy_name} v{w.version}</span></span>
+                      <span><Pill s={w.state} />{w.bucket !== w.state && <span className="small muted"> {w.bucket}</span>}</span>
+                      <span className="w-next">다음: {remainText(w)} · {(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             ) : (
               <Table caption="관찰 목록" rowKey={(w) => String(w.watch_id)} selected={cur ? String(cur.watch_id) : undefined}
                 onRow={(w) => setView({ ...view, sel: w.watch_id })}
@@ -133,11 +162,23 @@ export function Watch() {
           </Card>
         </div>
         <div className="col side">
-          {cur ? <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
+          {narrow && sheet && cur && (
+            <>
+              <div className="drawer-scrim" aria-hidden onClick={closeSheet} />
+              <div className="sheet" role="dialog" aria-modal="true" aria-label={`${cur.name} 관찰 상세`}>
+                <div className="sheet-h"><b>{cur.name} 상세</b><button className="ghost sheet-close" onClick={closeSheet}>닫기</button></div>
+                <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
+                  timeParams={timeParams} onRemove={() => { closeSheet(); remove(cur); }} onAlert={openAlert}
+                  onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
+                  onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
+              </div>
+            </>
+          )}
+          {!narrow && cur ? <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
             timeParams={timeParams} onRemove={() => remove(cur)} onAlert={openAlert}
             onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
             onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
-            : items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
+            : !narrow && items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
           <Card title="알림 이력" sub={d.alert_policy?.channel}>
             <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
             <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>

@@ -116,3 +116,16 @@ export function useScrollMemory(key: string, ready: boolean) {
     return () => window.removeEventListener("scroll", save);
   }, [k, ready]);
 }
+
+/** 좁은 화면(모바일·작은 태블릿) 여부. 목록·상세 배치를 바꾸는 데 쓴다. */
+export function useNarrow(px = 860): boolean {
+  const q = `(max-width: ${px}px)`;
+  const [n, setN] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setN(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, [q]);
+  return n;
+}

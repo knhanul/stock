@@ -22,6 +22,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   // 선택 요약: 이름으로 표시, 코드는 상세에서
   await page.goto(BASE + "/symbol" + q);
   await page.locator(".crumbs .crumb").nth(2).waitFor();
+  await page.waitForFunction(() => /조선/.test(document.querySelector(".crumbs")?.textContent || ""), null, { timeout: 10000 }).catch(() => {});
   const crumbs = await page.locator(".crumbs").innerText();
   check("선택 요약 '테마 › 종목 › 전략 v1'(이름 표시)", crumbs.includes("조선") && crumbs.includes("합성조선B") && /v1/.test(crumbs) && !crumbs.includes("900402"), crumbs.replace(/\n/g, " "));
   // 테마 전환 시 관련 없는 종목 해제
@@ -70,6 +71,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   await page.getByRole("button", { name: "개발자 도구" }).click();
   // 상태별 안내: 빈 자료(장 시작 전)
   await page.goto(BASE + "/?mode=fixed&date=2026-12-17&t=09:00");
+  await page.locator(".notice", { hasText: "장 시작 전" }).first().waitFor({ timeout: 10000 }).catch(() => {});
   check("장 시작 전: 원인과 복구 행동 안내", (await page.locator(".notice", { hasText: "장 시작 전" }).count()) === 1 && (await page.locator(".notice button", { hasText: "현재 시점으로" }).count()) === 1);
   await post("/api/feed", { scenario: "disconnected" });
   await page.goto(BASE + "/");
@@ -604,4 +606,257 @@ S("UX-06", async ({ page, BASE, check, shot, post, get, url }) => {
   const sel2 = await page.locator("table.tbl:has(caption:text-is('비용 후 상위')) tbody tr[aria-selected=true]").innerText().catch(() => "");
   check("일괄 사례 → 차트 → 돌아오면 같은 탭·같은 행", sel2 === ck && (await page.locator("[aria-label='일괄 검증 보기'] [aria-selected=true]").innerText()) === "사례", sel2.replace(/\s+/g, " ").slice(0, 60));
   await shot("ux06-batch-cases");
+});
+
+// ------------------------------------------------------------------ UX-07
+S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
+  await post("/api/feed", { scenario: "normal" });
+  await post("/api/clock", { action: "set", t: "10:30" });
+  const q = "?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1";
+  const pages = ["/", "/theme", "/symbol", "/watch", "/story", "/lab", "/experiment", "/replay", "/batch", "/ops"];
+  // 관찰 하나 준비(모바일 목록 확인용)
+  const mon = await get("/api/monitor");
+  if (!mon.data.items.length) await post("/api/watch", { symbol: "900402", sid: "builtin:orb5", version: 1 });
+
+  // 1. 폭 360/390/768/1440: 페이지 가로 넘침 없음, 고정 상단 높이, 메뉴 접근
+  for (const w of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width: w, height: w < 800 ? 780 : 900 });
+    const bad = [];
+    let topMax = 0;
+    for (const p of pages) {
+      await page.goto(BASE + p + q);
+      await page.waitForLoadState("networkidle");
+      const m = await page.evaluate(() => ({
+        sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+        top: document.querySelector(".topbar")?.getBoundingClientRect().height || 0,
+        wide: [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(".tablewrap") && getComputedStyle(e.parentElement).overflowX === "visible")
+          .slice(0, 3).map((e) => `${e.tagName}.${e.className}`.slice(0, 50)),
+      }));
+      topMax = Math.max(topMax, m.top);
+      if (m.sw > m.iw + 1) bad.push(`${p}(${m.sw}) ${m.wide.join(" ")}`);
+      const navOk = w <= 860 ? await page.locator(".menu-btn").isVisible() : await page.locator("nav.nav").isVisible();
+      if (!navOk) bad.push(`${p}:메뉴`);
+    }
+    const vh = w < 800 ? 780 : 900;
+    check(`폭 ${w}: 10개 화면 가로 넘침 없음·메뉴 접근 가능`, bad.length === 0, bad.join(", "));
+    check(`폭 ${w}: 고정 상단 높이가 화면의 35% 이하`, topMax <= vh * 0.35, `${Math.round(topMax)}px`);
+  }
+
+  // 2. 표 가로 스크롤은 표 내부로 한정(360)
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto(BASE + "/theme" + q);
+  await page.getByRole("heading", { name: "구성 종목", exact: true }).waitFor();
+  const tw = await page.evaluate(() => [...document.querySelectorAll("table.tbl")].map((t) => {
+    const p = t.parentElement; const cs = getComputedStyle(p);
+    return { wide: t.scrollWidth > p.clientWidth + 1, ox: cs.overflowX };
+  }));
+  check("360: 넓은 표는 표 상자 안에서만 가로 스크롤", tw.every((t) => !t.wide || t.ox === "auto" || t.ox === "scroll") && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), JSON.stringify(tw.slice(0, 4)));
+  await shot("ux07-360-theme");
+
+  // 3. 메뉴 드로어: 열면 첫 링크 포커스, Esc 닫기, 메뉴 버튼으로 포커스 복귀
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(BASE + "/" + q);
+  await page.locator(".menu-btn").click();
+  await page.locator("nav.nav.open").waitFor();
+  const f1 = await page.evaluate(() => document.activeElement?.closest("nav.nav") !== null);
+  await shot("ux07-390-drawer", false);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  const closed = (await page.locator("nav.nav.open").count()) === 0;
+  const back = await page.evaluate(() => document.activeElement?.classList.contains("menu-btn"));
+  check("모바일 메뉴: 열면 메뉴 안으로 포커스, Esc로 닫고 메뉴 버튼으로 복귀", f1 && closed && back, JSON.stringify({ f1, closed, back }));
+  await page.locator(".menu-btn").click();
+  await page.locator("nav.nav.open a", { hasText: "실시간 관찰" }).click();
+  await page.waitForURL(/\/watch/);
+  await page.waitForTimeout(200);
+  check("모바일 메뉴: 이동하면 자동으로 닫힘", (await page.locator("nav.nav.open").count()) === 0);
+
+  // 4. 모바일 관찰 목록: 상태·다음 조건 먼저, 상세는 별도 패널(시트)
+  await page.locator("ul.wlist button").first().waitFor();
+  const item = await page.locator("ul.wlist button").first().innerText();
+  const tableHidden = (await page.locator("table.tbl:has(caption:text-is('관찰 목록'))").count()) === 0;
+  check("390 관찰: 표 대신 목록, 항목에 상태와 '다음:' 조건", tableHidden && /다음:/.test(item), item.replace(/\n/g, " / "));
+  await shot("ux07-390-watch", false);
+  await page.locator("ul.wlist button").first().click();
+  const sheet = page.locator(".sheet[role=dialog]");
+  await sheet.waitFor();
+  const modal = await sheet.getAttribute("aria-modal");
+  await shot("ux07-390-watch-sheet", false);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  const sheetGone = (await sheet.count()) === 0;
+  const fb = await page.evaluate(() => !!document.activeElement?.closest("ul.wlist"));
+  check("관찰 상세 시트: 대화상자(aria-modal), Esc로 닫고 누른 항목으로 포커스 복귀", modal === "true" && sheetGone && fb, JSON.stringify({ modal, sheetGone, fb }));
+
+  // 5. 입력 포커스가 고정 상단에 가리지 않음(390, 연구소)
+  await page.goto(BASE + "/lab?sid=builtin%3Aorb_story&v=1");
+  const inp = page.getByLabel("2단계 유지(분)");
+  await inp.waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await inp.focus();
+  await page.waitForTimeout(200);
+  const hid = await page.evaluate(() => {
+    const el = document.activeElement; const top = document.querySelector(".topbar").getBoundingClientRect().bottom;
+    const r = el.getBoundingClientRect(); return { top: r.top, bar: top, ok: r.top >= top - 1 && r.bottom <= innerHeight };
+  });
+  check("390 연구소: 포커스한 입력이 고정 상단에 가리지 않음", hid.ok, JSON.stringify(hid));
+
+  // 6. 데스크톱: 클릭 가능한 행은 버튼, 상태는 글자로도 구분, 차트 대체 표
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const noBtn = [];
+  for (const p of ["/", "/theme", "/symbol", "/watch", "/batch"]) {
+    await page.goto(BASE + p + q);
+    await page.waitForLoadState("networkidle");
+    const n = await page.evaluate(() => [...document.querySelectorAll("tr.click")].filter((tr) => !tr.querySelector("button, a")).length);
+    if (n) noBtn.push(`${p}:${n}`);
+  }
+  check("클릭 가능한 행마다 실제 버튼(키보드로 선택 가능)", noBtn.length === 0, noBtn.join(", "));
+  await page.goto(BASE + "/watch" + q);
+  await page.locator("table.tbl:has(caption:text-is('관찰 목록')) .rowlink").first().click();
+  const pills = await page.evaluate(() => [...document.querySelectorAll(".pill")].filter((p) => !p.textContent.trim()).length);
+  check("상태 표시(.pill)는 모두 글자를 가짐(색만으로 구분하지 않음)", pills === 0, `빈 표시 ${pills}`);
+  const alt = page.locator("details.chart-table").first();
+  if (await alt.count()) {
+    await alt.locator("summary").click();
+    const rows = await alt.locator("tbody tr").count();
+    check("차트 대체 표: '표로 보기'로 같은 값을 표로 확인", rows > 0, `${rows}행`);
+  } else check("차트 대체 표: '표로 보기'로 같은 값을 표로 확인", false, "대체 표 없음");
+  // 자동 갱신이 읽던 위치를 빼앗지 않음
+  await post("/api/clock", { action: "resume" });
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const y0 = await page.evaluate(() => scrollY);
+  await page.waitForTimeout(6500);
+  const y1 = await page.evaluate(() => scrollY);
+  await post("/api/clock", { action: "pause" });
+  check("자동 갱신 중에도 스크롤 위치 유지", y0 > 0 && Math.abs(y1 - y0) < 4, `${y0} → ${y1}`);
+  await post("/api/clock", { action: "set", t: "10:30" });
+
+  // 7. 전체 흐름: 시장→테마→종목→관찰→차트→기법 수정·저장→실험→거래 재생→일괄 비교→복귀
+  await page.goto(BASE + "/");
+  await page.locator("tr.click", { hasText: "조선" }).first().locator(".rowlink").click();
+  await page.waitForURL(/\/theme/);
+  await page.locator("tr.click", { hasText: "합성조선B" }).first().locator(".rowlink").click();
+  await page.waitForURL(/symbol=900402/);
+  await page.getByRole("button", { name: /관찰 등록 ·/ }).click();
+  await page.getByText(/관찰 등록:|이미 관찰 중입니다/).first().waitFor();
+  await page.locator("nav.nav a", { hasText: "실시간 관찰" }).click();
+  await page.waitForURL(/\/watch/);
+  const flow = ["시장", "테마", "종목", "관찰"];
+  await page.goto(BASE + "/story" + url().search.replace(/sid=[^&]*/, "sid=builtin%3Aorb_story"));
+  await page.getByText("한 장면씩 보기").waitFor();
+  flow.push("차트");
+  await page.getByRole("button", { name: /^연구소에서/ }).first().click();
+  await page.waitForURL(/\/lab/);
+  await page.getByLabel("2단계 유지(분)").fill("7");
+  await page.getByRole("button", { name: "복사해서 내 전략으로 저장" }).click();
+  await page.waitForURL(/sid=user/);
+  const sid = url().searchParams.get("sid");
+  flow.push("기법 저장");
+  await page.getByLabel("2단계 유지(분)").fill("6");
+  await page.getByRole("button", { name: /새 버전 저장/ }).click();
+  await page.waitForURL(/v=2/);
+  await page.getByRole("button", { name: "가상 실험", exact: true }).click();
+  await page.waitForURL(/\/experiment/);
+  await page.getByRole("button", { name: "실험 실행" }).click();
+  await page.getByText("1. 표본").waitFor({ timeout: 60000 });
+  flow.push("실험");
+  // 새로고침해도 결과·맥락 유지
+  await page.reload();
+  await page.getByText("1. 표본").waitFor({ timeout: 30000 });
+  check("실험 결과 화면 새로고침 후 같은 전략·결과 유지", url().searchParams.get("sid") === sid && (await page.locator(".card.hero").first().innerText()).includes(sid), page.url());
+  const tr = page.locator("table:has(caption:text-is('거래 내역')) .rowlink").first();
+  if (await tr.count()) {
+    await tr.click();
+    await page.getByRole("button", { name: /시점 재생/ }).first().click();
+    await page.waitForURL(/\/replay/);
+    await page.getByText("그 시점 후보").waitFor();
+    flow.push("거래 재생");
+    // 뒤로 가기 → 실험 결과 복귀
+    await page.goBack();
+    await page.waitForURL(/\/experiment/);
+    await page.getByText("1. 표본").waitFor({ timeout: 30000 });
+    check("브라우저 뒤로 가기: 재생 → 실험 결과로 복귀", true);
+  } else flow.push("거래 없음(재생 생략)");
+  await page.goto(BASE + `/batch?sid=${encodeURIComponent(sid)}&v=2`);
+  await page.getByRole("button", { name: "일괄 검증 실행" }).click();
+  await page.locator("[aria-label='일괄 검증 보기']").waitFor({ timeout: 120000 });
+  await page.getByRole("tab", { name: "전략 비교" }).click();
+  await page.getByLabel("비교할 버전").selectOption("1");
+  await page.locator(".compare").waitFor({ timeout: 120000 });
+  flow.push("일괄 비교");
+  await page.locator("nav.nav a", { hasText: "시장" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.goBack();
+  await page.waitForURL(/\/batch/);
+  await page.locator("[aria-label='일괄 검증 보기'] [aria-selected=true]").waitFor({ timeout: 30000 });
+  const tabNow = await page.locator("[aria-label='일괄 검증 보기'] [aria-selected=true]").innerText();
+  flow.push("복귀");
+  check("전체 흐름 시장→…→일괄 비교→복귀(같은 탭 유지)", tabNow === "전략 비교" && flow.includes("일괄 비교"), flow.join("→") + ` / 탭 ${tabNow}`);
+  await shot("ux07-flow-batch");
+
+  // 8. 느린 응답·오류·빈 자료
+  await page.route("**/api/market?**", async (r) => { await sleep(2500); await r.continue(); });
+  await page.goto(BASE + "/");
+  const loadingShown = await page.getByText("불러오는 중…").first().isVisible().catch(() => false);
+  await page.locator(".lede").first().waitFor({ timeout: 15000 });
+  check("느린 응답: '불러오는 중…' 표시 뒤 내용 표시", loadingShown);
+  await page.unroute("**/api/market?**");
+  let fail = true;
+  globalThis.__uxExpect500 = true;
+  await page.route("**/api/market?**", (r) => (fail ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "시험용 오류" }) }) : r.continue()));
+  await page.goto(BASE + "/");
+  await page.locator(".errorbox").waitFor();
+  const eb = await page.locator(".errorbox").innerText();
+  await shot("ux07-error", false);
+  fail = false;
+  await page.locator(".errorbox").getByRole("button", { name: "다시 시도" }).click();
+  await page.locator(".lede").first().waitFor({ timeout: 15000 });
+  check("오류: 오류 내용·'다시 시도' 표시, 다시 시도하면 복구", eb.includes("서버 오류") || eb.includes("500"), eb.replace(/\n/g, " ").slice(0, 120));
+  await page.unroute("**/api/market?**");
+  globalThis.__uxExpect500 = false;
+  await post("/api/feed", { scenario: "empty" });
+  await page.goto(BASE + "/");
+  await page.getByText(/값을 0으로 채우지 않/).first().waitFor({ timeout: 15000 });
+  check("빈 자료: 0으로 채우지 않고 빈 안내", true);
+  await shot("ux07-empty", false);
+
+  // 9. 지연·끊김·재연결
+  const feedState = async () => (await page.locator(".feedbox .pill").first().innerText()).trim();
+  await post("/api/feed", { scenario: "delayed" });
+  await page.goto(BASE + "/watch");
+  await page.waitForFunction(() => /지연/.test(document.querySelector(".feedbox .pill")?.textContent || ""), null, { timeout: 15000 });
+  const helpD = await page.locator(".topbar").innerText();
+  check("지연: 상단에 '지연'과 판단 보류 안내", helpD.includes("보류"), (await feedState()));
+  await post("/api/feed", { scenario: "disconnected" });
+  await page.waitForFunction(() => /끊김/.test(document.querySelector(".feedbox .pill")?.textContent || ""), null, { timeout: 20000 });
+  check("끊김: 상단에 '끊김'과 채우지 않음 안내", (await page.locator(".topbar").innerText()).includes("채우지 않고"), await feedState());
+  await shot("ux07-disconnected", false);
+  await post("/api/feed", { scenario: "normal" });
+  await page.waitForFunction(() => /정상/.test(document.querySelector(".feedbox .pill")?.textContent || ""), null, { timeout: 20000 });
+  check("재연결: 정상으로 돌아오고 경고 사라짐", !(await page.locator(".topbar").innerText()).includes("채우지 않고"), await feedState());
+
+  // 10. 운영·설정: 일반/진단/백업·복원/시험용 장애 분리
+  await page.goto(BASE + "/ops");
+  await page.locator("#ops-fault").waitFor();
+  const hs = await page.locator("h2.ops-h").allInnerTexts();
+  const faultTxt = await page.locator("#ops-fault").innerText();
+  const genTxt = await page.locator("#ops-general").innerText();
+  check("운영·설정: 일반 설정·진단·백업·복원·시험용 장애 설정 구역 분리", hs.length === 4 && hs[3].startsWith("시험용 장애 설정") && faultTxt.includes("숫자 바꿈") && !genTxt.includes("피드 장면"), hs.map((h) => h.split(" ")[0]).join(" / "));
+  await page.getByLabel("시험용 피드 장면").selectOption("delayed");
+  await page.waitForFunction(() => /지연/.test(document.querySelector(".feedbox .pill")?.textContent || ""), null, { timeout: 15000 });
+  await page.getByLabel("시험용 피드 장면").selectOption("normal");
+  check("시험용 장애 설정에서 피드 장면 바꾸면 상단 상태 반영", true);
+  await page.getByRole("button", { name: "지금 백업" }).click();
+  await page.getByText(/sha256/).waitFor();
+  check("백업 실행·복원 명령 안내 유지", (await page.locator("#ops-backup").innerText()).includes("stockapp restore"));
+  await shot("ux07-ops");
+  // 모바일·데스크톱 대표 화면
+  for (const [w, h, n] of [[390, 780, "m"], [1440, 900, "d"]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const p of ["/", "/symbol", "/story", "/lab"]) {
+      await page.goto(BASE + p + q);
+      await page.waitForLoadState("networkidle");
+      await shot(`ux07-${n}${p === "/" ? "-market" : p.replace("/", "-")}`, false);
+    }
+  }
 });

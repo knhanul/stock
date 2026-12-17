@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, qs } from "./api";
 import { themeSwitch, useSel } from "./ctx";
@@ -48,8 +48,33 @@ export function TopBar() {
   const d = ctxQ.data;
   const [dev, setDev] = useState(() => localStorage.getItem("stockapp.dev") === "1");
   const [menu, setMenu] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const closeMenu = (focusBack: boolean) => {
+    setMenu(false);
+    if (focusBack) menuBtn.current?.focus();
+  };
+  // 메뉴 드로어: 열리면 첫 메뉴로 포커스, Esc로 닫고 메뉴 버튼으로 포커스 복귀
+  useEffect(() => {
+    if (!menu) return;
+    (navRef.current?.querySelector("a") as HTMLElement | null)?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(true); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu]);
+  // 펼친 상세(선택 상세 등)는 Esc로 닫고 요약으로 포커스 복귀
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const open = document.querySelector("details.crumb-detail[open]") as HTMLDetailsElement | null;
+      if (open) { open.open = false; (open.querySelector("summary") as HTMLElement | null)?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
+    setMenu(false);
     const g = groupOf(loc.pathname);
     if (!g) return;
     try {
@@ -76,19 +101,20 @@ export function TopBar() {
       <div className="tb-row tb-main">
         <div className="brand">
           <NavLink to={link("/")} className="logo" aria-label="이야기가 있는 스톡 처음 화면">이야기가 있는 스톡</NavLink>
-          <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성 자료 · 실제 시장 아님</span>
+          <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성<span className="long"> 자료 · 실제 시장 아님</span></span>
         </div>
-        <button className="ghost menu-btn" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenu(!menu)}>메뉴</button>
-        <nav id="main-nav" className={`nav ${menu ? "open" : ""}`} aria-label="주 메뉴">
+        <button ref={menuBtn} className="ghost menu-btn" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenu(!menu)}>{menu ? "닫기" : "메뉴"}</button>
+        {menu && <div className="drawer-scrim menu-scrim" aria-hidden onClick={() => closeMenu(true)} />}
+        <nav ref={navRef} id="main-nav" className={`nav ${menu ? "open" : ""}`} aria-label="주 메뉴">
           {GROUPS.map((g) => (
-            <NavLink key={g.key} to={link(lastTab(g))} className={cur?.key === g.key ? "on" : ""} aria-current={cur?.key === g.key ? "page" : undefined}>
+            <NavLink key={g.key} to={link(lastTab(g))} onClick={() => setMenu(false)} className={cur?.key === g.key ? "on" : ""} aria-current={cur?.key === g.key ? "page" : undefined}>
               {g.label}
             </NavLink>
           ))}
         </nav>
         <div className="tb-tools">
           <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
-          <NavLink to={link("/ops")} className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙ 운영·설정</NavLink>
+          <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>
         </div>
       </div>
       <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
@@ -123,9 +149,9 @@ export function TopBar() {
         </div>
         <span className="feedbox">
           수신 <Pill s={fs?.state} title={fs?.reason} />
-          {fs?.last_data_kst && <span className="muted small"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
+          {fs?.last_data_kst && <span className="muted small feed-more"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
         </span>
-        <span className={`small ${c?.scope === "full" ? "muted" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
+        <span className={`small ${c?.scope === "full" ? "muted scope-note" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
         <Breadcrumb />
       </div>
       {ctxQ.error && (

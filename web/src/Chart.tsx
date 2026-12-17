@@ -262,6 +262,21 @@ export function LineChart({ series, height = 160, yFmt = (v: number) => String(v
           <b>{xLabels[hv]}</b> {series.map((s) => <span key={s.name}> · {s.name} {s.pts[hv] === null ? "—" : yFmt(s.pts[hv] as number)}</span>)}
         </div>
       )}
+      {/* 차트 대체 표(키보드·화면 낭독기·색 구분 없이 읽기) */}
+      <details className="chart-table">
+        <summary>표로 보기</summary>
+        <div className="tablewrap">
+          <table className="tbl">
+            <caption className="sr-only">{series.map((s) => s.name).join(", ")} 값</caption>
+            <thead><tr><th>구분</th>{series.map((s) => <th key={s.name} className="num">{s.name}</th>)}</tr></thead>
+            <tbody>
+              {xLabels.map((l, i) => (
+                <tr key={i}><td>{l}</td>{series.map((s) => <td key={s.name} className="num">{s.pts[i] === null || s.pts[i] === undefined ? "—" : yFmt(s.pts[i] as number)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }

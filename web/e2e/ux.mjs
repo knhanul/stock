@@ -58,7 +58,7 @@ async function main() {
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      page.on("console", (m) => { if (m.type() === "error" && !/409|404|400/.test(m.text())) errors.push(m.text()); });
+      page.on("console", (m) => { if (m.type() === "error" && !/409|404|400/.test(m.text()) && !(globalThis.__uxExpect500 && /500/.test(m.text()))) errors.push(m.text()); });
       const shot = (n, full = true) => page.screenshot({ path: path.join(SHOTS, `${n}.jpg`), fullPage: full, type: "jpeg", quality: 80 });
       try {
         await fn({ page, ctx, browser, BASE, check, shot, post, get, url: () => new URL(page.url()) });
