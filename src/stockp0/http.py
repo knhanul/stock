@@ -18,6 +18,9 @@ class HttpResponse:
     elapsed_mono_ns: int = 0
 
 
+DEFAULT_USER_AGENT = "stockapp/0.2 (+https://stock.nuni.co.kr)"
+
+
 class TransportTimeout(Exception):
     pass
 
@@ -35,7 +38,11 @@ class UrllibTransport:
         data = None
         if body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(url, data=data, method=method, headers=dict(headers))
+        hdrs_out = dict(headers)
+        # 키움 WAF 는 urllib 기본 User-Agent("Python-urllib/x.y")를 HTML 400 "Request Blocked" 로 막는다(2026-12-18 OVH 실측).
+        if not any(k.lower() == "user-agent" for k in hdrs_out):
+            hdrs_out["User-Agent"] = DEFAULT_USER_AGENT
+        req = urllib.request.Request(url, data=data, method=method, headers=hdrs_out)
         try:
             with urllib.request.urlopen(req, timeout=timeout_s) as resp:  # noqa: S310 (고정 호스트)
                 raw = resp.read().decode("utf-8", errors="replace")
