@@ -25,7 +25,7 @@ from ..models import (
     ThemeMembership,
     Unsupported,
 )
-from ..ratelimit import RateLimiter, RetryPolicy
+from ..ratelimit import RateLimiter, RetryPolicy, shared_limiter
 from ..secrets import REDACTOR
 from .base import (
     AuthError,
@@ -92,12 +92,18 @@ class KiwoomRest:
         retry: RetryPolicy | None = None,
         timeout_s: float = 5.0,
         base_url: str | None = None,
+        max_calls_per_s: int = 4,
+        max_wait_s: float = 10.0,
+        limiter: RateLimiter | None = None,
     ) -> None:
         self.creds = creds
         self.clock = clock
         self.base_url = base_url or KIWOOM_HOSTS[creds.env][0]
         self.exec = CallExecutor(
-            PROVIDER, transport, clock, RateLimiter(clock, min_interval_s), retry or RetryPolicy(), timeout_s, is_rate_limited
+            PROVIDER, transport, clock, limiter or shared_limiter(
+                (PROVIDER, creds.env, self.base_url), clock, min_interval_s=min_interval_s,
+                max_calls=max_calls_per_s if creds.env == "real" else 1, window_s=1.0, max_wait_s=max_wait_s),
+            retry or RetryPolicy(), timeout_s, is_rate_limited
         )
         self._token: CachedToken | None = None
         self.token_issues = 0

@@ -39,8 +39,8 @@ def test_alert_gate_blocks_repeats_and_unknown():
 
 
 def test_out_of_order_and_identical_trades_are_preserved():
-    out = run_synthetic_scenario("duplicate_and_out_of_order", observe_s=60)
-    base = run_synthetic_scenario("baseline", observe_s=60)
+    out = run_synthetic_scenario("duplicate_and_out_of_order", window_s=60)
+    base = run_synthetic_scenario("baseline", window_s=60)
     s = out["session"]
     assert s["kept_same_as_previous"] == 1
     assert s["kept_out_of_order"] == 1
@@ -49,12 +49,12 @@ def test_out_of_order_and_identical_trades_are_preserved():
 
 
 def test_previous_day_tick_is_flagged_stale_and_not_counted_as_first_data():
-    out = run_synthetic_scenario("stale_previous_day", observe_s=30)
+    out = run_synthetic_scenario("stale_previous_day", window_s=30)
     assert out["session"]["flags"].get("stale") == 1
     assert out["session"]["invalid_events"] == 1
-    sub = out["discovery"]["per_candidate"]["900001"]["subscription"]
+    r = next(x for x in out["measurement"]["rounds"] if x["symbol"] == "900001")
     # 전일 틱(즉시 도착)이 첫 체결로 잡히면 0에 가까운 값이 나온다 → 그러지 않아야 함
-    assert sub["ack_to_first_trade_ms"] > 100
+    assert r["discovery_to_first_trade_ms"] - r["discovery_to_subscribe_request_ms"] - r["subscribe_request_to_ack_ms"] > 100
 
 
 def test_silence_classification():

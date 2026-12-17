@@ -50,6 +50,10 @@ class Scenario:
     rest_rtt_s: float = 0.040
     ws_ack_delay_s: float = 0.020
     theme_member_partial: bool = False  # 테마 구성 조회가 한 페이지만 오고 끊기는 상황
+    ack_never: bool = False             # 구독 승인 응답이 오지 않음
+    same_second_trades: bool = False    # 같은 초·같은 가격·같은 수량 체결 2건
+    ranking_script: list[list[str]] | None = None  # 폴링 회차별 순위 상위 종목(테스트용)
+    marker_price: int | None = None     # 유출 검사용 표식 가격
 
 
 class SyntheticMarket:
@@ -71,14 +75,18 @@ class SyntheticMarket:
 
     def trade_value(self, s: str) -> int:
         b = self.bucket()
-        r = random.Random(_h(s, b))
-        return self.base_value[s] + b * r.randint(0, 4_000)
+        # 종목별 고정 증가 속도 + 구간별 작은 흔들림 → 순위가 천천히 바뀌고 가끔 교차한다.
+        rate = random.Random(_h(s, "growth")).randint(500, 3_500)
+        noise = random.Random(_h(s, b)).randint(0, 1_500)
+        return self.base_value[s] + b * rate + noise
 
     def change_rate(self, s: str) -> float:
         r = random.Random(_h(s, self.bucket(), "rate"))
         return round(r.uniform(-3, 9), 2)
 
     def price(self, s: str) -> int:
+        if self.sc.marker_price is not None:
+            return self.sc.marker_price + SYMBOLS.index(s)
         return int(self.base_price[s] * (1 + self.change_rate(s) / 100))
 
     def kst_now(self) -> datetime:
@@ -112,6 +120,11 @@ class SyntheticMarket:
     def _ranking(self, headers: Mapping[str, str]) -> HttpResponse:
         ranked = sorted(SYMBOLS, key=lambda s: -self.trade_value(s))
         page2 = headers.get("cont-yn") == "Y"
+        if self.sc.ranking_script:
+            if not page2:
+                self.rank_polls = getattr(self, "rank_polls", 0) + 1
+            top = self.sc.ranking_script[min(getattr(self, "rank_polls", 1), len(self.sc.ranking_script)) - 1]
+            ranked = list(top) + [x for x in ranked if x not in top]
         part = ranked[6:] if page2 else ranked[:6]
         offset = 6 if page2 else 0
         rows = [
@@ -171,6 +184,7 @@ class SyntheticKiwoomWs:
         self.first_open_mono: int | None = None
         self.disconnected_once = False
         self.connections: list[_SynConn] = []
+        self.script: dict[str, list[tuple[str, float]]] | None = None
 
     def connect(self) -> "_SynConn":
         self.connects += 1
@@ -187,25 +201,33 @@ class SyntheticKiwoomWs:
 
 
 class _SynConn:
+    """가짜 연결. 각 메시지는 '예정 도착 시각'을 갖고, recv는 Received(도착 시각)로 돌려준다.
+
+    주 스레드가 REST 조회로 시계를 앞당긴 동안 도착했어야 할 메시지는 원래 도착 시각 그대로 전달된다.
+    """
+
     PING_EVERY_S = 60.0
 
     def __init__(self, server: SyntheticKiwoomWs) -> None:
         self.s = server
         self.m = server.m
         self.clock = server.m.clock
-        self.outbox: list[str] = []
-        self.registered: list[str] = []
-        self.heap: list[tuple[int, int, str, str]] = []  # (mono, tiebreak, kind, symbol)
+        self.heap: list[tuple[int, int, str, str, str]] = []  # (도착 mono, 순번, 종류, 종목, 미리 만든 메시지)
         self._tb = 0
+        self.registered: list[str] = []
         self.trade_count: dict[str, int] = {}
         self.last_trade_time: dict[str, str] = {}
         self.closed = False
         self.next_ping = self.clock.mono_ns() + int(self.PING_EVERY_S * 1e9)
         self.sent_from_client: list[str] = []
+        self.script = server.script  # 테스트용: 종목별 고정 도착 일정
 
-    def _push(self, at_mono: int, kind: str, sym: str) -> None:
+    def _push(self, at_mono: int, kind: str, sym: str, msg: str = "") -> None:
         self._tb += 1
-        heapq.heappush(self.heap, (at_mono, self._tb, kind, sym))
+        heapq.heappush(self.heap, (at_mono, self._tb, kind, sym, msg))
+
+    def _wall_at(self, mono: int) -> int:
+        return self.clock.wall_ns() - (self.clock.mono_ns() - mono)
 
     def send(self, text: str) -> None:
         if self.closed:
@@ -213,33 +235,42 @@ class _SynConn:
         self.sent_from_client.append(text)
         msg = json.loads(text) if text.strip().startswith("{") else {"trnm": text}
         trnm = str(msg.get("trnm", "")).upper()
+        now = self.clock.mono_ns()
+        ack_at = now + int(self.m.sc.ws_ack_delay_s * 1e9)
         if trnm == "LOGIN":
             ok = str(msg.get("token", "")).startswith("SYNTHETIC-TOKEN")
-            self.outbox.append(json.dumps({"trnm": "LOGIN", "return_code": 0 if ok else 1, "return_msg": "" if ok else "토큰 오류"}))
+            self._push(ack_at, "ctl", "", json.dumps({"trnm": "LOGIN", "return_code": 0 if ok else 1, "return_msg": "" if ok else "토큰 오류"}))
         elif trnm == "REG":
             items = [i.split("_")[0] for d in msg.get("data", []) for i in d.get("item", [])]
             rejected = [i for i in items if i in self.m.sc.reject_symbols]
             if rejected:
-                self.outbox.append(json.dumps({"trnm": "REG", "return_code": 1, "return_msg": f"합성: 등록 거절 {rejected}"}))
+                self._push(ack_at, "ctl", "", json.dumps({"trnm": "REG", "return_code": 1, "return_msg": f"합성: 등록 거절 {rejected}"}))
                 return
-            self.outbox.append(json.dumps({"trnm": "REG", "return_code": 0, "return_msg": ""}))
-            now = self.clock.mono_ns()
-            for i, sym in enumerate(items):
+            if self.m.sc.ack_never:
+                return  # 승인 응답이 오지 않는 서버
+            self._push(ack_at, "ctl", "", json.dumps({"trnm": "REG", "return_code": 0, "return_msg": ""}))
+            for sym in items:
                 if sym in self.registered:
                     continue
                 self.registered.append(sym)
                 if sym == self.m.sc.silent_symbol:
                     continue
+                if self.script and sym in self.script:
+                    for kind, offset_s in self.script[sym]:
+                        self._push(ack_at + int(offset_s * 1e9), kind, sym)
+                    continue
                 rng = random.Random(_h(sym))
-                self._push(now + int((0.3 + rng.random() * 2.0) * 1e9), "trade", sym)
-                self._push(now + int((0.1 + rng.random() * 0.5) * 1e9), "quote", sym)
+                self._push(ack_at + int((0.3 + rng.random() * 2.0) * 1e9), "trade", sym)
+                self._push(ack_at + int((0.1 + rng.random() * 0.5) * 1e9), "quote", sym)
             if self.m.sc.stale_prev_day and items:
-                self.outbox.append(self._trade_msg(items[0], "153000", 9999, 1))
+                self._push(ack_at + 1, "stale", items[0])
         elif trnm == "REMOVE":
             items = [i.split("_")[0] for d in msg.get("data", []) for i in d.get("item", [])]
             self.registered = [r for r in self.registered if r not in items]
-            self.outbox.append(json.dumps({"trnm": "REMOVE", "return_code": 0, "return_msg": ""}))
-        # PING 응답은 무시
+            # 해제된 종목의 예약 이벤트는 버린다(재등록 시 이전 회차 이벤트가 섞이지 않도록)
+            self.heap = [h for h in self.heap if h[3] not in items]
+            heapq.heapify(self.heap)
+            self._push(ack_at, "ctl", "", json.dumps({"trnm": "REMOVE", "return_code": 0, "return_msg": ""}))
 
     def _trade_msg(self, sym: str, hhmmss: str, price: int, qty: int) -> str:
         return json.dumps({"trnm": "REAL", "data": [{"type": "0B", "name": "주식체결", "item": sym,
@@ -249,62 +280,72 @@ class _SynConn:
         return json.dumps({"trnm": "REAL", "data": [{"type": "0D", "name": "주식호가잔량", "item": sym,
                                                      "values": {"21": hhmmss, "41": f"+{price + 5}", "51": f"+{price}"}}]})
 
-    def _hhmmss(self) -> str:
-        wall = self.clock.wall_ns() - 50_000_000  # 공급원 발생은 수신보다 50ms 앞선다고 가정(합성)
+    def _hhmmss(self, at_mono: int) -> str:
+        wall = self._wall_at(at_mono) - 50_000_000  # 공급원 발생은 도착보다 50ms 앞선다고 가정(합성)
         return datetime.fromtimestamp(wall / 1e9, tz=KST).strftime("%H%M%S")
 
-    def _disconnect_due(self, at_mono: int) -> bool:
-        d = self.m.sc.disconnect_at_s
-        if d is None or self.s.disconnected_once or self.s.first_open_mono is None:
-            return False
-        return at_mono >= self.s.first_open_mono + int(d * 1e9)
+    def recv(self, timeout_s: float):
+        from .realtime import Received
 
-    def recv(self, timeout_s: float) -> str | None:
         if self.closed:
             raise ConnectionLost("closed")
-        if self.outbox:
-            self.clock.advance(self.m.sc.ws_ack_delay_s)
-            return self.outbox.pop(0)
-        deadline = self.clock.mono_ns() + int(timeout_s * 1e9)
+        now = self.clock.mono_ns()
+        deadline = now + int(timeout_s * 1e9)
         nxt = self.heap[0][0] if self.heap else None
-        candidates = [x for x in (nxt, self.next_ping) if x is not None]
-        at = min(candidates) if candidates else None
-        if self.m.sc.disconnect_at_s is not None and not self.s.disconnected_once and self.s.first_open_mono is not None:
-            dis_at = self.s.first_open_mono + int(self.m.sc.disconnect_at_s * 1e9)
-            if dis_at <= deadline and (at is None or dis_at <= at):
-                self.clock.advance(max(0, dis_at - self.clock.mono_ns()) / 1e9)
+        at = min(x for x in (nxt, self.next_ping) if x is not None)
+        d = self.m.sc.disconnect_at_s
+        if d is not None and not self.s.disconnected_once and self.s.first_open_mono is not None:
+            dis_at = self.s.first_open_mono + int(d * 1e9)
+            if dis_at <= deadline and dis_at <= at:
+                if dis_at > now:
+                    self.clock.advance((dis_at - now) / 1e9)
                 self.s.disconnected_once = True
                 self.closed = True
                 raise ConnectionLost("합성: 연결 끊김")
-        if at is None or at > deadline:
-            self.clock.advance(max(0.0, (deadline - self.clock.mono_ns()) / 1e9))
+        if at > deadline:
+            self.clock.advance(max(0.0, (deadline - now) / 1e9))
             return None
-        self.clock.advance((at - self.clock.mono_ns()) / 1e9)
+        if at > now:
+            self.clock.advance((at - now) / 1e9)
         if at == self.next_ping and (nxt is None or self.next_ping <= nxt):
             self.next_ping += int(self.PING_EVERY_S * 1e9)
-            return json.dumps({"trnm": "PING"})
-        _, _, kind, sym = heapq.heappop(self.heap)
+            return Received(json.dumps({"trnm": "PING"}), self._wall_at(at), at)
+        _, _, kind, sym, pre = heapq.heappop(self.heap)
+        rec = lambda text: Received(text, self._wall_at(at), at)  # noqa: E731
+        if kind == "ctl":
+            return rec(pre)
         if sym not in self.registered:
             return self.recv(max(0.0, (deadline - self.clock.mono_ns()) / 1e9))
-        rng = random.Random(_h(sym, self.trade_count.get(sym, 0)))
+        if kind == "stale":
+            return rec(self._trade_msg(sym, "153000", 9999, 1))
+        if kind == "dup":
+            return rec(pre)
+        scripted = bool(self.script and sym in self.script)
+        rng = random.Random(_h(sym, self.trade_count.get(sym, 0), kind))
         if kind == "quote":
-            self._push(self.clock.mono_ns() + int((0.5 + rng.random()) * 1e9), "quote", sym)
-            return self._quote_msg(sym, self._hhmmss(), self.m.price(sym))
+            if not scripted:
+                self._push(at + int((0.5 + rng.random()) * 1e9), "quote", sym)
+            return rec(self._quote_msg(sym, self._hhmmss(at), self.m.price(sym)))
         n = self.trade_count[sym] = self.trade_count.get(sym, 0) + 1
-        self._push(self.clock.mono_ns() + int((0.4 + rng.random() * 2.5) * 1e9), "trade", sym)
-        hhmmss = self._hhmmss()
+        if not scripted:
+            self._push(at + int((0.4 + rng.random() * 2.5) * 1e9), "trade", sym)
+        hhmmss = self._hhmmss(at)
+        prev_time = self.last_trade_time.get(sym)
         price, qty = self.m.price(sym), 10 + n
         first = self.registered and sym == self.registered[0]
         if self.m.sc.out_of_order and first and n == 5:
             prev = self.last_trade_time.get(sym, hhmmss)
-            dt = datetime.strptime(prev, "%H%M%S") - timedelta(seconds=2)
-            hhmmss = dt.strftime("%H%M%S")
+            hhmmss = (datetime.strptime(prev, "%H%M%S") - timedelta(seconds=2)).strftime("%H%M%S")
         else:
+            self.last_trade_time[sym] = hhmmss
+        if self.m.sc.same_second_trades and first and n == 2:
+            qty = 10 + 1  # 직전 체결과 같은 초·같은 가격·같은 수량(별개 체결일 수 있음)
+            hhmmss = prev_time or hhmmss
             self.last_trade_time[sym] = hhmmss
         msg = self._trade_msg(sym, hhmmss, price, qty)
         if self.m.sc.duplicate_trade and first and n == 3:
-            self.outbox.append(msg)  # 완전히 같은 체결 메시지를 한 번 더 보낸다
-        return msg
+            self._push(at + 5_000_000, "dup", sym, msg)  # 같은 체결 메시지를 5ms 뒤 한 번 더
+        return rec(msg)
 
     def close(self) -> None:
         self.closed = True
