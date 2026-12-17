@@ -261,8 +261,74 @@ def run(repo: Repo, *, symbol: str, date_from: str, date_to: str, strategy_id: s
                               "1분봉 자료: 체결 틱·호가 순서를 만들어 내지 않음", "합성 손익은 기능 확인용"]}
     h = hashlib.sha256(json.dumps({"params": params, "trades": trades}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
     result["result_hash"] = h
+    result["report"] = report(trades, capital=capital, allocation=allocation_rule(trades))  # 해시 계산 뒤(표시용 파생값)
     if save:
         result["exp_id"] = repo.db.insert_id("INSERT INTO experiments (created_at, params, result, result_hash) VALUES (?,?,?,?)",
                                              (int(time.time()), json.dumps(params, ensure_ascii=False), json.dumps(result, ensure_ascii=False, default=str), h),
                                              "exp_id")
     return result
+
+
+# ---------------------------------------------------------------------------------------------- UX-06 결과 보고 순서
+# 표본 수 → 신호·체결·미체결 → 비용 전후 성과 → 최대 손실 → 한계와 근거. 거래 0~1건이면 승률을 보여주지 않는다.
+# 자산 곡선·낙폭은 자본 배분이 정의된 경우(보유 기간이 겹치지 않음)에만 만든다.
+
+def trade_key(t: dict[str, Any]) -> str:
+    return f"{t['date']}|{t['symbol']}|{t['signal_i']}"
+
+
+def allocation_rule(trades: list[dict[str, Any]], *, multi_symbol: bool = False) -> dict[str, Any]:
+    if multi_symbol:
+        return {"defined": False, "reason": "여러 종목을 같은 시간에 보유할 수 있고 종목 간 자금 배분 규칙이 없어 자산 곡선·낙폭을 만들지 않습니다"}
+    done = sorted((t for t in trades if t.get("status") == "체결"), key=lambda t: (t["date"], t["fill_i"]))
+    for a, b in zip(done, done[1:]):
+        if a["date"] == b["date"] and b["fill_i"] <= a["exit_i"]:
+            return {"defined": False, "reason": f"{b['date']} {a['fill_t']}~{a['exit_t']} 보유 중 다음 거래({b['fill_t']})가 겹쳐 자금 배분 규칙이 없습니다"}
+    return {"defined": True, "reason": "거래마다 같은 투입 금액, 보유 기간이 겹치지 않음(한 번에 한 거래)"}
+
+
+def report(trades: list[dict[str, Any]], *, capital: float, allocation: dict[str, Any]) -> dict[str, Any]:
+    for t in trades:
+        t["key"] = trade_key(t)
+    done = [t for t in trades if t.get("status") == "체결"]
+    unfilled: dict[str, int] = {}
+    for t in trades:
+        if t.get("status") != "체결":
+            unfilled[t["status"]] = unfilled.get(t["status"], 0) + 1
+    n = len(done)
+    sample = {"signals": len(trades), "filled": n, "unfilled": sum(unfilled.values()), "unfilled_by_reason": unfilled,
+              "partial": sum(1 for t in done if t.get("qty_cancelled")), "days": len({t["date"] for t in trades}),
+              "small_sample": n < 30,
+              "note": ("거래가 없어 성과를 말할 수 없습니다" if n == 0 else "거래 1건: 승률을 계산하지 않습니다(결론 없음)" if n == 1
+                       else f"표본 {n}건(30건 미만): 결론을 내리지 않습니다" if n < 30 else f"표본 {n}건")}
+    perf = None
+    if n:
+        gross = sum(t["gross"] for t in done)
+        net = sum(t["net"] for t in done)
+        perf = {"gross": round(gross, 1), "net": round(net, 1), "cost": round(gross - net, 1),
+                "avg_ret_gross_pct": round(sum(t["ret_gross_pct"] for t in done) / n, 3), "avg_ret_net_pct": round(sum(t["ret_net_pct"] for t in done) / n, 3),
+                "win_rate": round(sum(1 for t in done if t["net"] > 0) / n, 3) if n >= 2 else None,
+                "win_rate_note": None if n >= 30 else ("거래 0~1건은 승률을 보여주지 않습니다" if n < 2 else "표본이 적어 승률은 참고만 합니다")}
+    loss = None
+    if n:
+        worst = min(done, key=lambda t: t["net"])
+        loss = {"worst_trade": {"key": worst["key"], "date": worst["date"], "symbol": worst["symbol"], "net": worst["net"], "ret_net_pct": worst["ret_net_pct"]},
+                "max_consecutive_losses": summarize(trades)["max_consecutive_losses"], "allocation": allocation}
+        if allocation["defined"]:
+            eq, peak, mdd, curve = 0.0, 0.0, 0.0, []
+            for t in sorted(done, key=lambda t: (t["date"], t["exit_i"])):
+                eq += t["net"]
+                peak = max(peak, eq)
+                mdd = min(mdd, eq - peak)
+                curve.append({"key": t["key"], "label": f"{t['date'][5:]} {t['exit_t']}", "equity": round(capital + eq, 1)})
+            loss |= {"equity_curve": curve, "max_drawdown": round(mdd, 1), "max_drawdown_pct": round(mdd / capital * 100, 3) if capital else None}
+    limits = [sample["note"]]
+    amb = sum(1 for t in done if "alternative" in t)
+    if amb:
+        limits.append(f"한 봉 안에서 손절·목표가 모두 보인 거래 {amb}건: 보수적(손절) 결과를 기본으로 함")
+    if sample["partial"]:
+        limits.append(f"부분 체결 {sample['partial']}건: 남은 수량은 취소")
+    if unfilled:
+        limits.append("미체결: " + ", ".join(f"{k} {v}건" for k, v in unfilled.items()))
+    limits += ["1분봉 합성 자료: 체결 틱·호가 순서는 알 수 없음", "합성 손익은 기능 확인용(수익성 근거 아님)"]
+    return {"order": ["sample", "perf", "loss", "limits"], "sample": sample, "perf": perf, "loss": loss, "limits": limits}

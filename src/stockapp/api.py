@@ -446,6 +446,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         if not r:
             raise KeyError(exp_id)
         res = _j.loads(r["result"])
+        if res.get("status") == "완료" and "report" not in res:  # 이전 기록: 표시용 보고를 다시 만든다(거래·해시는 그대로)
+            res["report"] = experiment.report(res["trades"], capital=res["params"].get("capital", 10_000_000), allocation=experiment.allocation_rule(res["trades"]))
         return _ok(st, None, res | {"exp_id": exp_id, "calc": experiment.calc_status(res.get("params"))})
 
     # ------------------------------------------------------------ 9차 재생
@@ -518,8 +520,33 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (run_id,))
         if not r:
             raise KeyError(run_id)
-        res = _j.loads(r["result"])
-        return _ok(st, None, res | {"run_id": run_id, "calc": experiment.calc_status(res.get("params"))})
+        return _ok(st, None, _batch_loaded(run_id, _j.loads(r["result"])))
+
+    def _batch_loaded(run_id: int, res: dict) -> dict:
+        if res.get("status") == "완료" and "period_reports" not in res:  # 이전 기록 보강(거래·해시 불변)
+            cap = res["params"].get("capital", 10_000_000)
+            res["report"] = experiment.report(res["trades"], capital=cap, allocation=experiment.allocation_rule([], multi_symbol=True))
+            res["period_reports"] = {p: experiment.report([t for t in res["trades"] if t["period"] == p], capital=cap,
+                                                          allocation=experiment.allocation_rule([], multi_symbol=True)) for p in ("개발", "검증")}
+            res["cases"] = batch._cases(res["trades"])
+        return res | {"run_id": run_id, "calc": experiment.calc_status(res.get("params"))}
+
+    @app.post("/api/batch/compare")
+    def batch_compare(body: dict = Body(...)) -> dict[str, Any]:
+        """저장된 두 일괄 검증 비교: 기준 차이(기간·분리일·대상·비용 등)를 먼저, 같은 전략이면 조건 차이, 개발·검증 구간 분리."""
+        import json as _j
+
+        out = []
+        for k in ("run_a", "run_b"):
+            r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (int(body[k]),))
+            if not r:
+                raise KeyError(body[k])
+            out.append(_batch_loaded(int(body[k]), _j.loads(r["result"])))
+        a, b = out
+        with st.lock:
+            sa = lab.get(st.repo, a["params"]["strategy_id"], a["params"]["version"])["spec"]
+            sb = lab.get(st.repo, b["params"]["strategy_id"], b["params"]["version"])["spec"]
+        return _ok(st, None, batch.compare_runs(a, b, sa, sb))
 
     # ------------------------------------------------------------ 11차 AI(기본 꺼짐)
     @app.get("/api/ai/market")

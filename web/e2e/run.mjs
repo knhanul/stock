@@ -130,14 +130,16 @@ async function main() {
     await page.waitForURL(/\/experiment/);
     check("실험 화면에 전략·버전 유지", url().searchParams.get("sid") === sid && url().searchParams.get("v") === "2", page.url());
     await page.getByRole("button", { name: "실험 실행" }).click();
-    await page.getByText("거래 내역").waitFor({ timeout: 30000 });
-    const kv = await page.locator(".kv").first().innerText();
-    check("결과에 전략 버전 기록", kv.includes(`${sid} v2`), kv.split("\n")[1] || "");
-    check("결과 해시 표시", (await page.getByText(/결과 해시 [0-9a-f]{16}/).count()) > 0);
+    await page.getByText("1. 표본").waitFor({ timeout: 30000 });
+    const kv = await page.locator(".card.hero").first().innerText();
+    check("결과에 전략 버전 기록", kv.includes(`${sid} v2`), kv.split("\n")[0] || "");
+    await page.locator("summary", { hasText: "근거(재현 정보)" }).click();
+    check("결과 해시 표시", (await page.getByText(/[0-9a-f]{16} \(같은 입력이면 같은 해시\)/).count()) > 0);
     await shot("07-experiment");
 
-    // 8. 재생(첫 거래 시점)
-    await page.getByRole("button", { name: "첫 거래 시점 재생" }).click();
+    // 8. 재생(첫 거래 신호 시점)
+    await page.locator("table:has(caption:text-is('거래 내역')) .rowlink").first().click();
+    await page.getByRole("button", { name: /신호 확정 .* 시점 재생/ }).click();
     await page.waitForURL(/\/replay/);
     check("재생 모드·시각이 주소에 유지", url().searchParams.get("mode") === "replay" && !!url().searchParams.get("t"), page.url());
     await page.getByText("그 시점 후보").waitFor();
@@ -155,8 +157,10 @@ async function main() {
     await navTo("시뮬레이션", "일괄 검증");
     check("일괄 검증에도 전략 유지", url().searchParams.get("sid") === sid);
     await page.getByRole("button", { name: "일괄 검증 실행" }).click();
-    await page.getByText("비교: 사후 선택 편향").waitFor({ timeout: 60000 });
-    check("개발·검증 구간 분리 표시", (await page.getByText("개발 구간").count()) > 0 && (await page.getByText("검증 구간").count()) > 0);
+    await page.getByRole("heading", { name: "개발 구간" }).waitFor({ timeout: 60000 });
+    check("개발·검증 구간 분리 표시", (await page.getByRole("heading", { name: "개발 구간" }).count()) > 0 && (await page.getByRole("heading", { name: "검증 구간" }).count()) > 0);
+    await page.getByRole("tab", { name: "상세" }).click();
+    await page.getByText("비교: 사후 선택 편향").waitFor();
     await shot("09-batch");
 
     // 10. 운영

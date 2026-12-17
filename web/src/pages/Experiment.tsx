@@ -1,56 +1,48 @@
-import { useState } from "react";
+// 가상 실험: 종목·기법·기간·자금을 먼저, 비용·유동성은 펼치는 설정. 결과는 표본 → 신호·체결·미체결 → 비용 전후 → 최대 손실 → 한계와 근거.
+// 거래 행에서 신호·부분 체결·청산 시점의 차트·재생으로 가고, 돌아오면 같은 실험의 같은 행을 다시 선택한다.
+import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi } from "../hooks";
+import { useApi, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, KV, Pill, Stat, Table } from "../ui";
+import { ReportView, TradeDetail, TradesTable } from "./SimParts";
 
+/** 일괄 검증 등에서 쓰는 짧은 요약(기존 화면 호환). 거래 0~1건은 승률을 보이지 않는다. */
 export function SummaryStats({ s }: { s: any }) {
   if (!s || !s.trades) return <Empty>거래 없음(신호가 없거나 체결되지 않음)</Empty>;
   return (
-    <>
-      <div className="stats">
-        <Stat label="거래 수" value={s.trades} sub={s.small_sample ? "표본 30건 미만: 결론 내리지 않음" : ""} />
-        <Stat label="승률" value={fmt.ratio(s.win_rate)} />
-        <Stat label="손익비" value={s.payoff_ratio ?? "—"} />
-        <Stat label="기대값(건당 순손익)" value={fmt.won(s.expectancy)} cls={signClass(s.expectancy)} />
-        <Stat label="총 순손익(비용 후)" value={fmt.won(s.total_net)} cls={signClass(s.total_net)} sub={`비용 전 ${fmt.won(s.total_gross)}`} />
-        <Stat label="최대 낙폭" value={fmt.won(s.max_drawdown)} />
-        <Stat label="최대 연속 손실" value={`${s.max_consecutive_losses}회`} />
-        <Stat label="평균 보유" value={`${s.avg_hold_min}분`} sub={`순서 불명 봉 ${s.ambiguous_bars} · 부분 체결 ${s.partial_fills}`} />
-      </div>
-    </>
+    <div className="stats">
+      <Stat label="거래 수" value={s.trades} sub={s.small_sample ? "표본 30건 미만: 결론 내리지 않음" : ""} />
+      {s.trades >= 2 && <Stat label="승률(참고)" value={fmt.ratio(s.win_rate)} cls="small" />}
+      <Stat label="총 순손익(비용 후)" value={fmt.won(s.total_net)} cls={signClass(s.total_net)} sub={`비용 전 ${fmt.won(s.total_gross)}`} />
+      <Stat label="최대 연속 손실" value={`${s.max_consecutive_losses}회`} />
+    </div>
   );
 }
+export { TradesTable };
 
-export function TradesTable({ rows }: { rows: any[] }) {
-  return (
-    <Table cols={[
-      { k: "date", h: "날짜" },
-      { k: "symbol", h: "종목" },
-      { k: "sig", h: "신호 시각", r: (r) => r.signal_t },
-      { k: "fill", h: "체결 시각", r: (r) => r.fill_t || "—" },
-      { k: "qty", h: "수량", num: true, r: (r) => `${fmt.num(r.qty)}${r.qty !== r.qty_wanted ? `/${fmt.num(r.qty_wanted)}` : ""}` },
-      { k: "entry", h: "매수가", num: true, r: (r) => fmt.num(r.entry, 1) },
-      { k: "exit", h: "청산", r: (r) => `${r.exit_t || "—"} ${r.exit_reason || ""}` },
-      { k: "net", h: "순손익", num: true, r: (r) => <span className={signClass(r.net)}>{fmt.won(r.net)}</span> },
-      { k: "ret", h: "수익률(비용 후)", num: true, r: (r) => <span className={signClass(r.ret_net_pct)}>{fmt.pct(r.ret_net_pct)}</span> },
-      { k: "a30", h: "신호 후 30분", num: true, r: (r) => fmt.pct(r.after_signal_30m_pct) },
-      { k: "flags", h: "표시", r: (r) => <span className="small">{[...(r.flags || []), r.alternative ? `낙관적 대안 ${fmt.won(r.alternative.net)}` : ""].filter(Boolean).join(" · ")}</span> },
-    ]} rows={rows} />
-  );
-}
+const DEF = { symbol: "", date_from: "2026-12-01", date_to: "2026-12-17", capital: 10_000_000,
+  commission_bps: 1.5, sell_tax_bps: 18, slippage_ticks: 1, latency_bars: 1, max_participation: 0.1, fill_bars: 3 };
 
 export function Experiment() {
-  const { sel, set, go } = useSel();
+  const { sel, set, go, backRow } = useSel();
   const list = useApi<any[]>("/api/strategies");
+  const meta = useApi<any>("/api/meta");
   const days = useApi<any>("/api/context").data?.days || [];
   const hist = useApi<any[]>("/api/experiments");
   const sid = sel.sid || "builtin:orb5";
-  const [form, setForm] = useState({ symbol: sel.symbol || "900402", date_from: "2026-12-01", date_to: "2026-12-17", capital: 10_000_000,
-    commission_bps: 1.5, sell_tax_bps: 18, slippage_ticks: 1, latency_bars: 1, max_participation: 0.1, fill_bars: 3 });
+  const [view, setView] = useViewState<{ expId: number | null; row: string | null; form: typeof DEF }>("experiment", { expId: null, row: null, form: DEF });
+  const form = { ...view.form, symbol: view.form.symbol || sel.symbol || "900402" };
+  const setForm = (f: typeof DEF) => setView({ ...view, form: f });
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // 돌아왔을 때: 같은 실험을 다시 열고 같은 행 선택
+  useEffect(() => {
+    if (view.expId && !res) open(view.expId, backRow || view.row, !backRow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function run() {
     setBusy(true);
@@ -62,6 +54,7 @@ export function Experiment() {
         fill: { latency_bars: form.latency_bars, max_participation: form.max_participation, fill_bars: form.fill_bars },
       } });
       setRes(r.data);
+      setView({ ...view, form, expId: r.data.exp_id ?? null, row: null });
       hist.reload();
     } catch (e: any) {
       setErr(e);
@@ -69,81 +62,103 @@ export function Experiment() {
       setBusy(false);
     }
   }
-  async function open(id: number) {
-    const r = await api<any>(`/api/experiments/${id}`);
-    setRes(r.data);
+  async function open(id: number, row: string | null = null, onlySame = false) {
+    try {
+      const r = await api<any>(`/api/experiments/${id}`);
+      // 새로 들어온 화면(돌아오기 아님)에서 다른 기법의 지난 결과는 자동으로 열지 않는다
+      if (onlySame && r.data.params?.strategy_id !== sid) return;
+      setRes(r.data);
+      setView({ ...view, expId: id, row });
+    } catch (e: any) {
+      setErr(e);
+    }
   }
-  const num = (k: keyof typeof form, step = 1) => (
-    <input type="number" step={step} value={form[k] as number} onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })} />
+  const selRow = view.row;
+  const trades: any[] = res?.trades || [];
+  const cur = trades.find((t) => t.key === selRow) || null;
+  const toChart = (t: any, at: string) => go("/story", { symbol: t.symbol, sid: res.params.strategy_id, v: String(res.params.version), mode: "fixed", date: t.date, t: at }, { from: "가상 실험", row: t.key });
+  const toReplay = (t: any, at: string) => go("/replay", { mode: "replay", symbol: t.symbol, sid: res.params.strategy_id, v: String(res.params.version), date: t.date, t: at }, { from: "가상 실험", row: t.key });
+  const num = (k: keyof typeof DEF, label: string, step = 1) => (
+    <label>{label} <input type="number" step={step} value={form[k] as number} onChange={(e) => setForm({ ...form, [k]: Number(e.target.value) })} /></label>
   );
+  const symName = meta.data?.symbols?.[form.symbol]?.name;
   return (
     <div className="grid g-side-left">
       <div className="col side">
-        <Card title="가상 실험 설정" sub="합성 손익은 기능 확인용입니다">
+        <Card title="가상 실험" sub="합성 손익은 기능 확인용입니다">
           <div className="form">
-            <label>전략
+            <label>기법
               <select value={sid} onChange={(e) => set({ sid: e.target.value, v: undefined })}>
                 {(list.data || []).map((s: any) => <option key={s.strategy_id} value={s.strategy_id}>{s.name} (v{s.latest}, {s.label})</option>)}
               </select>
             </label>
             {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
-            <label>종목 <input value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} /></label>
+            <label>종목 <input value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} aria-describedby="symname" />
+              <span id="symname" className="small muted">{symName || "알 수 없는 종목"}</span></label>
             <label>시작일 <select value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })}>{days.map((d: string) => <option key={d}>{d}</option>)}</select></label>
             <label>종료일 <select value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })}>{days.map((d: string) => <option key={d}>{d}</option>)}</select></label>
-            <label>투입 금액(원) {num("capital", 1_000_000)}</label>
-            <fieldset><legend>비용 가정</legend>
-              <label>수수료(bp, 양방향) {num("commission_bps", 0.5)}</label>
-              <label>매도세(bp) {num("sell_tax_bps", 1)}</label>
-              <label>슬리피지(틱) {num("slippage_ticks")}</label>
-            </fieldset>
-            <fieldset><legend>체결 가정</legend>
-              <label>체결 지연(봉) {num("latency_bars")}</label>
-              <label>봉 거래량 참여 상한 {num("max_participation", 0.01)}</label>
-              <label>체결 시도 봉 수 {num("fill_bars")}</label>
-            </fieldset>
-            <button onClick={run} disabled={busy}>{busy ? "계산 중…" : "실험 실행"}</button>
+            {num("capital", "거래당 투입 금액(원)", 1_000_000)}
+            <details className="more">
+              <summary>비용·유동성 가정 (수수료 {form.commission_bps}bp · 매도세 {form.sell_tax_bps}bp · 슬리피지 {form.slippage_ticks}틱 · 참여 {Math.round(form.max_participation * 100)}%)</summary>
+              <fieldset><legend>비용</legend>
+                {num("commission_bps", "수수료(bp, 양방향)", 0.5)}
+                {num("sell_tax_bps", "매도세(bp)")}
+                {num("slippage_ticks", "슬리피지(틱)")}
+              </fieldset>
+              <fieldset><legend>체결·유동성</legend>
+                {num("latency_bars", "체결 지연(봉)")}
+                {num("max_participation", "봉 거래량 참여 상한", 0.01)}
+                {num("fill_bars", "체결 시도 봉 수")}
+              </fieldset>
+            </details>
+            <button className="primary" onClick={run} disabled={busy}>{busy ? "계산 중…" : "실험 실행"}</button>
           </div>
         </Card>
         <Card title="지난 실험">
           {hist.data?.length ? (
-            <Table onRow={(r) => open(r.exp_id)} cols={[
-              { k: "id", h: "#", r: (r) => r.exp_id },
-              { k: "s", h: "전략", r: (r) => <span className="small">{r.params.strategy_id} v{r.params.version}</span> },
-              { k: "sym", h: "종목", r: (r) => r.params.symbol },
-              { k: "h", h: "결과 해시", r: (r) => <code className="small">{r.result_hash}</code> },
-            ]} rows={hist.data} />
+            <Table caption="지난 실험" rowKey={(r) => String(r.exp_id)} selected={view.expId ? String(view.expId) : undefined} onRow={(r) => open(r.exp_id)}
+              rowLabel={(r) => `실험 ${r.exp_id} 열기`} cols={[
+                { k: "id", h: "#", r: (r) => r.exp_id },
+                { k: "s", h: "기법", r: (r) => <span className="small">{r.params.strategy_id} v{r.params.version}</span> },
+                { k: "sym", h: "종목", r: (r) => r.params.symbol },
+                { k: "c", h: "", r: (r) => (r.calc?.recalc_needed ? <span className="small warn-text">재계산 필요</span> : "") },
+              ]} rows={hist.data} />
           ) : <Empty>없음</Empty>}
         </Card>
       </div>
       <div className="col">
         <ErrorBox error={err} what="실험" />
-        {!res && <Card title="결과"><Empty>왼쪽에서 실행하세요</Empty></Card>}
+        {!res && <Card title="결과"><Empty>왼쪽에서 종목·기법·기간을 고르고 실행하세요</Empty></Card>}
         {res && res.status === "차단" && (
           <Card title={<>실험 차단 <Pill s="차단" /></>}>
             <p>{res.reason}</p>
             <AnalysisBox an={res.analysis} />
-            <button className="ghost" onClick={() => go("/lab", { sid })}>연구소에서 고치기</button>
+            <button className="ghost" onClick={() => go("/lab", { sid }, { from: "가상 실험" })}>연구소에서 고치기</button>
           </Card>
         )}
         {res && res.status === "완료" && (
           <>
-            <Card title={`결과 ${res.exp_id ? `#${res.exp_id}` : ""}`} sub={`결과 해시 ${res.result_hash} · 같은 입력이면 같은 해시`}>
-              <KV items={[
-                ["전략", `${res.params.strategy_id} v${res.params.version} (조건 해시 ${res.params.spec_hash})`],
-                ["기간·종목", `${res.params.date_from} ~ ${res.params.date_to} · ${res.params.symbol}`],
-                ["자료", `${res.params.data_level} · ${res.params.data_version}`],
-              ]} />
+            <Card className="hero" title={`결과 ${res.exp_id ? `#${res.exp_id}` : ""} · ${meta.data?.symbols?.[res.params.symbol]?.name ?? res.params.symbol}`}
+              sub={`${res.params.strategy_id} v${res.params.version} · ${res.params.date_from} ~ ${res.params.date_to} · 거래당 ${fmt.won(res.params.capital)}`}>
               {res.calc?.recalc_needed && <div className="note warn-text" role="status">{res.calc.note}</div>}
-              <SummaryStats s={res.summary} />
+              <ReportView rp={res.report} />
+              <details className="small muted"><summary>근거(재현 정보)</summary>
+                <KV items={[
+                  ["조건 해시", res.params.spec_hash], ["결과 해시", `${res.result_hash} (같은 입력이면 같은 해시)`],
+                  ["자료", `${res.params.data_level} · ${res.params.data_version}`], ["계산 규칙", res.params.calc_version],
+                ]} />
+                <ul>{res.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>
+              </details>
             </Card>
-            <Card title="거래 내역" sub="신호 시각(봉 완성)과 체결 시각(다음 봉 시가)은 다릅니다">
-              {res.trades.length ? <TradesTable rows={res.trades} /> : <Empty>거래 없음</Empty>}
-              {res.skipped_days.length > 0 && <div className="small muted">제외한 날: {res.skipped_days.map((s: any) => `${s.date}(${s.reason})`).join(", ")}</div>}
-            </Card>
-            <Card title="가정">
-              <ul className="small">{res.assumptions.map((a: string) => <li key={a}>{a}</li>)}</ul>
-              <button className="ghost" onClick={() => go("/replay", { mode: "replay", date: res.trades[0]?.date || res.params.date_to, t: res.trades[0]?.signal_t || "09:30", symbol: res.params.symbol })}>첫 거래 시점 재생</button>
-            </Card>
+            <div className="grid g-main">
+              <Card title={`거래 ${trades.length}건`} sub="신호 시각(자료 도착)과 체결 시각(다음 봉 시가)은 다릅니다">
+                {trades.length ? <TradesTable rows={trades} selected={selRow} onSelect={(r) => setView({ ...view, row: r.key })} /> : <Empty>거래 없음 — 이 기간에 신호가 없었습니다</Empty>}
+                {res.skipped_days.length > 0 && <div className="small muted">제외한 날: {res.skipped_days.map((s: any) => `${s.date}(${s.reason})`).join(", ")}</div>}
+              </Card>
+              <div className="col side">
+                <TradeDetail t={cur} onChart={toChart} onReplay={toReplay} />
+              </div>
+            </div>
           </>
         )}
       </div>

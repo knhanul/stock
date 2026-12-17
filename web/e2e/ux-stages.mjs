@@ -500,3 +500,108 @@ S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.getByRole("button", { name: "저장한 버전으로 되돌리기" }).click();
   await shot("ux05-lab");
 });
+
+// ------------------------------------------------------------------ UX-06
+S("UX-06", async ({ page, BASE, check, shot, post, get, url }) => {
+  await post("/api/clock", { action: "set", t: "10:30" });
+  await page.goto(BASE + "/");
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  const TT = () => page.locator("table.tbl:has(caption:text-is('거래 내역'))");
+  // 설정: 종목·기법·기간·자금 먼저, 비용·유동성은 펼침
+  await page.goto(BASE + "/experiment?sid=builtin%3Avwap_cross&v=1&symbol=900402");
+  await page.getByRole("button", { name: "실험 실행" }).waitFor();
+  const open0 = await page.locator("details.more").evaluate((d) => d.open);
+  const sum0 = await page.locator("details.more summary").innerText();
+  check("설정: 종목·기법·기간·자금 먼저, 비용·유동성은 펼치는 설정", !open0 && sum0.includes("수수료") && (await page.getByLabel(/거래당 투입 금액/).isVisible()), sum0);
+  // 결과 순서
+  await page.getByRole("button", { name: "실험 실행" }).click();
+  await page.getByText("1. 표본").waitFor({ timeout: 30000 });
+  const heads = await page.locator(".report h4").allInnerTexts();
+  check("결과 순서: 표본 → 비용 전후 → 최대 손실 → 한계와 근거", heads.join("|") === "1. 표본|2. 비용 전후 성과|3. 최대 손실|4. 한계와 근거", heads.join(" / "));
+  const rep = await page.locator(".report").innerText();
+  check("신호·체결·미체결 표시, 자본 배분 정의 시 자산 곡선", /신호\s*31건/.test(rep) && rep.includes("미체결") && (await page.locator("figure.eq svg").count()) === 1, rep.slice(0, 80).replace(/\n/g, " "));
+  await shot("ux06-experiment");
+  // 중간 거래 → 신호 차트 → 돌아오면 같은 행
+  const rows = TT().locator("tbody tr");
+  await rows.nth(9).locator(".rowlink").click();
+  const keyText = await rows.nth(9).innerText();
+  await page.getByRole("button", { name: /신호 확정 .* 시점 차트/ }).click();
+  await page.waitForURL(/\/story/);
+  await page.locator(".scenes").waitFor();
+  const st = url().searchParams;
+  check("중간 거래 → 신호 시점 차트(그 날짜·시각 고정)", st.get("mode") === "fixed" && st.get("date") === "2026-12-04" && (st.get("t") || "").startsWith("13:4") && st.get("sid") === "builtin:vwap_cross", url().search);
+  await page.getByRole("button", { name: /\(으\)로 돌아가기/ }).first().click();
+  await page.waitForURL(/\/experiment/);
+  await TT().waitFor();
+  const back1 = await TT().locator("tbody tr[aria-selected=true]").innerText().catch(() => "");
+  check("돌아오면 같은 실험·같은 행 선택", back1 === keyText, back1.replace(/\s+/g, " ").slice(0, 60));
+  // 신호 시점 재생: 모의훈련은 미래 숨김, 전체 복기는 구분 표시, 사전 노출 표시
+  await page.getByRole("button", { name: /신호 확정 .* 시점 재생/ }).click();
+  await page.waitForURL(/\/replay/);
+  await page.getByText("그 시점 후보").waitFor();
+  const futT = await page.locator(".eventstrip .ev.future").count();
+  const tr = await page.locator(".seg-r [aria-checked=true]").innerText();
+  check("재생 기본=모의훈련, 이후 사건 숨김", tr === "모의훈련" && futT === 0 && url().searchParams.get("mode") === "replay", `미래 ${futT}`);
+  await page.getByRole("radio", { name: "전체 복기" }).click();
+  await page.locator(".eventstrip .ev.future").first().waitFor({ timeout: 8000 }).catch(() => {});
+  const futR = await page.locator(".eventstrip .ev.future").count();
+  check("전체 복기: 이후 사건을 '이후'로 구분 표시", futR > 0 && (await page.getByText("이 시각 이후 사건도 보입니다").count()) === 1, `이후 ${futR}`);
+  await page.getByRole("radio", { name: "모의훈련" }).click();
+  await page.getByText("사전 노출").waitFor();
+  check("모의훈련으로 돌아오면 사전 노출 사실 표시·미래 다시 숨김", (await page.locator(".eventstrip .ev.future").count()) === 0);
+  await shot("ux06-replay-exposed", false);
+  await page.getByRole("button", { name: /\(으\)로 돌아가기/ }).first().click();
+  await page.waitForURL(/\/experiment/);
+  await TT().waitFor();
+  check("재생에서 돌아와도 같은 행", (await TT().locator("tbody tr[aria-selected=true]").innerText().catch(() => "")) === keyText);
+  // 거래 1건: 승률 강조 안 함 / 거래 없음
+  await page.goto(BASE + "/experiment?sid=builtin%3Aorb5&v=1&symbol=900402");
+  await page.getByRole("button", { name: "실험 실행" }).click();
+  await page.locator(".card.hero", { hasText: "builtin:orb5" }).waitFor({ timeout: 30000 });
+  const r1 = await page.locator(".report").innerText();
+  check("거래 1건: 승률 표시 안 함·결론 없음 안내", r1.includes("거래 0~1건은 승률을 보여주지 않습니다") && r1.includes("결론 없음"), r1.slice(0, 100).replace(/\n/g, " "));
+  await page.getByLabel("시작일").selectOption("2026-12-01");
+  await page.getByLabel("종료일").selectOption("2026-12-01");
+  await page.getByRole("button", { name: "실험 실행" }).click();
+  await page.getByText("체결된 거래가 없어 성과가 없습니다").waitFor({ timeout: 30000 });
+  check("거래 없음: 성과 대신 안내", (await page.getByText("거래 없음 — 이 기간에 신호가 없었습니다").count()) === 1);
+  // 일괄 검증: 탭, 버전 비교(조건 차이·같은 기준), 기준 다른 비교, 사례→차트→복귀
+  const base = (await get("/api/strategy?sid=builtin:orb5")).data.spec;
+  const mine = await post("/api/strategy", { name: "비교 시험", spec: base });
+  const usid = mine.data.strategy_id;
+  const s2 = JSON.parse(JSON.stringify(base));
+  s2.root.args[1].value = 1.5;
+  await post("/api/strategy/version", { sid: usid, spec: s2, base_version: 1 });
+  await page.goto(BASE + `/batch?sid=${encodeURIComponent(usid)}&v=2`);
+  await page.getByRole("button", { name: "일괄 검증 실행" }).click();
+  await page.getByRole("tab", { name: "전략 비교" }).waitFor({ timeout: 60000 });
+  const tabs = await page.locator("[aria-label='일괄 검증 보기'] [role=tab]").allInnerTexts();
+  check("일괄 검증 탭: 요약·전략 비교·시장·시간대별·사례·상세", tabs.join("|") === "요약|전략 비교|시장·시간대별|사례|상세", tabs.join(" / "));
+  check("요약: 개발·검증 구간 분리, 표본 부족 안내", (await page.getByRole("heading", { name: "개발 구간" }).count()) === 1 && (await page.getByText(/결론을 내리지 않습니다|승률을 계산하지 않습니다|성과를 말할 수 없습니다/).count()) > 0);
+  await page.getByRole("tab", { name: "전략 비교" }).click();
+  await page.getByLabel("비교할 버전").selectOption("1");
+  await page.locator(".compare").waitFor({ timeout: 60000 });
+  const cv = await page.locator(".compare").innerText();
+  check("두 버전 비교: 같은 기준·조건 차이(배수 1.5↔2.0)·개발/검증 분리", cv.includes("같은 기준") && cv.includes("조건 c2") && cv.includes("1.5배") && /2(\.0)?배/.test(cv) && cv.includes("개발") && cv.includes("검증"), cv.replace(/\s+/g, " ").slice(80, 400));
+  // 기준이 다른 실행
+  const other = await post("/api/batch", { sid: usid, version: 1, date_from: "2026-12-05", date_to: "2026-12-17", split_date: "2026-12-12" });
+  await page.reload();
+  await page.getByRole("tab", { name: "전략 비교" }).click();
+  await page.getByLabel("비교할 지난 실행").selectOption(String(other.data.run_id));
+  await page.getByText("기준이 달라").waitFor({ timeout: 30000 });
+  const bd = await page.locator("table.tbl:has(caption:text-is('기준 차이'))").innerText();
+  check("기준이 다른 비교: 경고와 기준 차이 표", bd.includes("date_from") && bd.includes("split_date"), bd.replace(/\s+/g, " ").slice(0, 100));
+  await shot("ux06-batch-compare");
+  await page.getByRole("tab", { name: "사례" }).click();
+  const caseRow = page.locator("table.tbl:has(caption:text-is('비용 후 상위')) tbody tr").first();
+  await caseRow.locator(".rowlink").click();
+  const ck = await caseRow.innerText();
+  await page.getByRole("button", { name: /신호 확정 .* 시점 차트/ }).click();
+  await page.waitForURL(/\/story/);
+  await page.getByRole("button", { name: /\(으\)로 돌아가기/ }).first().click();
+  await page.waitForURL(/\/batch/);
+  await page.locator("table.tbl:has(caption:text-is('비용 후 상위'))").waitFor();
+  const sel2 = await page.locator("table.tbl:has(caption:text-is('비용 후 상위')) tbody tr[aria-selected=true]").innerText().catch(() => "");
+  check("일괄 사례 → 차트 → 돌아오면 같은 탭·같은 행", sel2 === ck && (await page.locator("[aria-label='일괄 검증 보기'] [aria-selected=true]").innerText()) === "사례", sel2.replace(/\s+/g, " ").slice(0, 60));
+  await shot("ux06-batch-cases");
+});

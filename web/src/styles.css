@@ -60,10 +60,10 @@ h3 { margin: 0; font-size: var(--fs-h); } h4 { margin: 12px 0 6px; font-size: va
 .btn-settings.on, .btn-settings:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
 .tb-ctx { min-height: 46px; flex-wrap: wrap; gap: 6px 16px; padding-top: 6px; padding-bottom: 6px; border-top: 1px solid var(--line-2); font-size: var(--fs-sm); background: var(--surface-2); }
 .timebox { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; }
-.seg button { background: #fff; color: var(--text2); border: none; border-radius: 0; padding: 3px 12px; min-height: 30px; font-size: var(--fs-sm); }
-.seg button.on { background: var(--accent); color: #fff; font-weight: 700; }
-.seg button:hover:not(.on) { background: var(--accent-bg); color: var(--accent); }
+.seg, .seg-r { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: #fff; }
+.seg button, .seg-r button { background: #fff; color: var(--text2); border: none; border-radius: 0; padding: 3px 12px; min-height: 30px; font-size: var(--fs-sm); }
+.seg button.on, .seg-r button.on { background: var(--accent); color: #fff; font-weight: 700; }
+.seg button:hover:not(.on), .seg-r button:hover:not(.on) { background: var(--accent-bg); color: var(--accent); }
 .asof { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .asof-d { color: var(--text2); } .asof-t { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -0.3px; }
 .fixed-ctrl { display: inline-flex; gap: 6px; }
@@ -271,3 +271,5 @@ pre.evid { white-space: pre-wrap; font-size: var(--fs-xs); max-height: 180px; ov
 textarea.json { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 ol.summary { padding-left: 18px; font-size: var(--fs-sm); }
 .preview .chart svg { max-height: 220px; }
+.ev.future { opacity: .55; border-style: dashed; }
+.muted-stat .stat-v { font-size: var(--fs-md, 18px); color: var(--text2); } .moments { padding-left: 18px; } .moments li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; } .report section { margin-bottom: 10px; } .report h4 { margin: 8px 0 6px; } figure.eq { margin: 8px 0; }

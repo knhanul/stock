@@ -118,12 +118,41 @@ def run(repo: Repo, *, strategy_id: str, version: int | None = None, date_from: 
         "trades": trades,
         "warnings": ["합성 손익은 기능 확인용(수익성 판단 근거 아님)", "표본이 적으면(30건 미만) 결론을 내리지 않는다"],
     }
+    from .experiment import allocation_rule, report
+
+    res["report"] = report(trades, capital=capital, allocation=allocation_rule(trades, multi_symbol=True))
+    res["period_reports"] = {p: report([t for t in trades if t["period"] == p], capital=capital, allocation=allocation_rule([], multi_symbol=True))
+                             for p in ("개발", "검증")}
+    res["cases"] = _cases(trades)
     res["result_hash"] = hashlib.sha256(json.dumps({"params": params, "trades": trades}, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
     if save:
         res["run_id"] = repo.db.insert_id("INSERT INTO batch_runs (created_at, params, result, result_hash) VALUES (?,?,?,?)",
                                           (int(time.time()), json.dumps(params, ensure_ascii=False), json.dumps(res, ensure_ascii=False, default=str),
                                            res["result_hash"]), "run_id")
     return res
+
+
+def _cases(trades: list[dict[str, Any]], n: int = 3) -> dict[str, Any]:
+    """대표 사례: 순손익 상·하위, 미체결·부분 체결. 차트·재생으로 바로 이동할 수 있도록 key를 함께 둔다."""
+    done = sorted((t for t in trades if t.get("status") == "체결"), key=lambda t: t["net"])
+    pick = lambda rows: [{k: t.get(k) for k in ("key", "date", "symbol", "signal_t", "fill_t", "exit_t", "exit_reason", "net", "ret_net_pct", "status", "period")} for t in rows]  # noqa: E731
+    return {"best": pick(done[::-1][:n]), "worst": pick(done[:n]),
+            "unfilled": pick([t for t in trades if t.get("status") != "체결"][:n]),
+            "partial": pick([t for t in done if t.get("qty_cancelled")][:n])}
+
+
+def compare_runs(a: dict[str, Any], b: dict[str, Any], spec_a: dict | None = None, spec_b: dict | None = None) -> dict[str, Any]:
+    """두 일괄 검증 결과 비교. 기준(기간·분리일·대상·비용·체결 가정·자료 버전)이 다르면 그 차이를 먼저 보여 준다."""
+    from .lab import spec_diff
+
+    pa, pb = a["params"], b["params"]
+    keys = ["date_from", "date_to", "split_date", "universe", "filters", "capital", "cost", "fill", "data_version", "calc_version"]
+    basis = [{"what": k, "a": pa.get(k), "b": pb.get(k)} for k in keys if pa.get(k) != pb.get(k)]
+    side = lambda r: {"strategy_id": r["params"]["strategy_id"], "version": r["params"]["version"], "run_id": r.get("run_id"),  # noqa: E731
+                      "periods": {p: r["period_reports"][p] if "period_reports" in r else None for p in ("개발", "검증")}}
+    return {"a": side(a), "b": side(b), "same_basis": not basis, "basis_diff": basis,
+            "basis_note": "같은 기준(기간·분리일·대상·비용·체결 가정·자료)으로 비교합니다" if not basis else "기준이 달라 직접 비교하면 안 됩니다. 아래 차이를 먼저 확인하세요",
+            "condition_diff": spec_diff(spec_a, spec_b) if spec_a is not None and spec_b is not None else None}
 
 
 def trades_until(res: dict[str, Any], date: str) -> list[dict[str, Any]]:
