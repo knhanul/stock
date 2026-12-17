@@ -35,20 +35,31 @@ export function Pill({ s, title }: { s: string | null | undefined; title?: strin
   );
 }
 
-export function ErrorBox({ error, what }: { error: Error | null; what?: string }) {
+export function ErrorBox({ error, what, onRetry }: { error: Error | null; what?: string; onRetry?: () => void }) {
   if (!error) return null;
   const e = error as ApiError;
+  const hint = !e.status ? "서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요."
+    : e.status === 404 ? "요청한 대상(종목·날짜·기록)이 없습니다. 선택을 확인하세요."
+    : e.status === 409 ? "조건 조합이 실행 차단 상태입니다. 아래 사유를 고치면 실행할 수 있습니다."
+    : e.status === 400 ? "입력값 형식을 확인하세요." : "";
   return (
     <div className="errorbox" role="alert">
       <b>{what ? `${what}: ` : ""}{e.status ? `서버 응답 ${e.status}` : "연결 오류"}</b> — {e.message}
+      {onRetry && <button className="ghost" onClick={onRetry}>다시 시도</button>}
+      {hint && <div className="small">{hint}</div>}
       {e.status && e.status >= 500 && <div className="small">서버 오류를 그대로 표시합니다(합성 값으로 바꾸지 않음).</div>}
       {e.status === 409 && e.body?.analysis && <AnalysisBox an={e.body.analysis} />}
     </div>
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="empty">{children}{action && <div className="act">{action}</div>}</div>;
+}
+
+/** 새 기준 시각의 응답을 기다리는 동안(이전 값 유지) 보여주는 얇은 표시. 화면은 깜빡이지 않는다. */
+export function StaleBar({ on }: { on: boolean }) {
+  return on ? <div className="stalebar" role="progressbar" aria-label="새 기준 시각으로 갱신 중" /> : null;
 }
 
 export function Loading() {
@@ -106,16 +117,20 @@ export function AnalysisBox({ an }: { an: any }) {
   );
 }
 
-export function Table({ cols, rows, onRow, rowKey, selected }: {
+export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel }: {
   cols: { k: string; h: ReactNode; r?: (row: any) => ReactNode; num?: boolean }[];
   rows: any[];
   onRow?: (row: any) => void;
   rowKey?: (row: any, i: number) => string;
   selected?: string;
+  caption?: string;
+  /** 클릭 행의 접근 가능한 이름(키보드·화면 낭독기용) */
+  rowLabel?: (row: any) => string;
 }) {
   return (
     <div className="tablewrap">
       <table className="tbl">
+        {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
           <tr>{cols.map((c) => <th key={c.k} className={c.num ? "num" : ""}>{c.h}</th>)}</tr>
         </thead>
@@ -123,8 +138,16 @@ export function Table({ cols, rows, onRow, rowKey, selected }: {
           {rows.map((row, i) => {
             const key = rowKey ? rowKey(row, i) : String(i);
             return (
-              <tr key={key} onClick={onRow ? () => onRow(row) : undefined} className={`${onRow ? "click" : ""} ${selected === key ? "sel" : ""}`}>
-                {cols.map((c) => <td key={c.k} className={c.num ? "num" : ""}>{c.r ? c.r(row) : row[c.k]}</td>)}
+              <tr key={key} onClick={onRow ? () => onRow(row) : undefined} className={`${onRow ? "click" : ""} ${selected === key ? "sel" : ""}`}
+                aria-selected={onRow ? selected === key : undefined}>
+                {cols.map((c, ci) => (
+                  <td key={c.k} className={c.num ? "num" : ""}>
+                    {onRow && ci === 0 ? (
+                      <button className="rowlink" aria-label={rowLabel ? rowLabel(row) : undefined} aria-pressed={selected === key}
+                        onClick={(e) => { e.stopPropagation(); onRow(row); }}>{c.r ? c.r(row) : row[c.k]}</button>
+                    ) : c.r ? c.r(row) : row[c.k]}
+                  </td>
+                ))}
               </tr>
             );
           })}

@@ -26,6 +26,30 @@ THEME_STATE_PARAMS = {
 }
 STATES = ["잠잠", "움직임 감지", "확산", "주도", "약화", "소멸"]
 
+# 오늘의 시장 '움직임 유형' 기준(설명용 실험값, 버전 관리). 설정 화면과 테마 화면에 그대로 표시한다.
+MOVEMENT_PARAMS = {
+    "version": "movement-v1",
+    "new_within_min": 15,          # 최근 N분 안에 '움직임 감지·확산'으로 바뀌었거나 상위 3위에 들어오면 '새로 움직임'
+    "quiet_value_ratio": 1.3,      # 전일 동시간 대비 거래대금 ≥ 1.3배
+    "quiet_max_move_pp": 0.3,      # 그런데 최근 5분 평균 등락 변화가 ±0.3%p 이내 → '조용한 거래대금 증가'
+    "min_observed": 3,             # 관측 구성 종목이 3개 미만이면 '관측 부족'
+    "first_move_pct": 2.0,         # 테마 상세 '먼저 움직인 종목': 전일 대비 +2% 이상을 처음 기록
+    "formulas": {
+        "상승 확산": "테마 상태가 확산·주도(구성 60% 이상 상승, 2% 이상 3종목 이상, 한 종목 쏠림 60% 이하)",
+        "일부 종목 쏠림": "최근 10분 테마 거래대금 증가분 중 한 종목 비중 ≥ 60%",
+        "새로 움직임": "최근 15분 안에 '움직임 감지' 또는 '확산'으로 전환, 또는 거래대금 점유 상위 3위에 새로 진입",
+        "약화": "테마 상태가 약화·소멸(상승 비율 50% 미만 등)",
+        "조용한 거래대금 증가": "전일 동시간 대비 거래대금 ≥ 1.3배이면서 최근 5분 평균 등락 변화 ±0.3%p 이내",
+        "관측 부족": "관측 구성 종목 3개 미만이거나 등락률을 알 수 없음",
+    },
+    "note": "실험용 기준(설명용 수치). 외부 원인(뉴스 등)은 추정하지 않음",
+}
+
+
+def _m(label: str) -> int:
+    h, mm = map(int, label.split(":")[:2])
+    return (h - 9) * 60 + mm
+
 
 def _pct(a: float | None, b: float | None) -> float | None:
     return None if a is None or b in (None, 0) else round((a / b - 1) * 100, 3)
@@ -138,6 +162,14 @@ class MarketView:
             "evidence": ev,
         }
         snap["commentary"] = self.commentary(snap, ev)
+        for t in themes:  # 테마 근거(이야기 근거 줄에서 참조)
+            ev.setdefault(f"E-theme-{t['theme_id']}", {"id": f"E-theme-{t['theme_id']}", "label": f"{t['name']} 거래대금 점유율", "value": t["share"],
+                                                       "unit": "비율", "basis": "시장 합계(종목당 1회) 대비", "as_of_kst": kst(ctx.as_of)})
+        snap["story"] = self.story(snap)
+        snap["timeline"] = self.timeline()
+        snap["movement_params"] = MOVEMENT_PARAMS
+        snap["value_dedup"] = {"market_total": mv, "theme_sum": sum(t["value"] for t in themes),
+                               "note": "여러 테마에 속한 종목의 거래대금은 시장 합계에 한 번만 넣습니다(테마 합은 시장 합계보다 클 수 있음)"}
         return snap
 
     def scope_info(self, i: int) -> dict[str, Any]:
@@ -209,8 +241,119 @@ class MarketView:
             c["single_stock_concentration"] = bool(c["concentration_10m"] and c["concentration_10m"] >= THEME_STATE_PARAMS["concentration_max"])
             c["top3_since"] = self._top3_since(t, i)
             c["coverage_label"] = f"관측 {c['members_observed']}/{c['members_total']}종목"
+            c["movement"] = self._movement(c, i)
             out.append(c)
         return out
+
+    def _movement(self, c: dict[str, Any], i: int) -> dict[str, Any]:
+        """테마 움직임 유형을 기존 지표·이력으로만 설명한다. 근거가 없으면 '관측 부족'."""
+        P = MOVEMENT_PARAMS
+        name = c["name"]
+        if c["members_observed"] < P["min_observed"] or c["breadth"] is None:
+            return {"kind": "관측 부족", "text": f"{name}: 관측 구성 종목이 {c['members_observed']}개뿐이라 판단을 보류합니다."}
+        lead = c["leader_name"]
+        conc = c["concentration_10m"]
+        h = c.get("state_history") or []
+        last = h[-1] if h else None
+        recent_turn = bool(last and last.get("from") and last["state"] in ("움직임 감지", "확산")
+                           and _m(last["t"]) >= i - P["new_within_min"])
+        top3_new = bool(c.get("top3_since") and _m(c["top3_since"]) >= i - P["new_within_min"] and c["rank"] <= 3
+                        and (c.get("rank_10m_ago") or 99) > 3)
+        a5 = (c.get("avg_change_recent") or {}).get(5)
+        vr = c["value_ratio_prev_day"]
+        ev = {"breadth": c["breadth"], "up": c["up"], "observed": c["members_observed"], "up2": c["up2"], "concentration_10m": conc,
+              "value_ratio_prev_day": vr, "avg_change_5m_pp": a5, "state": c["state"]}
+        if c["single_stock_concentration"]:
+            return {"kind": "일부 종목 쏠림", "evidence": ev,
+                    "text": f"{name}: {lead} 한 종목이 최근 10분 테마 거래대금의 {conc:.0%}를 차지합니다. 테마 전체가 함께 오르는 것은 아닙니다."}
+        if c["state"] in ("약화", "소멸"):
+            return {"kind": "약화", "evidence": ev, "text": f"{name}: 상승 종목 비율이 {c['breadth']:.0%}로 낮아져 상태가 '{c['state']}'입니다."}
+        if c["state"] in ("확산", "주도"):
+            return {"kind": "상승 확산", "evidence": ev,
+                    "text": f"{name}: 관측 {c['members_observed']}종목 중 {c['up']}종목이 오르고 2% 이상이 {c['up2']}종목입니다. 여러 종목이 함께 오릅니다."}
+        if recent_turn or top3_new:
+            why = f"{last['t']}에 '{last['state']}'으로 바뀜" if recent_turn else f"{c['top3_since']}부터 거래대금 점유 상위 3위"
+            return {"kind": "새로 움직임", "evidence": ev, "text": f"{name}: {why}. 아직 여러 종목 확산은 확인되지 않았습니다."}
+        if vr is not None and a5 is not None and vr >= P["quiet_value_ratio"] and abs(a5) <= P["quiet_max_move_pp"]:
+            return {"kind": "조용한 거래대금 증가", "evidence": ev,
+                    "text": f"{name}: 거래대금이 전일 같은 시각의 {vr:.2f}배지만 최근 5분 평균 등락 변화는 {a5:+.2f}%p로 가격은 조용합니다."}
+        return {"kind": "변화 없음", "evidence": ev, "text": f"{name}: 뚜렷한 변화 기준에 해당하지 않습니다."}
+
+    # ------------------------------------------------------------ 첫 화면 이야기
+    def story(self, snap: dict[str, Any]) -> dict[str, Any]:
+        """핵심 문장 1줄, 근거 2줄, 관련 테마. 모든 숫자는 snap(=상세 원자료)과 같은 값이다. 원인은 꾸며내지 않는다."""
+        from .engine.indicators import fmt_num
+
+        if snap.get("status") != "ok":
+            return {"headline": "기준 시각에 이용할 수 있는 자료가 없습니다.", "reasons": [], "themes": []}
+        b, idx, tv, sc = snap["breadth"], snap["index"], snap["trade_value"], snap["scope"]
+        where = "합성 시장" if sc["full_market"] else f"관측한 {sc['observed']}종목(전체 시장 아님)"
+        th = snap["themes"]
+        spread = [t for t in th if t["movement"]["kind"] == "상승 확산"]
+        conc = [t for t in th if t["movement"]["kind"] == "일부 종목 쏠림"]
+        new = [t for t in th if t["movement"]["kind"] == "새로 움직임"]
+        div = snap["divergence"]
+        if div["flag"] == "index_up_breadth_weak":
+            head = f"{where}에서 지수는 올랐지만 실제로 오른 종목은 {fmt_num(b['ratio'], '비율')}로 절반이 안 됩니다."
+            kind = "지수와 확산 차이"
+        elif div["flag"] == "index_down_breadth_strong":
+            head = f"{where}에서 지수는 내렸지만 오른 종목이 {fmt_num(b['ratio'], '비율')}로 절반을 넘습니다."
+            kind = "지수와 확산 차이"
+        elif spread:
+            head = f"{spread[0]['name']} 테마에서 여러 종목이 함께 오르고 있습니다."
+            kind = "테마 확산"
+        elif conc:
+            head = f"{conc[0]['name']} 테마는 {conc[0]['leader_name']} 한 종목에 거래가 몰리고 있습니다(테마 전체 확산 아님)."
+            kind = "한 종목 쏠림"
+        elif new:
+            head = f"{new[0]['name']} 테마에 새로 거래가 몰리기 시작했습니다."
+            kind = "새로 움직임"
+        else:
+            head = f"{where}은 지수 {fmt_num(idx['change_pct'], '%')}, 오른 종목 비율 {fmt_num(b['ratio'], '비율')}로 뚜렷한 테마 확산은 아직 없습니다."
+            kind = "뚜렷한 변화 없음"
+        r1 = {"text": f"지수 전일 대비 {fmt_num(idx['change_pct'], '%')}, 오른 종목 {b['up']}개·내린 종목 {b['down']}개(상승 비율 {fmt_num(b['ratio'], '비율')}, 관측 {b['observed']}종목{'' if sc['full_market'] else '·전체 시장 아님'}).",
+              "evidence": ["E-idx", "E-up", "E-down", "E-adv"]}
+        focus = (spread or conc or new or [None])[0]
+        if focus is not None:
+            r2 = {"text": focus["movement"]["text"], "evidence": [f"E-theme-{focus['theme_id']}"], "theme_id": focus["theme_id"]}
+        elif tv["ratio"] is not None:
+            r2 = {"text": f"누적 거래대금은 전일 같은 시각의 {fmt_num(tv['ratio'], '배')}입니다(종목당 한 번 합산).", "evidence": ["E-valratio"]}
+        else:
+            r2 = {"text": "전일 같은 시각 자료가 없어 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]}
+        related = [t for t in (spread + conc + new) if t is not None][:3] or th[:2]
+        return {"kind": kind, "headline": head, "reasons": [r1, r2],
+                "related_themes": [{"theme_id": t["theme_id"], "name": t["name"], "kind": t["movement"]["kind"], "state": t["state"]} for t in related],
+                "prev_compare": tv["status"], "no_cause": "외부 원인(뉴스·수급)은 추정하지 않습니다"}
+
+    def timeline(self) -> list[dict[str, Any]]:
+        """주요 변화 시간표: 테마 상태 전환, 상승 비율 50% 교차, 지수·확산 방향 차이 시작. 각 항목은 그 시각 자료로 판정."""
+        i = self.i
+        if i < 0:
+            return []
+        out = []
+        for t, hist in self.theme_states(i).items():
+            for h in hist[1:]:
+                out.append({"t": h["t"], "kind": "theme", "theme_id": t, "label": f"{self.repo.themes()[t]} {h['from']} → {h['state']}",
+                            "reason": h["reason"]})
+        prev_side = prev_div = None
+        for j in range(4, i + 1, 5):
+            r = self.breadth(j)["ratio"]
+            side = None if r is None else r >= 0.5
+            if prev_side is not None and side is not None and side != prev_side:
+                out.append({"t": minute_label(j), "kind": "breadth", "theme_id": None,
+                            "label": f"상승 비율 {'50% 이상으로' if side else '50% 아래로'}({r:.0%})", "reason": "5분 간격 판정"})
+            prev_side = side if side is not None else prev_side
+            dv = self._divergence(self.v("market_change_pct", "MARKET", j), r)["flag"]
+            if dv and dv != prev_div:
+                out.append({"t": minute_label(j), "kind": "divergence", "theme_id": None, "label": "지수와 상승 종목 비율 방향이 엇갈림",
+                            "reason": self._divergence(self.v("market_change_pct", "MARKET", j), r)["text"]})
+            prev_div = dv
+        arr = self.repo.index_day(self.ctx.date)
+        for x in out:
+            m = _m(x["t"])
+            x["avail_kst"] = kst(arr[m][1]) if arr[m] else None
+        out.sort(key=lambda x: (x["t"], x["kind"]), reverse=True)
+        return out[:20]
 
     def _avg_change_delta(self, t: str, i: int, n: int) -> float | None:
         a = self.theme_stat(t, i)["avg_change_pct"]
@@ -349,9 +492,49 @@ def theme_detail(repo: Repo, ctx: Ctx, theme_id: str, scope: str = "full") -> di
                      "rel_volume_cum": mv.v("rel_volume_cum", s, si), "value_rank": mv.v("value_rank", s, si),
                      "other_themes": [repo.themes()[x] for x in repo.themes_of(s, ctx.date, ctx.as_of) if x != theme_id]})
     rows.sort(key=lambda r: -(r["value_cum"] or 0))
+    valid = [r for r in rows if r["change_pct"] is not None]
+    # 먼저 움직인 종목: 기준 시각까지 전일 대비 +2% 이상을 가장 먼저 기록(그 시각 자료로 판정)
+    P = MOVEMENT_PARAMS
+    first = None
+    for r in rows:
+        ser = mv.e.series(node_key("change_pct", r["symbol"]))
+        lim = min(i, repo.cutoff(ctx, r["symbol"]) - 1)
+        j = next((j for j in range(lim + 1) if ser[j] is not None and ser[j] >= P["first_move_pct"]), None)
+        if j is not None and (first is None or j < first[1]):
+            first = (r, j)
+    gain = max(valid, key=lambda r: (r["change_pct"], r["symbol"]), default=None)
+    val = max(rows, key=lambda r: ((r["value_cum"] or 0), r["symbol"]), default=None)
+    roles = {
+        "first_mover": first and {"symbol": first[0]["symbol"], "name": first[0]["name"], "at": minute_label(first[1]),
+                                  "why": f"구성 종목 중 처음으로 전일 대비 +{P['first_move_pct']:g}% 이상"},
+        "top_value": val and {"symbol": val["symbol"], "name": val["name"], "value_cum": val["value_cum"], "why": "누적 거래대금 1위(상승 여부와 별개)"},
+        "top_gain": gain and {"symbol": gain["symbol"], "name": gain["name"], "change_pct": gain["change_pct"], "why": "전일 대비 상승률 1위"},
+    }
+    # 단계 경로: 실제 관측한 단계만 표시하고, 재점화·현재 단계 지속시간·주도주 교체를 함께
+    hist = stat["state_history"]
+    seen = [h["state"] for h in hist]
+    cur = hist[-1] if hist else None
+    since_m = _m(cur["t"]) if cur else None
+    stages = [{"state": st_, "observed": st_ in seen, "current": bool(cur and cur["state"] == st_),
+               "first_at": next((h["t"] for h in hist if h["state"] == st_), None)} for st_ in STATES]
+    reignite = [h for h in hist if h.get("reason") == "재점화"]
+    leaders = []
+    prev = None
+    for j in range(4, i + 1, 5):
+        ld = mv.theme_stat(theme_id, j)["leader"]
+        if ld and ld != prev:
+            leaders.append({"t": minute_label(j), "symbol": ld, "name": repo.symbols()[ld]["name"], "from": repo.symbols()[prev]["name"] if prev else None})
+            prev = ld
     series = []
     for j in range(0, i + 1, 5):
         series.append({"t": minute_label(j), "breadth": mv.v("theme_breadth", theme_id, j), "rel_strength": mv.v("theme_rel_strength", theme_id, j),
                        "value_ratio": mv.v("theme_value_ratio", theme_id, j)})
-    return {"theme": stat, "members": rows, "series": series, "params": THEME_STATE_PARAMS,
+    counts = {"total": stat["members_total"], "observed": stat["members_observed"], "valid": len(valid),
+              "note": "전체 = 그날 구성, 관측 = 관측 범위 안, 유효 = 등락률을 계산할 수 있는 종목"}
+    return {"theme": stat, "members": rows, "series": series, "params": THEME_STATE_PARAMS, "movement_params": MOVEMENT_PARAMS,
+            "roles": roles, "stages": stages, "current_state": cur and {"state": cur["state"], "since": cur["t"], "minutes": i - since_m + 1,
+                                                                        "reason": cur["reason"]},
+            "reignite": reignite, "leader_changes": leaders, "counts": counts,
+            "changes": {"vs_prev_close_pct": stat["avg_change_pct"], "recent_pp": stat["avg_change_recent"],
+                        "note": "전일 대비(평균 등락률)와 최근 1·3·5분 변화(%p)는 다른 값입니다"},
             "membership_note": "기준일에 유효하고 기준 시각까지 알려진 구성만 사용(현재 구성으로 과거를 채우지 않음)"}

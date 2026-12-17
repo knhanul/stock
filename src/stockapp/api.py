@@ -147,6 +147,20 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.settings.live_date,
                              "feed_scenarios": FEED_SCENARIOS})
 
+    @app.get("/api/meta")
+    def meta(date: str | None = None) -> dict[str, Any]:
+        """화면 표시용 이름표(테마·종목·전략)와 그 날짜의 테마 구성. 선택 요약과 테마 전환 시 선택 규칙에 쓴다."""
+        d = date if date in st.repo.days() else st.settings.live_date
+        end = day_open_ts(d) + MINUTES * 60 + 3600
+        with st.lock:
+            members = {t: st.repo.members(t, d, end) for t in st.repo.themes()}
+            strategies = [{"strategy_id": x["strategy_id"], "name": x["name"], "latest": x["latest"], "builtin": x["builtin"]}
+                          for x in lab.list_all(st.repo)]
+        return _ok(st, None, {"date": d, "themes": st.repo.themes(), "theme_members": members,
+                              "symbols": {k: {"name": v["name"], "kind": v["kind"], "market": v["market"]} for k, v in st.repo.symbols().items()},
+                              "strategies": strategies,
+                              "selection_rule": "테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제합니다. 전략·버전·기준 시각은 유지합니다."})
+
     @app.post("/api/clock")
     def clock(body: dict = Body(...)) -> dict[str, Any]:
         a = body.get("action")
@@ -246,19 +260,38 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             s = lab.get(st.repo, sid, version)
             ev = evaluate_at(st.repo, ctx, s["spec"], symbol, analysis=s["analysis"])
             themes = [{"theme_id": t_, "name": st.repo.themes()[t_]} for t_ in st.repo.themes_of(symbol, ctx.date, ctx.as_of)]
+            story_ = discovery.symbol_story(st.repo, ctx, symbol)
             return _ok(st, ctx, {"symbol": info, "themes": themes, "data_state": symbol_data_state(st.repo, ctx, symbol),
+                                 "discovery": story_, "watches": monitor.watches_for(st.repo, symbol, ctx.date),
                                  "listed": symbol in st.repo.listed_on(ctx.date),
                                  "strategy": {"strategy_id": sid, "version": s["version"], "name": s["name"], "status": s["status"],
                                               "label": s["analysis"]["label"]}, "evaluation": ev})
 
     @app.get("/api/story/{symbol}")
     def story_view(symbol: str, or_window: int = 5, hold_min: int = 10, relvol: float = 2.0, date: str | None = None, t: str | None = None,
-                   mode: str | None = None) -> dict[str, Any]:
+                   mode: str | None = None, sid: str | None = None, version: int | None = None, example: bool = False) -> dict[str, Any]:
+        """이야기 차트. sid가 있으면 그 전략·버전으로(공통 평가 엔진), 없으면 기존 ORB 예시(매개변수 호환)."""
         ctx = C(date, t, mode)
         if symbol not in st.repo.symbols():
             raise KeyError(symbol)
         with st.lock:
+            if sid:
+                g = lab.get(st.repo, sid, version)
+                return _ok(st, ctx, story.build_for(st.repo, ctx, symbol, g["spec"], strategy_id=sid, version=g["version"], name=g["name"], example=example))
             return _ok(st, ctx, story.build(st.repo, ctx, symbol, or_window=or_window, hold_min=hold_min, relvol=relvol))
+
+    @app.post("/api/story/{symbol}")
+    def story_draft(symbol: str, body: dict = Body(...)) -> dict[str, Any]:
+        """편집 초안(저장 전 spec)으로 같은 기준 시각의 이야기 차트. 저장하지 않는다."""
+        ctx = C(body.get("date"), body.get("t"), body.get("mode"))
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        spec = body.get("spec")
+        if not isinstance(spec, dict) or "root" not in spec:
+            raise HTTPException(400, "spec(root 포함) 필요")
+        with st.lock:
+            return _ok(st, ctx, story.build_for(st.repo, ctx, symbol, spec, strategy_id=body.get("sid"), version=body.get("base_version"),
+                                                name=(spec.get("name") or body.get("sid") or "편집 초안"), draft=True))
 
     # ------------------------------------------------------------ 7차 연구소
     @app.get("/api/indicators")
@@ -304,6 +337,23 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             return _ok(st, None, lab.compare(st.repo, sid, a, b))
 
+    @app.post("/api/lab/check")
+    def lab_check(body: dict = Body(...)) -> dict[str, Any]:
+        """편집 초안 검사: 자연어 요약·입력 위치별 문제·바로 바꿀 값. 저장하지 않는다."""
+        return _ok(st, None, lab.check(body.get("spec")))
+
+    @app.post("/api/lab/diff")
+    def lab_diff(body: dict = Body(...)) -> dict[str, Any]:
+        """저장 전 변경표(기준 버전 → 초안)."""
+        with st.lock:
+            base = lab.get(st.repo, body["sid"], int(body["base_version"]))
+        return _ok(st, None, {"base_version": base["version"], "rows": lab.spec_diff(base["spec"], body["spec"])})
+
+    @app.get("/api/lab/guide")
+    def lab_guide(sid: str, version: int | None = None) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.guide(st.repo, sid, version))
+
     @app.post("/api/analyze")
     def analyze_spec(body: dict = Body(...)) -> dict[str, Any]:
         return _ok(st, None, analyze(body["spec"]))
@@ -327,19 +377,43 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def watch_add(body: dict = Body(...)) -> dict[str, Any]:
         with st.lock:
             ver = int(body.get("version") or lab.latest_version(st.repo, body["sid"]))
-            return _ok(st, None, monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date))
+            r = monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date)
+            s_ = lab.get(st.repo, body["sid"], ver)
+            return _ok(st, None, r | {"symbol": body["symbol"], "strategy_id": body["sid"], "version": ver, "strategy_name": s_["name"],
+                                      "date": body.get("date") or st.settings.live_date})
 
     @app.delete("/api/watch/{wid}")
     def watch_del(wid: int) -> dict[str, Any]:
         with st.lock:
             monitor.remove_watch(st.repo, wid)
-        return {"ok": True}
+        return {"ok": True, "undo": f"/api/watch/{wid}/restore"}
+
+    @app.post("/api/watch/{wid}/restore")
+    def watch_restore(wid: int) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, monitor.restore_watch(st.repo, wid))
+
+    @app.get("/api/bars/{symbol}")
+    def bars(symbol: str, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """기준 시각까지 이용 가능한 분봉(미래 봉 없음). 관찰 상세의 작은 차트용."""
+        ctx = C(date, t, mode)
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        with st.lock:
+            k = st.repo.cutoff(ctx, symbol)
+            b = st.repo.day(ctx.date).get(symbol)
+            rows = [] if b is None else [{"i": i, "t": f"{9 + i // 60:02d}:{i % 60:02d}", "c": b.c[i], "v": b.v[i]} for i in range(k) if b.c[i] is not None]
+        return _ok(st, ctx, {"symbol": symbol, "bars": rows})
 
     @app.get("/api/alerts")
-    def alerts(date: str | None = None) -> dict[str, Any]:
+    def alerts(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """알림 이력. 관찰 목록과 같은 맥락(날짜·기준 시각)을 쓴다. 기준 시각 이후 알림은 보이지 않는다."""
+        if date and not mode:
+            mode = "fixed"
+        ctx = C(date, t, mode)
         with st.lock:
-            return _ok(st, None, {"alerts": monitor.alert_log(st.repo, date or st.settings.live_date),
-                                  "delivery": "로컬 이력만(실제 발송 차단)"})
+            return _ok(st, ctx, {"date": ctx.date, "alerts": monitor.alert_log(st.repo, ctx.date, upto_ts=ctx.as_of),
+                                 "delivery": "로컬 이력만(실제 발송 차단)"})
 
     # ------------------------------------------------------------ 8차 실험
     def _cost_fill(body: dict) -> tuple[experiment.CostModel, experiment.FillModel]:
@@ -361,8 +435,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         import json as _j
 
         rows = st.db.query("SELECT exp_id, created_at, params, result_hash FROM experiments ORDER BY exp_id DESC LIMIT 50")
-        return _ok(st, None, [{"exp_id": r["exp_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
-                              for r in rows])
+        return _ok(st, None, [{"exp_id": r["exp_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"],
+                               "calc": experiment.calc_status(_j.loads(r["params"]))} for r in rows])
 
     @app.get("/api/experiments/{exp_id}")
     def exp_get(exp_id: int) -> dict[str, Any]:
@@ -371,7 +445,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         r = st.db.one("SELECT result FROM experiments WHERE exp_id=?", (exp_id,))
         if not r:
             raise KeyError(exp_id)
-        return _ok(st, None, _j.loads(r["result"]) | {"exp_id": exp_id})
+        res = _j.loads(r["result"])
+        if res.get("status") == "완료" and "report" not in res:  # 이전 기록: 표시용 보고를 다시 만든다(거래·해시는 그대로)
+            res["report"] = experiment.report(res["trades"], capital=res["params"].get("capital", 10_000_000), allocation=experiment.allocation_rule(res["trades"]))
+        return _ok(st, None, res | {"exp_id": exp_id, "calc": experiment.calc_status(res.get("params"))})
 
     # ------------------------------------------------------------ 9차 재생
     @app.get("/api/replay/frame")
@@ -381,9 +458,25 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             return _ok(st, ctx, replay.frame(st.repo, date, ctx.as_of, strategy_id=sid, version=version, scope=ctx.scope))
 
     @app.get("/api/replay/events")
-    def replay_events(date: str, sid: str | None = None, version: int | None = None) -> dict[str, Any]:
+    def replay_events(date: str, t: str = "09:00", sid: str | None = None, version: int | None = None,
+                      reveal: str = "training") -> dict[str, Any]:
+        """기본(모의훈련): 기준 시각까지 알 수 있었던 사건만. reveal=review(전체 복기)는 명시적으로 요청할 때만 미래 사건을 표시한다."""
+        if reveal not in ("training", "review"):
+            raise HTTPException(400, "reveal: training|review")
+        ctx = C(date, t, "replay")
         with st.lock:
-            return _ok(st, None, replay.events(st.repo, date, strategy_id=sid, version=version))
+            ev = replay.events(st.repo, date, ctx.as_of, strategy_id=sid, version=version, reveal=reveal)
+            ver = lab.get(st.repo, sid, version)["version"] if sid else None
+        return _ok(st, ctx, {"events": ev, "reveal": reveal, "strategy_id": sid, "version": ver,
+                             "reveal_label": "전체 복기(미래 사건 포함·별도 표시)" if reveal == "review" else "모의훈련(기준 시각까지)"})
+
+    @app.get("/api/replay/step")
+    def replay_step(date: str, t: str, dir: str = "next", unit: str = "bar", reveal: str = "training", sid: str | None = None,
+                    version: int | None = None) -> dict[str, Any]:
+        """미래 자료를 보지 않고 한 단계 이동한 기준 시각을 돌려준다(다음 봉 = 도착 예정 시각, 이전 = 실제 이용 가능 시각)."""
+        ctx = C(date, t, "replay")
+        with st.lock:
+            return _ok(st, ctx, replay.step(st.repo, date, ctx.as_of, direction=dir, unit=unit, reveal=reveal, strategy_id=sid, version=version))
 
     @app.post("/api/replay/record")
     def replay_record(body: dict = Body(...)) -> dict[str, Any]:
@@ -417,8 +510,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         import json as _j
 
         rows = st.db.query("SELECT run_id, created_at, params, result_hash FROM batch_runs ORDER BY run_id DESC LIMIT 50")
-        return _ok(st, None, [{"run_id": r["run_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
-                              for r in rows])
+        return _ok(st, None, [{"run_id": r["run_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"],
+                               "calc": experiment.calc_status(_j.loads(r["params"]))} for r in rows])
 
     @app.get("/api/batch/{run_id}")
     def batch_get(run_id: int) -> dict[str, Any]:
@@ -427,7 +520,33 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (run_id,))
         if not r:
             raise KeyError(run_id)
-        return _ok(st, None, _j.loads(r["result"]) | {"run_id": run_id})
+        return _ok(st, None, _batch_loaded(run_id, _j.loads(r["result"])))
+
+    def _batch_loaded(run_id: int, res: dict) -> dict:
+        if res.get("status") == "완료" and "period_reports" not in res:  # 이전 기록 보강(거래·해시 불변)
+            cap = res["params"].get("capital", 10_000_000)
+            res["report"] = experiment.report(res["trades"], capital=cap, allocation=experiment.allocation_rule([], multi_symbol=True))
+            res["period_reports"] = {p: experiment.report([t for t in res["trades"] if t["period"] == p], capital=cap,
+                                                          allocation=experiment.allocation_rule([], multi_symbol=True)) for p in ("개발", "검증")}
+            res["cases"] = batch._cases(res["trades"])
+        return res | {"run_id": run_id, "calc": experiment.calc_status(res.get("params"))}
+
+    @app.post("/api/batch/compare")
+    def batch_compare(body: dict = Body(...)) -> dict[str, Any]:
+        """저장된 두 일괄 검증 비교: 기준 차이(기간·분리일·대상·비용 등)를 먼저, 같은 전략이면 조건 차이, 개발·검증 구간 분리."""
+        import json as _j
+
+        out = []
+        for k in ("run_a", "run_b"):
+            r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (int(body[k]),))
+            if not r:
+                raise KeyError(body[k])
+            out.append(_batch_loaded(int(body[k]), _j.loads(r["result"])))
+        a, b = out
+        with st.lock:
+            sa = lab.get(st.repo, a["params"]["strategy_id"], a["params"]["version"])["spec"]
+            sb = lab.get(st.repo, b["params"]["strategy_id"], b["params"]["version"])["spec"]
+        return _ok(st, None, batch.compare_runs(a, b, sa, sb))
 
     # ------------------------------------------------------------ 11차 AI(기본 꺼짐)
     @app.get("/api/ai/market")

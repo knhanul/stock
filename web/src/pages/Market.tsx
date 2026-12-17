@@ -1,103 +1,179 @@
 import { useState } from "react";
 import { fmt, signClass } from "../api";
-import { useSel } from "../ctx";
-import { useTimed } from "../hooks";
-import { Card, Empty, ErrorBox, Loading, Pill, Stat, Table } from "../ui";
+import { themeSwitch, useSel } from "../ctx";
+import { useMeta, useTimed } from "../hooks";
+import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Stat, Table } from "../ui";
 
 const KIND: Record<string, string> = { etf: "ETF", preferred: "우선주", spac: "스팩", unclassified: "미분류", stock: "보통주" };
+const MOVE_ORDER = ["상승 확산", "일부 종목 쏠림", "새로 움직임", "조용한 거래대금 증가", "약화"];
+const MOVE_PILL: Record<string, string> = { "상승 확산": "확산", "일부 종목 쏠림": "재진입", "새로 움직임": "움직임 감지", "조용한 거래대금 증가": "관찰", 약화: "약화", "관측 부족": "데이터 부족" };
+const SORTS: [string, string, (r: any) => number][] = [
+  ["share", "거래대금 점유", (r) => -(r.share ?? -1)],
+  ["share_chg", "점유 10분 변화", (r) => -(r.share_change_10m_pp ?? -999)],
+  ["breadth", "상승 종목 비율", (r) => -(r.breadth ?? -1)],
+  ["avg", "평균 등락", (r) => -(r.avg_change_pct ?? -999)],
+];
 
 export function Market() {
-  const { go } = useSel();
+  const { sel, set, go } = useSel();
+  const meta = useMeta().data;
   const q = useTimed<any>("/api/market");
   const aiq = useTimed<any>("/api/ai/market");
   const [ev, setEv] = useState<string | null>(null);
+  const [sortK, setSortK] = useState("share");
   const m = q.data;
-  if (q.error) return <ErrorBox error={q.error} what="시장 요약" />;
+  const openTheme = (tid: string) => go("/theme", themeSwitch(sel, tid, meta?.theme_members), { from: "오늘의 시장" });
+  if (q.error) return <ErrorBox error={q.error} what="시장 요약" onRetry={q.reload} />;
   if (!m) return <Loading />;
+  const ctx = q.env?.context;
   if (m.status !== "ok") {
     return (
-      <Card title="시장 요약">
-        <Empty>
-          {m.status} — {m.reason || "기준 시각에 이용 가능한 자료가 없습니다."} <br />
-          <span className="small">자료가 없을 때는 값을 0으로 채우지 않고 비워 둡니다.</span>
+      <Card title="오늘의 시장">
+        <Empty action={sel.mode !== "live" && <button className="ghost" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로</button>}>
+          {m.status} — 기준 시각({ctx?.as_of_kst?.slice(11)})에 이용할 수 있는 분봉이 없습니다. 값을 0으로 채우지 않고 비워 둡니다.
         </Empty>
       </Card>
     );
   }
+  const st = m.story;
   const evd = ev ? m.evidence[ev] : null;
+  const chip = (e: string) => (
+    <button key={e} className={`evchip ${ev === e ? "on" : ""}`} onClick={() => setEv(ev === e ? null : e)} aria-pressed={ev === e} title="근거 숫자 보기">{e}</button>
+  );
+  const groups = MOVE_ORDER.map((k) => [k, m.themes.filter((t: any) => t.movement?.kind === k)] as [string, any[]]).filter(([, a]) => a.length);
+  const thin = m.themes.filter((t: any) => t.movement?.kind === "관측 부족");
+  const sorter = SORTS.find((s) => s[0] === sortK)![2];
+  const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
   return (
     <div className="grid g-main">
       <div className="col">
-        <Card title="지금 시장" sub={`${m.scope.label} · 근거 숫자는 문장 옆 표시를 누르면 볼 수 있습니다`}>
+        <StaleBar on={q.stale} />
+        <Card className="hero" title={<span className="muted small">지금 무엇이 달라졌나 · {st.kind}</span>}>
+          <p className="lede">{st.headline}</p>
+          <ul className="why">
+            {st.reasons.map((r: any, i: number) => <li key={i}>{r.text} {r.evidence.map(chip)}</li>)}
+          </ul>
+          {evd && <Evidence e={evd} />}
+          <div className="meta-line">
+            기준 {ctx?.as_of_kst} · 자료 {m.evidence["E-idx"]?.data_until}분봉까지 · {m.scope.label} · 전일 동시간 비교: {st.prev_compare} · {st.no_cause}
+          </div>
+          <div className="actions">
+            {st.related_themes.map((t: any, i: number) => (
+              <button key={t.theme_id} className={i === 0 ? "primary" : "ghost"} onClick={() => openTheme(t.theme_id)}>
+                {t.name} 테마 보기 <span className="xs">({t.kind})</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        <Card title="시장 숫자" sub="지수 상승과 실제 상승 종목 비율(확산)은 다를 수 있어 나눠 봅니다">
           <div className="stats">
             <Stat label="지수 등락률(전일 대비)" value={fmt.pct(m.index.change_pct)} cls={signClass(m.index.change_pct)}
               sub={`최근 1·3·5분 ${fmt.pct(m.index.change_recent["1"])} · ${fmt.pct(m.index.change_recent["3"])} · ${fmt.pct(m.index.change_recent["5"])}`} />
-            <Stat label="오른 종목 / 내린 종목" value={<><span className="up">{m.breadth.up}</span> / <span className="down">{m.breadth.down}</span></>}
-              sub={`상승 비율 ${fmt.ratio(m.breadth.ratio)} · 5분 변화 ${m.breadth.ratio_change_pp["5"] ?? "—"}%p`} />
+            <Stat label="상승 종목 비율" value={fmt.ratio(m.breadth.ratio)} sub={<>오른 <span className="up">{m.breadth.up}</span> · 내린 <span className="down">{m.breadth.down}</span> · 관측 {m.breadth.observed} · 5분 변화 {m.breadth.ratio_change_pp["5"] ?? "—"}%p</>} />
             <Stat label="누적 거래대금" value={fmt.big(m.trade_value.cum)}
-              sub={m.trade_value.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)}` : `전일 비교: ${m.trade_value.status}`} />
-            <Stat label="1분 변동성" value={m.volatility_1m_pct === null ? "—" : `${m.volatility_1m_pct.toFixed(3)}%`} sub="지수 1분 변화의 표준편차" />
+              sub={m.trade_value.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)} · 종목당 1회 합산` : `전일 비교: ${m.trade_value.status}`} />
+            <Stat label="1분 변동성" value={m.volatility_1m_pct === null ? "—" : `${m.volatility_1m_pct.toFixed(3)}%`} sub="지수 1분 변화의 표준편차(최근 30분)" />
           </div>
-          {m.divergence.flag && <div className="note warn-text">⚠ {m.divergence.text}</div>}
+          {m.divergence.flag && <div className="note warn-text">◆ {m.divergence.text}</div>}
         </Card>
 
-        <Card title="시장 해설" sub="모든 숫자는 아래 근거와 같은 값입니다. 원인을 단정하지 않습니다."
-          right={<span className="muted small">{aiq.data?.ai_status || "기본 해설"}</span>}>
-          <ol className="sentences">
-            {m.commentary.map((s: any) => (
-              <li key={s.id}>
-                {s.text}{" "}
-                {s.evidence.map((e: string) => (
-                  <button key={e} className={`evchip ${ev === e ? "on" : ""}`} onClick={() => setEv(ev === e ? null : e)} title="근거 보기">{e}</button>
+        <Card title="테마 움직임" sub={`기존 지표·이력으로만 분류합니다(${m.movement_params.version}). 기준은 오른쪽 '판정 기준'에 있습니다.`}>
+          {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}
+          <div className="moves">
+            {groups.map(([k, arr]) => (
+              <div key={k} className="move">
+                <div className="move-h"><Pill s={MOVE_PILL[k]} /> <b>{k}</b></div>
+                {arr.map((t: any) => (
+                  <div key={t.theme_id} className="move-row">
+                    <span className="small">{t.movement.text}</span>
+                    <button className="ghost small-btn" onClick={() => openTheme(t.theme_id)}>{t.name} 보기</button>
+                  </div>
                 ))}
-              </li>
+              </div>
             ))}
-          </ol>
-          {evd && (
-            <div className="evidence" role="note">
-              <b>{evd.label}</b>: {typeof evd.value === "number" ? fmt.num(evd.value, 3) : String(evd.value)}{evd.unit && ` (${evd.unit})`} · 기준 {evd.basis} · 시각 {evd.as_of_kst}
-              {evd.data_until && ` · 자료 ${evd.data_until}분봉까지`}
-            </div>
-          )}
-          {aiq.data && <div className="muted small">AI 해설: {aiq.data.source} {aiq.data.ai_status ? `· ${aiq.data.ai_status}` : ""}</div>}
+          </div>
+          {thin.length > 0 && <div className="small muted">관측 부족: {thin.map((t: any) => `${t.name}(${t.coverage_label})`).join(", ")} — 판단을 보류합니다.</div>}
         </Card>
 
-        <Card title="테마 흐름" sub="행을 누르면 테마 화면으로 이동하고 선택이 유지됩니다">
-          <Table rowKey={(r) => r.theme_id} onRow={(r) => go("/theme", { theme: r.theme_id })}
+        <Card title="주요 변화 시간표" sub="항목을 누르면 그 시각(자료 도착 시각)으로 고정해 당시 화면을 봅니다. 상단 '현재 시점으로 돌아가기'로 복귀합니다.">
+          {m.timeline.length === 0 ? <Empty>아직 기록된 변화가 없습니다.</Empty> : (
+            <ol className="tl">
+              {m.timeline.map((x: any, i: number) => (
+                <li key={i}>
+                  <button className="link" onClick={() => {
+                    const patch: any = { mode: "fixed", date: ctx?.date, t: x.avail_kst?.slice(11) || x.t };
+                    if (x.theme_id) Object.assign(patch, themeSwitch(sel, x.theme_id, meta?.theme_members));
+                    set(patch);
+                  }}>
+                    <b>{x.t}</b> {x.label}
+                  </button> <span className="muted xs">{x.reason}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card title="테마 순위" sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
+          right={<label className="small">정렬 <select value={sortK} onChange={(e) => setSortK(e.target.value)} aria-label="테마 정렬">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}>
+          <Table caption="테마 순위" rowKey={(r) => r.theme_id} selected={sel.theme} onRow={(r) => openTheme(r.theme_id)} rowLabel={(r) => `${r.name} 테마 열기`}
             cols={[
-              { k: "rank", h: "순위", r: (r) => <>{r.rank}{r.rank_change ? <span className={r.rank_change > 0 ? "up small" : "down small"}> {r.rank_change > 0 ? "▲" : "▼"}{Math.abs(r.rank_change)}</span> : null}</> },
-              { k: "name", h: "테마", r: (r) => <b>{r.name}</b> },
+              { k: "name", h: "테마", r: (r) => <>{r.rank}. {r.name}{r.rank_change ? <span className={r.rank_change > 0 ? "up xs" : "down xs"}> {r.rank_change > 0 ? "▲" : "▼"}{Math.abs(r.rank_change)}</span> : null}</> },
               { k: "state", h: "상태", r: (r) => <Pill s={r.state} /> },
-              { k: "share", h: "거래대금 점유", num: true, r: (r) => <>{fmt.ratio(r.share)} <span className="muted small">{r.share_change_10m_pp > 0 ? "+" : ""}{r.share_change_10m_pp}%p</span></> },
+              { k: "mv", h: "움직임", r: (r) => <span className="small">{r.movement?.kind}</span> },
+              { k: "share", h: "거래대금 점유", num: true, r: (r) => <>{fmt.ratio(r.share)} <span className="muted xs">{r.share_change_10m_pp > 0 ? "+" : ""}{r.share_change_10m_pp ?? "—"}%p</span></> },
               { k: "breadth", h: "상승 종목", num: true, r: (r) => `${r.up}/${r.members_observed}` },
               { k: "avg", h: "평균 등락", num: true, r: (r) => <span className={signClass(r.avg_change_pct)}>{fmt.pct(r.avg_change_pct)}</span> },
-              { k: "rs", h: "시장 대비", num: true, r: (r) => <span className={signClass(r.rel_strength_pp)}>{r.rel_strength_pp > 0 ? "+" : ""}{r.rel_strength_pp?.toFixed(2)}%p</span> },
+              { k: "rs", h: "시장 대비", num: true, r: (r) => r.rel_strength_pp === null ? "—" : <span className={signClass(r.rel_strength_pp)}>{r.rel_strength_pp > 0 ? "+" : ""}{r.rel_strength_pp?.toFixed(2)}%p</span> },
               { k: "vr", h: "전일 동시간", num: true, r: (r) => fmt.x(r.value_ratio_prev_day) },
               { k: "leader", h: "대장주", r: (r) => <>{r.leader_name}{r.leader_changed && <span className="pill pill-warn">교체</span>}</> },
               { k: "conc", h: "쏠림", r: (r) => (r.single_stock_concentration ? <span className="warn-text small">한 종목 {fmt.ratio(r.concentration_10m)}</span> : <span className="muted small">{fmt.ratio(r.concentration_10m)}</span>) },
               { k: "cov", h: "관측", r: (r) => <span className="muted small">{r.coverage_label}</span> },
             ]}
-            rows={m.themes} />
+            rows={rows} />
+        </Card>
+
+        <Card title="시장 해설(근거 상세)" sub="모든 숫자는 근거 표시와 같은 값입니다. 원인을 단정하지 않습니다."
+          right={<span className="muted small">{aiq.data?.ai_status || "기본 해설"}</span>}>
+          <ol className="sentences">
+            {m.commentary.map((s: any) => <li key={s.id}>{s.text} {s.evidence.map(chip)}</li>)}
+          </ol>
+          {evd && <Evidence e={evd} />}
+          <div className="small muted">거래대금 중복 방지: 시장 합계 {fmt.big(m.value_dedup.market_total)} · 테마 합 {fmt.big(m.value_dedup.theme_sum)} — {m.value_dedup.note}</div>
         </Card>
       </div>
       <div className="col side">
         <Card title="별도 표시 종목" sub="ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다">
-          <Table cols={[
+          <Table caption="별도 표시 종목" cols={[
             { k: "name", h: "이름" },
             { k: "kind", h: "유형", r: (r) => KIND[r.kind] || r.kind },
             { k: "c", h: "등락", num: true, r: (r) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
           ]} rows={m.others} />
         </Card>
-        <Card title="테마 상태 기준" sub="실험용 기준(설명용 수치)">
+        <Card title="판정 기준" sub={m.movement_params.note}>
+          <h4>움직임 유형({m.movement_params.version})</h4>
+          <ul className="small plain">
+            {Object.entries(m.movement_params.formulas).map(([k, v]) => <li key={k}><b>{k}</b>: {String(v)}</li>)}
+          </ul>
+          <h4>테마 상태</h4>
           <ul className="small plain">
             <li><b>움직임 감지</b>: 거래대금이 전일 동시간 1.5배 이상이거나 점유율이 늘어남</li>
             <li><b>확산</b>: 구성 종목 60% 이상 상승, 2% 이상 오른 종목 3개 이상, 한 종목 쏠림 60% 이하</li>
-            <li><b>주도</b>: 확산이 3번 연속 유지</li>
+            <li><b>주도</b>: 확산 중 점유율 증가 1위 3번 연속</li>
             <li><b>약화·소멸</b>: 상승 비율·거래대금이 기준 아래로</li>
             <li>한 종목만 급등하면 <b>확산</b>이 아닙니다</li>
           </ul>
         </Card>
       </div>
+    </div>
+  );
+}
+
+function Evidence({ e }: { e: any }) {
+  return (
+    <div className="evidence" role="note">
+      <b>{e.label}</b>: {typeof e.value === "number" ? fmt.num(e.value, 4) : String(e.value)}{e.unit && ` (${e.unit})`} · 기준 {e.basis} · 시각 {e.as_of_kst}
+      {e.data_until && ` · 자료 ${e.data_until}분봉까지`}
     </div>
   );
 }

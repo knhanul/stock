@@ -10,13 +10,15 @@ import { Story } from "./pages/Story";
 import { Symbol } from "./pages/Symbol";
 import { Theme } from "./pages/Theme";
 import { Watch } from "./pages/Watch";
-import { TopBar } from "./TopBar";
+import { SectionTabs, TopBar } from "./TopBar";
 
 export function App() {
   return (
     <SelProvider>
+      <a className="skip" href="#main">본문으로 건너뛰기</a>
       <TopBar />
-      <main className="page">
+      <main className="page" id="main" tabIndex={-1}>
+        <SectionTabs />
         <Routes>
           <Route path="/" element={<Market />} />
           <Route path="/theme" element={<Theme />} />
@@ -31,7 +33,7 @@ export function App() {
           <Route path="*" element={<div className="empty">없는 화면입니다</div>} />
         </Routes>
       </main>
-      <footer className="foot">합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.</footer>
+      <footer className="foot"><span className="badge-syn">합성 자료</span> 합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.</footer>
     </SelProvider>
   );
 }

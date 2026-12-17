@@ -29,46 +29,127 @@ def frame(repo: Repo, date: str, as_of: int, *, strategy_id: str | None = None, 
     snap = mv.snapshot()
     disc = discover(repo, ctx, Filters())
     sig = []
+    strat = None
     if strategy_id:
         s = lab.get(repo, strategy_id, version)
+        strat = {"strategy_id": strategy_id, "version": s["version"], "name": s["name"]}
         for c in disc["candidates"][:8]:
             r = evaluate_at(repo, ctx, s["spec"], c["symbol"], analysis=s["analysis"])
             sig.append({"symbol": c["symbol"], "name": c["name"], "status": r["status"], "progress": r.get("progress"), "reason": r.get("reason")})
-    gaps = [g | {"from": minute_label(g["start_m"]), "to": minute_label(g["end_m"])} for g in repo.gaps(date) if day_open_ts(date) + 60 * g["start_m"] <= as_of]
-    return {"date": date, "as_of_kst": kst(as_of), "feed": repo.feed_status(ctx), "market": snap,
-            "candidates": disc["candidates"], "history": disc["history"], "signals": sig, "gaps": gaps,
+    gaps = [g | {"from": minute_label(g["start_m"]), "to": minute_label(g["end_m"]) if _gap_known_end(repo, date, g, as_of) else "진행 중"}
+            for g in repo.gaps(date) if _bar_due_ts(repo, date, g["start_m"]) <= as_of]
+    k = repo.market_cutoff(ctx)
+    return {"date": date, "as_of": as_of, "as_of_kst": kst(as_of), "feed": repo.feed_status(ctx), "market": snap,
+            "candidates": disc["candidates"], "history": disc["history"], "signals": sig, "gaps": gaps, "strategy": strat,
+            "bars_available": k, "last_bar": minute_label(k - 1) if k else None,
             "listed": len(repo.listed_on(date)), "note": "재생: 이 시각까지 이용 가능했던 자료만 사용(이후 자료·이후 구성 변경 제외)"}
 
 
-def events(repo: Repo, date: str, upto_ts: int | None = None, *, strategy_id: str | None = None, version: int | None = None) -> list[dict[str, Any]]:
-    """다음 사건 이동용 사건 목록: 테마 상태 전환, 후보 편입·탈락·재진입, 신호, 수신 공백."""
-    end = upto_ts or (day_open_ts(date) + MINUTES * 60 + 60)
+def _bar_due_ts(repo: Repo, date: str, m: int) -> int:
+    """m분 봉이 정상이라면 도착했을 시각(설정된 봉 지연 기준). 미래 자료가 아니라 일정이다."""
+    return day_open_ts(date) + 60 * (m + 1) + repo.bar_latency_s
+
+
+def _gap_known_end(repo: Repo, date: str, g: dict, as_of: int) -> bool:
+    return _bar_due_ts(repo, date, g["end_m"] + 1) <= as_of
+
+
+def _avail_of(repo: Repo, date: str, symbol: str | None, m: int) -> int:
+    """m분 봉의 실제 최초 이용 가능 시각. 종목이 없으면 지수 분봉 기준."""
+    if symbol:
+        b = repo.day(date).get(symbol)
+        if b is not None and b.avail[m] is not None:
+            return b.avail[m]
+    arr = repo.index_day(date)
+    if arr[m] is not None:
+        return arr[m][1]
+    return _bar_due_ts(repo, date, m)
+
+
+def _m_of(label: str) -> int:
+    h, mm = map(int, label.split(":")[:2])
+    return (h - 9) * 60 + mm
+
+
+def events(repo: Repo, date: str, upto_ts: int | None = None, *, strategy_id: str | None = None, version: int | None = None,
+           reveal: str = "training") -> list[dict[str, Any]]:
+    """사건 목록: 테마 상태 전환, 후보 편입·탈락·재진입, 신호, 수신 공백. ts = 그 사건을 판단할 자료가 처음 이용 가능해진 시각.
+
+    reveal='training'(기본, 모의훈련): 기준 시각(upto_ts)까지 알 수 있었던 사건만 돌려준다. 미래 사건의 제목·건수·시각은 없다.
+    reveal='review'(전체 복기): 하루 전체 사건을 계산하고 기준 시각 이후 사건에 future=True를 붙인다(명시적 전환에서만).
+    """
+    close = day_open_ts(date) + MINUTES * 60 + 60 + repo.bar_latency_s
+    as_of = upto_ts if upto_ts is not None else close
+    end = close if reveal == "review" else as_of
     ctx = ctx_at(repo, date, end)
     out = []
     mv = MarketView(repo, ctx)
     for t, hist in mv.theme_states(mv.i).items():
         for h in hist[1:]:
-            out.append({"t": h["t"], "kind": "theme", "label": f"{repo.themes()[t]}: {h['from']} → {h['state']}"})
-    for e in discover(repo, ctx, Filters())["history"]:
-        out.append({"t": e["t"], "kind": "candidate", "label": f"{e['name']} {e['action']}"})
+            out.append({"t": h["t"], "kind": "theme", "label": f"{repo.themes()[t]}: {h['from']} → {h['state']}", "symbol": None})
+    disc_hist = discover(repo, ctx, Filters())["history"]
+    for e in disc_hist:
+        out.append({"t": e["t"], "kind": "candidate", "label": f"{e['name']} {e['action']}", "symbol": e.get("symbol")})
     for g in repo.gaps(date):
-        out.append({"t": minute_label(g["start_m"]), "kind": "gap", "label": f"{repo.symbols()[g['symbol']]['name'] if g['symbol'] else '전체'} {g['note']}"})
+        out.append({"t": minute_label(g["start_m"]), "kind": "gap", "symbol": None, "due": True,
+                    "label": f"{repo.symbols()[g['symbol']]['name'] if g['symbol'] else '전체'} {g['note']}"})
     if strategy_id:
         from .engine.evaluate import signals
         s = lab.get(repo, strategy_id, version)
         if s["runnable"]:
-            for sym in sorted({e["symbol"] for e in discover(repo, ctx, Filters())["history"]}):
-                for i in signals(repo, s["spec"], sym, date):
-                    out.append({"t": minute_label(i), "kind": "signal", "label": f"{repo.symbols()[sym]['name']} 신호({s['name']})"})
-    out.sort(key=lambda x: (x["t"], x["kind"], x["label"]))
+            k = repo.market_cutoff(ctx)
+            for sym in sorted({e["symbol"] for e in disc_hist}):
+                for i in signals(repo, s["spec"], sym, date, upto=k):
+                    out.append({"t": minute_label(i), "kind": "signal", "label": f"{repo.symbols()[sym]['name']} 신호({s['name']} v{s['version']})",
+                                "symbol": sym, "strategy_id": strategy_id, "version": s["version"]})
     for x in out:
-        h, m = map(int, x["t"].split(":"))
-        x["ts"] = day_open_ts(date) + ((h - 9) * 60 + m + 1) * 60 + repo.bar_latency_s  # 그 분봉을 이용할 수 있게 된 시각
+        m = _m_of(x["t"])
+        x["ts"] = _bar_due_ts(repo, date, m) if x.pop("due", False) else _avail_of(repo, date, x.get("symbol"), m)
+        x["avail_kst"] = kst(x["ts"])
+        x["future"] = x["ts"] > as_of
+    out = [x for x in out if reveal == "review" or not x["future"]]
+    out.sort(key=lambda x: (x["ts"], x["kind"], x["label"]))
     return out
 
 
+def step(repo: Repo, date: str, as_of: int, *, direction: str = "next", unit: str = "bar", reveal: str = "training",
+         strategy_id: str | None = None, version: int | None = None) -> dict[str, Any]:
+    """미래를 조회하지 않고 한 단계 이동한다.
+
+    - 다음 봉: 다음 분봉이 정상 도착할 예정 시각(봉 마감 + 설정 지연). 자료 내용은 보지 않는다.
+    - 이전 봉: 직전 봉의 실제 이용 가능 시각으로 되돌아간다(과거 자료라 허용).
+    - 이전 사건: 기준 시각 이전 사건의 실제 이용 가능 시각.
+    - 다음 사건: 전체 복기(reveal='review')에서만. 모의훈련에서는 다음 사건 시각 자체가 미래 정보라 제공하지 않는다.
+    """
+    ctx = ctx_at(repo, date, as_of)
+    k = repo.market_cutoff(ctx)
+    if unit == "bar":
+        if direction == "next":
+            if k >= MINUTES:
+                return {"ok": False, "reason": "장 마감: 더 갈 봉이 없음", "ts": as_of}
+            ts = _bar_due_ts(repo, date, k)
+            return {"ok": True, "ts": ts, "t": kst(ts)[11:], "basis": f"{minute_label(k)} 봉 도착 예정 시각(봉 마감 + {repo.bar_latency_s}초, 설정값)"}
+        if k <= 1:
+            return {"ok": False, "reason": "장 시작 전으로는 갈 수 없음", "ts": as_of}
+        ts = _avail_of(repo, date, None, k - 2)
+        return {"ok": True, "ts": ts, "t": kst(ts)[11:], "basis": f"{minute_label(k - 2)} 봉 실제 이용 가능 시각"}
+    if direction == "prev":
+        ev = [e for e in events(repo, date, as_of, strategy_id=strategy_id, version=version) if e["ts"] < as_of]
+        if not ev:
+            return {"ok": False, "reason": "이전 사건 없음", "ts": as_of}
+        e = ev[-1]
+        return {"ok": True, "ts": e["ts"], "t": kst(e["ts"])[11:], "basis": f"이전 사건: {e['label']}"}
+    if reveal != "review":
+        return {"ok": False, "reason": "모의훈련에서는 다음 사건을 미리 알 수 없습니다. '다음 봉'으로 한 단계씩 전진하거나 전체 복기로 전환하세요.", "ts": as_of}
+    ev = [e for e in events(repo, date, as_of, strategy_id=strategy_id, version=version, reveal="review") if e["ts"] > as_of]
+    if not ev:
+        return {"ok": False, "reason": "이후 사건 없음", "ts": as_of}
+    e = ev[0]
+    return {"ok": True, "ts": e["ts"], "t": kst(e["ts"])[11:], "basis": f"다음 사건(전체 복기): {e['label']}", "revealed": True}
+
+
 def next_event(repo: Repo, date: str, after_ts: int, **kw) -> dict[str, Any] | None:
-    return next((e for e in events(repo, date, **kw) if e["ts"] > after_ts), None)
+    return next((e for e in events(repo, date, reveal="review", **kw) if e["ts"] > after_ts), None)
 
 
 class TruncatedRepo(Repo):

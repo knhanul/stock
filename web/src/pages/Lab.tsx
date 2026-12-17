@@ -1,166 +1,112 @@
+// 기법 연구소: 기법 안내(목적·필요 자료·성립/무효 예시·차트로 배우기) → 편집(기본·고급·전문가, 하나의 초안) →
+// 실시간 요약·문제 위치·같은 시점 차트 미리보기 → 변경표 확인 후 저장(기본 전략은 복사, 사용자 전략은 새 버전 또는 복사) → 실험·일괄 검증·관찰.
+// 초안은 차트와 공유하며 화면 이동·새로고침·동시 편집 충돌에도 보존된다.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import { StoryChart } from "../Chart";
 import { useSel } from "../ctx";
-import { useApi } from "../hooks";
-import { AnalysisBox, Card, ErrorBox, Loading, Pill, Table } from "../ui";
+import { clearDraft, loadDraft, saveDraft } from "../draft";
+import { useApi, useViewState } from "../hooks";
+import { AnalysisBox, Card, Empty, ErrorBox, Loading, Pill, Table } from "../ui";
+import { BasicEditor, JsonEditor, NodeEditor, TEMPLATES, type Issue, type IssueMap } from "./LabEditors";
 
 const SHORT: Record<string, string> = { valid: "실행 가능", data_missing: "자료 없음", conflict: "논리 충돌", unsupported: "미지원", invalid: "형식 오류", unit_mismatch: "단위 불일치" };
-const CMPS = [">=", ">", "<=", "<", "=="];
+type Level = "basic" | "advanced" | "expert";
+const LEVELS: [Level, string][] = [["basic", "기본(문장)"], ["advanced", "고급(구조)"], ["expert", "전문가(JSON)"]];
 
 function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
 }
 
-/** 조건 트리 편집기: CMP·CROSS 잎은 지표·비교·값·매개변수, AND/OR/NOT/THEN 묶음은 구조를 보여주고 잎을 추가·삭제한다. */
-function NodeEditor({ n, inds, onChange, onRemove, depth = 0 }: { n: any; inds: any[]; onChange: (n: any) => void; onRemove?: () => void; depth?: number }) {
-  const indSel = (value: string, set: (v: string) => void) => (
-    <select value={value} onChange={(e) => set(e.target.value)} aria-label="지표">
-      {inds.map((i) => <option key={i.name} value={i.name}>{i.label}{i.supported ? "" : " (자료 없음)"} [{i.unit}]</option>)}
-    </select>
-  );
-  const params = (obj: any, set: (p: any) => void) => {
-    const ind = inds.find((i) => i.name === obj.ind);
-    const keys = Object.keys(ind?.params || {});
-    return keys.map((k) => (
-      <label key={k} className="small">{k === "window" ? "기간" : k === "timeframe" ? "봉" : k}
-        {k === "timeframe" ? (
-          <select value={(obj.params || {})[k] ?? ind.params[k]} onChange={(e) => set({ ...(obj.params || {}), [k]: e.target.value })}>
-            <option value="1m">1분</option><option value="5m">5분</option>
-          </select>
-        ) : (
-          <input type="number" value={(obj.params || {})[k] ?? ind.params[k]} onChange={(e) => set({ ...(obj.params || {}), [k]: Number(e.target.value) })} />
-        )}
-      </label>
-    ));
-  };
-  if (n.op === "CMP") {
-    return (
-      <div className="leaf">
-        <code>{n.id}</code>
-        {indSel(n.ind, (v) => onChange({ ...n, ind: v, params: undefined }))}
-        {params(n, (p) => onChange({ ...n, params: p }))}
-        <select value={n.cmp} onChange={(e) => onChange({ ...n, cmp: e.target.value })} aria-label="비교">{CMPS.map((c) => <option key={c}>{c}</option>)}</select>
-        <input type="number" step="any" value={n.value} onChange={(e) => onChange({ ...n, value: Number(e.target.value) })} aria-label="값" />
-        {n.theme !== undefined && <input value={n.theme} onChange={(e) => onChange({ ...n, theme: e.target.value })} aria-label="테마" size={4} />}
-        {onRemove && <button className="ghost x" onClick={onRemove} title="조건 삭제">삭제</button>}
-      </div>
-    );
-  }
-  if (n.op === "CROSS") {
-    return (
-      <div className="leaf">
-        <code>{n.id}</code>
-        {indSel(n.ind, (v) => onChange({ ...n, ind: v }))}
-        <select value={n.dir} onChange={(e) => onChange({ ...n, dir: e.target.value })}><option value="up">상향 돌파</option><option value="down">하향 이탈</option></select>
-        {indSel(n.ref.ind, (v) => onChange({ ...n, ref: { ind: v } }))}
-        {params(n.ref, (p) => onChange({ ...n, ref: { ...n.ref, params: p } }))}
-        {onRemove && <button className="ghost x" onClick={onRemove}>삭제</button>}
-      </div>
-    );
-  }
-  if (n.op === "AND" || n.op === "OR") {
-    return (
-      <div className={`group d${depth}`}>
-        <div className="group-h">
-          <select value={n.op} onChange={(e) => onChange({ ...n, op: e.target.value })} aria-label="묶음 종류">
-            <option value="AND">모두 만족(AND)</option><option value="OR">하나 이상(OR)</option>
-          </select>
-          <button className="ghost" onClick={() => onChange({ ...n, args: [...n.args, { op: "CMP", id: `c${Date.now() % 100000}`, ind: "rel_volume_1m", cmp: ">=", value: 2 }] })}>+ 조건</button>
-          {onRemove && <button className="ghost x" onClick={onRemove}>묶음 삭제</button>}
-        </div>
-        {n.args.map((a: any, i: number) => (
-          <NodeEditor key={a.id + i} n={a} inds={inds} depth={depth + 1}
-            onChange={(x) => onChange({ ...n, args: n.args.map((y: any, j: number) => (j === i ? x : y)) })}
-            onRemove={n.args.length > 1 ? () => onChange({ ...n, args: n.args.filter((_: any, j: number) => j !== i) }) : undefined} />
-        ))}
-      </div>
-    );
-  }
-  if (n.op === "THEN") {
-    return (
-      <div className={`group d${depth}`}>
-        <div className="group-h"><b>순서대로(THEN)</b> <span className="small muted">재시작: {n.reset || "restart"}</span></div>
-        {n.steps.map((s: any, i: number) => (
-          <div key={i} className="step">
-            <div className="small">
-              {i + 1}단계
-              {i > 0 && <label> 이전 단계 후 <input type="number" value={s.within_min ?? ""} onChange={(e) => onChange({ ...n, steps: n.steps.map((y: any, j: number) => (j === i ? { ...y, within_min: e.target.value === "" ? undefined : Number(e.target.value) } : y)) })} />분 안에</label>}
-              <label> 유지 <input type="number" value={s.hold_min ?? ""} onChange={(e) => onChange({ ...n, steps: n.steps.map((y: any, j: number) => (j === i ? { ...y, hold_min: e.target.value === "" ? undefined : Number(e.target.value) } : y)) })} />분</label>
-            </div>
-            <NodeEditor n={s.cond} inds={inds} depth={depth + 1} onChange={(x) => onChange({ ...n, steps: n.steps.map((y: any, j: number) => (j === i ? { ...y, cond: x } : y)) })} />
-          </div>
-        ))}
-        {n.invalidate && (
-          <div className="step"><div className="small bad-text">무효 조건</div>
-            <NodeEditor n={n.invalidate} inds={inds} depth={depth + 1} onChange={(x) => onChange({ ...n, invalidate: x })} />
-          </div>
-        )}
-      </div>
-    );
-  }
-  return <pre className="small">{JSON.stringify(n, null, 1)}</pre>;
-}
-
-// CLAUDE.md 회귀 예시를 그대로 시험해 볼 수 있는 틀
-const TEMPLATES: Record<string, any> = {
-  "중복 병합: 거래 ≥2배 ∧ ≥3배": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "rel_volume_1m", cmp: ">=", value: 2 }, { op: "CMP", id: "b", ind: "rel_volume_1m", cmp: ">=", value: 3 }] },
-  "범위 병합: 3~10% ∧ 5~15%": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "change_pct", cmp: ">=", value: 3 }, { op: "CMP", id: "b", ind: "change_pct", cmp: "<=", value: 10 }, { op: "CMP", id: "c", ind: "change_pct", cmp: ">=", value: 5 }, { op: "CMP", id: "d", ind: "change_pct", cmp: "<=", value: 15 }] },
-  "충돌: 등락 >3% ∧ ≤3%": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "change_pct", cmp: ">", value: 3 }, { op: "CMP", id: "b", ind: "change_pct", cmp: "<=", value: 3 }] },
-  "충돌: RSI ≥70 ∧ ≤30": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "rsi", cmp: ">=", value: 70 }, { op: "CMP", id: "b", ind: "rsi", cmp: "<=", value: 30 }] },
-  "허용: 1분 RSI와 5분 RSI는 별개": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "rsi", cmp: ">=", value: 70, params: { timeframe: "1m" } }, { op: "CMP", id: "b", ind: "rsi", cmp: "<=", value: 30, params: { timeframe: "5m" } }] },
-  "허용: OR는 유지": { op: "OR", id: "g", args: [{ op: "CMP", id: "a", ind: "change_pct", cmp: ">", value: 3 }, { op: "CMP", id: "b", ind: "change_pct", cmp: "<=", value: -3 }] },
-  "자료 없음: 체결강도": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "exec_strength", cmp: ">=", value: 120 }, { op: "CMP", id: "b", ind: "rel_volume_1m", cmp: ">=", value: 2 }] },
-};
-
 export function Lab() {
-  const { sel, set, go } = useSel();
+  const { sel, set, go, timeParams } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const inds = useApi<any[]>("/api/indicators");
   const sid = sel.sid || "builtin:orb_story";
   const sq = useApi<any>(`/api/strategy?sid=${encodeURIComponent(sid)}${sel.v ? `&version=${sel.v}` : ""}`);
   const S = sq.data;
+  const gq = useApi<any>(`/api/lab/guide?sid=${encodeURIComponent(sid)}${sel.v ? `&version=${sel.v}` : ""}`);
+  const [view, setView] = useViewState<{ level: Level }>("lab", { level: "basic" });
   const [spec, setSpec] = useState<any>(null);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
-  const [an, setAn] = useState<any>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [raw, setRaw] = useState(false);
+  const [chk, setChk] = useState<any>(null);
+  const [diff, setDiff] = useState<any[] | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string; conflict?: boolean } | null>(null);
+  const [saved, setSaved] = useState<{ sid: string; v: number } | null>(null);
   const [cmp, setCmp] = useState<any>(null);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
 
   useEffect(() => {
-    if (S) {
+    if (!S) return;
+    const dr = loadDraft(S.strategy_id);
+    if (dr && dr.base_version === S.version && JSON.stringify(dr.spec) !== JSON.stringify(S.spec)) {
+      setSpec(clone(dr.spec));
+      setDraftNote(dr.from === "story" ? "이야기 차트에서 바꾼 조건(저장 전 초안)을 불러왔습니다" : "저장하지 않은 편집 초안을 불러왔습니다");
+    } else {
       setSpec(clone(S.spec));
-      setName(S.name);
-      setAn(S.analysis);
-      setCmp(null);
+      setDraftNote(null);
     }
+    setName(S.name);
+    setCmp(null);
+    setSaved(null);
   }, [S?.strategy_id, S?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dirty = useMemo(() => S && spec && JSON.stringify(spec) !== JSON.stringify(S.spec), [S, spec]);
+  const dirty = useMemo(() => !!S && !!spec && JSON.stringify(spec) !== JSON.stringify(S.spec), [S, spec]);
+  // 초안 보존(화면 이동·새로고침·저장 실패에도 유지)
+  useEffect(() => {
+    if (!S || !spec) return;
+    if (!dirty) {
+      if (loadDraft(S.strategy_id)?.base_version === S.version) clearDraft(S.strategy_id);
+    } else {
+      const cur = loadDraft(S.strategy_id);
+      if (!cur || JSON.stringify(cur.spec) !== JSON.stringify(spec) || cur.base_version !== S.version)
+        saveDraft({ sid: S.strategy_id, base_version: S.version, spec, updated: Date.now(), from: "lab" });
+    }
+  }, [spec]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 실시간 검사(요약·문제 위치·바로 바꿀 값)와 변경표
   useEffect(() => {
     if (!spec) return;
     const id = window.setTimeout(() => {
-      api<any>("/api/analyze", { method: "POST", body: { spec } }).then((r) => setAn(r.data)).catch((e) => setAn({ label: "형식 오류", errors: [e.message] }));
-    }, 250);
+      api<any>("/api/lab/check", { method: "POST", body: { spec } }).then((r) => setChk(r.data)).catch((e) => setChk({ analysis: { label: "형식 오류" }, issues: [{ cond: null, kind: "형식 오류", reason: e.message, blocks: true }], summary: [] }));
+      if (S && dirty) api<any>("/api/lab/diff", { method: "POST", body: { sid: S.strategy_id, base_version: S.version, spec } }).then((r) => setDiff(r.data.rows)).catch(() => setDiff(null));
+      else setDiff(null);
+    }, 200);
     return () => window.clearTimeout(id);
-  }, [spec]);
+  }, [spec]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const iss: IssueMap = useMemo(() => {
+    const m: IssueMap = {};
+    for (const x of (chk?.issues || []) as Issue[]) if (x.cond) (m[x.cond] ||= []).push(x);
+    return m;
+  }, [chk]);
+  const blocking: Issue[] = (chk?.issues || []).filter((x: Issue) => x.blocks);
+  const runnable = !!chk?.runnable;
+  const builtin = !!S?.strategy_id?.startsWith("builtin:");
+  const latest = S ? Math.max(...(S.versions || [{ version: S.version }]).map((v: any) => v.version)) : 0;
 
   async function saveVersion() {
     try {
-      const r = await api<any>("/api/strategy/version", { method: "POST", body: { sid, spec, base_version: latest(), note } });
-      setMsg({ ok: true, text: r.data.unchanged ? "바뀐 내용이 없어 새 버전을 만들지 않았습니다" : `새 버전 v${r.data.version} 저장` });
+      const r = await api<any>("/api/strategy/version", { method: "POST", body: { sid, spec, base_version: S.version, note } });
+      clearDraft(sid);
+      setMsg({ ok: true, text: r.data.unchanged ? "바뀐 내용이 없어 새 버전을 만들지 않았습니다" : `새 버전 v${r.data.version}을(를) 저장했습니다` });
+      setSaved({ sid, v: r.data.version });
       set({ v: String(r.data.version) });
       list.reload();
       sq.reload();
     } catch (e: any) {
-      setMsg({ ok: false, text: e.message });
+      // 동시 편집 충돌: 초안은 그대로 남긴다
+      setMsg({ ok: false, conflict: e.status === 409, text: e.status === 409 ? `${e.message}. 편집한 초안은 이 브라우저에 그대로 보관했습니다.` : e.message });
     }
   }
   async function saveAs() {
     try {
-      const r = await api<any>("/api/strategy", { method: "POST", body: { name: name.startsWith("builtin") ? name : `${name} (내 수정)`, spec, note } });
-      setMsg({ ok: true, text: `새 전략 ${r.data.strategy_id} v1 저장` });
+      const nm = name.trim() && name !== S.name ? name.trim() : `${S.name} (내 수정)`;
+      const r = await api<any>("/api/strategy", { method: "POST", body: { name: nm, spec, note } });
+      clearDraft(sid);
+      setMsg({ ok: true, text: `새 전략 '${nm}' v1을(를) 저장했습니다` });
+      setSaved({ sid: r.data.strategy_id, v: 1 });
       list.reload();
       set({ sid: r.data.strategy_id, v: "1" });
     } catch (e: any) {
@@ -169,7 +115,7 @@ export function Lab() {
   }
   async function restore(v: number) {
     const r = await api<any>("/api/strategy/restore", { method: "POST", body: { sid, version: v } });
-    setMsg({ ok: true, text: `v${v}를 복원해 새 버전 v${r.data.version} 생성` });
+    setMsg({ ok: true, text: `v${v}의 내용으로 새 버전 v${r.data.version}을(를) 만들었습니다` });
     set({ v: String(r.data.version) });
     list.reload();
   }
@@ -177,11 +123,20 @@ export function Lab() {
     const r = await api<any>(`/api/strategy/compare?sid=${encodeURIComponent(sid)}&a=${a}&b=${b}`);
     setCmp(r.data);
   }
-  function latest(): number {
-    return Math.max(...(S?.versions || [{ version: S?.version || 1 }]).map((v: any) => v.version));
+  function revert() {
+    setSpec(clone(S.spec));
+    clearDraft(sid);
+    setDraftNote(null);
+  }
+  function jump(cond: string | null) {
+    if (!cond) return;
+    const el = document.getElementById(`cond-${cond}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    (el.querySelector("input, select") as HTMLElement | null)?.focus();
   }
 
-  const runnable = an?.status === "valid";
+  const G = gq.data;
   return (
     <div className="grid g-side-left">
       <div className="col side">
@@ -199,55 +154,102 @@ export function Lab() {
         </Card>
       </div>
       <div className="col">
-        {sq.error && <ErrorBox error={sq.error} what="전략" />}
+        {sq.error && <ErrorBox error={sq.error} what="전략" onRetry={sq.reload} />}
         {!S && !sq.error && <Loading />}
         {S && spec && (
           <>
-            <Card title={<>{S.name} <span className="muted small">{S.strategy_id} · v{S.version}{S.version !== latest() ? ` (최신 v${latest()})` : ""}</span></>}
-              sub={spec.description}
-              right={<label className="small">시험용 예시
-                <select value="" onChange={(e) => e.target.value && setSpec({ ...spec, root: clone(TEMPLATES[e.target.value]) })}>
-                  <option value="">고르기…</option>
-                  {Object.keys(TEMPLATES).map((k) => <option key={k}>{k}</option>)}
-                </select></label>}>
-              <div className="editor">
-                {raw ? (
-                  <textarea rows={16} defaultValue={JSON.stringify(spec.root, null, 2)} aria-label="조건 JSON"
-                    onBlur={(e) => { try { setSpec({ ...spec, root: JSON.parse(e.target.value) }); } catch { setAn({ label: "형식 오류", errors: ["JSON 해석 실패"] }); } }} />
-                ) : (
-                  <NodeEditor n={spec.root} inds={inds.data || []} onChange={(root) => setSpec({ ...spec, root })} />
-                )}
-                <button className="ghost small" onClick={() => setRaw(!raw)}>{raw ? "구조 편집" : "JSON 직접 편집"}</button>
-              </div>
-              <div className="exitrow">
-                청산(실험 가정): 손절 <input type="number" step={0.1} value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
-                · 목표 <input type="number" step={0.1} value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
-                · 시간 <input type="number" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
-              </div>
-              <AnalysisBox an={an} />
-              <div className="actions">
-                <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} />
-                <button onClick={saveVersion} disabled={!dirty || S.strategy_id.startsWith("builtin:")} title={S.strategy_id.startsWith("builtin:") ? "기본 제공 전략은 '새 전략으로 저장'을 쓰세요" : ""}>새 버전 저장</button>
-                <button className="ghost" onClick={saveAs}>새 전략으로 저장</button>
-                <button className="ghost" onClick={() => setSpec(clone(S.spec))} disabled={!dirty}>되돌리기</button>
-                <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) })}
-                  title={dirty ? "먼저 저장" : runnable ? "" : "실행 차단 상태"}>가상 실험으로</button>
-                <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) })}>일괄 검증으로</button>
-              </div>
-              {msg && <div className={msg.ok ? "note ok-text" : "errorbox"}>{msg.text}</div>}
-              {!runnable && <div className="note bad-text">이 조합은 실행이 차단됩니다: {an?.label}. 실험·관찰·일괄 검증에 쓸 수 없습니다.</div>}
+            <Card className="hero" title={<>{S.name} <span className="muted small">v{S.version}{S.version !== latest ? ` (최신 v${latest})` : ""}{builtin ? " · 기본 제공" : " · 내 전략"}</span></>}
+              sub={G?.no_returns}>
+              {G ? (
+                <div className="guide">
+                  <p className="lede">{G.purpose}</p>
+                  <dl className="kv2">
+                    <dt>필요 자료</dt><dd>{G.needs.join(", ") || "—"}</dd>
+                    {G.ok_example && <><dt>성립 예시</dt><dd className="ok-text">{G.ok_example}</dd></>}
+                    {G.bad_example && <><dt>무효 예시</dt><dd className="bad-text">{G.bad_example}</dd></>}
+                  </dl>
+                  <button onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 배우기</button>
+                </div>
+              ) : gq.error ? <ErrorBox error={gq.error} what="기법 안내" /> : <Loading />}
             </Card>
+            <div className="grid g-main">
+              <div className="col">
+                <Card title="조건 편집" sub="세 편집 방식은 같은 초안을 고칩니다. 표현할 수 없는 조건은 지우지 않고 그대로 둡니다"
+                  right={view.level === "advanced" && <label className="small">시험용 예시
+                    <select value="" onChange={(e) => e.target.value && setSpec({ ...spec, root: clone(TEMPLATES[e.target.value]) })}>
+                      <option value="">고르기…</option>
+                      {Object.keys(TEMPLATES).map((k) => <option key={k}>{k}</option>)}
+                    </select></label>}>
+                  <div className="tabs" role="tablist" aria-label="편집 수준">
+                    {LEVELS.map(([v, l]) => (
+                      <button key={v} role="tab" aria-selected={view.level === v} className={view.level === v ? "on" : ""} onClick={() => setView({ level: v })}>{l}</button>
+                    ))}
+                  </div>
+                  {draftNote && dirty && <div className="notice notice-warn" role="status">{draftNote}</div>}
+                  <div className="editor">
+                    {view.level === "basic" && <BasicEditor root={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
+                    {view.level === "advanced" && <NodeEditor n={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
+                    {view.level === "expert" && <JsonEditor spec={spec} onApply={(s) => setSpec(s)} />}
+                  </div>
+                  {view.level !== "expert" && (
+                    <div className="exitrow">
+                      가상 실험 청산 가정: 손절 <input type="number" step={0.1} aria-label="손절(%)" value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
+                      · 목표 <input type="number" step={0.1} aria-label="목표(%)" value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
+                      · 시간 <input type="number" aria-label="시간 청산(분)" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
+                    </div>
+                  )}
+                  {blocking.length > 0 && (
+                    <div className="notice notice-bad issues" role="alert">
+                      <b>실행이 차단됩니다</b> — 실험·관찰·일괄 검증에 쓸 수 없습니다.
+                      <ul className="plain">
+                        {blocking.map((x, i) => (
+                          <li key={i}><b>{x.kind}</b>{x.cond ? ` (${x.cond})` : ""}: {x.reason} {x.cond && <button className="link" onClick={() => jump(x.cond)}>위치로 이동</button>}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </Card>
+                <Card title="저장" sub={builtin ? "기본 제공 전략은 바꾸지 않고 복사해서 저장합니다" : "새 버전으로 저장하거나 복사해서 새 전략을 만듭니다"}>
+                  {dirty ? (
+                    diff && diff.length ? (
+                      <Table caption="변경표" cols={[{ k: "what", h: "항목" }, { k: "change", h: "변경" }, { k: "before", h: `저장본 v${S.version}` }, { k: "after", h: "초안" }]} rows={diff} />
+                    ) : <p className="small muted">변경표를 만드는 중…</p>
+                  ) : <p className="small muted">저장본과 같습니다.</p>}
+                  <div className="actions">
+                    <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} aria-label="변경 메모" />
+                    {!builtin && <button onClick={saveVersion} disabled={!dirty}>새 버전 저장(v{latest + 1})</button>}
+                    <label className="small">새 전략 이름 <input value={name} onChange={(e) => setName(e.target.value)} aria-label="새 전략 이름" /></label>
+                    <button className={builtin ? "" : "ghost"} onClick={saveAs}>{builtin ? "복사해서 내 전략으로 저장" : "복사해서 새 전략"}</button>
+                    <button className="ghost" onClick={revert} disabled={!dirty}>저장한 버전으로 되돌리기</button>
+                  </div>
+                  {msg && (
+                    <div className={msg.ok ? "notice notice-ok" : "notice notice-bad"} role="status">{msg.text}
+                      {msg.conflict && <button className="ghost" onClick={() => { set({ v: String(latest) }); sq.reload(); }}>최신 버전 열기</button>}
+                    </div>
+                  )}
+                  <div className="actions">
+                    <span className="small muted">{dirty ? "저장한 뒤 실행할 수 있습니다" : runnable ? "이 버전으로:" : "실행 차단 상태"}</span>
+                    <button className={saved ? "" : "ghost"} disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) }, { from: "기법 연구소" })}>가상 실험</button>
+                    <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) }, { from: "기법 연구소" })}>일괄 검증</button>
+                    <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/symbol", { sid, v: String(S.version) }, { from: "기법 연구소" })}>종목에 관찰 등록</button>
+                    <button className="ghost" onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 확인</button>
+                  </div>
+                </Card>
+              </div>
+              <div className="col side">
+                <LivePanel spec={spec} chk={chk} sid={sid} symbol={sel.symbol} timeParams={timeParams} />
+              </div>
+            </div>
             <Card title="버전" sub="버전은 바뀌지 않습니다. 복원하면 옛 내용으로 새 버전을 만듭니다">
-              <Table rowKey={(r) => String(r.version)} selected={String(S.version)} cols={[
+              <Table caption="버전 목록" rowKey={(r) => String(r.version)} selected={String(S.version)} cols={[
                 { k: "version", h: "버전", r: (r) => `v${r.version}` },
-                { k: "status", h: "검증", r: (r) => <Pill s={r.status === "valid" ? "실행 가능" : r.status} /> },
+                { k: "status", h: "검증", r: (r) => <Pill s={r.status === "valid" ? "실행 가능" : SHORT[r.status] || r.status} /> },
                 { k: "note", h: "메모" },
                 { k: "p", h: "이전", r: (r) => (r.parent_version ? `v${r.parent_version}` : "—") },
-                { k: "h", h: "해시", r: (r) => <code className="small">{r.spec_hash.slice(0, 8)}</code> },
                 { k: "a", h: "", r: (r) => (
                   <span className="rowbtn">
                     <button className="ghost" onClick={() => set({ v: String(r.version) })}>열기</button>
-                    {r.version !== latest() && <button className="ghost" onClick={() => restore(r.version)}>복원</button>}
+                    {r.version !== latest && <button className="ghost" onClick={() => restore(r.version)}>복원</button>}
                     {r.version !== S.version && <button className="ghost" onClick={() => compare(Math.min(r.version, S.version), Math.max(r.version, S.version))}>비교</button>}
                   </span>
                 ) },
@@ -266,5 +268,59 @@ export function Lab() {
         )}
       </div>
     </div>
+  );
+}
+
+/** 실시간 동기화: 자연어 요약 · 기준값 · 충돌·문제 · 같은 기준 시각의 차트 미리보기 */
+function LivePanel({ spec, chk, sid, symbol, timeParams }: { spec: any; chk: any; sid: string; symbol?: string; timeParams: Record<string, string | undefined> }) {
+  const sym = symbol || "900402";
+  const [pv, setPv] = useState<{ d: any; err: string | null }>({ d: null, err: null });
+  const runnable = !!chk?.runnable;
+  const key = JSON.stringify(spec) + JSON.stringify(timeParams) + sym;
+  useEffect(() => {
+    if (!runnable) { setPv({ d: null, err: null }); return; }
+    let live = true;
+    const id = window.setTimeout(() => {
+      api<any>(`/api/story/${sym}`, { method: "POST", body: { spec, sid, ...timeParams } })
+        .then((r) => live && setPv({ d: r.data, err: null }))
+        .catch((e) => live && setPv({ d: null, err: e.message }));
+    }, 350);
+    return () => { live = false; window.clearTimeout(id); };
+  }, [key, runnable]); // eslint-disable-line react-hooks/exhaustive-deps
+  const conflicts = (chk?.issues || []).filter((x: Issue) => x.kind === "논리 모순");
+  const missing = (chk?.issues || []).filter((x: Issue) => x.kind === "데이터 부족");
+  const notes = (chk?.issues || []).filter((x: Issue) => !x.blocks);
+  return (
+    <Card title="이 초안은 이렇게 동작합니다" sub="입력과 동시에 갱신">
+      <div aria-live="polite">
+        {chk ? <Pill s={SHORT[chk.analysis?.status] || chk.analysis?.label} /> : <Loading />}
+        <ol className="summary">{(chk?.summary || []).map((s: string, i: number) => <li key={i}>{s}</li>)}</ol>
+      </div>
+      {chk?.knobs?.length > 0 && (
+        <>
+          <h4>기준값</h4>
+          <ul className="plain small">{chk.knobs.map((k: any) => <li key={k.id + k.kind}>{k.label}: <b>{k.value}</b>{k.kind === "window" || k.unit === "분" ? "분" : k.unit}</li>)}</ul>
+        </>
+      )}
+      <h4>충돌</h4>
+      {conflicts.length ? <ul className="plain small bad-text">{conflicts.map((x: Issue, i: number) => <li key={i}>논리 모순({x.cond}): {x.reason}</li>)}</ul> : <p className="small muted">논리 모순 없음</p>}
+      {missing.length > 0 && <ul className="plain small warn-text">{missing.map((x: Issue, i: number) => <li key={i}>데이터 부족({x.cond}): {x.reason}</li>)}</ul>}
+      {notes.length > 0 && <ul className="plain small muted">{notes.map((x: Issue, i: number) => <li key={i}>{x.reason}</li>)}</ul>}
+      <AnalysisBox an={chk?.analysis} />
+      <h4>같은 시점 차트 미리보기 {!symbol && <span className="small muted">(예시 종목 합성조선B)</span>}</h4>
+      {!runnable ? <Empty>실행 차단 상태라 미리보기를 만들지 않습니다.</Empty>
+        : pv.err ? <div className="errorbox">{pv.err}</div>
+          : !pv.d ? <Loading />
+            : (
+              <div className="preview">
+                <p className="small"><b>{pv.d.cursor_kst.slice(11, 16)}</b> 기준 판단 <Pill s={pv.d.state_now} /> {pv.d.judgement?.progress}</p>
+                {pv.d.bars.length ? (
+                  <StoryChart bars={pv.d.bars} total={Math.max(60, pv.d.bars.length + 10)} layers={{ price: true, volume: false, indicator: false, range: true, baseline: true, events: true, signals: true, risk: false, vwap: false, theme: false }}
+                    range={pv.d.range} baseline={pv.d.baseline} events={pv.d.events} risk={pv.d.risk} vwap={pv.d.series.vwap} />
+                ) : <Empty>기준 시각까지 봉이 없습니다</Empty>}
+                <p className="small muted">{pv.d.scenes?.[2]?.ready ? pv.d.scenes[2].text : pv.d.scenes?.[2]?.reason}</p>
+              </div>
+            )}
+    </Card>
   );
 }
