@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useSel } from "../ctx";
+import { clearDraft, loadDraft, saveDraft } from "../draft";
 import { useApi } from "../hooks";
 import { AnalysisBox, Card, ErrorBox, Loading, Pill, Table } from "../ui";
 
@@ -127,14 +128,34 @@ export function Lab() {
   const [raw, setRaw] = useState(false);
   const [cmp, setCmp] = useState<any>(null);
 
+  const [draftNote, setDraftNote] = useState<string | null>(null);
   useEffect(() => {
     if (S) {
-      setSpec(clone(S.spec));
+      // 이야기 차트·이전 편집에서 남긴 초안(같은 기준 버전)이 있으면 이어서 편집
+      const dr = loadDraft(S.strategy_id);
+      if (dr && dr.base_version === S.version && JSON.stringify(dr.spec) !== JSON.stringify(S.spec)) {
+        setSpec(clone(dr.spec));
+        setDraftNote(dr.from === "story" ? "이야기 차트에서 바꾼 조건(저장 전 초안)을 불러왔습니다" : "저장하지 않은 편집 초안을 불러왔습니다");
+      } else {
+        setSpec(clone(S.spec));
+        setDraftNote(null);
+      }
       setName(S.name);
       setAn(S.analysis);
       setCmp(null);
     }
   }, [S?.strategy_id, S?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 편집 내용은 초안으로 보존(화면 이동·새로고침에도 유지). 저장본과 같아지면 초안 삭제
+  useEffect(() => {
+    if (!S || !spec) return;
+    if (JSON.stringify(spec) === JSON.stringify(S.spec)) {
+      if (loadDraft(S.strategy_id)?.base_version === S.version) clearDraft(S.strategy_id);
+    } else {
+      const cur = loadDraft(S.strategy_id);
+      if (!cur || JSON.stringify(cur.spec) !== JSON.stringify(spec) || cur.base_version !== S.version)
+        saveDraft({ sid: S.strategy_id, base_version: S.version, spec, updated: Date.now(), from: "lab" });
+    }
+  }, [spec]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = useMemo(() => S && spec && JSON.stringify(spec) !== JSON.stringify(S.spec), [S, spec]);
 
@@ -150,6 +171,7 @@ export function Lab() {
     try {
       const r = await api<any>("/api/strategy/version", { method: "POST", body: { sid, spec, base_version: latest(), note } });
       setMsg({ ok: true, text: r.data.unchanged ? "바뀐 내용이 없어 새 버전을 만들지 않았습니다" : `새 버전 v${r.data.version} 저장` });
+      clearDraft(sid);
       set({ v: String(r.data.version) });
       list.reload();
       sq.reload();
@@ -161,6 +183,7 @@ export function Lab() {
     try {
       const r = await api<any>("/api/strategy", { method: "POST", body: { name: name.startsWith("builtin") ? name : `${name} (내 수정)`, spec, note } });
       setMsg({ ok: true, text: `새 전략 ${r.data.strategy_id} v1 저장` });
+      clearDraft(sid);
       list.reload();
       set({ sid: r.data.strategy_id, v: "1" });
     } catch (e: any) {
@@ -224,12 +247,14 @@ export function Lab() {
                 · 목표 <input type="number" step={0.1} value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
                 · 시간 <input type="number" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
               </div>
+              {draftNote && dirty && <div className="notice notice-warn" role="status">{draftNote}</div>}
               <AnalysisBox an={an} />
               <div className="actions">
                 <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} />
                 <button onClick={saveVersion} disabled={!dirty || S.strategy_id.startsWith("builtin:")} title={S.strategy_id.startsWith("builtin:") ? "기본 제공 전략은 '새 전략으로 저장'을 쓰세요" : ""}>새 버전 저장</button>
                 <button className="ghost" onClick={saveAs}>새 전략으로 저장</button>
-                <button className="ghost" onClick={() => setSpec(clone(S.spec))} disabled={!dirty}>되돌리기</button>
+                <button className="ghost" onClick={() => { setSpec(clone(S.spec)); clearDraft(sid); setDraftNote(null); }} disabled={!dirty}>저장한 버전으로 되돌리기</button>
+                <button className="ghost" onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 확인</button>
                 <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) })}
                   title={dirty ? "먼저 저장" : runnable ? "" : "실행 차단 상태"}>가상 실험으로</button>
                 <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) })}>일괄 검증으로</button>

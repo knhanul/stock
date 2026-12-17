@@ -1,8 +1,218 @@
 {
- "when": "2026-12-17T12:21:48.403Z",
- "passed": 19,
- "total": 19,
+ "when": "2026-12-17T12:40:29.917Z",
+ "passed": 73,
+ "total": 73,
  "results": [
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /",
+   "ok": true,
+   "detail": "/?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /theme",
+   "ok": true,
+   "detail": "/theme?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /symbol",
+   "ok": true,
+   "detail": "/symbol?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /watch",
+   "ok": true,
+   "detail": "/watch?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /story",
+   "ok": true,
+   "detail": "/story?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /lab",
+   "ok": true,
+   "detail": "/lab?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /experiment",
+   "ok": true,
+   "detail": "/experiment?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /replay",
+   "ok": true,
+   "detail": "/replay?mode=replay&date=2026-12-17&t=09%3A30&theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /batch",
+   "ok": true,
+   "detail": "/batch?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "직접 진입·새로고침 /ops",
+   "ok": true,
+   "detail": "/ops?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "선택 요약 '테마 › 종목 › 전략 v1'(이름 표시)",
+   "ok": true,
+   "detail": "조선 × › 합성조선B × › 5분 ORB v1 × ⓘ"
+  },
+  {
+   "stage": "UX-01",
+   "name": "테마 전환 시 그 테마에 없는 종목 선택 해제",
+   "ok": true,
+   "detail": "?theme=T03&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-01",
+   "name": "긴 전략명이 모드·시각·메뉴를 가리지 않음",
+   "ok": true,
+   "detail": "{\"tb\":{\"x\":20,\"y\":60.75,\"width\":458.9375,\"height\":32},\"cr\":{\"x\":957.203125,\"y\":63.75,\"width\":462.796875,\"height\":26}}"
+  },
+  {
+   "stage": "UX-01",
+   "name": "자동 재생 20틱 진행",
+   "ok": true,
+   "detail": "09:30 → 09:49:02 (20틱)"
+  },
+  {
+   "stage": "UX-01",
+   "name": "뒤로 가기 한 번으로 직전 화면(종목 실험)",
+   "ok": true,
+   "detail": "/experiment?sid=builtin%3Aorb5"
+  },
+  {
+   "stage": "UX-01",
+   "name": "'현재 시점으로 돌아가기' → 실시간",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-01",
+   "name": "장애 주입은 기본 화면에 없음(개발자 도구 안)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-01",
+   "name": "개발자 도구 열면 장애 주입·시험 배속",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-01",
+   "name": "장 시작 전: 원인과 복구 행동 안내",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-01",
+   "name": "끊김: 원인과 '다시 확인'",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-01",
+   "name": "브라우저 오류 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "첫 화면: 핵심 문장 1줄 + 근거 2줄",
+   "ok": true,
+   "detail": "조선 테마에서 여러 종목이 함께 오르고 있습니다."
+  },
+  {
+   "stage": "UX-02",
+   "name": "기준 시각·관측 범위 표시",
+   "ok": true,
+   "detail": "기준 2026-12-17 10:30:00 · 자료 10:28분봉까지 · 합성 시장 전체 31종목(ETF·우선주·스팩·미분류 별도) · 전일 동시간 비교: 비교 가능 · 외부 원인(뉴스·수급)은 추정하지 않습니다"
+  },
+  {
+   "stage": "UX-02",
+   "name": "문장 숫자 = 원자료",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "문장 상승 비율 = 숫자 카드",
+   "ok": true,
+   "detail": "65%"
+  },
+  {
+   "stage": "UX-02",
+   "name": "근거 펼침",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "관련 테마 보기 → 테마 화면(선택 유지)",
+   "ok": true,
+   "detail": "?theme=T04"
+  },
+  {
+   "stage": "UX-02",
+   "name": "테마 단계 경로·현재 단계 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "먼저 움직인 종목·거래대금 1위·상승률 1위 구분",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "돌아가기 버튼 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "구성 종목 선택 → 같은 기준 시각의 종목 화면",
+   "ok": true,
+   "detail": "?theme=T04&symbol=900401"
+  },
+  {
+   "stage": "UX-02",
+   "name": "시간표 항목 → 그 시각으로 고정",
+   "ok": true,
+   "detail": "?mode=fixed&date=2026-12-17&t=10%3A20%3A02&theme=T04&symbol=900401"
+  },
+  {
+   "stage": "UX-02",
+   "name": "현재로 복귀",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "기존 순위표·정렬 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-02",
+   "name": "브라우저 오류 없음",
+   "ok": true,
+   "detail": ""
+  },
   {
    "stage": "UX-03",
    "name": "관찰 0개: 빈 안내와 다음 행동(종목 발굴로 가기)",
@@ -109,10 +319,124 @@
    "stage": "UX-03",
    "name": "관찰 12개 이상: 목록·요약 합계 일치",
    "ok": true,
-   "detail": "14행 21ms 전체 14 / 근접 1 / 충족 4 / 무효 0 / 지연 0 / 관찰 중 9"
+   "detail": "14행 30ms 전체 14 / 근접 1 / 충족 4 / 무효 0 / 지연 0 / 관찰 중 9"
   },
   {
    "stage": "UX-03",
+   "name": "브라우저 오류 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "선택이 없을 때만 예시를 명시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "요청한 전략으로 그림(ORB 고정 아님): 5분 ORB",
+   "ok": true,
+   "detail": "합성조선B 900402 · 5분 ORB v1 미충족\n2026-12-17 · 기준 시각 10:30 · 커서(기"
+  },
+  {
+   "stage": "UX-04",
+   "name": "장면 순서: 가격과 기준 → 거래량 → 조건 발생 → 유지·무효화 → 현재 판단",
+   "ok": true,
+   "detail": "가격과 기준 범 / 거래량 변화 0 / 조건 발생 09 / 유지·무효화 0 / 현재 판단 10"
+  },
+  {
+   "stage": "UX-04",
+   "name": "장면 1: 제목·시각·설명(처음 5분…)",
+   "ok": true,
+   "detail": "1. 가격과 기준 범위 09:00~09:04  처음 5분 동안 10,000원에서 10,300원 사이를 움직였습니다. 기준선은 이 범위의 고가인 10,300원입니다"
+  },
+  {
+   "stage": "UX-04",
+   "name": "장면 이동은 시장 시계를 바꾸지 않음",
+   "ok": true,
+   "detail": "?symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-04",
+   "name": "관찰과 차트의 판정 일치",
+   "ok": true,
+   "detail": "차트: 5. 현재 판단 10:24~10:28  10:30 기준 판단은 '미충족'입니다. 2개 조건 중 0개 충족.  / 관찰: 미충족"
+  },
+  {
+   "stage": "UX-04",
+   "name": "장면은 필요한 층만, 전체 보기에서 직접 고른 층 복원",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "시장 시계 이동 = 고정 조회로 기준 시각 변경",
+   "ok": true,
+   "detail": "?mode=fixed&date=2026-12-17&t=10%3A29&symbol=900402&sid=builtin%3Aorb5&v=1"
+  },
+  {
+   "stage": "UX-04",
+   "name": "표 보기(차트 대체 표)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "자동 설명·정지·배속",
+   "ok": true,
+   "detail": "장면 2"
+  },
+  {
+   "stage": "UX-04",
+   "name": "다른 지원 전략(VWAP 돌파): 자기 조건으로 설명, 없는 단계는 사유",
+   "ok": true,
+   "detail": "가격과 기준 범위 09:00부터 10:28까지 10,000원~10,740원 사이에서 움직였습니다. 이 기법의 기준은 VWAP(지금 10,483원)입니다. 거래량 변화 — 이 기법에는 거래량 조건이 없습니다(거래량은 "
+  },
+  {
+   "stage": "UX-04",
+   "name": "미지원 전략: 이유 표시, 예시로 대체하지 않음",
+   "ok": true,
+   "detail": "이 기법은 이야기 차트로 설명할 수 없습니다: 필요 데이터 없음(평가 불가, 논리 충돌 아님): 체결강도: 'tick' 수준 자료 필요(보유: "
+  },
+  {
+   "stage": "UX-04",
+   "name": "차트에서 바꾸면 초안으로 다시 계산(15분·2.5배)",
+   "ok": true,
+   "detail": "편집 초안\n저장하지 않은 조건으로 보고 있습니다(여기서 고침: 첫 범위(분) 5→15, 동시간 상대 거래량(1분) 기준 2→2.5).\n연구소에서 이 조건으로 수정\n저장한 버전으로 복원(v1)"
+  },
+  {
+   "stage": "UX-04",
+   "name": "연구소에 초안 반영(기간 15, 배수 2.5)",
+   "ok": true,
+   "detail": "{\"w\":\"15\",\"v\":\"2.5\"}"
+  },
+  {
+   "stage": "UX-04",
+   "name": "새로고침해도 초안 유지",
+   "ok": true,
+   "detail": "{\"w\":\"15\",\"v\":\"2.5\"}"
+  },
+  {
+   "stage": "UX-04",
+   "name": "창을 오가도 초안 유실 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "'저장한 버전으로 복원'은 초안만 지움",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "stage": "UX-04",
+   "name": "사용자 전략 v2: 저장 후 차트가 v2·15분, 초안 없음",
+   "ok": true,
+   "detail": "?symbol=900402&sid=user%3A%EB%82%B4_ORB_%EC%8B%9C%ED%97%98-1229202&v=2"
+  },
+  {
+   "stage": "UX-04",
    "name": "브라우저 오류 없음",
    "ok": true,
    "detail": ""

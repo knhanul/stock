@@ -269,12 +269,29 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.get("/api/story/{symbol}")
     def story_view(symbol: str, or_window: int = 5, hold_min: int = 10, relvol: float = 2.0, date: str | None = None, t: str | None = None,
-                   mode: str | None = None) -> dict[str, Any]:
+                   mode: str | None = None, sid: str | None = None, version: int | None = None, example: bool = False) -> dict[str, Any]:
+        """이야기 차트. sid가 있으면 그 전략·버전으로(공통 평가 엔진), 없으면 기존 ORB 예시(매개변수 호환)."""
         ctx = C(date, t, mode)
         if symbol not in st.repo.symbols():
             raise KeyError(symbol)
         with st.lock:
+            if sid:
+                g = lab.get(st.repo, sid, version)
+                return _ok(st, ctx, story.build_for(st.repo, ctx, symbol, g["spec"], strategy_id=sid, version=g["version"], name=g["name"], example=example))
             return _ok(st, ctx, story.build(st.repo, ctx, symbol, or_window=or_window, hold_min=hold_min, relvol=relvol))
+
+    @app.post("/api/story/{symbol}")
+    def story_draft(symbol: str, body: dict = Body(...)) -> dict[str, Any]:
+        """편집 초안(저장 전 spec)으로 같은 기준 시각의 이야기 차트. 저장하지 않는다."""
+        ctx = C(body.get("date"), body.get("t"), body.get("mode"))
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        spec = body.get("spec")
+        if not isinstance(spec, dict) or "root" not in spec:
+            raise HTTPException(400, "spec(root 포함) 필요")
+        with st.lock:
+            return _ok(st, ctx, story.build_for(st.repo, ctx, symbol, spec, strategy_id=body.get("sid"), version=body.get("base_version"),
+                                                name=(spec.get("name") or body.get("sid") or "편집 초안"), draft=True))
 
     # ------------------------------------------------------------ 7차 연구소
     @app.get("/api/indicators")

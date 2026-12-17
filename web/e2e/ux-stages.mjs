@@ -258,3 +258,120 @@ S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
   await shot("ux03-watch-12");
   await clock("10:30");
 });
+
+// ------------------------------------------------------------------ UX-04
+S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
+  await post("/api/clock", { action: "set", t: "10:30" });
+  await page.goto(BASE + "/");
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  const title = () => page.locator(".card.hero h3, .card.hero .card-title, .card.hero").first().innerText();
+  // 선택 없음 → 예시 명시
+  await page.goto(BASE + "/story");
+  await page.locator(".scenes").waitFor();
+  check("선택이 없을 때만 예시를 명시", (await page.getByText("선택한 종목·기법이 없어 예시").count()) === 1);
+  // ORB(orb5): 다섯 장면, 현재 판단 = 관찰 판정
+  await page.goto(BASE + "/story?symbol=900402&sid=builtin%3Aorb5&v=1");
+  await page.locator(".scenes").waitFor();
+  const t1 = await title();
+  check("요청한 전략으로 그림(ORB 고정 아님): 5분 ORB", t1.includes("5분 ORB") && (await page.getByText("예시").count()) === 0, t1.slice(0, 60));
+  const tabs = await page.locator(".scenes [role=tab]").allInnerTexts();
+  const sentences = await page.locator(".sentences li").allInnerTexts();
+  check("장면 순서: 가격과 기준 → 거래량 → 조건 발생 → 유지·무효화 → 현재 판단", tabs.length === 6 && ["가격과 기준 범위", "거래량 변화", "조건 발생", "유지·무효화", "현재 판단"].every((x, i) => sentences[i]?.startsWith(x)), sentences.map((x) => x.slice(0, 8)).join(" / "));
+  const t0 = url().searchParams.get("t");
+  await page.getByRole("button", { name: "다음 장면 ▶" }).click();
+  const s1 = await page.locator(".scene").innerText();
+  check("장면 1: 제목·시각·설명(처음 5분…)", s1.includes("1. 가격과 기준 범위") && s1.includes("처음 5분 동안 10,000원에서 10,300원 사이") && /09:00/.test(s1), s1.slice(0, 90).replace(/\n/g, " "));
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "다음 장면 ▶" }).click();
+  const s5 = await page.locator(".scene").innerText();
+  check("장면 이동은 시장 시계를 바꾸지 않음", url().searchParams.get("t") === t0 && !url().searchParams.get("mode"), url().search);
+  await post("/api/watch", { symbol: "900402", sid: "builtin:orb5", version: 1 });
+  const mon = await get("/api/monitor");
+  const w = mon.data.items.find((x) => x.strategy_id === "builtin:orb5" && x.symbol === "900402");
+  check("관찰과 차트의 판정 일치", s5.includes(`'${w.evaluation.status}'`), `차트: ${s5.slice(0, 60).replace(/\n/g, " ")} / 관찰: ${w.evaluation.status}`);
+  // 전체 보기에서 수동 층 복원
+  await page.getByRole("button", { name: "전체 보기" }).click();
+  await page.locator(".layers label", { hasText: "VWAP" }).locator("input").check();
+  await page.locator(".layers label", { hasText: "거래량" }).first().locator("input").uncheck();
+  await page.locator(".scenes [role=tab]", { hasText: "2" }).click();
+  const volOnScene = await page.locator(".layers label", { hasText: "거래량" }).first().locator("input").isChecked();
+  await page.getByRole("button", { name: "전체 보기" }).click();
+  const restored = (await page.locator(".layers label", { hasText: "VWAP" }).locator("input").isChecked()) && !(await page.locator(".layers label", { hasText: "거래량" }).first().locator("input").isChecked());
+  check("장면은 필요한 층만, 전체 보기에서 직접 고른 층 복원", volOnScene && restored);
+  await page.locator(".layers label", { hasText: "거래량" }).first().locator("input").check();
+  // 시장 시계 이동은 별도
+  await page.getByRole("button", { name: "−1분" }).click();
+  await page.waitForFunction(() => new URL(location.href).searchParams.get("mode") === "fixed");
+  check("시장 시계 이동 = 고정 조회로 기준 시각 변경", url().searchParams.get("t") === "10:29", url().search);
+  await page.goto(BASE + "/story?symbol=900402&sid=builtin%3Aorb5&v=1");
+  // 표 보기
+  await page.getByRole("button", { name: "표로 보기" }).click();
+  check("표 보기(차트 대체 표)", (await page.locator("table.tbl:has(caption:text-is('분봉 표')) tbody tr").count()) > 50);
+  await page.getByRole("button", { name: "차트로 보기" }).click();
+  // 자동 설명
+  await page.locator(".story-ctrl select").selectOption("2");
+  await page.getByRole("button", { name: "▶ 자동 설명" }).click();
+  await page.waitForTimeout(4000);
+  const autoScene = await page.locator(".scenes [role=tab][aria-selected=true]").innerText();
+  await page.getByRole("button", { name: "■ 정지" }).click();
+  check("자동 설명·정지·배속", Number(autoScene) >= 2, `장면 ${autoScene}`);
+  await shot("ux04-orb5");
+  // 다른 지원 전략
+  await page.goto(BASE + "/story?symbol=900402&sid=builtin%3Avwap_cross&v=1");
+  await page.locator(".sentences").waitFor();
+  const vs = await page.locator(".sentences").innerText();
+  check("다른 지원 전략(VWAP 돌파): 자기 조건으로 설명, 없는 단계는 사유", vs.includes("VWAP") && vs.includes("거래량 조건이 없습니다") && !vs.includes("처음 5분"), vs.slice(0, 120).replace(/\n/g, " "));
+  // 미지원 전략
+  await page.goto(BASE + "/story?symbol=900402&sid=builtin%3Aexec_strength&v=1");
+  await page.locator("[role=alert]").first().waitFor();
+  const ua = await page.locator("[role=alert]").first().innerText();
+  check("미지원 전략: 이유 표시, 예시로 대체하지 않음", ua.includes("예시로 대체하지 않습니다") && (await title()).includes("체결강도"), ua.slice(0, 80));
+  await shot("ux04-unsupported", false);
+  // 초안: 5분→15분, 2배→2.5배 → 연구소 반영 → 새로고침 유지 → 복원
+  await page.goto(BASE + "/story?symbol=900402&sid=builtin%3Aorb5&v=1");
+  await page.locator(".filters select").first().waitFor();
+  await page.locator(".filters select").first().selectOption("15");
+  const rv = page.locator(".filters label", { hasText: "거래량" }).locator("input");
+  await rv.fill("2.5");
+  await rv.press("Enter");
+  await page.getByText("편집 초안").first().waitFor();
+  await page.waitForFunction(() => document.querySelector(".sentences")?.textContent?.includes("처음 15분"), null, { timeout: 8000 }).catch(() => {});
+  const dn = await page.locator(".notice-warn").first().innerText();
+  check("차트에서 바꾸면 초안으로 다시 계산(15분·2.5배)", (await page.locator(".sentences").innerText()).includes("처음 15분") && dn.includes("2→2.5") && dn.includes("5→15"), dn.slice(0, 120));
+  await page.getByRole("button", { name: "연구소에서 이 조건으로 수정" }).first().click();
+  await page.waitForURL(/\/lab/);
+  await page.getByText("이야기 차트에서 바꾼 조건").waitFor();
+  const labVals = async () => ({
+    w: await page.locator(".leaf label", { hasText: "기간" }).first().locator("input").inputValue(),
+    v: await page.locator(".leaf input[aria-label='값']").first().inputValue(),
+  });
+  const lv1 = await labVals();
+  check("연구소에 초안 반영(기간 15, 배수 2.5)", lv1.w === "15" && lv1.v === "2.5", JSON.stringify(lv1));
+  await page.reload();
+  await page.getByText("이야기 차트에서 바꾼 조건").waitFor();
+  const lv2 = await labVals();
+  check("새로고침해도 초안 유지", lv2.w === "15" && lv2.v === "2.5", JSON.stringify(lv2));
+  await page.getByRole("button", { name: /돌아가기/ }).first().click().catch(() => page.goBack());
+  await page.waitForURL(/\/story/);
+  await page.getByText("편집 초안").first().waitFor();
+  check("창을 오가도 초안 유실 없음", (await page.locator(".sentences").innerText()).includes("처음 15분"));
+  await page.getByRole("button", { name: /저장한 버전으로 복원/ }).first().click();
+  await page.waitForFunction(() => document.querySelector(".sentences")?.textContent?.includes("처음 5분"), null, { timeout: 8000 }).catch(() => {});
+  check("'저장한 버전으로 복원'은 초안만 지움", (await page.getByText("편집 초안").count()) === 0 && (await page.locator(".sentences").innerText()).includes("처음 5분"));
+  // 사용자 전략 v2: 차트 초안 → 연구소 저장 → v2 차트
+  const base = (await get("/api/strategy?sid=builtin:orb5")).data.spec;
+  const mine = await post("/api/strategy", { name: "내 ORB 시험", spec: base });
+  const usid = mine.data.strategy_id;
+  await page.goto(BASE + `/story?symbol=900402&sid=${encodeURIComponent(usid)}&v=1`);
+  await page.locator(".filters select").first().selectOption("15");
+  await page.getByText("편집 초안").first().waitFor();
+  await page.getByRole("button", { name: "연구소에서 이 조건으로 수정" }).first().click();
+  await page.waitForURL(/\/lab/);
+  await page.getByRole("button", { name: "새 버전 저장" }).click();
+  await page.waitForURL(/v=2/);
+  await page.getByRole("button", { name: "차트로 확인" }).click();
+  await page.waitForURL(/\/story/);
+  await page.locator(".sentences").waitFor();
+  const v2 = await page.locator(".sentences").innerText();
+  check("사용자 전략 v2: 저장 후 차트가 v2·15분, 초안 없음", url().searchParams.get("v") === "2" && v2.includes("처음 15분") && (await page.getByText("편집 초안").count()) === 0, url().search);
+  await shot("ux04-user-v2");
+});

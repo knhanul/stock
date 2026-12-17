@@ -12,6 +12,8 @@ interface Props {
   layers: Record<string, boolean>;
   vwap?: Pt[];
   relvol?: Pt[];
+  /** 지표 패널(기법이 쓰는 비가격 지표). 없으면 상대 거래량(relvol). */
+  ind?: { label: string; unit: string; threshold?: number | null; pts: Pt[] } | null;
   theme?: Pt[];
   range?: { high: number; low: number; until_i: number } | null;
   baseline?: number | null;
@@ -34,7 +36,8 @@ export function StoryChart(p: Props) {
   const [hover, setHover] = useState<number | null>(null);
   const n = Math.max(p.total || 0, (p.bars.at(-1)?.i ?? 0) + 1, 30);
   const showVol = p.layers.volume;
-  const showInd = p.layers.indicator && (p.relvol?.length || 0) > 0;
+  const indPts = p.ind ? p.ind.pts : p.relvol;
+  const showInd = p.layers.indicator && (indPts?.length || 0) > 0;
   const showTheme = p.layers.theme && (p.theme?.length || 0) > 0;
   const priceH = 260;
   const subH = 80;
@@ -79,7 +82,10 @@ export function StoryChart(p: Props) {
     }
     return d;
   }
-  const rvMax = Math.max(3, ...(p.relvol || []).map((q) => q.v || 0));
+  const indVals = (indPts || []).map((q) => q.v).filter((v): v is number => v !== null && v !== undefined);
+  const thr = p.ind ? p.ind.threshold ?? null : 2;
+  const rvMin = p.ind ? Math.min(0, ...indVals, thr ?? 0) : 0;
+  const rvMax = p.ind ? Math.max(...indVals, thr ?? -Infinity, rvMin + 1e-9) * 1.05 || 1 : Math.max(3, ...(p.relvol || []).map((q) => q.v || 0));
 
   return (
     <div className="chart" onMouseLeave={() => setHover(null)}>
@@ -169,9 +175,9 @@ export function StoryChart(p: Props) {
         )}
         {showInd && (
           <g>
-            <text x={PADL} y={indTop - 4} fontSize={11} fill={TEXT2}>평소 같은 시각 대비 거래(배) · 점선 2배</text>
-            <line x1={PADL} x2={W - PADR} y1={indTop + (1 - 2 / rvMax) * subH} y2={indTop + (1 - 2 / rvMax) * subH} stroke="#999" strokeDasharray="4 4" />
-            <path d={line(p.relvol, indTop, subH, 0, rvMax)} fill="none" stroke="#257de0" strokeWidth={2} />
+            <text x={PADL} y={indTop - 4} fontSize={11} fill={TEXT2}>{p.ind ? `${p.ind.label}(${p.ind.unit})${thr !== null ? ` · 점선 기준 ${fmt.num(thr, 2)}` : ""}` : "평소 같은 시각 대비 거래(배) · 점선 2배"}</text>
+            {thr !== null && <line x1={PADL} x2={W - PADR} y1={indTop + (1 - (thr - rvMin) / (rvMax - rvMin || 1)) * subH} y2={indTop + (1 - (thr - rvMin) / (rvMax - rvMin || 1)) * subH} stroke="#999" strokeDasharray="4 4" />}
+            <path d={line(indPts, indTop, subH, rvMin, rvMax)} fill="none" stroke="#257de0" strokeWidth={2} />
             <line x1={PADL} x2={W - PADR} y1={indTop + subH} y2={indTop + subH} stroke={GRID} />
           </g>
         )}
