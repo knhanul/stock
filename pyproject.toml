@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stockp0"
+version = "0.1.0"
+description = "이야기가 있는 스톡 0차: 데이터 공급원 검증 도구 (합성 모드 기본, 실시세는 명시적 실행 시에만)"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# 실서버 WebSocket 측정에만 필요하다. 합성 모드와 테스트는 표준 라이브러리만 사용한다.
+live = ["websockets>=12"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+stockp0 = "stockp0.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
