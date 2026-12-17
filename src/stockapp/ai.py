@@ -39,11 +39,12 @@ class MockTransport:
 
     def post(self, url: str, payload: dict[str, Any], timeout_s: float) -> dict[str, Any]:
         self.calls += 1
+        delay = self.delay_s or (3600.0 if self.mode in ("slow", "late") else 0.0)  # 기본: 시간 초과·유효시간 초과가 나도록
         if self.mode == "down":
             raise ConnectionError("서비스 중단(모의)")
         if self.mode == "error":
             return {"error": "internal"}
-        if self.mode == "slow" and self.delay_s > timeout_s:
+        if self.mode == "slow" and delay > timeout_s:
             raise TimeoutError("응답 시간 초과(모의)")
         text = " ".join(s["text"] for s in payload["sentences"])
         if self.mode == "change_number":
@@ -54,7 +55,7 @@ class MockTransport:
             text = ""
         else:
             text = "쉽게 말하면, " + text
-        return {"text": text, "generated_at": payload["created_at"] + (self.delay_s if self.mode == "late" else 0)}
+        return {"text": text, "generated_at": payload["created_at"] + (delay if self.mode == "late" else 0)}
 
 
 def _numbers(text: str) -> set[str]:
