@@ -1,7 +1,9 @@
 """제품 설정. 실측이 필요한 값과 실제 연동 스위치를 코드에서 분리한다.
 
 우선순위: 기본값 < JSON 파일(STOCKAPP_SETTINGS) < 환경변수(STOCKAPP_<이름 대문자>).
-실제 연동(증권사·외부 AI·알림)은 이번 실행에서 항상 차단된다. 스위치를 켜도 권한 확인 전에는 차단 사유를 돌려준다.
+mode=synthetic(기본, 기존 합성 데모·테스트)과 mode=live(키움 주력·한투 보조 실시세 조회 전용)를 STOCKAPP_MODE 로 고른다.
+외부 AI·실제 알림은 여전히 차단된다. 주문·계좌 기능은 어느 모드에도 없다.
+비밀값(증권사 키·NAS 암호·내부 토큰)은 이 설정에 담지 않고 각 모듈이 환경변수에서 직접 읽는다(설정 출력에 섞이지 않게).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from typing import Any
 
 @dataclass
 class Settings:
+    mode: str = "synthetic"                # synthetic | live (STOCKAPP_MODE)
     data_dir: str = os.path.join("runs", "stockapp")
     db_backend: str = "sqlite"            # sqlite | postgres
     pg_dsn: str = ""                       # postgres일 때만. 격리된 시험 DB만 사용
@@ -41,11 +44,34 @@ class Settings:
     ai_timeout_s: float = 5.0
     ai_ttl_s: int = 120
     notify_enabled: bool = False
+    # ---- 실시세(live) 운영 ----
+    hot_retention_days: int = 30           # OVH(Hot) DB에 남길 최근 거래일 수. 초과분은 NAS 이관·대조 성공 시에만 삭제
+    backup_keep: int = 14                  # 남길 백업 개수
+    live_exchange: str = "KRX"             # KRX | NXT | INTEGRATED (분봉·실시간 구독 거래소)
+    live_universe_top_n: int = 100         # 거래대금 상위 몇 종목을 실시간 구독할지(키움 세션당 200종목 한도 이하)
+    live_universe_refresh_s: int = 300     # 거래대금 순위로 구독 대상을 넓히는 주기
+    live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
+    live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
+    live_bar_grace_s: int = 3              # 분이 바뀐 뒤 이만큼 기다렸다가 직전 분봉을 확정 저장
+    live_heartbeat_s: int = 5              # 수집기 상태 기록 주기
+    live_reconnect_max_s: float = 60.0     # 재접속 지수 백오프 상한
+    kiwoom_bar_label: str = "end"          # 키움 ka10080 cntr_tm 이 봉의 끝(end) 시각인지 시작(start) 시각인지(미검증, 실측 후 확정)
+    kis_bar_label: str = "end"             # 한투 FHKST03010200 stck_cntg_hour 해석(미검증)
+    kis_fallback: bool = True              # 키움 분봉 실패·누락 시 한투(읽기 전용) 당일 분봉으로 보완
+    archive_batch_rows: int = 1000         # NAS UPSERT 한 번에 보내는 행 수
+
+    @property
+    def is_live(self) -> bool:
+        return self.mode == "live"
 
     def blocked_features(self) -> list[dict[str, str]]:
         out = []
-        out.append({"feature": "실제 증권사 연결", "state": "차단",
-                    "reason": "이용 권한(저장·재생·제3자·AI) 미확인, 이번 실행은 합성 전용" + (" (스위치 켜짐이지만 권한 미확인)" if self.real_provider_enabled else "")})
+        if self.is_live:
+            out.append({"feature": "실제 증권사 연결", "state": "사용(시세 조회 전용)",
+                        "reason": "키움 REST·WebSocket(주력)과 한국투자증권 당일 분봉(읽기 전용 보조)만 호출. 주문·계좌 API는 코드에 없음"})
+        else:
+            out.append({"feature": "실제 증권사 연결", "state": "차단",
+                        "reason": "이용 권한(저장·재생·제3자·AI) 미확인, 이번 실행은 합성 전용" + (" (스위치 켜짐이지만 권한 미확인)" if self.real_provider_enabled else "")})
         out.append({"feature": "외부 AI 해설(OpenClaw)", "state": "차단",
                     "reason": "외부 전송 권한 미확인, 이번 실행은 외부 통신 OFF. 기본 해설만 사용" + (" (스위치 켜짐이지만 차단 유지)" if self.ai_enabled else "")})
         out.append({"feature": "실제 알림 발송(Telegram 등)", "state": "차단", "reason": "실제 발송 범위 밖. 로컬 알림 이력만 기록"})
@@ -87,6 +113,14 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
         else:
             conv[k] = str(v)
     s = Settings(**conv)
+    if s.mode not in ("synthetic", "live"):
+        raise ValueError("mode(STOCKAPP_MODE)는 synthetic 또는 live")
+    if s.kiwoom_bar_label not in ("start", "end") or s.kis_bar_label not in ("start", "end"):
+        raise ValueError("kiwoom_bar_label·kis_bar_label 은 start 또는 end")
+    if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
+        raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
+    if s.hot_retention_days < 1 or s.backup_keep < 1:
+        raise ValueError("hot_retention_days·backup_keep 은 1 이상")
     if s.db_backend not in ("sqlite", "postgres"):
         raise ValueError("db_backend는 sqlite 또는 postgres")
     if not (s.observation_scope == "full" or s.observation_scope.startswith("top:")):

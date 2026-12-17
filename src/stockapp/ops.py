@@ -136,7 +136,9 @@ def restore(backup_file: str, target_dir: str) -> dict[str, Any]:
     from .db import Database
 
     db = Database("sqlite", path=dst)
-    q = quality(Repo(db))
+    rp = Repo(db)
+    rp.origin = rp.stored_origin() or rp.origin  # 실시세 백업은 실시세 규칙으로 대조
+    q = quality(rp)
     db.close()
     ok = integ["ok"] and counts == man["tables"] and q["ok"]
     return {"ok": ok, "restored_to": dst, "integrity": integ, "tables_match": counts == man["tables"], "quality_ok": q["ok"],
@@ -144,7 +146,9 @@ def restore(backup_file: str, target_dir: str) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------ 데이터 품질
-def quality(repo: Repo) -> dict[str, Any]:
+def quality(repo: Repo, date: str | None = None) -> dict[str, Any]:
+    if repo.is_live:
+        return quality_live(repo, date)
     db = repo.db
     checks = []
 
@@ -181,6 +185,48 @@ def quality(repo: Repo) -> dict[str, Any]:
     add("빠진 분봉은 모두 기록된 공백", unexplained, json.dumps(examples[:3], ensure_ascii=False))
     add("지수 분봉 수", sum(1 for d in days if db.scalar("SELECT COUNT(*) FROM index_1m WHERE date=?", (d,)) != MINUTES))
     return {"ok": all(c["ok"] for c in checks), "checks": checks, "data_version": repo.data_version}
+
+
+def quality_live(repo: Repo, date: str | None = None) -> dict[str, Any]:
+    """실시세 품질 대조. 합성 규칙 중 실시세에 맞지 않는 것(거래대금=종가×거래량, 390분 모두 존재)은 정보로만 보여 준다.
+
+    무체결 분과 동시호가(15:20~15:30)는 실시세에서 정상적으로 비므로 '빠진 분봉'으로 세지 않는다.
+    """
+    db = repo.db
+    where, p = ("WHERE date=?", (date,)) if date else ("", ())
+    w2 = (" AND date=?" if date else "")
+    checks: list[dict[str, Any]] = []
+    info: dict[str, Any] = {}
+
+    def add(name: str, bad: int, detail: str = "") -> None:
+        checks.append({"check": name, "ok": not bad, "violations": int(bad or 0), "detail": detail})
+
+    add("출처가 실시세(live)", 0 if db.scalar("SELECT v FROM meta WHERE k='origin'") == "live" else 1)
+    add("OHLC 범위(저가 ≤ 시가·종가 ≤ 고가)", db.scalar(f"SELECT COUNT(*) FROM bars_1m WHERE NOT (l <= o AND l <= c AND h >= o AND h >= c AND l > 0){w2}", p))
+    add("거래량 > 0", db.scalar(f"SELECT COUNT(*) FROM bars_1m WHERE volume <= 0{w2}", p))
+    add("거래대금 ≥ 0", db.scalar(f"SELECT COUNT(*) FROM bars_1m WHERE value < 0{w2}", p))
+    add("이용 가능 시각 ≥ 봉 종료", db.scalar(f"SELECT COUNT(*) FROM bars_1m WHERE avail < ts + 60{w2}", p))
+    add("분 인덱스 범위", db.scalar(f"SELECT COUNT(*) FROM bars_1m WHERE (m < 0 OR m >= {MINUTES}){w2}", p))
+    add("분봉 종목이 종목 표에 있음", db.scalar(
+        f"SELECT COUNT(*) FROM bars_1m b LEFT JOIN symbols s ON b.symbol=s.symbol WHERE s.symbol IS NULL{w2.replace('date', 'b.date')}", p))
+    add("테마 소속 종목 존재", db.scalar("SELECT COUNT(*) FROM theme_membership t LEFT JOIN symbols s ON t.symbol=s.symbol WHERE s.symbol IS NULL"))
+    days = [date] if date else [r[0] for r in db.rows("SELECT DISTINCT date FROM bars_1m ORDER BY date")]
+    per_day = []
+    for d in days:
+        n_sym = db.scalar("SELECT COUNT(DISTINCT symbol) FROM bars_1m WHERE date=?", (d,)) or 0
+        n_bar = db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date=?", (d,)) or 0
+        n_idx = db.scalar("SELECT COUNT(*) FROM index_1m WHERE date=?", (d,)) or 0
+        src = {r[0] or "-": r[1] for r in db.rows("SELECT src, COUNT(*) FROM bars_1m WHERE date=? GROUP BY src", (d,))}
+        gaps = db.query("SELECT symbol, start_m, end_m, kind, note FROM feed_gaps WHERE date=? ORDER BY start_m", (d,))
+        est = db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date=? AND value = c * volume AND src LIKE ?", (d, "%rest%")) or 0
+        per_day.append({"date": d, "symbols": n_sym, "bars": n_bar, "index_minutes": n_idx, "by_source": src, "gaps": len(gaps),
+                        "gap_minutes": sum(g["end_m"] - g["start_m"] + 1 for g in gaps), "value_estimated_bars": est})
+    info["days"] = per_day
+    info["notes"] = ["REST 분봉(ka10080·FHKST03010200)은 거래대금이 없어 종가×거래량으로 추정(value_estimated_bars)",
+                     "무체결 분·동시호가(15:20~15:30)는 빈 분이 정상", "수신 공백은 feed_gaps(kind=ws_disconnect·ws_reconnect)에 기록"]
+    low_idx = [x["date"] for x in per_day if x["bars"] and x["index_minutes"] < 300]
+    add("지수 분봉 300분 이상(분봉이 있는 날)", len(low_idx), json.dumps(low_idx[:5]))
+    return {"ok": all(c["ok"] for c in checks), "checks": checks, "info": info, "data_version": repo.data_version, "origin": "live"}
 
 
 # ------------------------------------------------------------ 장시간 합성 부하

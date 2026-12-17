@@ -1,0 +1,9 @@
+# story-stock 이미지 예시(Python 3.13). 운영 이미지가 이미 있으면 'pip install .[ops]' 줄만 맞추면 된다.
+FROM python:3.13-slim
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir ".[ops]"
+ENV PYTHONUNBUFFERED=1 TZ=Asia/Seoul
+EXPOSE 8765
+CMD ["stockapp", "serve", "--host", "0.0.0.0", "--port", "8765"]

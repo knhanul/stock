@@ -1,4 +1,5 @@
-"""stockapp 실행 명령(합성 전용). stockp0·stockp1a 명령과 별개이며 그쪽 호출·출력·경로를 바꾸지 않는다.
+"""stockapp 실행 명령. stockp0·stockp1a 명령과 별개이며 그쪽 호출·출력·경로를 바꾸지 않는다.
+STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시세(조회 전용) 운영.
 
   stockapp init       합성 DB 만들기(이미 있으면 그대로)
   stockapp serve      화면+API 서버 시작(기본 127.0.0.1:8765)
@@ -10,6 +11,14 @@
   stockapp soak       장시간 합성 부하(수집기+화면 계산 동시)
   stockapp compare-runs  장 초반 vs 일반 장중 stockp0 live 결과 비교(로컬 요약)
   stockapp settings   현재 설정·차단 기능·임시값 목록
+  --- 실시세(live) 운영 ---
+  stockapp collect      장중 상시 수집 워커(키움 WebSocket·REST, 한투 보조) → OVH DB
+  stockapp sync-master  거래일·종목·테마 마스터·전일종가 갱신(장 전)
+  stockapp reconcile    당일 분봉 누락 보정 + 품질 대조(장 마감 후)
+  stockapp archive-nas  미이관 거래일 NAS MySQL UPSERT + 대조 + OVH 보관 기간 초과분 정리
+  stockapp nas-migrate  NAS MySQL 스키마만 적용(접속 확인용)
+  stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
+  stockapp jobs         최근 배치 실행 이력
 """
 
 from __future__ import annotations
@@ -35,9 +44,16 @@ def _settings(a):
     return load(a.settings, data_dir=getattr(a, "data_dir", None), port=getattr(a, "port", None), host=getattr(a, "host", None))
 
 
+def _repo(s, db):
+    return Repo(db, live_date=s.live_date, bar_latency_s=s.bar_latency_s, seed=s.seed, origin=s.mode)
+
+
 def cmd_init(a) -> int:
     s = _settings(a)
     db = open_db(s)
+    if s.is_live:
+        _p(_repo(s, db).init_live() | {"db": db.path or "postgres"})
+        return 0
     r = Repo(db, live_date=s.live_date, bar_latency_s=s.bar_latency_s, seed=s.seed)
     _p(r.init_synthetic(force=a.force) | {"db": db.path or "postgres", "origin": "synthetic"})
     return 0
@@ -58,7 +74,10 @@ def cmd_serve(a) -> int:
         return 2
     app = create_app(s)
     ops.write_pid(s.data_dir, s.port)
-    print(f"이야기가 있는 스톡(합성) {__version__} → http://{s.host}:{s.port}  (합성 자료, 실제 시장 아님, 외부 통신 없음)")
+    if s.is_live:
+        print(f"이야기가 있는 스톡(실시세) {__version__} → http://{s.host}:{s.port}  (OVH DB 의 실시세를 읽음. 수집은 stockapp collect)")
+    else:
+        print(f"이야기가 있는 스톡(합성) {__version__} → http://{s.host}:{s.port}  (합성 자료, 실제 시장 아님, 외부 통신 없음)")
     try:
         uvicorn.run(app, host=s.host, port=s.port, log_level="warning")
     finally:
@@ -97,8 +116,14 @@ def cmd_stop(a) -> int:
 
 def cmd_backup(a) -> int:
     s = _settings(a)
-    _p(ops.backup(os.path.join(s.data_dir, "stockapp.db"), a.out or os.path.join(s.data_dir, "backups")))
-    return 0
+    if a.keep is None and not s.is_live and not os.environ.get("STOCKAPP_BACKUP_KEEP"):
+        _p(ops.backup(os.path.join(s.data_dir, "stockapp.db"), a.out or os.path.join(s.data_dir, "backups")))  # 기존 동작(정리 없음)
+        return 0
+    from . import jobs
+
+    r = jobs.run_job("backup", s, triggered_by="cli", keep=a.keep, out_dir=a.out)
+    _p(r)
+    return 0 if r.get("ok") else 1
 
 
 def cmd_restore(a) -> int:
@@ -110,11 +135,11 @@ def cmd_restore(a) -> int:
 def cmd_quality(a) -> int:
     s = _settings(a)
     db = open_db(s)
-    r = Repo(db, live_date=s.live_date, bar_latency_s=s.bar_latency_s, seed=s.seed)
+    r = _repo(s, db)
     if not r.is_initialized():
-        print("합성 DB 없음: 먼저 'stockapp init'")
+        print("DB 없음(또는 출처가 실행 모드와 다름): 먼저 'stockapp init'")
         return 2
-    q = ops.quality(r)
+    q = ops.quality(r, date=getattr(a, "date", None))
     _p(q)
     return 0 if q["ok"] else 1
 
@@ -148,8 +173,84 @@ def cmd_settings(a) -> int:
     return 0
 
 
+def _job(name: str):
+    def run(a) -> int:
+        from . import jobs
+
+        s = _settings(a)
+        kw = {}
+        if name == "reconcile" and getattr(a, "date", None):
+            kw["date"] = a.date
+        r = jobs.run_job(name, s, triggered_by="cli", **kw)
+        _p(r)
+        return 0 if r.get("ok") else 1
+    return run
+
+
+def cmd_collect(a) -> int:
+    import logging
+
+    from .live.collector import Collector, install_signal_stop
+    from .live.source import LiveSource
+
+    s = _settings(a)
+    if not s.is_live:
+        print("[중단] collect 는 STOCKAPP_MODE=live 에서만 실행")
+        return 2
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    db = open_db(s)
+    _repo(s, db).init_live()
+    src = LiveSource.from_env(s)
+    st = src.status()
+    if not st.kiwoom_configured:
+        print("[중단] 키움 인증정보 미설정(KIWOOM_APP_KEY·KIWOOM_SECRET_KEY)")
+        return 2
+    print(f"수집 시작: 키움({st.kiwoom_env}) 주력, 한투 보조={'사용' if st.kis_configured else '미설정'}, 구독 상위 {s.live_universe_top_n}종목")
+    r = Collector(s, db, src, stop=install_signal_stop()).run(once=a.once)
+    _p(r)
+    return 0
+
+
+def cmd_nas_migrate(a) -> int:
+    from .archive import NasStore, connect_mysql, nas_config
+
+    cfg = nas_config()
+    if not cfg.configured:
+        _p({"ok": False, "error": "NAS 접속 정보 미설정", "env": cfg.describe()})
+        return 2
+    nas = NasStore(connect_mysql(cfg))
+    try:
+        ver = nas.query("SELECT VERSION()")[0][0]
+        _p({"ok": True, "server_version": ver, "applied": nas.migrate()})
+    finally:
+        nas.close()
+    return 0
+
+
+def cmd_check_bar_label(a) -> int:
+    from .live import labelcheck
+    from .live.source import LiveSource
+
+    s = _settings(a)
+    db = open_db(s)
+    from .timeutil import today_kst
+
+    _p(labelcheck.check(db, LiveSource.from_env(s), a.date or today_kst(), symbols=a.symbols))
+    return 0
+
+
+def cmd_jobs(a) -> int:
+    from . import jobs
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    _p(jobs.recent_runs(db, a.limit))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="stockapp", description="이야기가 있는 스톡 서비스(합성 전용 실행)")
+    p = argparse.ArgumentParser(prog="stockapp", description="이야기가 있는 스톡 서비스(STOCKAPP_MODE=synthetic|live)")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -167,13 +268,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--port", type=int)
     add("status", cmd_status, "실행 상태")
     add("stop", cmd_stop, "서버 종료")
-    sp = add("backup", cmd_backup, "합성 DB 백업")
+    sp = add("backup", cmd_backup, "DB 백업(+ --keep 또는 STOCKAPP_BACKUP_KEEP 개만 남기고 정리)")
     sp.add_argument("--out")
+    sp.add_argument("--keep", type=int, help="남길 백업 개수(지정하거나 STOCKAPP_BACKUP_KEEP·실시세 모드면 정리 수행)")
     sp = sub.add_parser("restore", help="백업을 새 빈 폴더로 복원·대조")
     sp.add_argument("backup")
     sp.add_argument("target")
     sp.set_defaults(fn=cmd_restore)
-    add("quality", cmd_quality, "데이터 품질 대조")
+    sp = add("quality", cmd_quality, "데이터 품질 대조")
+    sp.add_argument("--date", help="실시세: 이 거래일만(YYYY-MM-DD)")
     sp = add("soak", cmd_soak, "장시간 합성 부하")
     sp.add_argument("--minutes", type=float, default=10.0)
     sp.add_argument("--rate", type=float, default=6.0)
@@ -183,6 +286,18 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", help="compare.json·compare.md 저장 폴더")
     sp.set_defaults(fn=cmd_compare)
     add("settings", cmd_settings, "설정·차단 기능")
+    sp = add("collect", cmd_collect, "장중 상시 수집 워커(live)")
+    sp.add_argument("--once", action="store_true", help="오늘(또는 다음 거래일) 하루만 수집하고 종료")
+    add("sync-master", _job("sync-master"), "거래일·종목·테마 마스터·전일종가 갱신(live)")
+    sp = add("reconcile", _job("reconcile"), "당일 분봉 누락 보정 + 품질 대조(live)")
+    sp.add_argument("--date", help="보정할 거래일(기본 오늘)")
+    add("archive-nas", _job("archive-nas"), "NAS MySQL 이관 + 대조 + OVH 정리(live)")
+    add("nas-migrate", cmd_nas_migrate, "NAS MySQL 스키마 적용")
+    sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
+    sp.add_argument("--date")
+    sp.add_argument("--symbols", type=int, default=5)
+    sp = add("jobs", cmd_jobs, "최근 배치 실행 이력")
+    sp.add_argument("--limit", type=int, default=20)
     return p
 
 

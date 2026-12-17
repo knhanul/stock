@@ -31,6 +31,7 @@ FLOW_COOKIE = "stock_oidc"
 RELOGIN_COOKIE = "stock_relogin"
 SESSION_DAYS = 7
 # 로그인 없이 열어 두는 경로
+INTERNAL_PREFIX = "/api/internal/"
 PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico"}
 
 _SHA256_DIGESTINFO = bytes.fromhex("3031300d060960864801650304020105000420")
@@ -319,7 +320,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
     @app.middleware("http")
     async def require_login(request: Request, call_next: Any) -> Any:
         path = request.url.path
-        if path in PUBLIC_PATHS:
+        if path in PUBLIC_PATHS or path.startswith(INTERNAL_PREFIX):  # 내부 배치 API는 자체 토큰(X-Internal-Token)으로 보호
             return await call_next(request)
         if not ready:
             if path.startswith("/api/"):

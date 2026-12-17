@@ -67,3 +67,10 @@
 1. 사용자: 내일 장 초반 `stockp0 live --segment early --window 600 --diagnostics` 실측(서비스·DB 설치 불필요). 이전 일반 장중 결과와 `stockapp compare-runs`로 비교.
 2. 실측 결과로 `measured=true` 전환 여부 판단(사람 검토). 자동 확정하지 않음.
 3. 이용 권한 검토, 운영 PostgreSQL 위치 결정, 실제 공급원 연결은 사용자 지시 후.
+
+## 실시세 적재·NAS 이관 (STOCK-LIVE-01, 2026-12-17 밤)
+
+- 브랜치 `claude/project-thread-akozas`. 보고 [`docs/live/report.md`](live/report.md), 운영 [`docs/live/runbook.md`](live/runbook.md).
+- `STOCKAPP_MODE=live` 로 키움(주력)·한투(보조) 실시세 수집(`stockapp collect`), OVH Hot DB 30거래일 + NAS MySQL(nuni_stock) 장기 이관(`archive-nas`), n8n 배치 API.
+- 검증: 모의 키움·한투·WebSocket·NAS, 임시 MariaDB·PostgreSQL 실행. **실제 연결 검증 없음.** pytest 292 passed, e2e 32/32·UX 138/138.
+- 다음: OVH 배포 후 첫 실측일 확인 목록(runbook 6절), `check-bar-label` 로 분봉 시각 표기 확정.

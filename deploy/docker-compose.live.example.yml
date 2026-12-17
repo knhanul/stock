@@ -1,0 +1,44 @@
+# 이야기가 있는 스톡 — OVH 실시세 운영 예시(docker compose). 실제 파일은 운영 서버에서 경로·이미지 이름만 맞춰 쓴다.
+# 비밀값은 env_file(.env, Git 제외)로만 넣는다. 이 파일에는 값을 적지 않는다.
+#
+#   story-stock            화면+API(+n8n 이 부르는 내부 배치 API)       stockapp serve
+#   story-stock-collector  장중 상시 수집 워커(키움 WebSocket·REST)     stockapp collect
+# 두 컨테이너가 같은 자료 볼륨(/data/stockapp)의 SQLite Hot DB 를 공유한다(WAL, 쓰기는 수집기·배치, 읽기는 화면).
+# NAS(192.168.0.250:3306)는 WireGuard 로만 닿으므로 archive-nas 를 실행하는 컨테이너(story-stock)가 VPN 경로를 볼 수 있어야 한다.
+services:
+  story-stock:
+    image: story-stock:latest
+    command: ["stockapp", "serve", "--host", "0.0.0.0", "--port", "8765"]
+    env_file: .env
+    environment:
+      STOCKAPP_MODE: live
+      STOCKAPP_DATA_DIR: /data/stockapp
+      TZ: Asia/Seoul
+    volumes:
+      - stockapp-data:/data
+      - ./config:/config:ro          # krx_holidays.txt 등
+    ports:
+      - "127.0.0.1:8765:8765"        # 외부 공개는 리버스 프록시 뒤에서만
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8765/api/health',timeout=5).status==200 else 1)"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  story-stock-collector:
+    image: story-stock:latest
+    command: ["stockapp", "collect"]
+    env_file: .env
+    environment:
+      STOCKAPP_MODE: live
+      STOCKAPP_DATA_DIR: /data/stockapp
+      TZ: Asia/Seoul
+    volumes:
+      - stockapp-data:/data
+      - ./config:/config:ro
+    restart: unless-stopped
+    stop_grace_period: 30s           # SIGTERM 을 받으면 남은 분봉을 저장하고 끝낸다
+
+volumes:
+  stockapp-data:

@@ -48,6 +48,9 @@ TR = {
     "theme_groups": ("ka90001", "/api/dostk/thme"),
     "theme_members": ("ka90002", "/api/dostk/thme"),
     "minute_chart": ("ka10080", "/api/dostk/chart"),
+    # stockapp 실시세 적재에서 추가로 쓰는 조회 TR(같은 명세 K2에서 확인). 0차 측정 경로는 쓰지 않는다.
+    "stock_list": ("ka10099", "/api/dostk/stkinfo"),
+    "index_minute_chart": ("ka20005", "/api/dostk/chart"),
 }
 WS_PATH = "/api/dostk/websocket"
 
@@ -268,6 +271,41 @@ class KiwoomRest:
         ]
         return bars, complete
 
+    def stock_list(self, market_tp: str, *, max_pages: int = 20) -> tuple[list[dict[str, Any]], bool]:
+        """ka10099 종목정보 리스트(mrkt_tp 0=코스피, 10=코스닥). lastPrice=전일종가."""
+        pages, complete, _ = self.call_tr("stock_list", {"mrkt_tp": market_tp}, max_pages=max_pages)
+        rows = [
+            {
+                "symbol": str(r.get("code", "")).strip(),
+                "name": str(r.get("name", "")).strip(),
+                "listed_date": _yyyymmdd(r.get("regDay")),
+                "prev_close": to_abs_int(r.get("lastPrice")),
+                "market_name": str(r.get("marketName", "")),
+                "market_code": str(r.get("marketCode", "")),
+                "state": str(r.get("state", "")),
+                "nxt": str(r.get("nxtEnable", "")) == "Y",
+            }
+            for p in pages
+            for r in (p.get("list") or [])
+            if str(r.get("code", "")).strip()
+        ]
+        return rows, complete
+
+    def index_minute_bars(self, inds_cd: str = "001", *, tic_scope: str = "1", base_dt: str | None = None, max_pages: int = 1) -> tuple[list[dict[str, Any]], bool]:
+        """ka20005 업종분봉. 지수 값은 명세상 소수점 제거 100배 값 → 100으로 나눈다."""
+        body = {"inds_cd": inds_cd, "tic_scope": tic_scope}
+        if base_dt:
+            body["base_dt"] = base_dt
+        pages, complete, _ = self.call_tr("index_minute_chart", body, max_pages=max_pages)
+        out = []
+        for p in pages:
+            for r in (p.get("inds_min_pole_qry") or p.get("inds_dt_pole_qry") or []):
+                c = to_abs_int(r.get("cur_prc"))
+                if c is None:
+                    continue
+                out.append({"bar_time": str(r.get("cntr_tm", "")), "close": c / 100.0, "volume": to_int(r.get("trde_qty"))})
+        return out, complete
+
     # 명세는 있으나 0차에서 구현하지 않은 기능
     def condition_search(self, *_: Any, **__: Any) -> Unsupported:
         return Unsupported(
@@ -294,6 +332,13 @@ def _theme_groups(pages: list[dict[str, Any]]) -> list[ThemeGroup]:
         for p in pages
         for r in (p.get("thema_grp") or [])
     ]
+
+
+def _yyyymmdd(v: Any) -> str | None:
+    s = str(v or "").strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+    return None
 
 
 def _parse_expires(v: Any) -> int | None:

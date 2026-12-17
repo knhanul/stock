@@ -40,3 +40,13 @@ def minute_label(m: int) -> str:
 
 def at(d: str, hh_mm: str) -> int:
     return parse_kst(f"{d} {hh_mm}")
+
+
+def today_kst() -> str:
+    return datetime.now(tz=KST).date().isoformat()
+
+
+def minute_index(ts: float, d: str) -> int:
+    """거래일 d 의 정규장 분 인덱스(봉 시작 기준). 09:00:00~09:00:59 → 0. 15:30 단일가 체결은 389로 모은다."""
+    m = int((ts - day_open_ts(d)) // 60)
+    return min(m, MINUTES - 1)
