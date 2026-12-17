@@ -1,0 +1,499 @@
+"""통합 API(FastAPI). 모든 응답은 맥락(출처·기준 시각·수신 상태·관측 범위·자료 버전)을 함께 돌려준다.
+
+- 합성 전용: 실제 증권사·외부 AI·실제 알림 경로는 연결하지 않고, 차단 사유를 /api/settings 로 보여준다.
+- 기준 시각: mode=live 는 서버의 합성 시계(설정 live_start_hhmm·live_speed), mode=fixed|replay 는 요청의 date·t.
+- 서버 오류는 오류 그대로(HTTP 5xx와 메시지) 돌려준다. 합성 값으로 바꾸지 않는다.
+"""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+import traceback
+from dataclasses import asdict, fields
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import __version__, ai, batch, discovery, experiment, lab, monitor, ops, replay, story
+from .db import Database, open_db
+from .engine.conditions import analyze
+from .engine.evaluate import evaluate_at, symbol_data_state
+from .engine.indicators import IND
+from .market import MarketView, theme_detail
+from .repo import Ctx, Feed, Repo
+from .settings import Settings
+from .timeutil import MINUTES, at, day_open_ts, kst
+
+STATIC_DIR = os.path.join(os.path.dirname(__file__), "web", "static")
+FEED_SCENARIOS = {"normal": "정상", "delayed": "지연(2분 늦게 도착)", "disconnected": "끊김(전환 시각 이후 수신 없음)", "empty": "빈 데이터(수신 0건)"}
+
+
+class AppClock:
+    """합성 '오늘'의 시계. 실제 시계 대신 설정한 시작 시각부터 배속으로 흐른다. 일시정지·이동 가능."""
+
+    def __init__(self, date: str, start_hhmm: str, speed: float, wall=time.time) -> None:
+        self.date = date
+        self.wall = wall
+        self.speed = speed
+        self._base = at(date, start_hhmm)
+        self._t0 = wall()
+        self.paused = False
+
+    def now(self) -> int:
+        if self.paused:
+            return self._base
+        v = self._base + int((self.wall() - self._t0) * self.speed)
+        return min(v, day_open_ts(self.date) + MINUTES * 60 + 600)
+
+    def set(self, ts: int) -> None:
+        self._base, self._t0 = ts, self.wall()
+
+    def pause(self) -> None:
+        if not self.paused:
+            self._base = self.now()
+            self.paused = True
+
+    def resume(self) -> None:
+        if self.paused:
+            self._t0 = self.wall()
+            self.paused = False
+
+    def info(self) -> dict[str, Any]:
+        return {"date": self.date, "now": self.now(), "now_kst": kst(self.now()), "speed": self.speed, "paused": self.paused,
+                "note": "합성 시계(실제 시각 아님)"}
+
+
+class State:
+    def __init__(self, settings: Settings, db: Database | None = None, *, wall=time.time) -> None:
+        self.settings = settings
+        self.db = db or open_db(settings)
+        self.repo = Repo(self.db, live_date=settings.live_date, bar_latency_s=settings.bar_latency_s, seed=settings.seed)
+        init = self.repo.init_synthetic()
+        self.repo.assert_synthetic()
+        lab.seed_builtins(self.repo)
+        self.clock = AppClock(settings.live_date, settings.live_start_hhmm, settings.live_speed, wall)
+        self.feed = Feed()
+        self.lock = threading.RLock()
+        self.started = int(time.time())
+        self.init_info = init
+        self.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (self.started, "start", f"서버 시작 {__version__}"))
+
+    def ctx(self, date: str | None, t: str | None, mode: str | None, scope: str | None = None) -> Ctx:
+        mode = mode or "live"
+        scope = scope or self.settings.observation_scope
+        if mode == "live":
+            return Ctx(self.settings.live_date, self.clock.now(), self.feed, "live", scope)
+        if not date:
+            raise HTTPException(400, "date 필요(fixed·replay)")
+        if date not in self.repo.days():
+            raise HTTPException(404, f"거래일 자료 없음: {date}")
+        try:
+            ts = at(date, t or "15:31")
+        except ValueError as e:
+            raise HTTPException(400, f"시각 형식 오류(HH:MM[:SS]): {t}") from e
+        feed = self.feed if (mode == "fixed" and date == self.settings.live_date) else Feed()
+        return Ctx(date, ts, feed, "replay" if mode == "replay" else "fixed", scope)
+
+    def context(self, ctx: Ctx) -> dict[str, Any]:
+        fs = self.repo.feed_status(ctx, self.settings.stale_after_s, self.settings.disconnected_after_s)
+        return {"origin": "synthetic", "origin_label": "합성 자료(실제 시장 아님)", "date": ctx.date, "as_of": ctx.as_of,
+                "as_of_kst": kst(ctx.as_of), "mode": ctx.mode, "mode_label": {"live": "실시간(합성 시계)", "fixed": "시각 고정", "replay": "재생"}[ctx.mode],
+                "feed": fs, "feed_scenario": ctx.feed.scenario, "scope": ctx.scope,
+                "scope_label": "전체 시장" if ctx.scope == "full" else f"상위 {ctx.scope.split(':')[1]}종목만 관측(전체 시장 아님)",
+                "data_version": self.repo.data_version, "app_version": __version__,
+                "verification": "합성 검증(실제 운영 검증 아님)"}
+
+
+def _ok(state: State, ctx: Ctx | None, data: Any) -> dict[str, Any]:
+    return {"context": state.context(ctx) if ctx else {"origin": "synthetic", "data_version": state.repo.data_version}, "data": data}
+
+
+def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time) -> FastAPI:
+    settings = settings or Settings()
+    st = State(settings, db, wall=wall)
+    app = FastAPI(title="이야기가 있는 스톡(합성)", version=__version__)
+    app.state.st = st
+
+    @app.exception_handler(lab.Blocked)
+    async def _blocked(_: Request, e: lab.Blocked) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "실행 차단", "reason": e.analysis["label"], "analysis": e.analysis})
+
+    @app.exception_handler(KeyError)
+    async def _nf(_: Request, e: KeyError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"error": "찾을 수 없음", "reason": str(e)})
+
+    @app.exception_handler(Exception)
+    async def _err(_: Request, e: Exception) -> JSONResponse:
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "error", repr(e)[:500]))
+        return JSONResponse(status_code=500, content={"error": "서버 오류", "reason": repr(e)[:300],
+                                                      "note": "오류를 합성 값으로 바꾸지 않고 그대로 표시합니다",
+                                                      "trace": traceback.format_exc().splitlines()[-3:]})
+
+    def C(date: str | None, t: str | None, mode: str | None, scope: str | None = None) -> Ctx:
+        return st.ctx(date, t, mode, scope)
+
+    # ------------------------------------------------------------ 기본
+    @app.get("/api/health")
+    def health() -> dict[str, Any]:
+        return {"ok": True, "origin": "synthetic", "version": __version__, "pid": os.getpid()}
+
+    @app.get("/api/context")
+    def context(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode, scope)
+        return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.settings.live_date,
+                             "feed_scenarios": FEED_SCENARIOS})
+
+    @app.post("/api/clock")
+    def clock(body: dict = Body(...)) -> dict[str, Any]:
+        a = body.get("action")
+        if a == "pause":
+            st.clock.pause()
+        elif a == "resume":
+            st.clock.resume()
+        elif a == "set":
+            st.clock.set(at(st.settings.live_date, body["t"]))
+        elif a == "speed":
+            now = st.clock.now()
+            st.clock.speed = float(body["speed"])
+            st.clock.set(now)
+        else:
+            raise HTTPException(400, "action: pause|resume|set|speed")
+        return st.clock.info()
+
+    @app.post("/api/feed")
+    def feed(body: dict = Body(...)) -> dict[str, Any]:
+        sc = body.get("scenario", "normal")
+        if sc not in FEED_SCENARIOS:
+            raise HTTPException(400, f"알 수 없는 피드 장면: {sc}")
+        now = st.clock.now()
+        st.feed = Feed(sc, int(body.get("delay_s", 120)) if sc == "delayed" else 0,
+                       int(body.get("disconnect_ts") or now) if sc == "disconnected" else None)
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "feed", f"피드 장면 → {sc}"))
+        return {"feed": asdict(st.feed), "label": FEED_SCENARIOS[sc]}
+
+    @app.get("/api/settings")
+    def settings_view() -> dict[str, Any]:
+        s = st.settings
+        provisional = ["rank_refresh_s", "theme_refresh_s", "market_comment_refresh_s", "alert_cooldown_min", "stale_after_s",
+                       "disconnected_after_s", "bar_latency_s"]
+        return {"settings": s.to_dict(), "blocked": s.blocked_features(), "measured": s.measured,
+                "provisional": [{"name": n, "value": getattr(s, n), "env": f"STOCKAPP_{n.upper()}",
+                                 "state": "실측 확정" if s.measured else "임시값(실측 후 조정)"} for n in provisional],
+                "all_env": [f"STOCKAPP_{f.name.upper()}" for f in fields(Settings)]}
+
+    # ------------------------------------------------------------ 1·2차 시장·테마
+    @app.get("/api/market")
+    def market(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode, scope)
+        with st.lock:
+            return _ok(st, ctx, MarketView(st.repo, ctx, ctx.scope).snapshot())
+
+    @app.get("/api/themes/{theme_id}")
+    def theme(theme_id: str, date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode, scope)
+        if theme_id not in st.repo.themes():
+            raise KeyError(theme_id)
+        with st.lock:
+            return _ok(st, ctx, theme_detail(st.repo, ctx, theme_id, ctx.scope))
+
+    # ------------------------------------------------------------ 3차 발굴
+    def _filters(q: dict[str, Any]) -> discovery.Filters:
+        f = discovery.Filters()
+        if q.get("kinds"):
+            f.kinds = [k for k in str(q["kinds"]).split(",") if k]
+        for k, typ in (("min_value_rank", int), ("min_rel_volume", float), ("min_rel_strength", float)):
+            if q.get(k) not in (None, ""):
+                setattr(f, k, typ(q[k]))
+        if q.get("exclude_halted") not in (None, ""):
+            f.exclude_halted = str(q["exclude_halted"]).lower() in ("1", "true")
+        return f
+
+    @app.get("/api/discovery")
+    def disc(request: Request, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        f = _filters(dict(request.query_params))
+        with st.lock:
+            return _ok(st, ctx, discovery.discover(st.repo, ctx, f))
+
+    @app.post("/api/discovery/snapshot")
+    def disc_snap(request: Request, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        with st.lock:
+            return _ok(st, ctx, discovery.save_snapshot(st.repo, ctx, _filters(dict(request.query_params))))
+
+    @app.get("/api/discovery/snapshot/{snap_id}")
+    def disc_snap_get(snap_id: int) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, discovery.replay_snapshot(st.repo, snap_id))
+
+    # ------------------------------------------------------------ 종목·4차 기법 평가
+    @app.get("/api/symbols")
+    def symbols() -> dict[str, Any]:
+        return _ok(st, None, list(st.repo.symbols().values()))
+
+    @app.get("/api/symbols/{symbol}")
+    def symbol(symbol: str, sid: str = "builtin:orb_story", version: int | None = None, date: str | None = None, t: str | None = None,
+               mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        info = st.repo.symbols().get(symbol)
+        if not info:
+            raise KeyError(symbol)
+        with st.lock:
+            s = lab.get(st.repo, sid, version)
+            ev = evaluate_at(st.repo, ctx, s["spec"], symbol, analysis=s["analysis"])
+            themes = [{"theme_id": t_, "name": st.repo.themes()[t_]} for t_ in st.repo.themes_of(symbol, ctx.date, ctx.as_of)]
+            return _ok(st, ctx, {"symbol": info, "themes": themes, "data_state": symbol_data_state(st.repo, ctx, symbol),
+                                 "listed": symbol in st.repo.listed_on(ctx.date),
+                                 "strategy": {"strategy_id": sid, "version": s["version"], "name": s["name"], "status": s["status"],
+                                              "label": s["analysis"]["label"]}, "evaluation": ev})
+
+    @app.get("/api/story/{symbol}")
+    def story_view(symbol: str, or_window: int = 5, hold_min: int = 10, relvol: float = 2.0, date: str | None = None, t: str | None = None,
+                   mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        with st.lock:
+            return _ok(st, ctx, story.build(st.repo, ctx, symbol, or_window=or_window, hold_min=hold_min, relvol=relvol))
+
+    # ------------------------------------------------------------ 7차 연구소
+    @app.get("/api/indicators")
+    def indicators() -> dict[str, Any]:
+        return _ok(st, None, [{"name": d.name, "label": d.ko, "unit": d.unit, "level": d.level, "target": d.scope, "source": d.source,
+                               "params": d.params, "note": d.note,
+                               "supported": d.level in ("minute", "daily")} for d in IND.values()])
+
+    @app.get("/api/strategies")
+    def strategies() -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.list_all(st.repo))
+
+    @app.get("/api/strategy")
+    def strategy(sid: str, version: int | None = None) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.get(st.repo, sid, version) | {"versions": lab.versions(st.repo, sid)})
+
+    @app.post("/api/strategy")
+    def strategy_create(body: dict = Body(...)) -> dict[str, Any]:
+        name = (body.get("name") or "").strip()
+        if not name:
+            raise HTTPException(400, "이름 필요")
+        with st.lock:
+            r = lab.create(st.repo, name, body["spec"], note=body.get("note", ""))
+            return _ok(st, None, r | {"strategy": lab.get(st.repo, r["strategy_id"], r["version"])})
+
+    @app.post("/api/strategy/version")
+    def strategy_save(body: dict = Body(...)) -> JSONResponse:
+        with st.lock:
+            r = lab.save_version(st.repo, body["sid"], body["spec"], base_version=int(body["base_version"]), note=body.get("note", ""))
+            if not r["ok"]:
+                return JSONResponse(status_code=409, content={"error": "동시 편집 충돌", "reason": r["reason"]})
+            return JSONResponse(_ok(st, None, r | {"strategy": lab.get(st.repo, body["sid"], r["version"])}))
+
+    @app.post("/api/strategy/restore")
+    def strategy_restore(body: dict = Body(...)) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.restore(st.repo, body["sid"], int(body["version"])))
+
+    @app.get("/api/strategy/compare")
+    def strategy_compare(sid: str, a: int, b: int) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, lab.compare(st.repo, sid, a, b))
+
+    @app.post("/api/analyze")
+    def analyze_spec(body: dict = Body(...)) -> dict[str, Any]:
+        return _ok(st, None, analyze(body["spec"]))
+
+    @app.get("/api/evaluate")
+    def evaluate(sid: str, symbol: str, version: int | None = None, date: str | None = None, t: str | None = None,
+                 mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        with st.lock:
+            s = lab.get(st.repo, sid, version)
+            return _ok(st, ctx, evaluate_at(st.repo, ctx, s["spec"], symbol, analysis=s["analysis"]) | {"strategy_version": s["version"]})
+
+    # ------------------------------------------------------------ 5차 관찰
+    @app.get("/api/monitor")
+    def monitor_view(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        with st.lock:
+            return _ok(st, ctx, monitor.monitor(st.repo, ctx, st.settings.alert_cooldown_min))
+
+    @app.post("/api/watch")
+    def watch_add(body: dict = Body(...)) -> dict[str, Any]:
+        with st.lock:
+            ver = int(body.get("version") or lab.latest_version(st.repo, body["sid"]))
+            return _ok(st, None, monitor.add_watch(st.repo, body["symbol"], body["sid"], ver, body.get("date") or st.settings.live_date))
+
+    @app.delete("/api/watch/{wid}")
+    def watch_del(wid: int) -> dict[str, Any]:
+        with st.lock:
+            monitor.remove_watch(st.repo, wid)
+        return {"ok": True}
+
+    @app.get("/api/alerts")
+    def alerts(date: str | None = None) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, {"alerts": monitor.alert_log(st.repo, date or st.settings.live_date),
+                                  "delivery": "로컬 이력만(실제 발송 차단)"})
+
+    # ------------------------------------------------------------ 8차 실험
+    def _cost_fill(body: dict) -> tuple[experiment.CostModel, experiment.FillModel]:
+        c = experiment.CostModel(**{k: v for k, v in (body.get("cost") or {}).items() if k in {f.name for f in fields(experiment.CostModel)}})
+        f = experiment.FillModel(**{k: v for k, v in (body.get("fill") or {}).items() if k in {f.name for f in fields(experiment.FillModel)}})
+        return c, f
+
+    @app.post("/api/experiments")
+    def exp_run(body: dict = Body(...)) -> dict[str, Any]:
+        cost, fill = _cost_fill(body)
+        with st.lock:
+            r = experiment.run(st.repo, symbol=body["symbol"], date_from=body["date_from"], date_to=body["date_to"], strategy_id=body["sid"],
+                               version=body.get("version"), capital=float(body.get("capital", 10_000_000)), cost=cost, fill=fill,
+                               exit_rule=body.get("exit"))
+        return _ok(st, None, r)
+
+    @app.get("/api/experiments")
+    def exp_list() -> dict[str, Any]:
+        import json as _j
+
+        rows = st.db.query("SELECT exp_id, created_at, params, result_hash FROM experiments ORDER BY exp_id DESC LIMIT 50")
+        return _ok(st, None, [{"exp_id": r["exp_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
+                              for r in rows])
+
+    @app.get("/api/experiments/{exp_id}")
+    def exp_get(exp_id: int) -> dict[str, Any]:
+        import json as _j
+
+        r = st.db.one("SELECT result FROM experiments WHERE exp_id=?", (exp_id,))
+        if not r:
+            raise KeyError(exp_id)
+        return _ok(st, None, _j.loads(r["result"]) | {"exp_id": exp_id})
+
+    # ------------------------------------------------------------ 9차 재생
+    @app.get("/api/replay/frame")
+    def replay_frame(date: str, t: str, sid: str | None = None, version: int | None = None) -> dict[str, Any]:
+        ctx = C(date, t, "replay")
+        with st.lock:
+            return _ok(st, ctx, replay.frame(st.repo, date, ctx.as_of, strategy_id=sid, version=version, scope=ctx.scope))
+
+    @app.get("/api/replay/events")
+    def replay_events(date: str, sid: str | None = None, version: int | None = None) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, replay.events(st.repo, date, strategy_id=sid, version=version))
+
+    @app.post("/api/replay/record")
+    def replay_record(body: dict = Body(...)) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, replay.record(st.repo, body["date"], body["sid"], body["symbols"], version=body.get("version"),
+                                               until_m=int(body.get("until_m", MINUTES))))
+
+    @app.get("/api/replay/verify/{rec_id}")
+    def replay_verify(rec_id: str) -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, replay.verify(st.repo, rec_id))
+
+    @app.get("/api/replay/records")
+    def replay_records() -> dict[str, Any]:
+        rows = st.db.query("SELECT rec_id, date, strategy_id, version, COUNT(*) AS n FROM recorded_signals GROUP BY rec_id, date, strategy_id, version "
+                           "ORDER BY rec_id DESC")
+        return _ok(st, None, rows)
+
+    # ------------------------------------------------------------ 10차 일괄 검증
+    @app.post("/api/batch")
+    def batch_run(body: dict = Body(...)) -> dict[str, Any]:
+        cost, fill = _cost_fill(body)
+        f = _filters(body.get("filters") or {})
+        with st.lock:
+            r = batch.run(st.repo, strategy_id=body["sid"], version=body.get("version"), date_from=body["date_from"], date_to=body["date_to"],
+                          split_date=body["split_date"], universe=body.get("universe", "candidates"), filters=f, cost=cost, fill=fill)
+        return _ok(st, None, r)
+
+    @app.get("/api/batch")
+    def batch_list() -> dict[str, Any]:
+        import json as _j
+
+        rows = st.db.query("SELECT run_id, created_at, params, result_hash FROM batch_runs ORDER BY run_id DESC LIMIT 50")
+        return _ok(st, None, [{"run_id": r["run_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
+                              for r in rows])
+
+    @app.get("/api/batch/{run_id}")
+    def batch_get(run_id: int) -> dict[str, Any]:
+        import json as _j
+
+        r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (run_id,))
+        if not r:
+            raise KeyError(run_id)
+        return _ok(st, None, _j.loads(r["result"]) | {"run_id": run_id})
+
+    # ------------------------------------------------------------ 11차 AI(기본 꺼짐)
+    @app.get("/api/ai/market")
+    def ai_market(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        with st.lock:
+            return _ok(st, ctx, ai.explain_market(st.repo, ctx, st.settings))
+
+    @app.post("/api/ai/mock")
+    def ai_mock(body: dict = Body(...), date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """모의 응답기로 어댑터의 검증·대체 동작을 확인한다(외부 통신 없음)."""
+        ctx = C(date, t, mode)
+        s2 = Settings(**{f.name: getattr(st.settings, f.name) for f in fields(Settings)})
+        s2.ai_enabled = True
+        s2.ai_endpoint = "mock://openclaw"
+        with st.lock:
+            r = ai.explain_market(st.repo, ctx, s2, transport=ai.MockTransport(body.get("mode", "echo")))
+        return _ok(st, ctx, r | {"mock": True, "label": "모의 응답기 시험(실제 AI 아님)"})
+
+    @app.get("/api/ai/logs")
+    def ai_logs() -> dict[str, Any]:
+        return _ok(st, None, st.db.query("SELECT id, created_at, kind, verdict, reason FROM ai_logs ORDER BY id DESC LIMIT 50"))
+
+    # ------------------------------------------------------------ 12차 운영
+    @app.get("/api/ops/status")
+    def ops_status() -> dict[str, Any]:
+        dbp = st.db.path
+        return _ok(st, None, {"version": __version__, "pid": os.getpid(), "started_kst": kst(st.started), "uptime_s": int(time.time()) - st.started,
+                              "rss_mb": ops.rss_mb(), "db_backend": st.db.backend, "db_path": dbp,
+                              "integrity": ops.integrity(dbp) if st.db.backend == "sqlite" else {"ok": None, "reason": "PostgreSQL: 별도 점검"},
+                              "tables": st.db.table_counts(), "clock": st.clock.info(), "feed": asdict(st.feed), "init": st.init_info,
+                              "log": st.db.query("SELECT created_at, kind, detail FROM ops_log ORDER BY id DESC LIMIT 20"),
+                              "unverified": ["실제 장중 안정성(실측 전)", "운영 PostgreSQL 위치(격리 임시 클러스터 시험만 완료)",
+                                             "이용 권한(저장·재생·제3자·AI)"]})
+
+    @app.get("/api/ops/quality")
+    def ops_quality() -> dict[str, Any]:
+        with st.lock:
+            return _ok(st, None, ops.quality(st.repo))
+
+    @app.post("/api/ops/backup")
+    def ops_backup() -> dict[str, Any]:
+        if st.db.backend != "sqlite":
+            raise HTTPException(400, "백업은 SQLite 합성 DB만 지원(PostgreSQL은 운영 도구로 별도)")
+        with st.lock:
+            r = ops.backup(st.db.path, os.path.join(st.settings.data_dir, "backups"))
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "backup", r["backup"]))
+        return _ok(st, None, r)
+
+    # ------------------------------------------------------------ 정적 화면
+    if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
+        assets = os.path.join(STATIC_DIR, "assets")
+        if os.path.isdir(assets):
+            app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def spa(path: str) -> FileResponse:
+            if path.startswith("api/"):
+                raise HTTPException(404, "없는 API")
+            p = os.path.join(STATIC_DIR, path)
+            if path and os.path.isfile(p):
+                return FileResponse(p)
+            return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+    else:
+        @app.get("/", include_in_schema=False)
+        def no_ui() -> dict[str, Any]:
+            return {"note": "화면 빌드 없음. web/ 에서 npm run build 후 다시 시작", "api": "/docs"}
+
+    return app
