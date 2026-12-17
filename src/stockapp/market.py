@@ -124,16 +124,21 @@ class MarketView:
             return {"status": "자료 없음", "index": None, "breadth": None, "themes": [], "commentary": [], "evidence": {},
                     "scope": self.scope_info(0)}
         idx_chg = self.v("market_change_pct", "MARKET", i)
-        idx_val = self.repo.index_day(ctx.date)[i][0]
+        arr = self.repo.index_day(ctx.date)
+        # 실시세 지수 분봉은 체결 없는 분(장 마감 동시호가 등)이 비어 있을 수 있다: 마지막으로 값이 있는 분을 쓴다
+        def _iv(k: int):
+            while k >= 0 and not arr[k]:
+                k -= 1
+            return arr[k][0] if k >= 0 else None
+        idx_val = _iv(i)
         b = self.breadth(i)
         bchg = {n: (None if i - n < 0 or (bp := self.breadth(i - n)["ratio"]) is None or b["ratio"] is None else round((b["ratio"] - bp) * 100, 1))
                 for n in (1, 3, 5)}
-        ichg = {n: (None if i - n < 0 else _pct(self.repo.index_day(ctx.date)[i][0], self.repo.index_day(ctx.date)[i - n][0])) for n in (1, 3, 5)}
+        ichg = {n: (None if i - n < 0 or idx_val is None or _iv(i - n) is None else _pct(idx_val, _iv(i - n))) for n in (1, 3, 5)}
         mv = self.market_value(i)
         pv = self.prev_same_time_value(i)
         ratio = round(mv / pv, 3) if pv else None
         rets = []
-        arr = self.repo.index_day(ctx.date)
         for j in range(max(1, i - 29), i + 1):
             if arr[j] and arr[j - 1]:
                 rets.append(arr[j][0] / arr[j - 1][0] - 1)
@@ -148,7 +153,7 @@ class MarketView:
         themes = self.themes(i)
         snap = {
             "status": "ok",
-            "index": {"value": round(idx_val, 2), "change_pct": idx_chg, "change_recent": ichg,
+            "index": {"value": round(idx_val, 2) if idx_val is not None else None, "change_pct": idx_chg, "change_recent": ichg,
                       "note": "change_pct는 전일 종가 대비, change_recent는 최근 1·3·5분 변화(서로 다른 값)"},
             "breadth": b | {"ratio_change_pp": bchg},
             "divergence": self._divergence(idx_chg, b["ratio"]),
@@ -391,6 +396,8 @@ class MarketView:
             mt = self.market_value(j)
             stats = {t: self.theme_stat(t, j, mt) for t in self.repo.themes()}
             share_up = {t: ((stats[t]["share"] or 0) - (prev_share.get(t) or stats[t]["share"] or 0)) * 100 for t in stats}
+            if not stats:
+                continue
             top = max(stats, key=lambda t: (share_up[t], t))
             for t, s in stats.items():
                 old = state[t]

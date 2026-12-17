@@ -159,3 +159,20 @@ def test_backfill_pagination_stops_early_and_populates_fixed_views(live_env, mon
     assert rj["ok"] is True
     assert rj["symbols_requested"] == 1
     assert rj["dates"] == ["2026-12-17"]
+
+
+def test_market_snapshot_handles_closing_auction_index_gap(live_env):
+    """장 마감 동시호가(15:20~15:29, m=380..388)에 지수 분봉이 비고 15:30(m=389)만 있어도 500 없이 정상 응답한다."""
+    from stockapp.live.store import HotStore
+    s, db = live_env
+    st = HotStore(db)
+    with db.tx():
+        st.ensure_trading_day("2026-12-17", "2026-12-16", "backfill")
+        st.ensure_symbols([{"symbol": "005930", "name": "삼성전자", "kind": "stock", "market": "KOSPI", "listed_date": "2000-01-01"}], "2026-12-17")
+        st.write_prev_close("2026-12-17", [("005930", 174800)])
+        st.write_bars("005930", "2026-12-17", [(0, 180000, 180500, 179500, 180200, 1000, 180200000), (379, 180100, 180200, 180000, 180100, 500, 90050000), (389, 180800, 180800, 180800, 180800, 2000, 361600000)], src="kiwoom_rest:backfill", avail=0)
+        st.write_index("2026-12-17", [(0, 5105.0), (379, 5170.0), (389, 5174.34)], avail=0)
+    c = TestClient(create_app(s))
+    r = c.get("/api/market?mode=fixed&date=2026-12-17&t=15:30")
+    assert r.status_code == 200
+    assert r.json()["data"]["index"]["value"] == 5174.34
