@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
 import { useApi } from "../hooks";
-import { stepT } from "../TopBar";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
 const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
@@ -14,8 +13,10 @@ export function Replay() {
   const date = sel.date || days[days.length - 1] || "2026-12-17";
   const t = sel.t || "09:30";
   const sid = sel.sid;
-  const fq = useApi<any>(`/api/replay/frame?date=${date}&t=${t}${sid ? `&sid=${encodeURIComponent(sid)}` : ""}${sel.v ? `&version=${sel.v}` : ""}`);
-  const evq = useApi<any[]>(`/api/replay/events?date=${date}${sid ? `&sid=${encodeURIComponent(sid)}` : ""}`);
+  const sq = `${sid ? `&sid=${encodeURIComponent(sid)}` : ""}${sid && sel.v ? `&version=${sel.v}` : ""}`;
+  const fq = useApi<any>(`/api/replay/frame?date=${date}&t=${t}${sq}`);
+  // 기본(모의훈련): 기준 시각까지 알 수 있었던 사건만 받는다. 미래 사건의 제목·건수·시각은 응답에 없다.
+  const evq = useApi<any>(`/api/replay/events?date=${date}&t=${t}${sq}`);
   const recs = useApi<any[]>("/api/replay/records");
   const [playing, setPlaying] = useState(false);
   const [rec, setRec] = useState<any>(null);
@@ -29,20 +30,21 @@ export function Replay() {
   useEffect(() => {
     if (!playing) return;
     timer.current = window.setTimeout(() => {
-      if (t >= "15:30") setPlaying(false);
-      else set({ mode: "replay", date, t: stepT(t, 1) });
+      if (t >= "15:31") setPlaying(false);
+      else step("next", "bar");
     }, 700);
     return () => { if (timer.current) window.clearTimeout(timer.current); };
   }, [playing, t, date, set]);
 
-  const events = evq.data || [];
-  function nextEvent() {
-    const nx = events.find((e: any) => e.t > t);
-    if (nx) set({ mode: "replay", date, t: nx.t });
-  }
-  function prevEvent() {
-    const pv = [...events].reverse().find((e: any) => e.t < t);
-    if (pv) set({ mode: "replay", date, t: pv.t });
+  const events: any[] = evq.data?.events || [];
+  const [stepMsg, setStepMsg] = useState("");
+  // 이전·다음 이동은 봉 이름이 아니라 실제 이용 가능 시각으로 서버가 계산한다(다음 봉 = 도착 예정 시각, 미래 자료를 읽지 않음)
+  async function step(dir: "next" | "prev", unit: "bar" | "event") {
+    const r = await api<any>(`/api/replay/step?date=${date}&t=${t}&dir=${dir}&unit=${unit}${sq}`);
+    if (r.data.ok) {
+      setStepMsg(r.data.basis);
+      set({ mode: "replay", date, t: r.data.t });
+    } else setStepMsg(r.data.reason);
   }
   async function recordVerify() {
     if (!sid) return;
@@ -69,19 +71,22 @@ export function Replay() {
           <div className="replaybar">
             <select aria-label="재생 날짜" value={date} onChange={(e) => set({ mode: "replay", date: e.target.value })}>{days.map((d) => <option key={d}>{d}</option>)}</select>
             <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ 멈춤" : "▶ 재생"}</button>
-            <button className="ghost" onClick={prevEvent}>◀ 이전 사건</button>
-            <button className="ghost" onClick={nextEvent}>다음 사건 ▶</button>
+            <button className="ghost" onClick={() => step("prev", "event")}>◀ 이전 사건</button>
+            <button className="ghost" onClick={() => step("prev", "bar")}>◀ 이전 봉</button>
+            <button className="ghost" onClick={() => step("next", "bar")}>다음 봉 ▶</button>
             <input aria-label="재생 시각" type="range" min={0} max={390} value={minutes} onChange={(e) => {
               const m = Number(e.target.value);
               set({ mode: "replay", date, t: `${String(9 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` });
             }} />
             <b>{t}</b>
           </div>
+          {stepMsg && <div className="small muted">{stepMsg}</div>}
           <div className="eventstrip" aria-label="사건 목록">
             {events.map((e: any, i: number) => (
-              <button key={i} className={`ev ev-${e.kind} ${e.t <= t ? "past" : ""}`} onClick={() => set({ mode: "replay", date, t: e.t })} title={e.label}>{e.t} {e.label}</button>
+              <button key={i} className={`ev ev-${e.kind} past`} onClick={() => set({ mode: "replay", date, t: e.avail_kst.slice(11) })} title={`${e.label} · 자료 이용 가능 ${e.avail_kst.slice(11)}`}>{e.avail_kst.slice(11, 19)} {e.label}</button>
             ))}
-            {events.length === 0 && <span className="muted small">사건 없음</span>}
+            {events.length === 0 && <span className="muted small">이 시각까지 사건 없음</span>}
+            <span className="muted small">이후 사건은 모의훈련에서 미리 보여주지 않습니다</span>
           </div>
         </Card>
         {fq.error && <ErrorBox error={fq.error} what="재생 화면" />}

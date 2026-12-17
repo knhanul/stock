@@ -38,6 +38,14 @@ def remove_watch(repo: Repo, wid: int) -> None:
     repo.db.execute("UPDATE watchlist SET active=0 WHERE watch_id=?", (wid,))
 
 
+def bar_avail_ts(repo: Repo, date: str, symbol: str, i: int) -> int:
+    """i분 봉 자료가 처음 이용 가능해진 시각(없으면 봉 마감 + 설정 지연). 상태 전환·알림 시각은 이 시각을 쓴다."""
+    b = repo.day(date).get(symbol)
+    if b is not None and 0 <= i < len(b.avail) and b.avail[i] is not None:
+        return b.avail[i]
+    return day_open_ts(date) + 60 * (i + 1) + repo.bar_latency_s
+
+
 def _minute_states(repo: Repo, ctx: Ctx, spec: dict, symbol: str, upto: int) -> list[str]:
     ev = Evaluator(engine_for(repo, ctx.date), symbol)
     s, states = root_series(ev, spec["root"])
@@ -87,7 +95,9 @@ def timeline(repo: Repo, ctx: Ctx, spec: dict, symbol: str) -> list[dict[str, An
         elif new in ("형성 중", "충족"):
             was_invalid = False
         if new != cur:
-            item = {"t": minute_label(i), "i": i, "kst": kst(day_open_ts(ctx.date) + 60 * (i + 1)), "state": new, "from": cur, "reason": reason}
+            av = bar_avail_ts(repo, ctx.date, symbol, i)
+            item = {"t": minute_label(i), "i": i, "ts": av, "kst": kst(av), "bar_end_kst": kst(day_open_ts(ctx.date) + 60 * (i + 1)),
+                    "state": new, "from": cur, "reason": reason}
             if new in ("결과 추적", "종료") and sig_i is not None and close[sig_i] and close[i]:
                 item["after_signal_pct"] = round((close[i] / close[sig_i] - 1) * 100, 3)
                 item["reason"] = f"신호 후 가격 변화 {item['after_signal_pct']:+.2f}%(가상 체결 손익 아님)"
@@ -108,7 +118,7 @@ def _alerts_for(repo: Repo, wid: int, trans: list[dict], ctx: Ctx, cooldown_min:
             continue
         if t["state"] == "충족" and t["i"] == last_i and not alert_ok_now:
             continue
-        ts = day_open_ts(ctx.date) + 60 * (t["i"] + 1)
+        ts = t["ts"]
         key = f"{wid}:{t['state']}:{ts}"
         if repo.db.one("SELECT 1 AS x FROM alerts WHERE alert_key=?", (key,)):
             continue
@@ -126,7 +136,10 @@ def _alerts_for(repo: Repo, wid: int, trans: list[dict], ctx: Ctx, cooldown_min:
     return made
 
 
-def watch_view(repo: Repo, ctx: Ctx, w: dict, cooldown_min: int = 30) -> dict[str, Any]:
+def watch_view(repo: Repo, ctx: Ctx, w: dict, cooldown_min: int = 30, *, make_alerts: bool | None = None) -> dict[str, Any]:
+    """make_alerts: 실시간(live)일 때만 새 알림을 만든다. 시각 고정·재생 등 과거 조회는 읽기만 한다."""
+    if make_alerts is None:
+        make_alerts = ctx.mode == "live"
     s = lab.get(repo, w["strategy_id"], w["version"])
     cur = evaluate_at(repo, ctx, s["spec"], w["symbol"], analysis=s["analysis"])
     trans = timeline(repo, ctx, s["spec"], w["symbol"]) if s["status"] in ("valid",) else []
@@ -138,23 +151,31 @@ def watch_view(repo: Repo, ctx: Ctx, w: dict, cooldown_min: int = 30) -> dict[st
         state = "데이터 부족"
     elif ds["state"] == "무체결":
         hold = f"무체결: {ds.get('reason', '')}"
-    alerts = _alerts_for(repo, w["watch_id"], trans, ctx, cooldown_min, alert_ok_now=hold is None) if trans else []
-    return {"watch_id": w["watch_id"], "symbol": w["symbol"], "name": repo.symbols()[w["symbol"]]["name"],
+    alerts = _alerts_for(repo, w["watch_id"], trans, ctx, cooldown_min, alert_ok_now=hold is None) if trans and make_alerts else []
+    last_ts = trans[-1].get("ts") if trans and len(trans) > 1 else None
+    return {"watch_id": w["watch_id"], "date": w["date"], "symbol": w["symbol"], "updated_kst": kst(ctx.as_of), "last_change_kst": kst(last_ts) if last_ts else None, "name": repo.symbols()[w["symbol"]]["name"],
             "strategy_id": w["strategy_id"], "version": w["version"], "strategy_name": s["name"], "state": state,
             "hold_reason": hold, "evaluation": cur, "transitions": trans, "new_alerts": alerts, "data_state": ds}
 
 
 def monitor(repo: Repo, ctx: Ctx, cooldown_min: int = 30) -> dict[str, Any]:
+    """관찰 목록과 알림을 같은 날짜·같은 기준 시각으로 함께 돌려준다."""
     ws = repo.db.query("SELECT * FROM watchlist WHERE active=1 AND date=? ORDER BY watch_id", (ctx.date,))
-    items = [watch_view(repo, ctx, w, cooldown_min) for w in ws]
-    alerts = alert_log(repo, ctx.date)
-    return {"as_of_kst": kst(ctx.as_of), "items": items, "alerts": alerts,
+    live = ctx.mode == "live"
+    items = [watch_view(repo, ctx, w, cooldown_min, make_alerts=live) for w in ws]
+    alerts = alert_log(repo, ctx.date, upto_ts=ctx.as_of)
+    return {"date": ctx.date, "as_of": ctx.as_of, "as_of_kst": kst(ctx.as_of), "items": items, "alerts": alerts,
+            "alerts_generated": live,
+            "alerts_note": "실시간에서만 새 알림을 만듭니다" if live else "과거·고정 시각 조회: 그 시각까지 이미 기록된 알림만 보여주고 새 알림은 만들지 않습니다",
             "alert_policy": {"channel": "local(로컬 이력만, 실제 발송 없음)", "cooldown_min": cooldown_min,
                              "rule": "같은 관찰·같은 상태 반복은 쿨다운 안에서 억제. 자료 지연·끊김 중에는 신규 충족 알림 보류"}}
 
 
-def alert_log(repo: Repo, date: str) -> list[dict[str, Any]]:
+def alert_log(repo: Repo, date: str, upto_ts: int | None = None) -> list[dict[str, Any]]:
+    """그 날짜의 관찰에서 나온 알림. upto_ts가 있으면 그 시각까지(기준 시각 이후 알림은 보이지 않음)."""
     lo, hi = day_open_ts(date) - 3600, day_open_ts(date) + 8 * 3600
-    rows = repo.db.query("SELECT a.*, w.symbol FROM alerts a JOIN watchlist w ON a.watch_id=w.watch_id WHERE a.ts BETWEEN ? AND ? ORDER BY a.ts, a.alert_key",
-                         (lo, hi))
-    return [r | {"kst": kst(r["ts"])} for r in rows]
+    if upto_ts is not None:
+        hi = min(hi, upto_ts)
+    rows = repo.db.query("SELECT a.*, w.symbol FROM alerts a JOIN watchlist w ON a.watch_id=w.watch_id WHERE w.date=? AND a.ts BETWEEN ? AND ? ORDER BY a.ts, a.alert_key",
+                         (date, lo, hi))
+    return [r | {"kst": kst(r["ts"]), "date": date} for r in rows]

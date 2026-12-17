@@ -89,6 +89,7 @@ export function Batch() {
         {res?.status === "완료" && (
           <>
             <Card title={`결과 ${res.run_id ? `#${res.run_id}` : ""}`} sub={`결과 해시 ${res.result_hash} · ${res.params.strategy_id} v${res.params.version} · 자료 ${res.params.data_version}`}>
+              {res.calc?.recalc_needed && <div className="note warn-text" role="status">{res.calc.note}</div>}
               <ul className="small warn-text">{res.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>
               <div className="grid g2">
                 {(["개발", "검증"] as const).map((p) => (

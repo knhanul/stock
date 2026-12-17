@@ -18,7 +18,7 @@ from . import lab
 from .discovery import Filters, candidates_at
 from .engine.evaluate import engine_for, signals
 from .engine.indicators import node_key
-from .experiment import CostModel, FillModel, simulate_day, summarize
+from .experiment import CALC_VERSION, CostModel, FillModel, simulate_day, summarize
 from .repo import Ctx, Repo
 from .timeutil import MINUTES, day_open_ts, minute_label
 
@@ -51,6 +51,12 @@ def _bucket(i: int) -> str:
     return "09:00~10:00" if i < 60 else ("10:00~12:00" if i < 180 else "12:00~15:30")
 
 
+def symbol_day_trades(repo: Repo, spec: dict, symbol: str, date: str, sigs: list[int], *, capital: float, cost: CostModel,
+                      fill: FillModel) -> list[dict[str, Any]]:
+    """일괄 검증의 종목·하루 거래. 단일 실험과 같은 simulate_day(시간순 체결·보유·청산)를 그대로 쓴다."""
+    return simulate_day(repo, spec, symbol, date, capital=capital, cost=cost, fill=fill, signal_list=sigs)
+
+
 def run(repo: Repo, *, strategy_id: str, version: int | None = None, date_from: str, date_to: str, split_date: str,
         universe: str = "candidates", filters: Filters | None = None, capital: float = 10_000_000,
         cost: CostModel | None = None, fill: FillModel | None = None, save: bool = True, biased_top_n: int = 5) -> dict[str, Any]:
@@ -71,7 +77,7 @@ def run(repo: Repo, *, strategy_id: str, version: int | None = None, date_from: 
         env = _env(repo, d)
         for sym, ws in sorted(wins.items()):
             sigs = [i for i in signals(repo, s["spec"], sym, d) if any(a <= i <= b for a, b in ws)]
-            for t in simulate_day(repo, s["spec"], sym, d, capital=capital, cost=cost, fill=fill, signal_list=sigs):
+            for t in symbol_day_trades(repo, s["spec"], sym, d, sigs, capital=capital, cost=cost, fill=fill):
                 t["env"] = env
                 t["bucket"] = _bucket(t["signal_i"])
                 th = repo.themes_of(sym, d, day_open_ts(d))
@@ -99,7 +105,8 @@ def run(repo: Repo, *, strategy_id: str, version: int | None = None, date_from: 
         sm = summarize(rows, "gross")
         return {"before_cost": {k: sm.get(k) for k in ("trades", "win_rate", "total_net", "avg_ret_gross_pct")} | {"note": "total_net 자리에 비용 전 손익"}}
 
-    params = {"strategy_id": strategy_id, "version": s["version"], "spec_hash": s["spec_hash"], "date_from": date_from, "date_to": date_to,
+    params = {"strategy_id": strategy_id, "version": s["version"], "spec_hash": s["spec_hash"], "calc_version": CALC_VERSION,
+              "date_from": date_from, "date_to": date_to,
               "split_date": split_date, "universe": universe, "filters": asdict(f), "capital": capital, "cost": asdict(cost), "fill": asdict(fill),
               "data_version": repo.data_version}
     res = {

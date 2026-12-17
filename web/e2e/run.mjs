@@ -136,8 +136,10 @@ async function main() {
     check("재생 모드·시각이 주소에 유지", url().searchParams.get("mode") === "replay" && !!url().searchParams.get("t"), page.url());
     await page.getByText("그 시점 후보").waitFor();
     check("상단 맥락이 재생 시각", (await page.locator(".tb-ctx").innerText()).includes("(재생)"));
-    await page.getByRole("button", { name: "다음 사건 ▶" }).click();
+    const tBefore = url().searchParams.get("t");
+    await page.getByRole("button", { name: "다음 봉 ▶" }).click();
     await page.waitForTimeout(500);
+    check("다음 봉: 실제 이용 가능 시각으로 한 단계 전진(미래 조회 없음)", /^\d\d:\d\d:\d\d$/.test(url().searchParams.get("t") || "") && url().searchParams.get("t") > tBefore, `${tBefore} → ${url().searchParams.get("t")}`);
     await page.getByRole("button", { name: /기록 후 대조/ }).click();
     await page.getByText(/기록 \d+건 · 재생 \d+건/).waitFor({ timeout: 60000 });
     check("기록·재생 대조 일치", (await page.locator(".card", { hasText: "기록 대조" }).locator(".pill").first().innerText()) === "일치");

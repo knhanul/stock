@@ -1,13 +1,13 @@
 import { api } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useTimed } from "../hooks";
+import { useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, Table } from "../ui";
 import { EvalView } from "./Symbol";
 
 export function Watch() {
   const { go } = useSel();
   const q = useTimed<any>("/api/monitor");
-  const al = useApi<any>("/api/alerts");
+  // 알림은 관찰 목록과 같은 응답(같은 날짜·기준 시각)에서 함께 갱신한다
   const d = q.data;
   async function remove(id: number) {
     await api(`/api/watch/${id}`, { method: "DELETE" });
@@ -50,12 +50,13 @@ export function Watch() {
       <div className="col side">
         <Card title="알림 이력" sub={d?.alert_policy?.channel}>
           <p className="small muted">{d?.alert_policy?.rule} · 쿨다운 {d?.alert_policy?.cooldown_min}분</p>
-          {al.data?.alerts?.length ? (
+          <p className="small muted">{d?.date} · {d?.as_of_kst?.slice(11)} 기준 · {d?.alerts_note}</p>
+          {d?.alerts?.length ? (
             <Table cols={[
               { k: "t", h: "시각", r: (r) => r.kst?.slice(11, 16) },
               { k: "s", h: "상태", r: (r) => <Pill s={r.state} /> },
               { k: "m", h: "내용", r: (r) => <span className="small">{r.message}{r.suppressed_repeats ? ` (반복 ${r.suppressed_repeats}회 억제)` : ""}</span> },
-            ]} rows={al.data.alerts} />
+            ]} rows={d.alerts} />
           ) : <Empty>알림 없음</Empty>}
         </Card>
       </div>

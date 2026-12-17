@@ -336,10 +336,14 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return {"ok": True}
 
     @app.get("/api/alerts")
-    def alerts(date: str | None = None) -> dict[str, Any]:
+    def alerts(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """알림 이력. 관찰 목록과 같은 맥락(날짜·기준 시각)을 쓴다. 기준 시각 이후 알림은 보이지 않는다."""
+        if date and not mode:
+            mode = "fixed"
+        ctx = C(date, t, mode)
         with st.lock:
-            return _ok(st, None, {"alerts": monitor.alert_log(st.repo, date or st.settings.live_date),
-                                  "delivery": "로컬 이력만(실제 발송 차단)"})
+            return _ok(st, ctx, {"date": ctx.date, "alerts": monitor.alert_log(st.repo, ctx.date, upto_ts=ctx.as_of),
+                                 "delivery": "로컬 이력만(실제 발송 차단)"})
 
     # ------------------------------------------------------------ 8차 실험
     def _cost_fill(body: dict) -> tuple[experiment.CostModel, experiment.FillModel]:
@@ -361,8 +365,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         import json as _j
 
         rows = st.db.query("SELECT exp_id, created_at, params, result_hash FROM experiments ORDER BY exp_id DESC LIMIT 50")
-        return _ok(st, None, [{"exp_id": r["exp_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
-                              for r in rows])
+        return _ok(st, None, [{"exp_id": r["exp_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"],
+                               "calc": experiment.calc_status(_j.loads(r["params"]))} for r in rows])
 
     @app.get("/api/experiments/{exp_id}")
     def exp_get(exp_id: int) -> dict[str, Any]:
@@ -371,7 +375,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         r = st.db.one("SELECT result FROM experiments WHERE exp_id=?", (exp_id,))
         if not r:
             raise KeyError(exp_id)
-        return _ok(st, None, _j.loads(r["result"]) | {"exp_id": exp_id})
+        res = _j.loads(r["result"])
+        return _ok(st, None, res | {"exp_id": exp_id, "calc": experiment.calc_status(res.get("params"))})
 
     # ------------------------------------------------------------ 9차 재생
     @app.get("/api/replay/frame")
@@ -381,9 +386,25 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             return _ok(st, ctx, replay.frame(st.repo, date, ctx.as_of, strategy_id=sid, version=version, scope=ctx.scope))
 
     @app.get("/api/replay/events")
-    def replay_events(date: str, sid: str | None = None, version: int | None = None) -> dict[str, Any]:
+    def replay_events(date: str, t: str = "09:00", sid: str | None = None, version: int | None = None,
+                      reveal: str = "training") -> dict[str, Any]:
+        """기본(모의훈련): 기준 시각까지 알 수 있었던 사건만. reveal=review(전체 복기)는 명시적으로 요청할 때만 미래 사건을 표시한다."""
+        if reveal not in ("training", "review"):
+            raise HTTPException(400, "reveal: training|review")
+        ctx = C(date, t, "replay")
         with st.lock:
-            return _ok(st, None, replay.events(st.repo, date, strategy_id=sid, version=version))
+            ev = replay.events(st.repo, date, ctx.as_of, strategy_id=sid, version=version, reveal=reveal)
+            ver = lab.get(st.repo, sid, version)["version"] if sid else None
+        return _ok(st, ctx, {"events": ev, "reveal": reveal, "strategy_id": sid, "version": ver,
+                             "reveal_label": "전체 복기(미래 사건 포함·별도 표시)" if reveal == "review" else "모의훈련(기준 시각까지)"})
+
+    @app.get("/api/replay/step")
+    def replay_step(date: str, t: str, dir: str = "next", unit: str = "bar", reveal: str = "training", sid: str | None = None,
+                    version: int | None = None) -> dict[str, Any]:
+        """미래 자료를 보지 않고 한 단계 이동한 기준 시각을 돌려준다(다음 봉 = 도착 예정 시각, 이전 = 실제 이용 가능 시각)."""
+        ctx = C(date, t, "replay")
+        with st.lock:
+            return _ok(st, ctx, replay.step(st.repo, date, ctx.as_of, direction=dir, unit=unit, reveal=reveal, strategy_id=sid, version=version))
 
     @app.post("/api/replay/record")
     def replay_record(body: dict = Body(...)) -> dict[str, Any]:
@@ -417,8 +438,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         import json as _j
 
         rows = st.db.query("SELECT run_id, created_at, params, result_hash FROM batch_runs ORDER BY run_id DESC LIMIT 50")
-        return _ok(st, None, [{"run_id": r["run_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"]}
-                              for r in rows])
+        return _ok(st, None, [{"run_id": r["run_id"], "created_at": r["created_at"], "params": _j.loads(r["params"]), "result_hash": r["result_hash"],
+                               "calc": experiment.calc_status(_j.loads(r["params"]))} for r in rows])
 
     @app.get("/api/batch/{run_id}")
     def batch_get(run_id: int) -> dict[str, Any]:
@@ -427,7 +448,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         r = st.db.one("SELECT result FROM batch_runs WHERE run_id=?", (run_id,))
         if not r:
             raise KeyError(run_id)
-        return _ok(st, None, _j.loads(r["result"]) | {"run_id": run_id})
+        res = _j.loads(r["result"])
+        return _ok(st, None, res | {"run_id": run_id, "calc": experiment.calc_status(res.get("params"))})
 
     # ------------------------------------------------------------ 11차 AI(기본 꺼짐)
     @app.get("/api/ai/market")

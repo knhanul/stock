@@ -133,6 +133,7 @@ export function Experiment() {
                 ["기간·종목", `${res.params.date_from} ~ ${res.params.date_to} · ${res.params.symbol}`],
                 ["자료", `${res.params.data_level} · ${res.params.data_version}`],
               ]} />
+              {res.calc?.recalc_needed && <div className="note warn-text" role="status">{res.calc.note}</div>}
               <SummaryStats s={res.summary} />
             </Card>
             <Card title="거래 내역" sub="신호 시각(봉 완성)과 체결 시각(다음 봉 시가)은 다릅니다">

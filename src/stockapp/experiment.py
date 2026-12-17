@@ -47,92 +47,143 @@ def _tick_step(p: float) -> int:
     return 1000
 
 
+CALC_VERSION = "exp-2"
+CALC_HISTORY = {
+    "exp-1": "여러 봉의 매수 체결을 먼저 합산한 뒤 첫 체결 봉부터 청산을 검사(순서 오류). 신호 봉 다음 봉 시가 체결(자료 도착 전 체결 가능).",
+    "exp-2": "봉 순서대로 체결·보유·청산 갱신, 청산 시 미체결 잔량 취소, 시점별 보유량·평균단가로 손익. 체결은 신호 자료 이용 가능 시각 이후 첫 봉 시가.",
+}
+
+
+def calc_status(params: dict[str, Any] | None) -> dict[str, Any]:
+    """저장된 결과의 계산 규칙 버전과 재계산 필요 여부. 원본은 바꾸지 않는다."""
+    v = (params or {}).get("calc_version") or "exp-1"
+    return {"calc_version": v, "current": CALC_VERSION, "recalc_needed": v != CALC_VERSION,
+            "rule": CALC_HISTORY.get(v, "알 수 없음"),
+            "note": "" if v == CALC_VERSION else f"이전 계산 규칙({v})으로 만든 결과입니다. 원본은 그대로 보존하며, 같은 설정으로 다시 실행하면 현재 규칙({CALC_VERSION})으로 새 기록을 만듭니다."}
+
+
+def _hms(ts: int | None) -> str | None:
+    return kst(ts)[11:] if ts is not None else None
+
+
 def simulate_day(repo: Repo, spec: dict, symbol: str, date: str, *, capital: float, cost: CostModel, fill: FillModel,
                  exit_rule: dict | None = None, signal_list: list[int] | None = None) -> list[dict[str, Any]]:
+    """하루 가상 거래를 봉 순서대로 계산한다(단일 실험·일괄 검증 공용).
+
+    시각 구분: 봉 시작(bar_start) · 봉 마감(bar_end) · 자료 최초 이용 가능(data_available, 분봉 avail) ·
+    신호 확정(signal_confirmed = 자료 이용 가능 시각, 완성 봉으로 판정) · 가상 체결(fill = 체결 봉 시작 시각의 시가).
+    체결 봉은 '신호 봉 + latency_bars 이후이면서 봉 시작 시각 ≥ 신호 확정 시각'인 첫 봉이다.
+    1분봉보다 세밀한 자료가 없으므로, 확정 시각이 봉 중간이면 그 다음 봉 시가를 '다음 사용 가능한 체결 시점'으로 가정한다.
+
+    매 봉: (1) 미체결 매수 잔량을 시가에 체결(참여 상한까지) → (2) 그 시점 보유량·평균단가로 손절·목표 검사 → (3) 시간·장 마감 청산.
+    청산하면 남은 매수 잔량은 취소한다. 같은 봉에서 손절·목표가 모두 관측되면 순서 불명(보수적: 손절, 낙관적 대안 병기).
+    """
     b = repo.day(date).get(symbol)
     if b is None:
         return []
     ex = {**{"stop_pct": -2.0, "target_pct": 3.0, "time_exit_min": 60, "eod": True}, **(spec.get("exit") or {}), **(exit_rule or {})}
     sigs = signal_list if signal_list is not None else signals(repo, spec, symbol, date)
     base = day_open_ts(date)
-    trades = []
+    trades: list[dict[str, Any]] = []
     busy_until = -1
     n = len(b.c)
+    last_bar = max((i for i in range(n) if b.c[i] is not None), default=-1)
     for si in sigs:
         if si <= busy_until:
             continue  # 보유 중 신호는 중복 진입하지 않는다
+        bar_start, bar_end = base + 60 * si, base + 60 * (si + 1)
+        avail = b.avail[si] if b.avail[si] is not None else bar_end + repo.bar_latency_s
         tr: dict[str, Any] = {"date": date, "symbol": symbol, "signal_i": si, "signal_t": minute_label(si),
-                              "signal_kst": kst(base + 60 * (si + 1)), "flags": []}
-        j = si + fill.latency_bars
-        while j < n and b.o[j] is None:
+                              "signal_kst": kst(avail), "flags": [], "calc_version": CALC_VERSION,
+                              "times": {"bar_start": _hms(bar_start), "bar_end": _hms(bar_end), "data_available": _hms(avail),
+                                        "signal_confirmed": _hms(avail)}}
+        j = si + max(1, fill.latency_bars)
+        while j < n and (b.o[j] is None or base + 60 * j < avail):
             j += 1
         if j >= n:
             tr["status"] = "체결 불가(장 마감)"
+            tr["assumption"] = "신호 확정 뒤 체결할 수 있는 봉이 남지 않음"
             trades.append(tr)
             continue
-        step = _tick_step(b.o[j])
-        px = b.o[j] + cost.slippage_ticks * step
-        want = math.floor(capital / px)
-        got, cost_in, fills = 0, 0.0, []
-        k = j
-        while k < min(n, j + fill.fill_bars) and got < want:
-            if b.v[k] is None:
-                k += 1
-                continue
-            cap = math.floor(b.v[k] * fill.max_participation)
-            q = min(want - got, cap)
-            p = (b.o[k] + cost.slippage_ticks * _tick_step(b.o[k]))
-            if q > 0:
-                got += q
-                cost_in += q * p
-                fills.append({"t": minute_label(k), "qty": q, "price": p})
-            k += 1
-        if got == 0:
-            tr["status"] = "체결 불가(유동성)"
+        fill_ts = base + 60 * j
+        tr["times"]["fill"] = _hms(fill_ts)
+        tr["fill_rule"] = (f"신호 자료 이용 가능 {_hms(avail)} → 그 이후 첫 봉 시작 {_hms(fill_ts)} 시가에 체결 시도"
+                           + (" (1분봉보다 세밀한 자료가 없어 다음 봉 시가를 가정)" if fill_ts - avail < 60 and avail % 60 else ""))
+        px0 = b.o[j] + cost.slippage_ticks * _tick_step(b.o[j])
+        want = math.floor(capital / px0)
+        if want <= 0:
+            tr["status"] = "체결 불가(자금 부족)"
             trades.append(tr)
             continue
-        entry = cost_in / got
-        if got < want:
-            tr["flags"].append(f"부분 체결 {got}/{want}주(잔량 취소)")
-        fill_i = j
-        tr.update({"fill_i": fill_i, "fill_t": minute_label(fill_i), "fill_kst": kst(base + 60 * fill_i), "qty": got, "qty_wanted": want,
-                    "entry": round(entry, 2), "fills": fills})
-        stop = entry * (1 + ex["stop_pct"] / 100)
-        target = entry * (1 + ex["target_pct"] / 100)
-        exit_i, exit_px, reason, alt = None, None, None, None
-        for m in range(fill_i, n):
-            if b.h[m] is None:
+        qty, cost_in, fills = 0, 0.0, []
+        sold_any = False
+        exit_i = exit_px = reason = alt = None
+        cancelled = 0
+        first_fill_i = None
+        for m in range(j, n):
+            if b.o[m] is None:
+                continue  # 공백·정지 분: 체결·청산하지 않는다
+            # (1) 매수 잔량 체결(체결 창 안에서만)
+            if qty < want and m < j + fill.fill_bars and b.v[m] is not None:
+                q = min(want - qty, math.floor(b.v[m] * fill.max_participation))
+                if q > 0:
+                    p = b.o[m] + cost.slippage_ticks * _tick_step(b.o[m])
+                    qty += q
+                    cost_in += q * p
+                    if first_fill_i is None:
+                        first_fill_i = m
+                    fills.append({"i": m, "t": minute_label(m), "kst": kst(base + 60 * m), "qty": q, "price": p,
+                                  "position_after": qty, "avg_after": round(cost_in / qty, 2)})
+                    if len(fills) > 1:
+                        tr["flags"].append(f"{minute_label(m)} 추가 체결 {q}주: 같은 봉의 시가 체결이 이후 가격 움직임보다 먼저라고 가정")
+            if qty == 0:
+                if m >= j + fill.fill_bars - 1:
+                    break
                 continue
+            avg = cost_in / qty
+            stop, target = avg * (1 + ex["stop_pct"] / 100), avg * (1 + ex["target_pct"] / 100)
             hit_stop, hit_tgt = b.l[m] <= stop, b.h[m] >= target
             if hit_stop and hit_tgt:
                 exit_i, reason = m, "손절(순서 불명·보수적)"
                 exit_px = min(b.o[m], stop) - cost.slippage_ticks * _tick_step(stop)
-                alt = {"reason": "목표(순서 불명·낙관적)", "price": max(b.o[m], target) if b.o[m] > target else target}
+                alt = {"reason": "목표(순서 불명·낙관적)", "price": max(b.o[m], target)}
                 tr["flags"].append("한 봉 안에서 손절·목표 모두 관측 → 순서 불명")
-                break
-            if hit_stop:
+            elif hit_stop:
                 exit_i, reason = m, "손절"
                 exit_px = min(b.o[m], stop) - cost.slippage_ticks * _tick_step(stop)
-                break
-            if hit_tgt:
-                exit_i, reason, exit_px = m, "목표", max(b.o[m], target) if b.o[m] > target else target
-                break
-            if ex.get("time_exit_min") and m - fill_i + 1 >= ex["time_exit_min"]:
+            elif hit_tgt:
+                exit_i, reason, exit_px = m, "목표", max(b.o[m], target)
+            elif ex.get("time_exit_min") and m - first_fill_i + 1 >= ex["time_exit_min"]:
                 exit_i, reason, exit_px = m, f"시간 청산({ex['time_exit_min']}분)", b.c[m]
+            elif m == last_bar:
+                exit_i, reason, exit_px = m, "장 마감 청산", b.c[m]
+            if exit_i is not None:
+                sold_any = True
+                cancelled = want - qty
                 break
-        if exit_i is None:
-            last = max(i for i in range(n) if b.c[i] is not None)
-            exit_i, reason, exit_px = last, "장 마감 청산", b.c[last]
+        if qty == 0:
+            tr["status"] = "체결 불가(유동성)"
+            tr["qty_wanted"] = want
+            trades.append(tr)
+            continue
+        if not sold_any:  # 자료 끝: 마지막 봉 종가로 청산
+            exit_i, reason, exit_px = last_bar, "장 마감 청산", b.c[last_bar]
+        entry = cost_in / qty
+        if qty < want:
+            tr["flags"].append(f"부분 체결 {qty}/{want}주(잔량 {want - qty}주 " + ("청산 시 취소" if cancelled and exit_i < j + fill.fill_bars else "체결 창 종료로 취소") + ")")
         busy_until = exit_i
+        tr["times"]["exit"] = _hms(base + 60 * (exit_i + 1)) if reason.startswith(("시간", "장 마감")) else f"{minute_label(exit_i)} 봉 안"
 
         def pnl(px_out: float) -> dict[str, float]:
-            gross = (px_out - entry) * got
-            fees = (entry * got + px_out * got) * cost.commission_bps / 1e4 + px_out * got * cost.sell_tax_bps / 1e4
+            gross = px_out * qty - cost_in
+            fees = (cost_in + px_out * qty) * cost.commission_bps / 1e4 + px_out * qty * cost.sell_tax_bps / 1e4
             return {"gross": round(gross, 1), "fees": round(fees, 1), "net": round(gross - fees, 1),
-                    "ret_gross_pct": round((px_out / entry - 1) * 100, 3), "ret_net_pct": round((gross - fees) / (entry * got) * 100, 3)}
+                    "ret_gross_pct": round((px_out / entry - 1) * 100, 3), "ret_net_pct": round((gross - fees) / cost_in * 100, 3)}
 
-        tr.update({"exit_i": exit_i, "exit_t": minute_label(exit_i), "exit_price": round(exit_px, 2), "exit_reason": reason,
-                   "hold_min": exit_i - fill_i + 1, "status": "체결"} | pnl(exit_px))
+        tr.update({"fill_i": first_fill_i, "fill_t": minute_label(first_fill_i), "fill_kst": kst(base + 60 * first_fill_i), "qty": qty,
+                   "qty_wanted": want, "qty_cancelled": want - qty, "entry": round(entry, 2), "fills": fills,
+                   "exit_i": exit_i, "exit_t": minute_label(exit_i), "exit_price": round(exit_px, 2), "exit_reason": reason,
+                   "hold_min": exit_i - first_fill_i + 1, "status": "체결"} | pnl(exit_px))
         if alt:
             tr["alternative"] = {"exit_reason": alt["reason"], "exit_price": round(alt["price"], 2)} | pnl(alt["price"])
         c_sig = b.c[si]
@@ -196,10 +247,13 @@ def run(repo: Repo, *, symbol: str, date_from: str, date_to: str, strategy_id: s
         trades += simulate_day(repo, s["spec"], symbol, d, capital=capital, cost=cost, fill=fill, exit_rule=exit_rule)
     summary = summarize(trades)
     params = {"symbol": symbol, "date_from": date_from, "date_to": date_to, "strategy_id": strategy_id, "version": s["version"],
+              "calc_version": CALC_VERSION,
               "spec_hash": s["spec_hash"], "capital": capital, "cost": asdict(cost), "fill": asdict(fill), "exit_rule": exit_rule,
               "data_version": repo.data_version, "data_level": "1분봉(합성)"}
     result = {"status": "완료", "origin": "synthetic", "params": params, "trades": trades, "skipped_days": skipped, "summary": summary,
-              "assumptions": ["신호 시각 = 신호 봉 완성 시각, 체결 시각 = 지연 봉 시가(서로 다름)",
+              "assumptions": ["봉 시작·봉 마감·자료 이용 가능·신호 확정·가상 체결 시각을 구분. 신호는 완성 봉 자료가 도착한 시각에 확정",
+                              "체결은 신호 확정 시각 이후 시작하는 첫 봉의 시가(1분봉보다 세밀한 자료가 없어 그 사이 가격은 쓰지 않음)",
+                              "봉 순서대로 체결·보유·청산을 갱신하고, 청산하면 남은 매수 잔량은 취소",
                               f"매수 슬리피지 {cost.slippage_ticks}틱, 수수료 {cost.commission_bps}bp(양방향), 매도세 {cost.sell_tax_bps}bp(가정, 적용일 {cost.applied_from})",
                               f"봉 거래량의 {fill.max_participation:.0%}까지만 체결, {fill.fill_bars}개 봉 안에 못 채우면 잔량 취소",
                               "청산은 전량 체결 가정" if fill.exit_full_fill else "청산도 유동성 제한",
