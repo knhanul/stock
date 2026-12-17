@@ -1,0 +1,160 @@
+"""5차: 실시간 모니터링(관찰 목록). 현재값·남은 조건·무효 이유·상태 전환 이력, 지연·끊김·무체결 구분, 반복 알림 억제.
+
+상태: 후보 발견 → 관찰 → 형성 중 → 충족 → 결과 추적 → 종료, 그리고 무효·재관찰·데이터 부족.
+알림은 로컬 이력(alerts 테이블)에만 남긴다. 실제 발송은 하지 않는다(channel='local', delivered=0).
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+from . import lab
+from .engine.conditions import Evaluator
+from .engine.evaluate import engine_for, evaluate_at, root_series, symbol_data_state
+from .engine.indicators import node_key
+from .repo import Ctx, Repo
+from .timeutil import day_open_ts, kst, minute_label
+
+TRACK_MIN = 30
+
+
+def add_watch(repo: Repo, symbol: str, strategy_id: str, version: int, date: str) -> dict[str, Any]:
+    s = lab.get(repo, strategy_id, version)
+    if not s["runnable"] and s["status"] != "data_missing":
+        raise lab.Blocked(s["analysis"])
+    if symbol not in repo.symbols():
+        raise KeyError(symbol)
+    ex = repo.db.one("SELECT watch_id FROM watchlist WHERE symbol=? AND strategy_id=? AND version=? AND date=? AND active=1",
+                     (symbol, strategy_id, version, date))
+    if ex:
+        return {"watch_id": ex["watch_id"], "existing": True}
+    wid = repo.db.insert_id("INSERT INTO watchlist (symbol, strategy_id, version, date, created_at, active) VALUES (?,?,?,?,?,1)",
+                            (symbol, strategy_id, version, date, int(time.time())), "watch_id")
+    return {"watch_id": wid, "existing": False}
+
+
+def remove_watch(repo: Repo, wid: int) -> None:
+    repo.db.execute("UPDATE watchlist SET active=0 WHERE watch_id=?", (wid,))
+
+
+def _minute_states(repo: Repo, ctx: Ctx, spec: dict, symbol: str, upto: int) -> list[str]:
+    ev = Evaluator(engine_for(repo, ctx.date), symbol)
+    s, states = root_series(ev, spec["root"])
+    out = []
+    for i in range(upto):
+        if states is not None:
+            st = states[i]["state"]
+            out.append({"대기": "관찰", "형성 중": "형성 중", "충족": "충족", "무효": "무효", "알 수 없음": "데이터 부족"}[st])
+        else:
+            out.append("데이터 부족" if s[i] is None else ("충족" if s[i] else "관찰"))
+    return out
+
+
+def timeline(repo: Repo, ctx: Ctx, spec: dict, symbol: str) -> list[dict[str, Any]]:
+    """분 단위 상태를 사용자 상태로 바꾸고 전환만 남긴다. 충족 후 TRACK_MIN 동안 '결과 추적', 이후 '종료'."""
+    upto = repo.cutoff(ctx, symbol)
+    raw = _minute_states(repo, ctx, spec, symbol, upto)
+    e = engine_for(repo, ctx.date)
+    close = e.series(node_key("close", symbol))
+    trans = [{"t": "후보 등록", "i": -1, "state": "후보 발견", "reason": "관찰 목록에 추가"}]
+    cur = "후보 발견"
+    sig_i = None
+    was_invalid = False
+    for i, st in enumerate(raw):
+        new = st
+        reason = ""
+        rising = st == "충족" and (i == 0 or raw[i - 1] != "충족")
+        if sig_i is not None:
+            if st == "무효":
+                new, reason = "무효", "충족 후 무효 조건"
+                sig_i = None
+            elif i - sig_i < TRACK_MIN:
+                new = "결과 추적"
+            else:
+                new, sig_i = "종료", None
+                reason = f"추적 {TRACK_MIN}분 종료"
+        elif cur == "종료" and st == "충족":
+            new = "종료"  # 같은 충족이 계속되는 중: 새 신호가 아님
+        if rising and sig_i is None and new != "종료" or (rising and cur == "종료"):
+            new, sig_i = "충족", i
+            reason = "모든 조건 충족(완성 봉 기준)"
+        if new == "관찰" and was_invalid:
+            new, reason = "재관찰", "무효 후 다시 관찰"
+        if new == "무효":
+            was_invalid = True
+            reason = reason or "무효 조건 충족 또는 유지 실패"
+        elif new in ("형성 중", "충족"):
+            was_invalid = False
+        if new != cur:
+            item = {"t": minute_label(i), "i": i, "kst": kst(day_open_ts(ctx.date) + 60 * (i + 1)), "state": new, "from": cur, "reason": reason}
+            if new in ("결과 추적", "종료") and sig_i is not None and close[sig_i] and close[i]:
+                item["after_signal_pct"] = round((close[i] / close[sig_i] - 1) * 100, 3)
+                item["reason"] = f"신호 후 가격 변화 {item['after_signal_pct']:+.2f}%(가상 체결 손익 아님)"
+            trans.append(item)
+            cur = new
+    return trans
+
+
+def _alerts_for(repo: Repo, wid: int, trans: list[dict], ctx: Ctx, cooldown_min: int, alert_ok_now: bool) -> list[dict]:
+    """충족·무효 전환을 로컬 알림으로. 같은 상태 반복은 쿨다운 안에서 억제(수만 늘림). 판단 보류 중이면 신규 충족 알림 없음."""
+    made = []
+    last_by_state: dict[str, int] = {}
+    for r in repo.db.query("SELECT state, ts FROM alerts WHERE watch_id=? ORDER BY ts", (wid,)):
+        last_by_state[r["state"]] = r["ts"]
+    last_i = max((t["i"] for t in trans), default=-1)
+    for t in trans:
+        if t["state"] not in ("충족", "무효"):
+            continue
+        if t["state"] == "충족" and t["i"] == last_i and not alert_ok_now:
+            continue
+        ts = day_open_ts(ctx.date) + 60 * (t["i"] + 1)
+        key = f"{wid}:{t['state']}:{ts}"
+        if repo.db.one("SELECT 1 AS x FROM alerts WHERE alert_key=?", (key,)):
+            continue
+        prev = last_by_state.get(t["state"])
+        if prev is not None and ts - prev < cooldown_min * 60:
+            repo.db.execute("UPDATE alerts SET suppressed_repeats = suppressed_repeats + 1 WHERE watch_id=? AND state=? AND ts=?",
+                            (wid, t["state"], prev))
+            repo.db.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?)",
+                            (key, wid, ts, t["state"] + "(억제)", f"반복 억제: {t['state']}", "local", 0, 0, int(time.time())))
+            continue
+        msg = f"[로컬 알림·합성] {t['t']} {t['state']}: {t['reason']}"
+        repo.db.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?)", (key, wid, ts, t["state"], msg, "local", 0, 0, int(time.time())))
+        last_by_state[t["state"]] = ts
+        made.append({"key": key, "message": msg})
+    return made
+
+
+def watch_view(repo: Repo, ctx: Ctx, w: dict, cooldown_min: int = 30) -> dict[str, Any]:
+    s = lab.get(repo, w["strategy_id"], w["version"])
+    cur = evaluate_at(repo, ctx, s["spec"], w["symbol"], analysis=s["analysis"])
+    trans = timeline(repo, ctx, s["spec"], w["symbol"]) if s["status"] in ("valid",) else []
+    ds = cur.get("data_state") or symbol_data_state(repo, ctx, w["symbol"])
+    state = trans[-1]["state"] if trans else ("평가 불가" if s["status"] == "data_missing" else "실행 차단")
+    hold = None
+    if ds["state"] in ("지연", "끊김", "수신 공백"):
+        hold = f"판단 보류: 자료 {ds['state']}({ds.get('reason', '')})"
+        state = "데이터 부족"
+    elif ds["state"] == "무체결":
+        hold = f"무체결: {ds.get('reason', '')}"
+    alerts = _alerts_for(repo, w["watch_id"], trans, ctx, cooldown_min, alert_ok_now=hold is None) if trans else []
+    return {"watch_id": w["watch_id"], "symbol": w["symbol"], "name": repo.symbols()[w["symbol"]]["name"],
+            "strategy_id": w["strategy_id"], "version": w["version"], "strategy_name": s["name"], "state": state,
+            "hold_reason": hold, "evaluation": cur, "transitions": trans, "new_alerts": alerts, "data_state": ds}
+
+
+def monitor(repo: Repo, ctx: Ctx, cooldown_min: int = 30) -> dict[str, Any]:
+    ws = repo.db.query("SELECT * FROM watchlist WHERE active=1 AND date=? ORDER BY watch_id", (ctx.date,))
+    items = [watch_view(repo, ctx, w, cooldown_min) for w in ws]
+    alerts = alert_log(repo, ctx.date)
+    return {"as_of_kst": kst(ctx.as_of), "items": items, "alerts": alerts,
+            "alert_policy": {"channel": "local(로컬 이력만, 실제 발송 없음)", "cooldown_min": cooldown_min,
+                             "rule": "같은 관찰·같은 상태 반복은 쿨다운 안에서 억제. 자료 지연·끊김 중에는 신규 충족 알림 보류"}}
+
+
+def alert_log(repo: Repo, date: str) -> list[dict[str, Any]]:
+    lo, hi = day_open_ts(date) - 3600, day_open_ts(date) + 8 * 3600
+    rows = repo.db.query("SELECT a.*, w.symbol FROM alerts a JOIN watchlist w ON a.watch_id=w.watch_id WHERE a.ts BETWEEN ? AND ? ORDER BY a.ts, a.alert_key",
+                         (lo, hi))
+    return [r | {"kst": kst(r["ts"])} for r in rows]

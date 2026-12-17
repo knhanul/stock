@@ -138,11 +138,11 @@ def run_session(scenario: str = "baseline", *, base: str = DEFAULT_BASE, window_
                 seed: int = 7, rate_multiplier: float = 1.0, ingest_cfg: IngestConfig | None = None,
                 faults=None, sync_lookup_s: float = 0.0, crash_after: int | None = None, abort_at_end: bool = False,
                 resume_run_id: str | None = None, db_name: str = "store.db", pace: bool = False,
-                ranking_script: list[list[str]] | None = None) -> dict[str, Any]:
+                ranking_script: list[list[str]] | None = None, store=None, scenario_obj=None) -> dict[str, Any]:
     """합성 세션 1회를 수집·저장하고 재독출로 대조한다. 결과 요약(dict)을 반환하고 report.json에도 쓴다."""
     if scenario not in SYNTHETIC_SCENARIOS:
         raise OriginRejected(f"알 수 없는 합성 시나리오: {scenario!r}")
-    sc = dataclasses.replace(SYNTHETIC_SCENARIOS[scenario], rate_multiplier=rate_multiplier)
+    sc = dataclasses.replace(scenario_obj or SYNTHETIC_SCENARIOS[scenario], rate_multiplier=rate_multiplier)
     if ranking_script is not None:
         sc = dataclasses.replace(sc, ranking_script=ranking_script)
     clock, market, rest, session, server = build_synthetic(sc, seed=seed)
@@ -150,7 +150,11 @@ def run_session(scenario: str = "baseline", *, base: str = DEFAULT_BASE, window_
         raise OriginRejected("합성 서버가 아님")
 
     db_path = check_db_path(os.path.join(base, db_name))
-    store = SqliteStore(db_path, faults=faults)
+    own_store = store is None  # (1B) 외부 저장소(PostgreSQL 등)를 받으면 닫지 않는다
+    if own_store:
+        store = SqliteStore(db_path, faults=faults)
+    else:
+        db_path = f"{getattr(store, 'dialect', 'external')}:{getattr(store, 'path', 'stock1a')}"
     run_id = resume_run_id or _new_run_id(scenario)
     cfg = RunConfig(window_s=window_s, top_n=top_n)
     resumed_info = None
@@ -182,7 +186,8 @@ def run_session(scenario: str = "baseline", *, base: str = DEFAULT_BASE, window_
     if crashed:
         # 프로세스가 죽은 상황: 큐에 남은 것은 사라지고, 실행 상태도 갱신하지 못한다
         ingest.close(abort=True)
-        store.close()
+        if own_store:
+            store.close()
         return {"run_id": run_id, "epoch": epoch, "crashed": True, "db_path": db_path,
                 "received_before_crash": ingest.stats.received}
 
@@ -229,8 +234,9 @@ def run_session(scenario: str = "baseline", *, base: str = DEFAULT_BASE, window_
         "unattributed_stored": col.unattributed,
         "ingest": ing, "closing": closing, "verify": ver, "gaps": gaps, "resumed_from_abnormal_end": resumed_info,
     }
-    store.close()
-    rdir = os.path.join(os.path.dirname(db_path), run_id)
+    if own_store:
+        store.close()
+    rdir = os.path.join(os.path.abspath(base), run_id)
     os.makedirs(rdir, exist_ok=True)
     with open(os.path.join(rdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2, default=str)

@@ -55,6 +55,7 @@ class Scenario:
     ranking_script: list[list[str]] | None = None  # 폴링 회차별 순위 상위 종목(테스트용)
     marker_price: int | None = None     # 유출 검사용 표식 가격
     rate_multiplier: float = 1.0        # 1A 부하 시험용 체결·호가 발생 배수(기본 1.0이면 0차와 동일)
+    burst: tuple[float, float, float] | None = None  # (1B) 순간 폭주: (시작 초, 지속 초, 추가 배수). None이면 기존과 동일
 
 
 class SyntheticMarket:
@@ -66,6 +67,14 @@ class SyntheticMarket:
         self.base_price = {s: 5_000 + 1_000 * i for i, s in enumerate(SYMBOLS)}
         self.base_value = {s: 50_000 - 3_000 * i for i, s in enumerate(SYMBOLS)}  # 백만원
         self.rest_calls: dict[str, int] = {}
+
+    def rate_at(self, at_mono: int) -> float:
+        """발생 배수. burst가 없으면 rate_multiplier 그대로(0차·1A와 동일)."""
+        b = self.sc.burst
+        if b is None:
+            return self.sc.rate_multiplier
+        t = (at_mono - self.t0) / 1e9
+        return self.sc.rate_multiplier * (b[2] if b[0] <= t < b[0] + b[1] else 1.0)
 
     # ----- 시세 모형 -----
     def elapsed_s(self) -> float:
@@ -325,11 +334,11 @@ class _SynConn:
         rng = random.Random(_h(sym, self.trade_count.get(sym, 0), kind))
         if kind == "quote":
             if not scripted:
-                self._push(at + int((0.5 + rng.random()) / self.m.sc.rate_multiplier * 1e9), "quote", sym)
+                self._push(at + int((0.5 + rng.random()) / self.m.rate_at(at) * 1e9), "quote", sym)
             return rec(self._quote_msg(sym, self._hhmmss(at), self.m.price(sym)))
         n = self.trade_count[sym] = self.trade_count.get(sym, 0) + 1
         if not scripted:
-            self._push(at + int((0.4 + rng.random() * 2.5) / self.m.sc.rate_multiplier * 1e9), "trade", sym)
+            self._push(at + int((0.4 + rng.random() * 2.5) / self.m.rate_at(at) * 1e9), "trade", sym)
         hhmmss = self._hhmmss(at)
         prev_time = self.last_trade_time.get(sym)
         price, qty = self.m.price(sym), 10 + n

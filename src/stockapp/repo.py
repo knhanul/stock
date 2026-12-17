@@ -1,0 +1,277 @@
+"""데이터 접근과 '당시 알 수 있었던 정보' 규칙(PIT).
+
+- 모든 화면·계산은 Ctx(date, as_of, feed)를 받는다. 분봉은 avail ≤ as_of 인 것만 보인다.
+- 실시간(합성 피드)과 재생은 같은 함수를 쓰고 시계(as_of)와 피드 상태만 다르다.
+- 피드 장면(지연·끊김·빈 데이터)은 실시간 날짜에만 적용한다. 원천 자료를 바꾸지 않고 이용 가능 시각만 바꾼다.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import ORIGIN
+from .db import Database
+from .synth import DATA_VERSION, THEMES, generate
+from .timeutil import MINUTES, day_open_ts, kst
+
+
+@dataclass(frozen=True)
+class Feed:
+    """피드 장면. normal | delayed | disconnected | empty"""
+    scenario: str = "normal"
+    delay_s: int = 0
+    disconnect_ts: int | None = None
+
+    def key(self) -> str:
+        return f"{self.scenario}:{self.delay_s}:{self.disconnect_ts}"
+
+
+@dataclass(frozen=True)
+class Ctx:
+    date: str
+    as_of: int
+    feed: Feed = field(default_factory=Feed)
+    mode: str = "fixed"   # live | replay | fixed
+    scope: str = "full"   # full | top:N
+
+    def key(self) -> str:
+        return f"{self.date}|{self.as_of}|{self.feed.key()}|{self.scope}"
+
+
+@dataclass
+class DayBars:
+    """한 종목 하루 분봉. 길이 390, 없는 분은 None."""
+    o: list
+    h: list
+    l: list
+    c: list
+    v: list
+    val: list
+    avail: list
+
+
+class Repo:
+    def __init__(self, db: Database, *, live_date: str = "2026-12-17", bar_latency_s: int = 2, seed: int = 20261217) -> None:
+        self.db = db
+        self.live_date = live_date
+        self.bar_latency_s = bar_latency_s
+        self.seed = seed
+        self._day_cache: dict[str, dict[str, DayBars]] = {}
+        self._lock = threading.RLock()
+        self.data_version = DATA_VERSION
+        self._meta_cache: dict[str, Any] = {}
+        self._cut_cache: dict[tuple, int] = {}
+
+    # ------------------------------------------------------------ 초기화
+    def is_initialized(self) -> bool:
+        try:
+            return self.db.scalar("SELECT v FROM meta WHERE k='origin'") == ORIGIN
+        except Exception:  # noqa: BLE001
+            return False
+
+    def init_synthetic(self, *, force: bool = False) -> dict[str, Any]:
+        self.db.migrate()
+        if self.is_initialized() and not force:
+            self.data_version = self.db.scalar("SELECT v FROM meta WHERE k='data_version'")
+            return {"status": "이미 초기화됨", "data_version": self.data_version}
+        t0 = time.perf_counter()
+        uni, days, bars, pcs, idx, gaps = generate(self.bar_latency_s, self.seed)
+        with self.db.tx():
+            for t in ("bars_1m", "prev_close", "index_1m", "feed_gaps", "theme_membership", "themes", "symbols", "trading_days", "meta"):
+                self.db.execute(f"DELETE FROM {t}")
+            self.db.executemany("INSERT INTO meta VALUES (?,?)", [("origin", ORIGIN), ("data_version", DATA_VERSION),
+                                                                  ("seed", str(self.seed)), ("generated_at", str(int(time.time())))])
+            self.db.executemany("INSERT INTO symbols VALUES (?,?,?,?,?,?,?)",
+                                [(s["symbol"], s["name"], s["kind"], s["market"], s["listed_date"], s["delisted_date"], s["origin"]) for s in uni.symbols])
+            self.db.executemany("INSERT INTO themes VALUES (?,?)", list(THEMES.items()))
+            self.db.executemany("INSERT INTO theme_membership VALUES (?,?,?,?,?)",
+                                [(m["theme_id"], m["symbol"], m["valid_from"], m["valid_to"], day_open_ts(m["valid_from"]) - 3600) for m in uni.membership])
+            self.db.executemany("INSERT INTO trading_days VALUES (?,?,?,?,?)",
+                                [(d, days[i - 1] if i else None, day_open_ts(d), day_open_ts(d) + 390 * 60, None) for i, d in enumerate(days)])
+            for i in range(0, len(bars), 20000):
+                self.db.executemany("INSERT INTO bars_1m VALUES (?,?,?,?,?,?,?,?,?,?,?)", bars[i:i + 20000])
+            self.db.executemany("INSERT INTO prev_close VALUES (?,?,?)", pcs)
+            self.db.executemany("INSERT INTO index_1m VALUES (?,?,?,?,?)", idx)
+            self.db.executemany("INSERT INTO feed_gaps VALUES (?,?,?,?,?,?)", gaps)
+        self.invalidate()
+        return {"status": "초기화", "days": len(days), "bars": len(bars), "symbols": len(uni.symbols), "seconds": round(time.perf_counter() - t0, 2)}
+
+    def assert_synthetic(self) -> None:
+        if self.db.scalar("SELECT v FROM meta WHERE k='origin'") != ORIGIN:
+            raise RuntimeError("합성 출처가 아닌 DB는 열지 않음")
+
+    # ------------------------------------------------------------ 기준 정보
+    def days(self) -> list[str]:
+        if "days" not in self._meta_cache:
+            self._meta_cache["days"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date")]
+        return self._meta_cache["days"]
+
+    def prev_day(self, d: str) -> str | None:
+        ds = self.days()
+        return ds[ds.index(d) - 1] if d in ds and ds.index(d) > 0 else None
+
+    def prev_days(self, d: str, n: int) -> list[str]:
+        ds = self.days()
+        if d not in ds:
+            return []
+        i = ds.index(d)
+        return ds[max(0, i - n):i]
+
+    def symbols(self) -> dict[str, dict]:
+        if "symbols" not in self._meta_cache:
+            self._meta_cache["symbols"] = {r["symbol"]: r for r in self.db.query("SELECT * FROM symbols ORDER BY symbol")}
+        return self._meta_cache["symbols"]
+
+    def listed_on(self, d: str) -> list[str]:
+        return [s for s, r in self.symbols().items() if r["listed_date"] <= d and (r["delisted_date"] is None or d <= r["delisted_date"])]
+
+    def themes(self) -> dict[str, str]:
+        if "themes" not in self._meta_cache:
+            self._meta_cache["themes"] = {r["theme_id"]: r["name"] for r in self.db.query("SELECT * FROM themes ORDER BY theme_id")}
+        return self._meta_cache["themes"]
+
+    def membership(self) -> list[dict]:
+        if "membership" not in self._meta_cache:
+            self._meta_cache["membership"] = self.db.query("SELECT * FROM theme_membership")
+        return self._meta_cache["membership"]
+
+    def members(self, theme_id: str, d: str, as_of: int) -> list[str]:
+        """기준일에 유효하고 기준 시각까지 알려진 소속만. 현재 구성으로 과거를 채우지 않는다."""
+        out = set()
+        listed = set(self.listed_on(d))
+        for m in self.membership():
+            if m["theme_id"] == theme_id and m["valid_from"] <= d and (m["valid_to"] is None or d < m["valid_to"]) \
+                    and m["known_at"] <= as_of and m["symbol"] in listed:
+                out.add(m["symbol"])
+        return sorted(out)
+
+    def themes_of(self, symbol: str, d: str, as_of: int) -> list[str]:
+        return [t for t in self.themes() if symbol in self.members(t, d, as_of)]
+
+    def gaps(self, d: str) -> list[dict]:
+        return self.db.query("SELECT * FROM feed_gaps WHERE date=? ORDER BY start_m", (d,))
+
+    def prev_close(self, symbol: str, d: str) -> int | None:
+        k = ("pc", d)
+        if k not in self._meta_cache:
+            self._meta_cache[k] = {r[0]: r[1] for r in self.db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (d,))}
+        return self._meta_cache[k].get(symbol)
+
+    # ------------------------------------------------------------ 분봉
+    def day(self, d: str) -> dict[str, DayBars]:
+        with self._lock:
+            if d not in self._day_cache:
+                out: dict[str, DayBars] = {}
+                for (s, m, o, h, l, c, v, val, av) in self.db.rows(
+                        "SELECT symbol, m, o, h, l, c, volume, value, avail FROM bars_1m WHERE date=? ORDER BY symbol, m", (d,)):
+                    b = out.get(s)
+                    if b is None:
+                        b = out[s] = DayBars(*([None] * MINUTES for _ in range(7)))
+                    b.o[m], b.h[m], b.l[m], b.c[m], b.v[m], b.val[m], b.avail[m] = o, h, l, c, v, val, av
+                self._day_cache[d] = out
+            return self._day_cache[d]
+
+    def index_day(self, d: str) -> list[tuple[float, int] | None]:
+        k = ("idx", d)
+        if k not in self._meta_cache:
+            arr: list = [None] * MINUTES
+            for m, v, av in self.db.rows("SELECT m, value, avail FROM index_1m WHERE date=? ORDER BY m", (d,)):
+                arr[m] = (v, av)
+            self._meta_cache[k] = arr
+        return self._meta_cache[k]
+
+    def eff_avail(self, ctx: Ctx, avail: int | None, ts: int) -> int | None:
+        if avail is None:
+            return None
+        if ctx.date != self.live_date or ctx.mode == "replay":
+            return avail
+        f = ctx.feed
+        if f.scenario == "empty":
+            return None
+        if f.scenario == "disconnected" and f.disconnect_ts is not None and avail > f.disconnect_ts:
+            return None
+        return avail + (f.delay_s if f.scenario == "delayed" else 0)
+
+    def cutoff(self, ctx: Ctx, symbol: str) -> int:
+        """기준 시각에 이용 가능한 마지막 분 인덱스 + 1(없으면 0). 공백·정지 분(None)은 건너뛴다."""
+        key = (ctx.key(), symbol)
+        c = self._cut_cache.get(key)
+        if c is not None:
+            return c
+        b = self.day(ctx.date).get(symbol)
+        k = 0
+        if b is not None:
+            base = day_open_ts(ctx.date)
+            for m in range(MINUTES):
+                if b.avail[m] is None:
+                    continue
+                av = self.eff_avail(ctx, b.avail[m], base + 60 * m)
+                if av is None or av > ctx.as_of:
+                    break
+                k = m + 1
+        if len(self._cut_cache) > 200_000:
+            self._cut_cache.clear()
+        self._cut_cache[key] = k
+        return k
+
+    def market_cutoff(self, ctx: Ctx) -> int:
+        """시장 전체 기준 분 인덱스: 지수 분봉 이용 가능 기준."""
+        arr = self.index_day(ctx.date)
+        base = day_open_ts(ctx.date)
+        k = 0
+        for m in range(MINUTES):
+            if arr[m] is None:
+                break
+            av = self.eff_avail(ctx, arr[m][1], base + 60 * m)
+            if av is None or av > ctx.as_of:
+                break
+            k = m + 1
+        return k
+
+    def feed_status(self, ctx: Ctx, stale_after_s: int = 90, disconnected_after_s: int = 300) -> dict[str, Any]:
+        """수신 상태(실시간·지연·끊김·데이터 없음)를 값의 성격과 별도로 판단한다."""
+        base = day_open_ts(ctx.date)
+        close = base + MINUTES * 60
+        k = self.market_cutoff(ctx)
+        if ctx.date not in self.days():
+            return {"state": "데이터 없음", "reason": "거래일 자료 없음", "last_data_kst": None, "age_s": None}
+        if ctx.as_of < base + 60 + self.bar_latency_s:
+            return {"state": "장 시작 전", "reason": "첫 분봉 완성 전", "last_data_kst": None, "age_s": None}
+        if k == 0:
+            st = "끊김" if ctx.feed.scenario == "disconnected" else "데이터 없음"
+            return {"state": st, "reason": "이용 가능한 분봉 없음" + (f"(피드 장면: {ctx.feed.scenario})" if ctx.feed.scenario != "normal" else ""),
+                    "last_data_kst": None, "age_s": None}
+        last_bar_end = base + 60 * k
+        expected_end = min(close, ctx.as_of - self.bar_latency_s)
+        age = max(0, expected_end - last_bar_end)
+        if ctx.as_of >= close + self.bar_latency_s and k == MINUTES:
+            state = "장 마감(확정)"
+        elif ctx.feed.scenario == "disconnected" and age > 0:
+            state = "끊김"
+        elif age > stale_after_s:
+            state = "지연"
+        else:
+            state = "정상"
+        return {"state": state, "last_data_kst": kst(last_bar_end), "age_s": age, "stale_after_s": stale_after_s,
+                "scenario": ctx.feed.scenario if ctx.date == self.live_date and ctx.mode != "replay" else "기록",
+                "note": "수신 상태(정상·지연·끊김)와 값의 성격(잠정·확정)은 따로 표시한다"}
+
+    def data_hash(self, d: str) -> str:
+        h = hashlib.sha256()
+        for s, b in sorted(self.day(d).items()):
+            h.update(json.dumps([s, b.c, b.v, b.avail]).encode())
+        return h.hexdigest()[:16]
+
+    def invalidate(self, d: str | None = None) -> None:
+        with self._lock:
+            if d:
+                self._day_cache.pop(d, None)
+            else:
+                self._day_cache.clear()
+            self._meta_cache.clear()
+            self._cut_cache.clear()

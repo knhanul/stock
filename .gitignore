@@ -1,19 +1,19 @@
-# 가상환경·캐시
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-*.egg-info/
-build/
-dist/
 
+!.env.example
+# 가상환경·캐시
 # 비밀값: 실제 값은 절대 커밋하지 않는다
+# 실행 결과와 녹화 표본: 실시세 응답이 섞일 수 있으므로 Git에 올리지 않는다
+*.egg-info/
+*.pyc
+*.token
 .env
 .env.*
-!.env.example
-*.token
-token_cache*/
-
-# 실행 결과와 녹화 표본: 실시세 응답이 섞일 수 있으므로 Git에 올리지 않는다
-runs/
+.pytest_cache/
+.venv/
+__pycache__/
+build/
+dist/
+node_modules/
 recordings/
+runs/
+token_cache*/

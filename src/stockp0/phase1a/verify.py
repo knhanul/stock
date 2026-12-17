@@ -33,7 +33,10 @@ def verify_run(store: SqliteStore, run_id: str, *, epoch: int, expected_digest: 
         prev = key
         d.update(f"{r['event_id']}|{r['content_hash']}\n".encode())
     got = d.hexdigest()
-    dup = store.conn.execute("SELECT COUNT(*) - COUNT(DISTINCT event_id) FROM events WHERE run_id=?", (run_id,)).fetchone()[0]
+    if hasattr(store, "duplicate_ids"):  # (1B) PostgreSQL 등 다른 저장소
+        dup = store.duplicate_ids(run_id)
+    else:
+        dup = store.conn.execute("SELECT COUNT(*) - COUNT(DISTINCT event_id) FROM events WHERE run_id=?", (run_id,)).fetchone()[0]
     return {
         "epoch": epoch,
         "input_count": expected_count,
