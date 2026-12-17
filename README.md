@@ -1,0 +1,17 @@
+# 이야기가 있는 스톡
+
+한국 주식 장중 탐색·관찰·학습·모의 검증 서비스. 현재 단계: **0차 데이터 검증**.
+
+- 0차 검증 도구: `stockp0` (`src/stockp0`)
+- 실행 방법: [docs/phase0/runbook.md](docs/phase0/runbook.md)
+- 근거와 권한: [docs/phase0/evidence.md](docs/phase0/evidence.md)
+- 결과 보고: [docs/phase0/report.md](docs/phase0/report.md)
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+pytest
+stockp0 synthetic
+```
+
+실거래 주문·자동매매·알림 발송 기능은 없다. 인증정보는 환경변수로만 받는다(`.env.example`).

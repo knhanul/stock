@@ -1,0 +1,2049 @@
+{
+  "origin": "synthetic",
+  "warning": "합성 자료 결과. 실측치가 아님",
+  "host": {
+    "hostname_crc": 362,
+    "python": "3.13.18",
+    "platform": "Linux-6.18.44-fc-v2771-x86_64-with-glibc2.39",
+    "clock": {
+      "wall_resolution_s": 1e-09,
+      "mono_resolution_s": 1e-09
+    }
+  },
+  "scenarios": {
+    "baseline": {
+      "scenario": "baseline",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 310,
+        "pings": 1,
+        "events": 307,
+        "events_by_type": {
+          "quote": 195,
+          "trade": 112
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 301,
+          "median": 1.057,
+          "p95": 2.416,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "ranking_poll": {
+        "request_interval_s": 5.0,
+        "polls": 12,
+        "rtt_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 12,
+          "median": 40.0,
+          "p95": 40.0,
+          "max": 40.0,
+          "min": 40.0
+        },
+        "value_change_interval_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 5,
+          "median": 10.0,
+          "p95": 10.0,
+          "max": 10.0,
+          "min": 10.0
+        },
+        "data_age": {
+          "status": "미측정",
+          "reason": "ka10032 응답에 공급원 기준 시각 필드가 없음"
+        },
+        "target_s": [
+          5.0,
+          15.0
+        ],
+        "verdict": "목표 범위 충족(값 변경 주기 기준)",
+        "top_n": 10,
+        "entered_top_n": {
+          "900007": 2,
+          "900009": 1,
+          "900011": 1
+        },
+        "exited_top_n": {
+          "900006": 1,
+          "900007": 1,
+          "900004": 1,
+          "900009": 1
+        },
+        "blind_spot_note": "폴링 간격 5.0s 동안 진입 후 이탈한 종목은 관측되지 않는다. 상위 10 밖은 관측 범위 밖"
+      },
+      "minute_bars": {
+        "count": 30,
+        "complete": true,
+        "first": "20261217090100"
+      },
+      "unsupported": [
+        {
+          "supported": false,
+          "feature": "kiwoom.condition_search",
+          "reason": "조건검색(ka10171~ka10174)은 WebSocket 경로이며 사용자가 HTS에 저장한 조건식이 필요하다. 0차에서는 명세 존재만 확인하고 호출하지 않았다."
+        },
+        {
+          "supported": false,
+          "feature": "kiwoom.intraday_investor_flow",
+          "reason": "장중 투자자 수급(ka10064/ka10065 등)은 명세는 있으나 잠정·확정 여부와 갱신 간격이 문서에 없다. 0차 미구현."
+        }
+      ],
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "duplicate_and_out_of_order": {
+      "scenario": "duplicate_and_out_of_order",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 311,
+        "pings": 1,
+        "events": 308,
+        "events_by_type": {
+          "quote": 195,
+          "trade": 113
+        },
+        "invalid_events": 0,
+        "flags": {
+          "same_as_previous": 1,
+          "out_of_order": 1
+        },
+        "kept_same_as_previous": 1,
+        "kept_out_of_order": 1,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 302,
+          "median": 1.055,
+          "p95": 2.416,
+          "max": 2.874,
+          "min": 0.02
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 308,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 5.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 308,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "stale_previous_day": {
+      "scenario": "stale_previous_day",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 311,
+        "pings": 1,
+        "events": 308,
+        "events_by_type": {
+          "trade": 113,
+          "quote": 195
+        },
+        "invalid_events": 1,
+        "flags": {
+          "stale": 1
+        },
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 301,
+          "median": 1.057,
+          "p95": 2.416,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 308,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "no_trade_symbol": {
+      "scenario": "no_trade_symbol",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": null,
+              "ack_to_first_quote_ms": null
+            },
+            "discovery_to_first_trade_ms": null,
+            "discovery_to_first_quote_ms": null,
+            "first_trade_note": "관찰 시간 안에 유효 체결 없음(무거래 또는 미수신). 0으로 기록하지 않음"
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 217,
+        "pings": 1,
+        "events": 214,
+        "events_by_type": {
+          "quote": 135,
+          "trade": 79
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 210,
+          "median": 0.972,
+          "p95": 2.313,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 214,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 214,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": null,
+            "ack_to_first_quote_ms": null
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "silence_classification": "no_trade_likely",
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "disconnect_reconnect": {
+      "scenario": "disconnect_reconnect",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 282,
+        "pings": 0,
+        "events": 278,
+        "events_by_type": {
+          "quote": 176,
+          "trade": 102
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 272,
+          "median": 1.095,
+          "p95": 2.652,
+          "max": 6.922,
+          "min": 0.423
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 4.898,
+          "900002:quote": 4.428,
+          "900003:quote": 4.776,
+          "900001:trade": 4.255,
+          "900003:trade": 5.244,
+          "900002:trade": 6.922
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 278,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 278,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [
+          {
+            "attempts": 2,
+            "disconnect_to_reconnected_ms": 3520.0,
+            "disconnect_to_resubscribed_ms": 3540.0,
+            "disconnect_to_first_valid_data_ms": 3649.246743,
+            "resubscribed_to_first_valid_data_ms": 109.246743,
+            "gap_recovered": false,
+            "note": "끊긴 동안의 체결·호가는 복구하지 않았다. REST 분봉으로 보완해도 틱 순서·호가 복원으로 보지 않는다."
+          }
+        ],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "subscription_rejected": {
+      "scenario": "subscription_rejected",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 80.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 40.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2372.239,
+            "discovery_to_first_quote_ms": 1879.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "rejected",
+              "reject_reason": "합성: 등록 거절 ['900002']",
+              "request_to_ack_ms": null,
+              "ack_to_first_trade_ms": null,
+              "ack_to_first_quote_ms": null
+            },
+            "discovery_to_first_trade_ms": null,
+            "discovery_to_first_quote_ms": null,
+            "first_trade_note": "관찰 시간 안에 유효 체결 없음(무거래 또는 미수신). 0으로 기록하지 않음"
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 80.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3315.098,
+            "discovery_to_first_quote_ms": 2257.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 205,
+        "pings": 1,
+        "events": 199,
+        "events_by_type": {
+          "quote": 127,
+          "trade": 72
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 195,
+          "median": 1.058,
+          "p95": 2.42,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 199,
+          "median": 0.0,
+          "p95": 1.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 199,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 40.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "rejected",
+            "reject_reason": "합성: 등록 거절 ['900002']",
+            "request_to_ack_ms": null,
+            "ack_to_first_trade_ms": null,
+            "ack_to_first_quote_ms": null
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 80.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "rate_limited": {
+      "scenario": "rate_limited",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 3310.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 3310.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 5432.239,
+            "discovery_to_first_quote_ms": 4939.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 7035.913,
+            "discovery_to_first_quote_ms": 4984.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 6335.098,
+            "discovery_to_first_quote_ms": 5277.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 310,
+        "pings": 1,
+        "events": 307,
+        "events_by_type": {
+          "quote": 195,
+          "trade": 112
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 301,
+          "median": 1.057,
+          "p95": 2.416,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 10,
+        "rate_limited": 2,
+        "timeouts": 0,
+        "waits_s": [
+          1.0,
+          2.0
+        ]
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    },
+    "outage": {
+      "scenario": "outage",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 6,
+                "provider_member_count": 6,
+                "query_complete": true,
+                "rising_observed": 4,
+                "members_query_ms": 250.0,
+                "composition_version": "4e7eb45e6185",
+                "note": null
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 58,
+        "pings": 0,
+        "events": 56,
+        "events_by_type": {
+          "quote": 38,
+          "trade": 18
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 50,
+          "median": 1.254,
+          "p95": 2.652,
+          "max": 2.782,
+          "min": 0.509
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.401,
+          "900002:quote": 1.416,
+          "900003:quote": 1.453,
+          "900001:trade": 2.652,
+          "900003:trade": 2.782,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 56,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 56,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [
+          {
+            "attempts": 3,
+            "disconnect_to_reconnected_ms": null,
+            "disconnect_to_resubscribed_ms": null,
+            "disconnect_to_first_valid_data_ms": null,
+            "resubscribed_to_first_valid_data_ms": null,
+            "gap_recovered": false,
+            "note": "끊긴 동안의 체결·호가는 복구하지 않았다. REST 분봉으로 보완해도 틱 순서·호가 복원으로 보지 않는다."
+          }
+        ],
+        "gave_up": true,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": false,
+        "closed": true
+      }
+    },
+    "theme_partial": {
+      "scenario": "theme_partial",
+      "origin": "synthetic",
+      "discovery": {
+        "started_kst": "2026-12-17T09:00:05.060+09:00",
+        "exchange": "KRX",
+        "ranking": {
+          "rows_received": 6,
+          "pages": 1,
+          "complete": false,
+          "rtt_ms": 40.0,
+          "query_ms": 230.0,
+          "scope_note": "거래대금 상위 6종목까지만 관측(연속조회 1페이지). 그 밖의 종목은 사각지대"
+        },
+        "candidates": [
+          "900001",
+          "900002",
+          "900003"
+        ],
+        "already_subscribed": [],
+        "steps_ms": {
+          "ranking": 230.0,
+          "themes_and_members": 1500.0,
+          "subscribe_request_to_all_acks": 20.0
+        },
+        "per_candidate": {
+          "900001": {
+            "symbol": "900001",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 3,
+                "provider_member_count": 6,
+                "query_complete": false,
+                "rising_observed": 2,
+                "members_query_ms": 250.0,
+                "composition_version": "d9534631053b",
+                "note": "부분 조회: 누락 종목을 테마 탈퇴로 처리하지 않음"
+              }
+            ],
+            "subscription": {
+              "symbol": "900001",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 602.239,
+              "ack_to_first_quote_ms": 109.247
+            },
+            "discovery_to_first_trade_ms": 2352.239,
+            "discovery_to_first_quote_ms": 1859.247
+          },
+          "900002": {
+            "symbol": "900002",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 3,
+                "provider_member_count": 6,
+                "query_complete": false,
+                "rising_observed": 2,
+                "members_query_ms": 250.0,
+                "composition_version": "d9534631053b",
+                "note": "부분 조회: 누락 종목을 테마 탈퇴로 처리하지 않음"
+              }
+            ],
+            "subscription": {
+              "symbol": "900002",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 2205.913,
+              "ack_to_first_quote_ms": 154.591
+            },
+            "discovery_to_first_trade_ms": 3955.913,
+            "discovery_to_first_quote_ms": 1904.591
+          },
+          "900003": {
+            "symbol": "900003",
+            "theme_lookup_ms": 250.0,
+            "themes_found": 1,
+            "themes_query_complete": true,
+            "themes": [
+              {
+                "theme_id": "S01",
+                "observed_members": 3,
+                "provider_member_count": 6,
+                "query_complete": false,
+                "rising_observed": 2,
+                "members_query_ms": 250.0,
+                "composition_version": "d9534631053b",
+                "note": "부분 조회: 누락 종목을 테마 탈퇴로 처리하지 않음"
+              }
+            ],
+            "subscription": {
+              "symbol": "900003",
+              "already_subscribed": false,
+              "status": "ok",
+              "reject_reason": null,
+              "request_to_ack_ms": 20.0,
+              "ack_to_first_trade_ms": 1505.098,
+              "ack_to_first_quote_ms": 447.319
+            },
+            "discovery_to_first_trade_ms": 3255.098,
+            "discovery_to_first_quote_ms": 2197.319
+          }
+        },
+        "multi_theme_symbols": {},
+        "multi_theme_note": "여러 테마 소속 종목은 시장 합계에 한 번만 반영해야 함(1차 이후 집계 규칙)",
+        "observe_s": 60.0
+      },
+      "session": {
+        "messages": 310,
+        "pings": 1,
+        "events": 307,
+        "events_by_type": {
+          "quote": 195,
+          "trade": 112
+        },
+        "invalid_events": 0,
+        "flags": {},
+        "kept_same_as_previous": 0,
+        "kept_out_of_order": 0,
+        "inter_arrival_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 301,
+          "median": 1.057,
+          "p95": 2.416,
+          "max": 2.874,
+          "min": 0.401
+        },
+        "max_gap_by_symbol_s": {
+          "900001:quote": 1.422,
+          "900002:quote": 1.416,
+          "900003:quote": 1.49,
+          "900001:trade": 2.706,
+          "900003:trade": 2.874,
+          "900002:trade": 2.689
+        },
+        "data_age_s": {
+          "status": "measured",
+          "unit": "s",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 1.0,
+          "min": 0.0,
+          "precision_note": "공급원 시각이 HHmmss(초 단위)라 나이는 ±1초 오차. 밀리초 정확도 아님"
+        },
+        "processing_ms": {
+          "status": "measured",
+          "unit": "ms",
+          "n": 307,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0,
+          "min": 0.0
+        },
+        "reconnects": [],
+        "gave_up": false,
+        "subscriptions": {
+          "900001": {
+            "symbol": "900001",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 602.238558,
+            "ack_to_first_quote_ms": 109.246743
+          },
+          "900002": {
+            "symbol": "900002",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 2205.912742,
+            "ack_to_first_quote_ms": 154.590921
+          },
+          "900003": {
+            "symbol": "900003",
+            "already_subscribed": false,
+            "status": "ok",
+            "reject_reason": null,
+            "request_to_ack_ms": 20.0,
+            "ack_to_first_trade_ms": 1505.097969,
+            "ack_to_first_quote_ms": 447.319125
+          }
+        }
+      },
+      "rest_retry": {
+        "attempts": 8,
+        "rate_limited": 0,
+        "timeouts": 0,
+        "waits_s": []
+      },
+      "token_issues": 1,
+      "clean_shutdown": {
+        "unsubscribed": true,
+        "closed": true
+      }
+    }
+  },
+  "staleness": {
+    "fresh": {
+      "status": "ok",
+      "alert_allowed": true,
+      "reasons": [],
+      "alert_emitted": true
+    },
+    "stale_trade": {
+      "status": "unknown",
+      "alert_allowed": false,
+      "reasons": [
+        "trade: 데이터 나이 60.0s > 허용 5.0s"
+      ],
+      "alert_emitted": false
+    },
+    "missing_strength": {
+      "status": "unknown",
+      "alert_allowed": false,
+      "reasons": [
+        "필수 입력 누락: execution_strength"
+      ],
+      "alert_emitted": false
+    },
+    "fresh_again": {
+      "status": "ok",
+      "alert_allowed": true,
+      "reasons": [],
+      "alert_emitted": false
+    },
+    "suppressed": [
+      [
+        "900001:ORB",
+        "판단 보류: trade: 데이터 나이 60.0s > 허용 5.0s"
+      ],
+      [
+        "900001:ORB",
+        "판단 보류: 필수 입력 누락: execution_strength"
+      ],
+      [
+        "900001:ORB",
+        "동일 상태 반복"
+      ]
+    ]
+  },
+  "recording": {
+    "kiwoom_blocked": true,
+    "kiwoom_block_reason": "kiwoom.short_term_recording 권한이 'unknown' → 녹화 차단",
+    "kiwoom_file_created": false,
+    "synthetic_roundtrip": {
+      "written": 59,
+      "read": 59,
+      "count_match": true,
+      "order_match": true,
+      "gaps": 0
+    }
+  }
+}
