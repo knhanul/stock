@@ -3,6 +3,7 @@ import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
 import { Experiment } from "./pages/Experiment";
 import { Lab } from "./pages/Lab";
+import { TrendLab } from "./pages/TrendLab";
 import { Market } from "./pages/Market";
 import { Ops } from "./pages/Ops";
 import { Replay } from "./pages/Replay";
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/watch" element={<Watch />} />
           <Route path="/story" element={<Story />} />
           <Route path="/lab" element={<Lab />} />
+          <Route path="/trend-lab" element={<TrendLab />} />
           <Route path="/experiment" element={<Experiment />} />
           <Route path="/replay" element={<Replay />} />
           <Route path="/batch" element={<Batch />} />

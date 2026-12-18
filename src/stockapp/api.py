@@ -35,6 +35,7 @@ from .market import market_snapshot, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
+from .trendbt import TrendBacktester
 from .trendview import TrendView
 from .wide import WideMarket
 
@@ -262,6 +263,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     probe = HealthProbe(st)
     wide = WideMarket(st.settings)
     trend = TrendView(st.settings)
+    tbt = TrendBacktester(st.settings, st.db)
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -541,6 +543,27 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             base = lab.get(st.repo, body["sid"], int(body["base_version"]))
         return _ok(st, None, {"base_version": base["version"], "rows": lab.spec_diff(base["spec"], body["spec"])})
+
+    # ------------------------------------------------------------ 추세 백테스트(지연 재현) — 화면 잠금(st.lock) 없이 백그라운드
+    @app.get("/api/lab/trend-bt/days")
+    def tbt_days() -> dict[str, Any]:
+        return _ok(st, None, {"days": tbt.available_days(), "defaults": {"delay_min": 15, "step_min": 10, "start": "09:40", "end": "14:30",
+                                                                          "liquidity_min": 3e7, "cost_pct": 0.21}})
+
+    @app.post("/api/lab/trend-bt")
+    def tbt_start(body: dict = Body(...)) -> dict[str, Any]:
+        try:
+            return _ok(st, None, tbt.start(body))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/lab/trend-bt")
+    def tbt_list() -> dict[str, Any]:
+        return _ok(st, None, tbt.list())
+
+    @app.get("/api/lab/trend-bt/{rid}")
+    def tbt_get(rid: str) -> dict[str, Any]:
+        return _ok(st, None, tbt.get(rid))
 
     @app.get("/api/lab/guide")
     def lab_guide(sid: str, version: int | None = None) -> dict[str, Any]:

@@ -123,6 +123,51 @@ def load_day_bars(toss_path: str, date: str) -> dict[str, SymBars]:
     return out
 
 
+def ref_days(con, base_date: str, n: int = REF_DAYS) -> list[str]:
+    """base_date 포함 그 이전 1분봉 날짜 n개(오름차순). 인덱스로 하루씩 거슬러 찾는다."""
+    days, d = [], base_date
+    while len(days) < n:
+        r = con.execute("SELECT MAX(date) FROM toss_bars_1m WHERE date<=?", (d,)).fetchone()
+        if not r or not r[0]:
+            break
+        days.append(r[0])
+        d = datetime.fromordinal(datetime.fromisoformat(r[0]).toordinal() - 1).date().isoformat()
+    return sorted(days)
+
+
+def compute_ref(con, days: list[str], symbol: str) -> dict[str, Any] | None:
+    """한 종목의 기준값: days(과거 거래일) 정규장 1분봉으로 같은 시각 누적 거래량 평균(391칸)·전일 고저종·기간 고저·하루 평균 폭."""
+    if not days:
+        return None
+    per: dict[str, list[tuple]] = {}
+    for d, t, o, h, l, c, v in con.execute(
+            f"SELECT date, t, o, h, l, c, volume FROM toss_bars_1m WHERE date IN ({','.join('?' * len(days))}) "
+            "AND symbol=? AND session='krx' ORDER BY date, t", (*days, symbol)):
+        per.setdefault(d, []).append((t, o, h, l, c, v))
+    if not per:
+        return None
+    ds = sorted(per)
+    prof = array("f", [0.0] * NMIN)
+    daily = []
+    for d in ds:
+        bs = per[d]
+        acc, i = 0, 0
+        for k in range(NMIN):
+            m = T_OPEN + k
+            while i < len(bs) and bs[i][0] <= m:
+                acc += bs[i][5]
+                i += 1
+            prof[k] += acc
+        daily.append((bs[0][1], max(x[2] for x in bs), min(x[3] for x in bs), bs[-1][4]))
+    for k in range(NMIN):
+        prof[k] /= len(ds)
+    last = daily[-1]
+    rng = [(h - l) / c * 100 for (_, h, l, c) in daily if c]
+    return {"days": len(ds), "prev_date": ds[-1], "prev_h": last[1], "prev_l": last[2], "prev_c": last[3],
+            "hi20": max(x[1] for x in daily), "lo20": min(x[2] for x in daily),
+            "range_pct": round(sum(rng) / len(rng), 3) if rng else None, "prof": prof}
+
+
 def _fit(xs: list[float], ys: list[float]) -> tuple[float, float]:
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
@@ -232,16 +277,6 @@ class TrendEngine:
         return json.loads(r[0]) if r else None
 
     # ------------------------------------------------------------ 1단계: 야간 기준표
-    def _ref_days(self, con, base_date: str) -> list[str]:
-        days, d = [], base_date
-        while len(days) < REF_DAYS:
-            r = con.execute("SELECT MAX(date) FROM toss_bars_1m WHERE date<=?", (d,)).fetchone()
-            if not r or not r[0]:
-                break
-            days.append(r[0])
-            y = datetime.fromisoformat(r[0]).toordinal() - 1
-            d = datetime.fromordinal(y).date().isoformat()
-        return days
 
     def build_ref(self, base_date: str, *, symbols: list[str] | None = None) -> dict[str, Any]:
         """base_date 포함 그 이전 20거래일로 기준표를 다시 만든다(종목 하나씩 읽음)."""
@@ -249,39 +284,18 @@ class TrendEngine:
             t0 = time.monotonic()
             con = sqlite3.connect(f"file:{self.toss_path}?mode=ro", uri=True, timeout=30.0)
             try:
-                days = sorted(self._ref_days(con, base_date))
+                days = ref_days(con, base_date)
                 if not days:
                     return {"symbols": 0, "days": 0}
                 if symbols is None:
                     symbols = [r[0] for r in self.db.rows("SELECT symbol FROM symbols WHERE kind IN ('stock','preferred','etf') ORDER BY symbol")]
-                q = (f"SELECT date, t, o, h, l, c, volume FROM toss_bars_1m WHERE date IN ({','.join('?' * len(days))}) "
-                     "AND symbol=? AND session='krx' ORDER BY date, t")
                 batch, n = [], 0
                 for s in symbols:
-                    per: dict[str, list[tuple]] = {}
-                    for d, t, o, h, l, c, v in con.execute(q, (*days, s)):
-                        per.setdefault(d, []).append((t, o, h, l, c, v))
-                    if not per:
+                    r = compute_ref(con, days, s)
+                    if r is None:
                         continue
-                    ds = sorted(per)
-                    prof = array("f", [0.0] * NMIN)
-                    daily = []
-                    for d in ds:
-                        bs = per[d]
-                        acc, i = 0, 0
-                        for k in range(NMIN):
-                            m = T_OPEN + k
-                            while i < len(bs) and bs[i][0] <= m:
-                                acc += bs[i][5]
-                                i += 1
-                            prof[k] += acc
-                        daily.append((bs[0][1], max(x[2] for x in bs), min(x[3] for x in bs), bs[-1][4]))
-                    for k in range(NMIN):
-                        prof[k] /= len(ds)
-                    last = daily[-1]
-                    rng = [(h - l) / c * 100 for (_, h, l, c) in daily if c]
-                    batch.append((s, base_date, len(ds), ds[-1], last[1], last[2], last[3], max(x[1] for x in daily),
-                                  min(x[2] for x in daily), round(sum(rng) / len(rng), 3) if rng else None, prof.tobytes()))
+                    batch.append((s, base_date, r["days"], r["prev_date"], r["prev_h"], r["prev_l"], r["prev_c"], r["hi20"],
+                                  r["lo20"], r["range_pct"], r["prof"].tobytes()))
                     n += 1
                     if len(batch) >= 200:
                         self._write_ref(batch)

@@ -10,7 +10,7 @@ export const GROUPS: { key: string; label: string; tabs: [string, string][] }[] 
   { key: "market", label: "오늘의 시장", tabs: [["/", "오늘의 시장"]] },
   { key: "discover", label: "종목 발굴", tabs: [["/theme", "테마 탐색"], ["/symbol", "종목"]] },
   { key: "watch", label: "실시간 관찰", tabs: [["/watch", "관찰 목록"]] },
-  { key: "lab", label: "기법 연구소", tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"]] },
+  { key: "lab", label: "기법 연구소", tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"], ["/trend-lab", "추세 백테스트"]] },
   { key: "sim", label: "시뮬레이션", tabs: [["/experiment", "종목 실험"], ["/replay", "시장 재생"], ["/batch", "일괄 검증"]] },
 ];
 

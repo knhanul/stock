@@ -355,3 +355,5 @@ select { max-width: 100%; text-overflow: ellipsis; }
 }
 /* 전 종목 장중 추세 */
 .trend-regime{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.regs{border:1px solid var(--line,#e3e6ea);border-radius:8px;padding:4px 8px;display:flex;flex-wrap:wrap;gap:8px}
+.chk{display:inline-flex;align-items:center;gap:4px}
