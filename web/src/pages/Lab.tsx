@@ -6,8 +6,8 @@ import { api } from "../api";
 import { StoryChart } from "../Chart";
 import { useSel } from "../ctx";
 import { clearDraft, loadDraft, saveDraft } from "../draft";
-import { useApi, useMeta, useViewState } from "../hooks";
-import { AnalysisBox, Card, Empty, ErrorBox, Loading, Pill, Table } from "../ui";
+import { useApi, useGuest, useMeta, useViewState } from "../hooks";
+import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Loading, Pill, Table } from "../ui";
 import { BasicEditor, JsonEditor, NodeEditor, TEMPLATES, type Issue, type IssueMap } from "./LabEditors";
 
 const SHORT: Record<string, string> = { valid: "실행 가능", data_missing: "자료 없음", conflict: "논리 충돌", unsupported: "미지원", invalid: "형식 오류", unit_mismatch: "단위 불일치" };
@@ -19,6 +19,7 @@ function clone<T>(x: T): T {
 }
 
 export function Lab() {
+  const guest = useGuest();
   const { sel, set, go, timeParams } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const inds = useApi<any[]>("/api/indicators");
@@ -210,6 +211,7 @@ export function Lab() {
                   )}
                 </Card>
                 <Card title="저장" sub={builtin ? "기본 제공 전략은 바꾸지 않고 복사해서 저장합니다" : "새 버전으로 저장하거나 복사해서 새 전략을 만듭니다"}>
+                  {guest && <GuestNote>로그인 없이 보기에서는 고친 조건을 저장할 수 없어요(조건 검사·이야기 차트 미리보기는 됩니다).</GuestNote>}
                   {dirty ? (
                     diff && diff.length ? (
                       <Table caption="변경표" cols={[{ k: "what", h: "항목" }, { k: "change", h: "변경" }, { k: "before", h: `저장본 v${S.version}` }, { k: "after", h: "초안" }]} rows={diff} />
@@ -217,9 +219,9 @@ export function Lab() {
                   ) : <p className="small muted">저장본과 같습니다.</p>}
                   <div className="actions">
                     <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} aria-label="변경 메모" />
-                    {!builtin && <button onClick={saveVersion} disabled={!dirty}>새 버전 저장(v{latest + 1})</button>}
+                    {!builtin && <button onClick={saveVersion} disabled={!dirty || guest}>새 버전 저장(v{latest + 1})</button>}
                     <label className="small">새 전략 이름 <input value={name} onChange={(e) => setName(e.target.value)} aria-label="새 전략 이름" /></label>
-                    <button className={builtin ? "" : "ghost"} onClick={saveAs}>{builtin ? "복사해서 내 전략으로 저장" : "복사해서 새 전략"}</button>
+                    <button className={builtin ? "" : "ghost"} onClick={saveAs} disabled={guest}>{builtin ? "복사해서 내 전략으로 저장" : "복사해서 새 전략"}</button>
                     <button className="ghost" onClick={revert} disabled={!dirty}>저장한 버전으로 되돌리기</button>
                   </div>
                   {msg && (
@@ -249,7 +251,7 @@ export function Lab() {
                 { k: "a", h: "", r: (r) => (
                   <span className="rowbtn">
                     <button className="ghost" onClick={() => set({ v: String(r.version) })}>열기</button>
-                    {r.version !== latest && <button className="ghost" onClick={() => restore(r.version)}>복원</button>}
+                    {r.version !== latest && <button className="ghost" onClick={() => restore(r.version)} disabled={guest}>복원</button>}
                     {r.version !== S.version && <button className="ghost" onClick={() => compare(Math.min(r.version, S.version), Math.max(r.version, S.version))}>비교</button>}
                   </span>
                 ) },

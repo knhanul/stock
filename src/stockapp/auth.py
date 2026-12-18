@@ -37,6 +37,7 @@ INTERNAL_PREFIX = "/api/internal/"
 # 로그인 없이 보기(STOCKAPP_PUBLIC_READ=1): 로그인 안 한 사람도 화면·조회 API(GET)를 쓴다. 쓰기는 막고 아래만 허용.
 GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/ai/logs", "/docs", "/redoc", "/openapi.json")
 GUEST_POST_ALLOW = {"/api/lab/check", "/api/lab/diff", "/api/lab/trend-bt"}  # 저장하지 않는 검사·추세 백테스트(동시 1개·쿨다운)
+GUEST_POST_ALLOW_PREFIX = ("/api/story/",)  # 저장하지 않는 초안 미리보기(GET 이야기 차트와 같은 계산)
 GUEST_TBT_COOLDOWN_S = 20
 PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico"}
 
@@ -345,7 +346,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
                 if any(path == p.rstrip("/") or path.startswith(p) for p in GUEST_BLOCK_GET):
                     return JSONResponse(ro, status_code=403, headers={"Cache-Control": "no-store"})
                 return await call_next(request)
-            if request.method == "POST" and path in GUEST_POST_ALLOW:
+            if request.method == "POST" and (path in GUEST_POST_ALLOW or path.startswith(GUEST_POST_ALLOW_PREFIX)):
                 if path == "/api/lab/trend-bt":
                     now = time.monotonic()
                     if now - guest_last["tbt"] < GUEST_TBT_COOLDOWN_S:

@@ -299,6 +299,7 @@ def test_public_read_guest_blocked_from_writes_and_admin(public):
         assert r.status_code == 403, (m, u)
     # 저장하지 않는 검사는 허용, 추세 백테스트는 쿨다운
     assert public.post("/api/lab/check", json={}).status_code not in (401, 403)
+    assert public.post("/api/story/900402", json={}).status_code not in (401, 403)  # 초안 미리보기(저장 안 함)
     assert public.post("/api/lab/trend-bt", json={}).status_code not in (401, 403, 429)
     r = public.post("/api/lab/trend-bt", json={})
     assert r.status_code == 429 and r.headers["retry-after"] == "20"
@@ -317,14 +318,14 @@ def test_public_read_logged_in_user_unchanged(public):
 def test_public_read_every_write_route_blocked(public):
     """앱에 있는 모든 쓰기 경로(허용 목록 제외)를 게스트로 찔러 본다: 새 API가 생겨도 빠짐없이 403."""
     import re
-    from stockapp.auth import GUEST_POST_ALLOW
+    from stockapp.auth import GUEST_POST_ALLOW, GUEST_POST_ALLOW_PREFIX
     public.cookies.clear()
     seen = 0
     for r in public.app.routes:
         methods = getattr(r, "methods", None) or set()
         path = re.sub(r"\{[^}]+\}", "x", getattr(r, "path", ""))
         for m in methods - {"GET", "HEAD", "OPTIONS"}:
-            if path in GUEST_POST_ALLOW or path.startswith(("/api/auth/", "/auth/")):  # 로그인 흐름 자체
+            if path in GUEST_POST_ALLOW or path.startswith(GUEST_POST_ALLOW_PREFIX) or path.startswith(("/api/auth/", "/auth/")):  # 로그인 흐름 자체
                 continue
             res = public.request(m, path, json={})
             if path.startswith("/api/internal/"):  # n8n 내부 배치: 로그인 대신 자체 토큰으로 보호

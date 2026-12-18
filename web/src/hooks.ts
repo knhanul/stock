@@ -174,3 +174,8 @@ export function useMe(): { me: Me | null; ready: boolean } {
   }, []);
   return s;
 }
+
+/** 로그인 없이 보기(읽기 전용)인가. 저장·실행 버튼을 비활성으로 두고 이유를 보여 줄 때 쓴다. */
+export function useGuest(): boolean {
+  return !!useMe().me?.guest;
+}

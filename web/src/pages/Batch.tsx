@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useViewState } from "../hooks";
-import { AnalysisBox, Card, Empty, ErrorBox, Table } from "../ui";
+import { useApi, useGuest, useViewState } from "../hooks";
+import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Table } from "../ui";
 import { SummaryStats } from "./Experiment";
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
 
@@ -26,6 +26,7 @@ function GroupTable({ g, caption }: { g: Record<string, any>; caption: string })
 }
 
 export function Batch() {
+  const guest = useGuest();
   const { sel, set, go, backRow } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const days: string[] = useApi<any>("/api/context").data?.days || [];
@@ -120,7 +121,8 @@ export function Batch() {
                 <option value="all">당일 상장 전 종목</option>
               </select>
             </label>
-            <button className="primary" onClick={run} disabled={busy}>{busy ? "계산 중…" : "일괄 검증 실행"}</button>
+            <button className="primary" onClick={run} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "계산 중…" : "일괄 검증 실행"}</button>
+            {guest && <GuestNote>일괄 검증은 여러 날·여러 종목을 계산해 저장하므로 로그인한 사용자만 쓸 수 있어요.</GuestNote>}
           </div>
         </Card>
         <Card title="지난 실행">

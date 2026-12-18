@@ -117,7 +117,7 @@ export function AnalysisBox({ an }: { an: any }) {
   );
 }
 
-export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel }: {
+export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel, empty }: {
   cols: { k: string; h: ReactNode; r?: (row: any) => ReactNode; num?: boolean }[];
   rows: any[];
   onRow?: (row: any) => void;
@@ -126,6 +126,8 @@ export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel }
   caption?: string;
   /** 클릭 행의 접근 가능한 이름(키보드·화면 낭독기용) */
   rowLabel?: (row: any) => string;
+  /** 행이 없을 때 표 안에 보여 줄 문구(왜 비었는지·다음 행동). 기본: 표시할 항목 없음 */
+  empty?: ReactNode;
 }) {
   return (
     <div className="tablewrap">
@@ -135,6 +137,7 @@ export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel }
           <tr>{cols.map((c) => <th key={c.k} className={c.num ? "num" : ""}>{c.h}</th>)}</tr>
         </thead>
         <tbody>
+          {rows.length === 0 && <tr className="empty-row"><td colSpan={cols.length} className="muted small">{empty ?? "표시할 항목이 없습니다."}</td></tr>}
           {rows.map((row, i) => {
             const key = rowKey ? rowKey(row, i) : String(i);
             return (
@@ -194,4 +197,14 @@ export function fold<T>(st: ReturnType<typeof useFoldState>, rows: T[], n: numbe
     </div>
   );
   return { shown, ctl };
+}
+
+/** 로그인 없이 보기에서 막힌 기능 옆에 붙이는 안내(버튼은 비활성으로 둔다). */
+export function GuestNote({ children }: { children: ReactNode }) {
+  const next = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
+  return (
+    <div className="notice notice-muted small guest-note" role="note">
+      🔒 {children} <a href={`/auth/nuni/login?next=${encodeURIComponent(next)}`}>카카오로 로그인</a>하면 쓸 수 있어요.
+    </div>
+  );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useViewState } from "../hooks";
-import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
+import { useApi, useGuest, useViewState } from "../hooks";
+import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, Table } from "../ui";
 
 const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
 type Reveal = "training" | "review";
@@ -16,6 +16,7 @@ function markExposed(key: string) {
 }
 
 export function Replay() {
+  const guest = useGuest();
   const { sel, set } = useSel();
   const ctx = useApi<any>("/api/context");
   const days: string[] = ctx.data?.days || [];
@@ -155,9 +156,10 @@ export function Replay() {
       </div>
       <div className="col side">
         <Card title="기록 대조" sub="실시간처럼 매 분 계산해 기록한 신호를 재생 결과와 자동 대조">
-          {!sid ? <Empty>전략을 먼저 고르세요(연구소)</Empty> : (
-            <button onClick={recordVerify} disabled={busy}>{busy ? "기록·대조 중…" : `${date} 기록 후 대조`}</button>
-          )}
+          {!sid ? <Empty>전략을 먼저 고르세요(연구소)</Empty> : (<>
+            <button onClick={recordVerify} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "기록·대조 중…" : `${date} 기록 후 대조`}</button>
+            {guest && <GuestNote>기록 후 대조는 결과를 저장하므로 로그인한 사용자만 쓸 수 있어요. 재생·이전/다음 봉은 그대로 쓸 수 있어요.</GuestNote>}
+          </>)}
           {rec?.error && <ErrorBox error={rec.error} />}
           {rec?.verify && (
             <div className="note">

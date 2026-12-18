@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useScrollMemory, useTimed, useViewState } from "../hooks";
-import { Card, Empty, ErrorBox, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
+import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
+import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
 
 export function EvalView({ ev }: { ev: any }) {
@@ -38,6 +38,7 @@ const DEF_F = { min_value_rank: 15, min_rel_volume: 2.0, min_rel_strength: 1.0, 
 type View = { f: typeof DEF_F; tab: "cand" | "not" | "ex" | "hist"; quick: string };
 
 export function Symbol() {
+  const guest = useGuest();
   const { sel, set, go, timeParams, backRow } = useSel();
   const [view, setView] = useViewState<View>("symbol", { f: DEF_F, tab: "cand", quick: "" });
   const { f, tab, quick } = view;
@@ -81,7 +82,7 @@ export function Symbol() {
     <div className="grid g-side-left wide-side">
       <div className="col side">
         <Card title="종목 발굴" sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
-          right={<button className="ghost small-btn" onClick={snapshot}>후보 저장</button>}>
+          right={<button className="ghost small-btn" onClick={snapshot} disabled={guest} title={guest ? "로그인하면 저장할 수 있어요" : undefined}>후보 저장</button>}>
           <StaleBar on={disc.stale} />
           {D?.quick && (
             <div className="chips" role="group" aria-label="빠른 필터">
@@ -114,6 +115,7 @@ export function Symbol() {
             </div>
           </details>
           {disc.error && <ErrorBox error={disc.error} what="발굴" onRetry={disc.reload} />}
+          {!D && !disc.error && <Loading />}
           {D && (
             <>
               <div className="highlights small">
@@ -125,8 +127,8 @@ export function Symbol() {
               {tab === "cand" && (filt(D.candidates).length ? <CandTable rows={filt(D.candidates)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />
                 : <Empty action={changed && <button className="ghost" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>필터 초기화</button>}>조건을 만족하는 후보가 없습니다</Empty>)}
               {tab === "not" && <CandTable rows={filt(D.not_selected)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
-              {tab === "ex" && <Table caption="제외 종목" cols={[{ k: "name", h: "종목" }, { k: "kind", h: "유형" }, { k: "reason", h: "제외 이유" }]} rows={D.excluded} />}
-              {tab === "hist" && <Table caption="편입·탈락 이력" rowKey={(r) => r.t + r.symbol} onRow={(r) => set({ symbol: r.symbol })} cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "action", h: "변화", r: (r) => <Pill s={r.action} /> }, { k: "r", h: "그때의 이유", r: (r) => <span className="small">{(r.reasons || []).join(" · ")}</span> }]} rows={D.history} />}
+              {tab === "ex" && <Table caption="제외 종목" empty="제외된 종목이 없습니다." cols={[{ k: "name", h: "종목" }, { k: "kind", h: "유형" }, { k: "reason", h: "제외 이유" }]} rows={D.excluded} />}
+              {tab === "hist" && <Table caption="편입·탈락 이력" empty="오늘은 아직 후보 편입·탈락이 없습니다. 장중 5분마다 다시 판정합니다." rowKey={(r) => r.t + r.symbol} onRow={(r) => set({ symbol: r.symbol })} cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "action", h: "변화", r: (r) => <Pill s={r.action} /> }, { k: "r", h: "그때의 이유", r: (r) => <span className="small">{(r.reasons || []).join(" · ")}</span> }]} rows={D.history} />}
             </>
           )}
         </Card>
@@ -174,7 +176,8 @@ export function Symbol() {
                     {(strategies.data || []).map((s: any) => <option key={s.strategy_id} value={s.strategy_id}>{s.name} (v{s.latest})</option>)}
                   </select>
                 </label>
-                <button className="primary" onClick={watch} disabled={!S.listed}>관찰 등록 · {st?.name} v{st?.version}</button>
+                <button className="primary" onClick={watch} disabled={!S.listed || guest} title={guest ? "로그인하면 등록할 수 있어요" : undefined}>관찰 등록 · {st?.name} v{st?.version}</button>
+                {guest && <GuestNote>관찰 등록은 내 목록에 저장되므로 로그인이 필요해요.</GuestNote>}
                 <button className="ghost" onClick={() => go("/story", {}, { from: "종목" })}>이야기 차트</button>
                 <button className="ghost" onClick={() => go("/experiment", { sid, v: String(st?.version) }, { from: "종목" })}>과거 사례(가상 실험)</button>
                 <button className="ghost" onClick={() => go("/lab", { sid }, { from: "종목" })}>연구소에서 수정</button>

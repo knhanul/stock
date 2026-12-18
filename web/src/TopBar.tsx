@@ -136,9 +136,10 @@ export function TopBar() {
             </span>
           )}
           {me?.guest && (
-            <span className="tb-user" title="로그인 없이 보기: 화면 조회와 추세 백테스트만 됩니다. 저장·변경·운영 기능은 로그인 뒤에 쓸 수 있어요.">
+            <span className="tb-user" title="로그인 없이 보기: 화면 조회·재생·조건 검사·추세 백테스트는 됩니다. 저장·실험 실행·일괄 검증·운영은 로그인 뒤에 쓸 수 있어요.">
               <span className="pill pill-info">읽기 전용</span>
-              <a className="ghost small-btn" href={me.login_url || "/auth/nuni/login"}>로그인</a>
+              <span className="lbl small muted">카카오로 로그인하면 저장·실험 가능</span>
+              <a className="ghost small-btn" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent(loc.pathname + loc.search)}`}>로그인</a>
             </span>
           )}
           {!me?.guest && <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>}

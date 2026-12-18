@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
-import { useApi, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
+import { useApi, useGuest, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
 import { EvalView } from "./Symbol";
 
@@ -210,6 +210,7 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
   w: any; alerts: any[]; fresh: Set<string>; timeParams: Record<string, string | undefined>;
   onRemove: () => void; onAlert: (a: any) => void; onStory: () => void; onLab: () => void;
 }) {
+  const guest = useGuest();
   const qs = new URLSearchParams(Object.entries({ ...timeParams, date: w.date }).filter(([, v]) => v) as [string, string][]).toString();
   const b = useApi<any>(`/api/bars/${w.symbol}?${qs}`);
   const bars: any[] = b.data?.bars ?? [];
@@ -221,9 +222,16 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
       <div className="rowbtn btns">
         <button onClick={onStory}>이야기 차트</button>
         <button className="ghost" onClick={onLab}>기법 수정</button>
-        {!confirm ? <button className="ghost" onClick={() => setConfirm(true)}>관찰 해제</button>
+        {!confirm ? <button className="ghost" onClick={() => setConfirm(true)} disabled={guest} title={guest ? "로그인하면 해제할 수 있어요" : undefined}>관찰 해제</button>
           : <span className="small">해제할까요? <button className="ghost" onClick={onRemove}>해제</button> <button className="link" onClick={() => setConfirm(false)}>취소</button></span>}
       </div>
+      {w.data_state.state !== "정상" && (
+        <div className="notice notice-warn small" role="status">
+          <b>자료 {w.data_state.state}</b>{w.data_state.reason ? ` — ${w.data_state.reason}` : ""}.
+          {" "}아래 가격·조건 값은 {w.data_state.cutoff ? `${lastBarLabel(w.data_state.cutoff)} 마지막 분봉` : "이용 가능한 분봉"} 기준이라 지금 시세와 다를 수 있습니다.
+          {w.data_state.state === "분봉 늦음" ? " 분봉이 채워지면 자동으로 다시 판단합니다." : w.data_state.state === "무체결" ? " 체결이 생기면 자동으로 이어서 판단합니다." : ""}
+        </div>
+      )}
       {w.bucket !== "충족" && w.bucket !== "무효" && <p className="small">{w.near?.applicable ? (w.near.near ? "근접: 남은 조건이 하나입니다." : `남은 조건 ${w.near.left ?? "-"}개`) : "이 기법은 근접 판단을 하지 않습니다."}</p>}
       <h4>가격(기준 시각까지)</h4>
       {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? (
@@ -257,4 +265,10 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
       ) : <Empty>이 관찰의 알림이 없습니다.</Empty>}
     </Card>
   );
+}
+
+/** 분 인덱스 cutoff(마지막 봉 +1) → 마지막 분봉 시각 HH:MM(09:00 시작). */
+function lastBarLabel(cutoff: number): string {
+  const m = 9 * 60 + cutoff - 1;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }

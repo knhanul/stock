@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
-import { useApi, useViewState } from "../hooks";
-import { AnalysisBox, Card, Empty, ErrorBox, KV, Pill, Stat, Table } from "../ui";
+import { useApi, useGuest, useViewState } from "../hooks";
+import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, KV, Pill, Stat, Table } from "../ui";
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
 
 /** 일괄 검증 등에서 쓰는 짧은 요약(기존 화면 호환). 거래 0~1건은 승률을 보이지 않는다. */
@@ -25,6 +25,7 @@ const DEF = { symbol: "", date_from: "2026-12-01", date_to: "2026-12-17", capita
   commission_bps: 1.5, sell_tax_bps: 18, slippage_ticks: 1, latency_bars: 1, max_participation: 0.1, fill_bars: 3 };
 
 export function Experiment() {
+  const guest = useGuest();
   const { sel, set, go, backRow, isLive } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const meta = useApi<any>("/api/meta");
@@ -113,7 +114,8 @@ export function Experiment() {
                 {num("fill_bars", "체결 시도 봉 수")}
               </fieldset>
             </details>
-            <button className="primary" onClick={run} disabled={busy}>{busy ? "계산 중…" : "실험 실행"}</button>
+            <button className="primary" onClick={run} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "계산 중…" : "실험 실행"}</button>
+            {guest && <GuestNote>실험 실행은 결과를 저장하고 계산이 길어 로그인한 사용자만 쓸 수 있어요.</GuestNote>}
           </div>
         </Card>
         <Card title="지난 실험">
