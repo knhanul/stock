@@ -351,3 +351,254 @@ def archive_to_nas(db: Database, nas: NasStore, *, today: str, retention_days: i
 def _is_connection_error(e: Exception) -> bool:
     name = type(e).__name__
     return isinstance(e, (ConnectionError, OSError)) or name in ("OperationalError", "InterfaceError")
+
+
+# ====================================================================== 확장 이관(토스 분봉·체결강도·추세 기록)
+@dataclass(frozen=True)
+class ExtraTable:
+    """날짜 단위로 NAS에 쌓는 표. src: 'hot'(stockapp.db) | 'toss'(toss.db) | 'quotes'(quotes.db).
+    대조값: 그날 건수 + 정수 열 두 개의 합(sums). keep: OVH 보관 거래일 수를 고르는 설정 이름(None 이면 OVH에서 지우지 않음)."""
+    name: str
+    src: str
+    cols: tuple[str, ...]
+    keys: tuple[str, ...]
+    sums: tuple[str, str]
+    keep: str | None
+
+
+EXTRA_TABLES: tuple[ExtraTable, ...] = (
+    ExtraTable("toss_bars_1m", "toss", ("date", "symbol", "t", "o", "h", "l", "c", "volume", "value", "session", "avail"),
+               ("date", "symbol", "t"), ("volume", "c"), "toss_keep_1m_days"),
+    ExtraTable("toss_bars_5m", "toss", ("date", "symbol", "t", "o", "h", "l", "c", "volume", "value", "bars", "session"),
+               ("date", "symbol", "t"), ("volume", "c"), "toss_keep_1m_days"),
+    ExtraTable("trade_side_1m", "hot", ("date", "symbol", "m", "buy_vol", "sell_vol", "buy_cnt", "sell_cnt", "buy_value", "sell_value",
+                                        "strength", "strength_sec", "complete", "avail"),
+               ("date", "symbol", "m"), ("buy_vol", "sell_vol"), "hot_retention_days"),
+    # 추세 기록: 라운드마다 남는 시장 국면·테마 순위 흐름. OVH는 추세 엔진이 5일만 두고 스스로 지우므로 여기서는 지우지 않는다.
+    ExtraTable("trend_market", "quotes", ("date", "at", "state", "raw", "up30", "above_vwap", "near_high", "mkt_ret30", "n_liquid",
+                                          "n_symbols", "bars_asof"), ("date", "at"), ("n_liquid", "n_symbols"), None),
+    ExtraTable("trend_theme", "quotes", ("date", "at", "theme_id", "n", "ret30", "avg2", "up30", "above_vwap", "value30", "rank"),
+               ("date", "at", "theme_id"), ("n", "rank"), None),
+)
+
+
+class SqliteSource:
+    """원천 SQLite 파일 읽기(읽기 전용 연결) + 지우기(쓰기 연결, 짧은 트랜잭션 여러 번). 수집기와 같은 파일을 쓰므로 잠금을 짧게."""
+
+    def __init__(self, path: str, *, busy_s: float = 30.0) -> None:
+        self.path = path
+        self.busy_s = busy_s
+        self._ro = None
+
+    def exists(self) -> bool:
+        return os.path.exists(self.path)
+
+    def ro(self):
+        import sqlite3
+
+        if self._ro is None:
+            self._ro = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=self.busy_s, check_same_thread=False)
+        return self._ro
+
+    def has_table(self, t: str) -> bool:
+        return bool(self.ro().execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone())
+
+    def rows(self, sql: str, params: tuple = ()) -> list[tuple]:
+        return self.ro().execute(sql, params).fetchall()
+
+    def iter_rows(self, sql: str, params: tuple, size: int) -> Iterable[list[tuple]]:
+        cur = self.ro().execute(sql, params)
+        while True:
+            chunk = cur.fetchmany(size)
+            if not chunk:
+                return
+            yield chunk
+
+    def delete_day(self, table: str, date: str, *, chunk: int = 20000, pause_s: float = 0.05) -> int:
+        """한 날을 rowid 묶음이 아닌 symbol 순서 묶음으로 나눠 지운다(트랜잭션당 최대 chunk 행)."""
+        import sqlite3
+
+        con = sqlite3.connect(self.path, timeout=self.busy_s, isolation_level=None)
+        n = 0
+        try:
+            syms = [r[0] for r in con.execute(f"SELECT DISTINCT symbol FROM {table} WHERE date=? ORDER BY symbol", (date,))]
+            batch: list[str] = []
+            cnt = 0
+            per = {s: c for s, c in con.execute(f"SELECT symbol, COUNT(*) FROM {table} WHERE date=? GROUP BY symbol", (date,))}
+
+            def flush(b: list[str]) -> int:
+                if not b:
+                    return 0
+                con.execute("BEGIN IMMEDIATE")
+                try:
+                    k = con.execute(f"DELETE FROM {table} WHERE date=? AND symbol IN ({','.join('?' * len(b))})", (date, *b)).rowcount
+                    con.execute("COMMIT")
+                except Exception:
+                    con.execute("ROLLBACK")
+                    raise
+                time.sleep(pause_s)
+                return k
+
+            for s in syms:
+                batch.append(s)
+                cnt += per.get(s, 0)
+                if cnt >= chunk or len(batch) >= 500:
+                    n += flush(batch)
+                    batch, cnt = [], 0
+            n += flush(batch)
+        finally:
+            con.close()
+        return n
+
+    def close(self) -> None:
+        if self._ro is not None:
+            self._ro.close()
+            self._ro = None
+
+
+class HotSource:
+    """stockapp.db(Database) 를 같은 모양으로 읽고 지운다."""
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    def exists(self) -> bool:
+        return True
+
+    def has_table(self, t: str) -> bool:
+        return bool(self.db.rows("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,))) if self.db.backend == "sqlite" else True
+
+    def rows(self, sql: str, params: tuple = ()) -> list[tuple]:
+        return self.db.rows(sql, params)
+
+    def iter_rows(self, sql: str, params: tuple, size: int) -> Iterable[list[tuple]]:
+        rows = self.db.rows(sql, params)
+        for i in range(0, len(rows), size):
+            yield rows[i:i + size]
+
+    def delete_day(self, table: str, date: str, **_kw: Any) -> int:
+        with self.db.tx():
+            return self.db.execute(f"DELETE FROM {table} WHERE date=?", (date,))
+
+    def close(self) -> None:
+        pass
+
+
+def _extra_stats(q: Callable[[str, tuple], list[tuple]], t: ExtraTable, dates: list[str], ph: str) -> dict[str, tuple[int, int, int]]:
+    out = {d: (0, 0, 0) for d in dates}
+    if not dates:
+        return out
+    a, b = t.sums
+    qa, qb = (f"`{a}`", f"`{b}`") if ph == "%s" else (f'"{a}"', f'"{b}"')
+    inn = ", ".join([ph] * len(dates))
+    for d, n, sa, sb in q(f"SELECT date, COUNT(*), COALESCE(SUM({qa}),0), COALESCE(SUM({qb}),0) FROM {t.name} WHERE date IN ({inn}) GROUP BY date",
+                          tuple(dates)):
+        out[str(d)] = (int(n), int(sa), int(sb))
+    return out
+
+
+def archive_extra(sources: Mapping[str, Any], nas: NasStore, *, today: str, include_today: bool, trading_days: list[str],
+                  keep_days: Mapping[str, int], batch_rows: int = 4000, purge: bool = True, max_seconds: float | None = None,
+                  pause_s: float = 0.0, only: Iterable[str] | None = None, progress: Callable[[str], None] | None = None,
+                  max_purge_days: int = 3) -> dict[str, Any]:
+    """확장 표를 날짜 단위로 NAS에 UPSERT → 대조 → (보관 기간 밖 + 재대조 일치) OVH 삭제.
+    max_seconds 를 넘기면 남은 날은 다음 실행으로 넘긴다(초기 적재를 여러 번에 나눠도 같은 결과)."""
+    t0 = time.time()
+    say = progress or (lambda _m: None)
+    res: dict[str, Any] = {"tables": {}, "errors": []}
+    want = set(only) if only else None
+    # 거래일 달력: 넘겨받은 거래일 ∪ 모든 확장 표에 실제로 있는 날짜(표마다 따로 세면 5분봉처럼 날이 적은 표의 보관 기간이 틀어진다)
+    seen: set[str] = set(trading_days)
+    for t in EXTRA_TABLES:
+        src = sources.get(t.src)
+        if src is not None and src.exists() and src.has_table(t.name):
+            seen |= {str(r[0]) for r in src.rows(f"SELECT DISTINCT date FROM {t.name}")}
+    calendar = sorted(seen)
+    for t in EXTRA_TABLES:
+        if want is not None and t.name not in want:
+            continue
+        src = sources.get(t.src)
+        tr: dict[str, Any] = {"days": [], "purged": [], "kept_unverified": []}
+        res["tables"][t.name] = tr
+        if src is None or not src.exists() or not src.has_table(t.name):
+            tr["skipped"] = "원천 없음"
+            continue
+        dates = sorted(str(r[0]) for r in src.rows(f"SELECT DISTINCT date FROM {t.name}"))
+        dates = [d for d in dates if d < today or (include_today and d == today)]
+        hot = _extra_stats(src.rows, t, dates, "?")
+        cold = _extra_stats(nas.query, t, dates, "%s")
+        cols, keys = list(t.cols), list(t.keys)
+        sel = ", ".join(f'"{c}"' for c in cols)
+        for d in dates:
+            if hot[d] == cold[d]:
+                continue
+            if max_seconds is not None and time.time() - t0 > max_seconds:
+                res["deferred"] = "시간 한도: 남은 날은 다음 실행에서 이어서"
+                break
+            started = time.time()
+            try:
+                n = 0
+                for chunk in src.iter_rows(f"SELECT {sel} FROM {t.name} WHERE date=?", (d,), batch_rows):
+                    n += nas.upsert(t.name, cols, keys, chunk)
+                    if pause_s:
+                        time.sleep(pause_s)
+                nas.commit()
+                after = _extra_stats(nas.query, t, [d], "%s")[d]
+                fresh = _extra_stats(src.rows, t, [d], "?")[d]  # 보내는 동안 원천이 바뀌었을 수 있다(백필·장후 NXT)
+                ok = after == fresh
+                _log_table_day(nas, d, t.name, "verified" if ok else "mismatch", after, "" if ok else f"hot={fresh} nas={after}")
+                nas.commit()
+                cold[d], hot[d] = after, fresh
+                tr["days"].append({"date": d, "rows": n, "verified": ok, "seconds": round(time.time() - started, 1)})
+                say(f"{t.name} {d}: {n}행, 대조 {'일치' if ok else '불일치'} ({time.time() - started:.1f}초)")
+            except Exception as e:  # noqa: BLE001
+                nas.rollback()
+                msg = REDACTOR.text(f"{type(e).__name__}: {e}")[:300]
+                res["errors"].append({"table": t.name, "date": d, "error": msg})
+                if _is_connection_error(e):
+                    res["aborted"] = "NAS 연결 끊김: 남은 날은 다음 실행에서 이어서"
+                    return _finish(res, t0)
+        if "deferred" in res:
+            break
+        # OVH 보관 기간: 최근 keep 거래일(오늘 포함)만 남기고, 그 밖은 '삭제 직전 재대조'가 NAS와 같을 때만 지운다
+        if purge and t.keep:
+            keep = max(1, int(keep_days.get(t.keep, 30)))
+            window = [d for d in calendar if d <= today][-keep:]
+            first = window[0] if window else today
+            old = [d for d in dates if d < first][:max(0, max_purge_days)]  # 한 번에 지우는 날 수 상한(달력 오류로 한꺼번에 지우지 않게)
+            if old:
+                fh = _extra_stats(src.rows, t, old, "?")
+                fc = _extra_stats(nas.query, t, old, "%s")
+                for d in old:
+                    if fh[d] == fc[d] and fh[d][0] > 0:
+                        k = src.delete_day(t.name, d)
+                        nas.execute("UPDATE archive_table_log SET hot_purged_at=%s WHERE date=%s AND tbl=%s", (int(time.time()), d, t.name))
+                        nas.commit()
+                        tr["purged"].append({"date": d, "rows": k})
+                        say(f"{t.name} {d}: OVH에서 {k}행 삭제(NAS 대조 일치)")
+                    else:
+                        tr["kept_unverified"].append({"date": d, "hot": fh[d], "nas": fc[d]})
+            tr["keep_from"] = first
+    return _finish(res, t0)
+
+
+def _finish(res: dict[str, Any], t0: float) -> dict[str, Any]:
+    days = [x for tr in res["tables"].values() for x in tr.get("days", [])]
+    res["ok"] = not res["errors"] and all(x["verified"] for x in days) and "aborted" not in res
+    res["seconds"] = round(time.time() - t0, 1)
+    return res
+
+
+def _log_table_day(nas: NasStore, date: str, tbl: str, status: str, st: tuple[int, int, int], message: str) -> None:
+    prev = nas.query("SELECT attempts FROM archive_table_log WHERE date=%s AND tbl=%s", (date, tbl))
+    attempts = (int(prev[0][0]) + 1) if prev else 1
+    cols = ["date", "tbl", "status", "rows_n", "sum_a", "sum_b", "attempts", "finished_at", "message"]
+    row = (date, tbl, status, st[0], st[1], st[2], attempts, int(time.time()), message[:500])
+    ph = ", ".join(["%s"] * len(cols))
+    if nas.dialect == "mysql":
+        sql = f"INSERT INTO archive_table_log ({', '.join(cols)}) VALUES ({ph}) ON DUPLICATE KEY UPDATE " + \
+              ", ".join(f"{c}=VALUES({c})" for c in cols if c not in ("date", "tbl"))
+    else:
+        sql = f"INSERT INTO archive_table_log ({', '.join(cols)}) VALUES ({ph}) ON CONFLICT (date, tbl) DO UPDATE SET " + \
+              ", ".join(f"{c}=excluded.{c}" for c in cols if c not in ("date", "tbl"))
+    nas.execute(sql, row)

@@ -347,8 +347,13 @@ class TossFeed:
         return r
 
     def compact(self) -> dict[str, Any]:
-        """최근 toss_keep_1m_days 거래일보다 오래된 1분봉을 5분봉으로 묶고 1분봉은 지운다."""
+        """최근 toss_keep_1m_days 거래일보다 오래된 1분봉을 5분봉으로 묶고 1분봉은 지운다.
+        toss_compact_5m=False(기본)면 하지 않는다: 오래된 1분봉은 NAS 이관·대조 뒤 archive-nas 작업이 지운다."""
         t0 = time.monotonic()
+        if not getattr(self.s, "toss_compact_5m", False):
+            self.last_compact = {"at": int(self.wall()), "skipped": "toss_compact_5m=False(NAS 이관 뒤 archive-nas 가 정리)", "days": [],
+                                 "seconds": 0.0}
+            return self.last_compact
         keep = max(1, int(self.s.toss_keep_1m_days))
         nk = datetime.fromtimestamp(self.wall(), tz=KST)
         today = nk.date().isoformat()

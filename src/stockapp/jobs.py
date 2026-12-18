@@ -178,8 +178,8 @@ def reconcile(settings, db: Database, source, *, now: float | None = None, date:
 
 
 def archive_nas(settings, db: Database, *, now: float | None = None, nas_factory: Callable[[], Any] | None = None,
-                environ: Mapping[str, str] | None = None) -> dict[str, Any]:
-    from .archive import NasStore, archive_to_nas, connect_mysql, nas_config
+                environ: Mapping[str, str] | None = None, max_seconds: float | None = None, pause_s: float = 0.0) -> dict[str, Any]:
+    from .archive import NasStore, archive_extra, archive_to_nas, connect_mysql, nas_config
 
     now = now or time.time()
     today = kst_date(now)
@@ -191,13 +191,41 @@ def archive_nas(settings, db: Database, *, now: float | None = None, nas_factory
         nas = NasStore(connect_mysql(cfg), "mysql")
     else:
         nas = nas_factory()
+    extra_sources: dict[str, Any] = {}
     try:
         r = archive_to_nas(db, nas, today=today, retention_days=settings.hot_retention_days, include_today=include_today,
                            batch_rows=settings.archive_batch_rows)
+        if settings.archive_extra:
+            extra_sources = extra_sources_for(settings, db)
+            r["extra"] = archive_extra(extra_sources, nas, today=today, include_today=include_today,
+                                       trading_days=trading_calendar(db, extra_sources),
+                                       keep_days={"toss_keep_1m_days": settings.toss_keep_1m_days, "hot_retention_days": settings.hot_retention_days},
+                                       batch_rows=settings.archive_extra_batch_rows, purge=settings.archive_extra_purge,
+                                       max_seconds=max_seconds if max_seconds is not None else settings.archive_extra_max_s, pause_s=pause_s)
+            r["ok"] = bool(r.get("ok")) and bool(r["extra"].get("ok"))
     finally:
         nas.close()
+        for src in extra_sources.values():
+            src.close()
     r["include_today"] = include_today
     return r
+
+
+def extra_sources_for(settings, db: Database) -> dict[str, Any]:
+    from .archive import HotSource, SqliteSource
+    from .live.quotes import quotes_db_path
+    from .live.tossfeed import toss_db_path
+
+    return {"hot": HotSource(db), "toss": SqliteSource(toss_db_path(settings)), "quotes": SqliteSource(quotes_db_path(settings))}
+
+
+def trading_calendar(db: Database, sources: Mapping[str, Any]) -> list[str]:
+    """보관 기간 계산용 거래일: trading_days 표 ∪ 분봉이 실제로 있는 날(키움·토스)."""
+    days = {str(r[0]) for r in db.rows("SELECT date FROM trading_days")} | {str(r[0]) for r in db.rows("SELECT DISTINCT date FROM bars_1m")}
+    toss = sources.get("toss")
+    if toss is not None and toss.exists() and toss.has_table("toss_bars_1m"):
+        days |= {str(r[0]) for r in toss.rows("SELECT DISTINCT date FROM toss_bars_1m")}
+    return sorted(days)
 
 
 def backfill(

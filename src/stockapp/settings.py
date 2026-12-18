@@ -68,6 +68,10 @@ class Settings:
     kis_bar_label: str = "end"             # 한투 FHKST03010200 stck_cntg_hour 해석(미검증)
     kis_fallback: bool = True              # 키움 분봉 실패·누락 시 한투(읽기 전용) 당일 분봉으로 보완
     archive_batch_rows: int = 1000         # NAS UPSERT 한 번에 보내는 행 수
+    archive_extra: bool = True             # 토스 분봉·체결강도·추세 기록도 NAS에 쌓기(archive-nas 작업에서 함께)
+    archive_extra_batch_rows: int = 4000   # 확장 표 UPSERT 한 번에 보내는 행 수(NAS max_allowed_packet 1MB 안: 약 0.3MB)
+    archive_extra_purge: bool = True       # 보관 기간 밖 날짜를 NAS 대조 일치 시 OVH에서 지우기
+    archive_extra_max_s: int = 900         # 한 번 실행에서 확장 표 이관에 쓰는 최대 초(넘으면 남은 날은 다음 실행에서 이어서)
     # ---- 토스 Open API 1분봉(전 종목 보완·과거 백필, stockapp toss-collect) ----
     toss_fill_interval_s: int = 600        # 장중 전 종목 최근 봉을 토스로 받는 주기
     toss_fill_max_pages: int = 3           # 채우기 1회 종목당 최대 페이지(페이지당 200봉)
@@ -79,7 +83,8 @@ class Settings:
     toss_bar_label: str = "end"            # 토스 캔들 timestamp 가 봉 끝(end) 시각인지 시작(start) 시각인지(2026-12-18 실측: end 로 보임)
     toss_store_ext: bool = True            # 정규장 밖(NXT 프리·애프터마켓) 봉도 session='nxt' 로 보관
     toss_kinds: str = "stock,preferred,etf"  # 대상 종목 종류(symbols.kind). etf 에 ETN 포함 — 키움 실시간에서 뺀 ETF·ETN 도 토스로 채움
-    toss_keep_1m_days: int = 30            # 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 장 마감 뒤 5분봉으로 묶고 1분봉은 지움
+    toss_keep_1m_days: int = 30            # OVH에 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 NAS 이관·대조 일치 뒤 archive-nas 가 지움
+    toss_compact_5m: bool = False          # 예전 방식(오래된 1분봉을 OVH에서 5분봉으로 묶고 1분봉 삭제). NAS가 원본이 된 뒤 기본 끔
     toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
     toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)

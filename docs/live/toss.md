@@ -131,3 +131,13 @@ docker exec story-stock-toss stockapp toss-compact                          # 5�
 - 결과에 표본 수, 표본의 과거 일수 분포(20일 이상 / 5~19일 / 5일 미만), 날짜별 분봉 종목 수를 함께 준다(백필 진행 중이면 적음).
 - 웹 서버 백그라운드 스레드에서 한 번에 하나. 하루 특징은 메모리 캐시(최대 60개, 오늘 제외)라 같은 기간·지연·간격·유동성이면 조건만 바꾼 재실행은 즉시.
 - 한계: 상장폐지 종목 없음(생존 편향), 거래대금 추정.
+
+## NAS 원본 저장소(2026-12-18)
+
+- NAS MySQL(nuni_stock)이 원본이다. `archive-nas` 작업(매 거래일 16:00, n8n)이 키움 분봉·지수·전일종가·수신 공백에 더해
+  `toss_bars_1m`·`toss_bars_5m`·`trade_side_1m`·`trend_market`·`trend_theme` 를 날짜 단위로 UPSERT하고 건수+정수 열 합으로 대조한다
+  (NAS `archive_table_log`). 스키마 `migrations/mysql/002_nas_hub.sql`(5.6 호환, (symbol, date) 보조 인덱스).
+- OVH 보관: 토스 1분봉 최근 `STOCKAPP_TOSS_KEEP_1M_DAYS`(30) 거래일, 체결강도·키움 분봉 `STOCKAPP_HOT_RETENTION_DAYS`(30).
+  그보다 오래된 날은 삭제 직전 다시 잰 대조값이 NAS와 같을 때만 지운다(한 번에 표마다 최대 3일). 추세 기록은 추세 엔진이 5일 뒤 스스로 지운다.
+- OVH 5분봉 묶기는 끔(`STOCKAPP_TOSS_COMPACT_5M=0` 기본). 끄기·조절: `STOCKAPP_ARCHIVE_EXTRA=0`(확장 이관 끔), `STOCKAPP_ARCHIVE_EXTRA_PURGE=0`(OVH 삭제 끔),
+  `STOCKAPP_ARCHIVE_EXTRA_MAX_S`(한 번 실행 시간 한도, 넘으면 다음 실행에서 이어서).

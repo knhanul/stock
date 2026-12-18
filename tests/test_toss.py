@@ -299,9 +299,23 @@ def test_repair_fills_missing_recent_day_once(env):
 
 
 # ---------------------------------------------------------------------------- 5분봉 묶기
+def test_compact_off_by_default_keeps_1m(env):
+    """NAS가 원본이 된 뒤 기본: OVH에서 5분봉으로 묶지 않는다(오래된 1분봉은 archive-nas 가 NAS 대조 뒤 지움)."""
+    s, db = env
+    s.toss_keep_1m_days = 2
+    now = [kst_ts("2026-12-18", "07:30")]
+    feed, _ = make_feed(s, db, now)
+    feed.backfill()
+    days = feed.store.dates_1m()
+    r = feed.compact()
+    assert r["days"] == [] and "skipped" in r and feed.store.dates_1m() == days
+    assert feed.store.scalar("SELECT COUNT(*) FROM toss_bars_5m") == 0
+
+
 def test_compact_moves_old_days_to_5m_and_keeps_recent(env):
     s, db = env
     s.toss_keep_1m_days = 2
+    s.toss_compact_5m = True   # 예전 방식(설정으로 켤 때만)
     now = [kst_ts("2026-12-18", "07:30")]
     feed, _ = make_feed(s, db, now)
     feed.backfill()
