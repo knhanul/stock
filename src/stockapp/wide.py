@@ -16,6 +16,7 @@ import time
 from typing import Any
 
 from .live.quotes import quotes_db_path
+from .repo import theme_label
 from .timeutil import kst, today_kst
 
 STALE_S = 300  # 마지막 바퀴가 이보다 오래되면 '지연'
@@ -112,7 +113,7 @@ class WideMarket:
         total_val = sum(v or 0 for s, (_, _, v) in q.items() if kind[s] in THEME_KINDS) if has_val else None
 
         themes = []
-        for t, name in self.repo.themes().items():
+        for t, name in ((t, theme_label(n)) for t, n in self.repo.themes().items()):
             mem = [s for s in self.repo.members(t, date, as_of) if s in q and kind.get(s) in THEME_KINDS]
             chs = [q[s][1] for s in mem if q[s][1] is not None]
             if not mem:

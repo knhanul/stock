@@ -84,3 +84,9 @@ def test_with_wide_one_basis(repo):
     assert s["trade_value"]["cum"] == 21_714_100_303_159 and s["trade_value_realtime"]["cum"] == snap["trade_value"]["cum"]
     assert s["counts"]["quoted"] == 2719 and "2,719" in s["scope"]["label"]
     assert with_wide(repo, ctx, snap, None) is snap and with_wide(repo, ctx, snap, {"status": "error"}) is snap
+
+
+def test_theme_label_readable():
+    from stockapp.repo import theme_label
+    assert theme_label("그린카_하이브리드카/전기차") == "그린카 · 하이브리드카/전기차"
+    assert theme_label("반도체") == "반도체" and theme_label("_") == "_"

@@ -15,7 +15,7 @@ from typing import Any
 
 from .engine.evaluate import engine_for
 from .engine.indicators import node_key
-from .repo import Ctx, Repo
+from .repo import Ctx, Repo, theme_label  # noqa: F401  (theme_label 은 여기서도 쓰고 다른 모듈에 다시 내보낸다)
 from .timeutil import day_open_ts, kst, minute_label
 
 THEME_STATE_PARAMS = {
@@ -253,7 +253,8 @@ class MarketView:
         vr = self.v("theme_value_ratio", t, i) if self.scope == "full" else None
         avg = round(sum(known) / len(known), 3) if known else None
         mk = self.v("market_change_pct", "MARKET", i)
-        return {"theme_id": t, "name": self.repo.themes()[t], "members_total": len(mem), "members_observed": len(obs), "members_priced": len(known),
+        raw = self.repo.themes()[t]
+        return {"theme_id": t, "name": theme_label(raw), "raw_name": raw, "members_total": len(mem), "members_observed": len(obs), "members_priced": len(known),
                 "value": tv, "share": round(tv / mt, 4) if mt else None, "breadth": round(up / len(known), 3) if known else None,
                 "up": up, "up2": up2, "avg_change_pct": avg, "rel_strength_pp": None if avg is None or mk is None else round(avg - mk, 3),
                 "value_ratio_prev_day": vr, "concentration_10m": conc,

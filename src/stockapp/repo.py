@@ -478,3 +478,8 @@ class Repo:
             self._cut_cache.clear()
             self._stamp = None
             self._drop_derived(d)
+
+
+def theme_label(name: str) -> str:
+    """원본 테마명('그룹_세부')을 화면용으로 읽기 쉽게: '그룹 · 세부'. 원본은 raw_name 으로 함께 둔다(상세 화면에 표시)."""
+    return " · ".join(p.strip() for p in name.split("_") if p.strip()) or name

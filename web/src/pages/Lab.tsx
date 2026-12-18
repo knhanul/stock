@@ -12,7 +12,7 @@ import { BasicEditor, JsonEditor, NodeEditor, TEMPLATES, type Issue, type IssueM
 
 const SHORT: Record<string, string> = { valid: "실행 가능", data_missing: "자료 없음", conflict: "논리 충돌", unsupported: "미지원", invalid: "형식 오류", unit_mismatch: "단위 불일치" };
 type Level = "basic" | "advanced" | "expert";
-const LEVELS: [Level, string][] = [["basic", "기본(문장)"], ["advanced", "고급(구조)"], ["expert", "전문가(JSON)"]];
+const LEVELS: [Level, string][] = [["basic", "기본(문장)"], ["advanced", "고급(구조)"], ["expert", "직접 입력(JSON)"]];
 
 function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
@@ -141,7 +141,8 @@ export function Lab() {
   return (
     <div className="grid g-side-left">
       <div className="col side">
-        <Card title="전략 목록" sub="기본 제공 13개(실험용 설정) + 내 전략">
+        <Card title="전략 목록" sub={list.data ? `기본 제공 ${list.data.filter((s: any) => String(s.strategy_id).startsWith("builtin:")).length}개(실험용 설정) + 내 전략 ${list.data.filter((s: any) => !String(s.strategy_id).startsWith("builtin:")).length}개` : "기본 제공(실험용 설정) + 내 전략"}>
+          {guest && <GuestNote>로그인 없이 보기에서는 조건을 고쳐 볼 수는 있지만 저장은 안 돼요.</GuestNote>}
           {list.error && <ErrorBox error={list.error} />}
           <ul className="picker">
             {(list.data || []).map((s: any) => (

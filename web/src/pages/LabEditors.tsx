@@ -234,7 +234,7 @@ export function NodeEditor({ n, inds, iss, onChange, onRemove, depth = 0 }: { n:
   }
   return (
     <div className="readonly" id={n.id ? `cond-${n.id}` : undefined}>
-      <span className="small">이 연산({n.op})은 전문가(JSON) 편집에서 바꿉니다 · 그대로 유지됩니다</span>
+      <span className="small">이 연산({n.op})은 직접 입력(JSON) 편집에서 바꿉니다 · 그대로 유지됩니다</span>
       <code className="small">{JSON.stringify(n)}</code>
       <FieldErr id={n.id} iss={iss} />
     </div>

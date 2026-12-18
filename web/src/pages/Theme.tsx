@@ -31,7 +31,7 @@ export function Theme() {
         {!d && !q.error && tid && <Loading />}
         {d && d.theme && (
           <>
-            <Card className="hero" title={<>{d.theme.name} <Pill s={d.theme.state} /></>} sub={d.membership_note}>
+            <Card className="hero" title={<>{d.theme.name} <Pill s={d.theme.state} />{d.theme.raw_name && d.theme.raw_name !== d.theme.name && <span className="muted small"> 원본 테마명: {d.theme.raw_name}</span>}</>} sub={d.membership_note}>
               <p className="lede">{d.theme.movement?.text}</p>
               <div className="stagepath" aria-label="테마 단계(실제 관측한 단계만 진하게)">
                 {d.stages.map((x: any, i: number) => (

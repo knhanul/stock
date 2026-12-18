@@ -31,7 +31,7 @@ from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
 from .engine.indicators import IND, LEVEL_ORDER
-from .market import market_snapshot, theme_detail, with_wide
+from .market import market_snapshot, theme_detail, theme_label, with_wide
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
@@ -340,7 +340,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             members = {t: st.repo.members(t, d, end) for t in st.repo.themes()}
             strategies = [{"strategy_id": x["strategy_id"], "name": x["name"], "latest": x["latest"], "builtin": x["builtin"]}
                           for x in lab.list_all(st.repo)]
-        return _ok(st, None, {"date": d, "themes": st.repo.themes(), "theme_members": members,
+        return _ok(st, None, {"date": d, "themes": {t: theme_label(n) for t, n in st.repo.themes().items()}, "theme_members": members,
                               "symbols": {k: {"name": v["name"], "kind": v["kind"], "market": v["market"]} for k, v in st.repo.symbols().items()},
                               "strategies": strategies,
                               "selection_rule": "테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제합니다. 전략·버전·기준 시각은 유지합니다."})
@@ -456,7 +456,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             s = lab.get(st.repo, sid, version)
             ev = evaluate_at(st.repo, ctx, s["spec"], symbol, analysis=s["analysis"])
-            themes = [{"theme_id": t_, "name": st.repo.themes()[t_]} for t_ in st.repo.themes_of(symbol, ctx.date, ctx.as_of)]
+            themes = [{"theme_id": t_, "name": theme_label(st.repo.themes()[t_])} for t_ in st.repo.themes_of(symbol, ctx.date, ctx.as_of)]
             story_ = discovery.symbol_story(st.repo, ctx, symbol)
             return _ok(st, ctx, {"symbol": info, "themes": themes, "data_state": symbol_data_state(st.repo, ctx, symbol),
                                  "discovery": story_, "watches": monitor.watches_for(st.repo, symbol, ctx.date),

@@ -42,6 +42,15 @@ export function Batch() {
   const [cmp, setCmp] = useState<any>(null);
   const [other, setOther] = useState<string>("");
 
+  // 기본 기간: 이용 가능한 날 안에서 앞 60%를 개발, 뒤 40%를 검증(겹치지 않게). 저장된 값이 목록에 없을 때만 다시 정한다.
+  useEffect(() => {
+    if (days.length < 3) return;
+    const ok = [f.date_from, f.split_date, f.date_to].every((d: string) => days.includes(d));
+    if (ok) return;
+    const cut = Math.max(1, Math.min(days.length - 1, Math.round(days.length * 0.6)));
+    setView({ ...view, f: { ...f, date_from: days[0], split_date: days[cut], date_to: days[days.length - 1] } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days.join(",")]);
   useEffect(() => {
     if (view.runId && !res) open(view.runId, backRow || view.row, !backRow);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +107,7 @@ export function Batch() {
   const toReplay = (t: any, at: string) => go("/replay", { mode: "replay", symbol: t.symbol, sid: res.params.strategy_id, v: String(res.params.version), date: t.date, t: at }, { from: "일괄 검증", row: t.key });
   const pick = (r: any) => setView({ ...view, row: r.key });
   const versions: number[] = (sv.data?.versions || []).map((x: any) => x.version);
+  const splitOk = f.date_from < f.split_date && f.split_date <= f.date_to;
 
   return (
     <div className="grid g-side-left">
@@ -111,17 +121,19 @@ export function Batch() {
             </label>
             {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
             {(["date_from", "split_date", "date_to"] as const).map((k) => (
-              <label key={k}>{k === "date_from" ? "개발 구간 시작일" : k === "date_to" ? "검증 구간 종료일" : "검증 구간 시작일(분리일)"}
+              <label key={k} title={k === "split_date" ? "이 날부터는 조건을 고를 때 보지 않은 날(검증 구간)로만 결과를 봅니다" : undefined}>{k === "date_from" ? "개발 구간 시작일" : k === "date_to" ? "검증 구간 종료일" : "검증 구간 시작일(분리일) ⓘ"}
                 <select value={f[k]} onChange={(e) => setView({ ...view, f: { ...f, [k]: e.target.value } })}>{days.map((d) => <option key={d}>{d}</option>)}</select>
               </label>
             ))}
+            <div className="small muted">개발 구간에서 조건을 고르고, 분리일 이후 검증 구간(처음 보는 날)에서 같은 조건이 통하는지 확인합니다. 같은 날로 고르고 확인하면 성적이 부풀려집니다.</div>
+            {!splitOk && <div className="notice notice-warn small" role="alert">기간이 겹칩니다: 개발 시작일 &lt; 분리일 ≤ 검증 종료일이 되게 고르세요.</div>}
             <label>대상
               <select value={f.universe} onChange={(e) => setView({ ...view, f: { ...f, universe: e.target.value } })}>
                 <option value="candidates">그 시점 후보(권장)</option>
                 <option value="all">당일 상장 전 종목</option>
               </select>
             </label>
-            <button className="primary" onClick={run} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "계산 중…" : "일괄 검증 실행"}</button>
+            <button className="primary" onClick={run} disabled={busy || guest || !splitOk} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "계산 중…" : "일괄 검증 실행"}</button>
             {guest && <GuestNote>일괄 검증은 여러 날·여러 종목을 계산해 저장하므로 로그인한 사용자만 쓸 수 있어요.</GuestNote>}
           </div>
         </Card>

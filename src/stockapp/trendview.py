@@ -16,6 +16,7 @@ from typing import Any
 
 from .live.quotes import quotes_db_path
 from .live.trend import LAG_MAX, LIQ_MIN, THEME_MIN, hhmm, minute_of
+from .repo import theme_label
 from .timeutil import kst, today_kst
 
 STALE_S = 300
@@ -135,7 +136,7 @@ class TrendView:
                               "WHERE date=? AND at<=?)", (date, date, int(last["at"]) - 1800)).fetchall())
         names = repo.themes()
         for t, v in cur.items():
-            v["theme_id"], v["name"] = t, names.get(t, t)
+            v["theme_id"], v["name"] = t, theme_label(names.get(t, t))
             v["rank_30m_ago"] = ago.get(t)
             v["rank_change"] = (ago[t] - v["rank"]) if t in ago else None
         return {"date": date, "as_of": last["at"], "as_of_kst": kst(last["at"]), "bars_asof": hhmm(last.get("bars_asof")),

@@ -15,7 +15,7 @@ from typing import Any
 
 from .engine.evaluate import engine_for
 from .engine.indicators import node_key
-from .repo import Ctx, Repo
+from .repo import Ctx, Repo, theme_label
 from .timeutil import day_open_ts, kst, minute_label
 
 KIND_KO = {"stock": "보통주", "etf": "ETF", "preferred": "우선주", "spac": "스팩", "unclassified": "미분류"}
@@ -75,7 +75,7 @@ def candidates_at(repo: Repo, ctx: Ctx, i: int, f: Filters) -> dict[str, Any]:
     syms = repo.symbols()
     listed = repo.listed_on(ctx.date)
     active = repo.day(ctx.date)
-    tnames = repo.themes()
+    tnames = {t: theme_label(n) for t, n in repo.themes().items()}
     rows, excluded = [], []
     for s in listed:
         info = syms[s]
@@ -222,7 +222,7 @@ def first_movers(repo: Repo, ctx: Ctx, f: Filters, i: int, pct: float = 3.0, rv:
     e = engine_for(repo, ctx.date)
     active = repo.day(ctx.date)
     out = []
-    for t, name in repo.themes().items():
+    for t, name in ((t, theme_label(n)) for t, n in repo.themes().items()):
         best = None
         for s in repo.members(t, ctx.date, ctx.as_of):
             if s not in active:

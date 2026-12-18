@@ -41,7 +41,7 @@ export function Market() {
   const st = m.story;
   const evd = ev ? m.evidence[ev] : null;
   const chip = (e: string) => (
-    <button key={e} className={`evchip ${ev === e ? "on" : ""}`} onClick={() => setEv(ev === e ? null : e)} aria-pressed={ev === e} title="근거 숫자 보기">{e}</button>
+    <button key={e} className={`evchip ${ev === e ? "on" : ""}`} onClick={() => setEv(ev === e ? null : e)} aria-pressed={ev === e} title={`근거 숫자 보기 (${e})`}>{evName(e)}</button>
   );
   const groups = MOVE_ORDER.map((k) => [k, m.themes.filter((t: any) => t.movement?.kind === k)] as [string, any[]]).filter(([, a]) => a.length);
   const thin = m.themes.filter((t: any) => t.movement?.kind === "관측 부족");
@@ -104,7 +104,7 @@ export function Market() {
         {m.trend && !tr && <div className="note muted small">전 종목 추세: {m.trend.message || m.trend.status}</div>}
         {tr && <TrendMarketCard t={tr} onTheme={openTheme} />}
 
-        <Card title="테마 움직임" sub={`기존 지표·이력으로만 분류합니다(${m.movement_params.version}). 기준은 오른쪽 '판정 기준'에 있습니다.`}>
+        <Card title="테마 움직임" sub="지금까지의 숫자와 변화 이력으로만 분류합니다. 기준은 오른쪽 '판정 기준'에 있습니다.">
           {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}
           <div className="moves">
             {groups.map(([k, arr]) => (
@@ -210,7 +210,7 @@ export function Market() {
           ]} rows={othersFold.shown} />
         </Card>
         <Card title="판정 기준" sub={m.movement_params.note}>
-          <h4>움직임 유형({m.movement_params.version})</h4>
+          <h4 title={`기준 버전 ${m.movement_params.version}`}>움직임 유형</h4>
           <ul className="small plain">
             {Object.entries(m.movement_params.formulas).map(([k, v]) => <li key={k}><b>{k}</b>: {String(v)}</li>)}
           </ul>
@@ -235,4 +235,15 @@ function Evidence({ e }: { e: any }) {
       {e.data_until && ` · 자료 ${e.data_until}분봉까지`}
     </div>
   );
+}
+
+/** 근거 칩 이름: 내부 id(E-idx 등) 대신 사용자 말로. id 는 칩 설명(title)에 남긴다. */
+const EV_NAME: Record<string, string> = {
+  "E-idx": "지수", "E-adv": "상승 비율", "E-up": "오른 종목", "E-down": "내린 종목", "E-val": "거래대금", "E-valratio": "전일 대비", "E-adv5": "5분 변화",
+};
+function evName(e: string): string {
+  if (EV_NAME[e]) return `근거: ${EV_NAME[e]}`;
+  if (e.startsWith("E-theme-")) return e.endsWith("-chg") ? "근거: 점유 변화" : "근거: 테마 점유";
+  if (e.startsWith("E-conc-")) return "근거: 쏠림";
+  return "근거";
 }
