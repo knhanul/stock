@@ -35,6 +35,7 @@ from .market import market_snapshot, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
+from .trendview import TrendView
 from .wide import WideMarket
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "web", "static")
@@ -260,6 +261,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # ------------------------------------------------------------ 기본
     probe = HealthProbe(st)
     wide = WideMarket(st.settings)
+    trend = TrendView(st.settings)
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -389,7 +391,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             snap = market_snapshot(st.repo, ctx, ctx.scope)
             w = wide.get(ctx, st.repo)  # 전 종목(토스 현재가 표) — 실시세·오늘·full 일 때만. 스냅샷 캐시와 따로
-            return _ok(st, ctx, {**snap, "wide": w} if w is not None else snap)
+            tr = trend.market(ctx, st.repo)  # 전 종목 장중 추세(분봉 최대 10분 지연) — 같은 조건
+            extra = {k: v for k, v in (("wide", w), ("trend", tr)) if v is not None}
+            return _ok(st, ctx, {**snap, **extra} if extra else snap)
 
     @app.get("/api/themes/{theme_id}")
     def theme(theme_id: str, date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
@@ -397,7 +401,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         if theme_id not in st.repo.themes():
             raise KeyError(theme_id)
         with st.lock:
-            return _ok(st, ctx, theme_detail(st.repo, ctx, theme_id, ctx.scope))
+            d = theme_detail(st.repo, ctx, theme_id, ctx.scope)
+            tr = trend.theme(ctx, st.repo, theme_id)
+            return _ok(st, ctx, {**d, "trend": tr} if tr is not None else d)
 
     # ------------------------------------------------------------ 3차 발굴
     def _filters(q: dict[str, Any]) -> discovery.Filters:
@@ -416,7 +422,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         ctx = C(date, t, mode)
         f = _filters(dict(request.query_params))
         with st.lock:
-            return _ok(st, ctx, discovery.discover(st.repo, ctx, f))
+            d = discovery.discover(st.repo, ctx, f)
+            tr = trend.discovery(C(date, t, mode, "full"), st.repo)
+            return _ok(st, ctx, {**d, "trend": tr} if tr is not None else d)
 
     @app.post("/api/discovery/snapshot")
     def disc_snap(request: Request, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:

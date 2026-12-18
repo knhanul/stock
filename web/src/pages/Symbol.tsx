@@ -3,6 +3,7 @@ import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
+import { TrendCands, trendOk } from "./TrendParts";
 
 export function EvalView({ ev }: { ev: any }) {
   if (!ev) return null;
@@ -129,6 +130,7 @@ export function Symbol() {
             </>
           )}
         </Card>
+        {trendOk(D?.trend) && <TrendCands t={D.trend} title="전 종목 추세 후보" sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
       </div>
       <div className="col">
         {!sel.symbol && <Card title="종목"><Empty>왼쪽 후보나 테마 화면에서 종목을 고르세요.</Empty></Card>}

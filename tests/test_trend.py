@@ -154,3 +154,47 @@ def test_final_update_ignores_trade_ts(tmp_path):
     assert eng.update(D, now)["symbols"] == 0
     assert eng.update(D, now, final=True)["symbols"] == len(syms)
     assert T_OPEN == 541
+
+
+class StubRepo:
+    def __init__(self, syms):
+        self.syms = syms
+
+    def symbols(self):
+        return {s: {"symbol": s, "name": f"N{s}", "kind": "stock", "market": "KOSPI"} for s in self.syms}
+
+    def themes(self):
+        return {"UP": "오름", "DN": "내림"}
+
+    def members(self, t, d, as_of):
+        return {"UP": self.syms[:10], "DN": self.syms[10:20]}.get(t, [])
+
+
+def test_trend_view_blocks(tmp_path, monkeypatch):
+    import stockapp.trendview as tv
+    from stockapp.repo import Ctx
+
+    db, ts, qs, eng, syms, now = setup(tmp_path)
+    eng.update(D, now - 1800 - 60)
+    eng.update(D, now)
+    monkeypatch.setattr(tv, "today_kst", lambda: D)
+    v = tv.TrendView(Settings(mode="live", data_dir=str(tmp_path)), now=lambda: now + 30)
+    repo = StubRepo(syms)
+    ctx = Ctx(D, now, mode="live", scope="full")
+    m = v.market(ctx, repo)
+    assert m["status"] == "ok" and m["regime"]["state"] in ("허용", "주의") and m["bars_asof"] == "11:40"
+    assert m["label"].startswith("분봉 11:40까지(5분 전) + 현재가 11:45") and not m["delayed"]
+    assert m["themes"]["UP"]["rank"] == 1 and m["rotation"][0]["name"] == "오름"
+    assert m["themes"]["UP"]["rank_change"] == 0                                # 30분 전에도 1위
+    assert m["candidates"] and all(c["ret30"] > 0 for c in m["candidates"]) and isinstance(m["candidates"][0]["reasons"], list)
+    d = v.discovery(ctx, repo)
+    assert len(d["candidates"]) == 20 and "formula" in d          # 상위 20(오른 종목 25개 중)
+    t = v.theme(ctx, repo, "DN")
+    assert t["theme"]["rank"] == 2 and len(t["members"]) == 10 and t["missing"] == 0
+    # 20분 넘게 새 분봉이 없으면 '지연'
+    v2 = tv.TrendView(Settings(mode="live", data_dir=str(tmp_path)), now=lambda: now + 16 * 60)
+    m2 = v2.market(ctx, repo)
+    assert m2["delayed"] and m2["status"] == "stale" and m2["label"].endswith("지연")
+    # 다른 날·고정 시점에는 안 붙임
+    assert v.market(Ctx("2026-12-17", now, mode="live", scope="full"), repo) is None
+    assert v.market(Ctx(D, now, mode="fixed", scope="full"), repo) is None

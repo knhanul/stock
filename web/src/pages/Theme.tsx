@@ -4,6 +4,7 @@ import { LineChart } from "../Chart";
 import { themeSwitch, useSel } from "../ctx";
 import { useMeta, useNarrow, useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, StaleBar, Table } from "../ui";
+import { TrendThemeCard, trendOk } from "./TrendParts";
 
 export function Theme() {
   const { sel, set, go } = useSel();
@@ -72,6 +73,7 @@ export function Theme() {
                 ["관측", d.theme.coverage_label],
               ]} />
             </Card>
+            {trendOk(d.trend) && <TrendThemeCard t={d.trend} sel={sel.symbol} onPick={openSym} />}
             <Card title="흐름(5분 간격)" sub="상승 종목 비율과 전일 동시간 거래대금 배수는 단위가 달라 따로 그립니다">
               {d.series.length ? (
                 <div className="grid g2">

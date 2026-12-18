@@ -21,7 +21,7 @@ export function Card({ title, sub, right, children, className }: { title?: React
 const PILL: Record<string, string> = {
   정상: "ok", "장 마감(확정)": "ok", 충족: "ok", "실행 가능": "ok", 완료: "ok", 일치: "ok", 확산: "ok", 주도: "strong",
   지연: "warn", "형성 중": "warn", "움직임 감지": "warn", 재점화: "warn", "장 시작 전": "muted", 약화: "warn", "결과 추적": "info", 관찰: "info",
-  끊김: "bad", 무효: "bad", "논리 충돌(실행 차단)": "bad", "미지원 연산(실행 차단)": "bad", "형식 오류": "bad", "단위 불일치": "bad", 차단: "bad",
+  끊김: "bad", 무효: "bad", "논리 충돌(실행 차단)": "bad", "미지원 연산(실행 차단)": "bad", "형식 오류": "bad", "단위 불일치": "bad", 차단: "bad", 허용: "ok", 주의: "warn",
   "데이터 없음": "muted", "데이터 부족": "muted", "필요 데이터 없음": "muted", "판단 불가": "muted", 잠잠: "muted", 소멸: "muted", 종료: "muted", 대기: "muted",
   무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", 미측정: "muted",
 };

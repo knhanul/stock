@@ -353,3 +353,5 @@ select { max-width: 100%; text-overflow: ellipsis; }
   .theme-page .theme-picker { display: flex; flex-direction: column; max-height: calc(100vh - var(--sticky-top, 180px) - 16px); }
   .theme-page .tp-list { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
 }
+/* 전 종목 장중 추세 */
+.trend-regime{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}

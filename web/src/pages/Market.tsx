@@ -3,6 +3,7 @@ import { fmt, signClass } from "../api";
 import { themeSwitch, useSel } from "../ctx";
 import { useMeta, useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Stat, Table } from "../ui";
+import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
 const KIND: Record<string, string> = { etf: "ETF", preferred: "우선주", spac: "스팩", unclassified: "미분류", stock: "보통주" };
 const MOVE_ORDER = ["상승 확산", "일부 종목 쏠림", "새로 움직임", "조용한 거래대금 증가", "약화"];
@@ -46,6 +47,8 @@ export function Market() {
   const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
   const w = m.wide && (m.wide.status === "ok" || m.wide.status === "stale") ? m.wide : null;
   const wt: Record<string, any> = Object.fromEntries((w?.themes || []).map((t: any) => [t.theme_id, t]));
+  const tr = trendOk(m.trend) ? m.trend : null;
+  const tt: Record<string, any> = tr?.themes || {};
   const ago = (s: number | null | undefined) => (s == null ? "—" : s < 90 ? `${s}초 전` : `${Math.round(s / 60)}분 전`);
   const vAgo = w?.value_asof ? Math.max(0, Math.round((w.as_of + (w.age_s || 0) - w.value_asof) / 60)) : null;
   return (
@@ -94,6 +97,9 @@ export function Market() {
             <div className="small muted">{w.note}</div>
           </Card>
         )}
+
+        {m.trend && !tr && <div className="note muted small">전 종목 추세: {m.trend.message || m.trend.status}</div>}
+        {tr && <TrendMarketCard t={tr} onTheme={openTheme} />}
 
         <Card title="테마 움직임" sub={`기존 지표·이력으로만 분류합니다(${m.movement_params.version}). 기준은 오른쪽 '판정 기준'에 있습니다.`}>
           {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}
@@ -151,6 +157,14 @@ export function Market() {
                 { k: "w_up", h: "전 종목 상승", num: true, r: (r: any) => (wt[r.theme_id] ? `${wt[r.theme_id].up}/${wt[r.theme_id].members_observed}` : "—") },
                 { k: "w_share", h: "전 종목 점유(10분 지연)", num: true, r: (r: any) => fmt.ratio(wt[r.theme_id]?.share) },
               ] : []),
+              ...(tr ? [
+                { k: "t_r30", h: "30분 추세", num: true, r: (r: any) => <span className={signClass(tt[r.theme_id]?.ret30)}>{fmt.pct(tt[r.theme_id]?.ret30)}</span> },
+                { k: "t_rank", h: "순위 변화(30분)", num: true, r: (r: any) => {
+                  const x = tt[r.theme_id];
+                  if (!x) return <span className="muted xs" title="계산 가능한 구성 종목 5개 미만">—</span>;
+                  return <>{x.rank}위{x.rank_change ? <span className={x.rank_change > 0 ? "up xs" : "down xs"}> {x.rank_change > 0 ? "▲" : "▼"}{Math.abs(x.rank_change)}</span> : null}</>;
+                } },
+              ] : []),
             ]}
             rows={rows} />
         </Card>
@@ -165,6 +179,7 @@ export function Market() {
         </Card>
       </div>
       <div className="col side">
+        {tr && <TrendCands t={tr} title="전 종목 추세 후보" onPick={(s) => go("/symbol", { symbol: s }, { from: "오늘의 시장", row: s })} />}
         {w && (
           <Card title="전 종목 상승률 상위" sub={`보통주·우선주 · ${ago(w.age_s)}`}>
             <Table caption="전 종목 상승률 상위" rowKey={(r: any) => r.symbol} cols={[
