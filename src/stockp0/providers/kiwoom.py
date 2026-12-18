@@ -373,6 +373,14 @@ def _parse_expires(v: Any) -> int | None:
 # ====================== WebSocket 프로토콜 ======================
 
 
+def _to_float(v: Any) -> float | None:
+    try:
+        x = float(str(v).strip().lstrip("+"))
+    except (TypeError, ValueError):
+        return None
+    return x if x == x and x >= 0 else None
+
+
 # 진단으로 남기는 0B 항목: 20 체결시간, 10 현재가, 15 거래량(+매수/-매도 체결), 228 체결강도, 290 장구분, 9081 거래소구분
 RAW_TRADE_FIDS = ("20", "10", "15", "228", "290", "9081")
 
@@ -460,6 +468,7 @@ class KiwoomWsProtocol:
                         session_code=vals.get("290"),
                         price=to_abs_int(vals.get("10")),
                         qty=to_int(vals.get("15")),  # +매수체결 / -매도체결
+                        strength=_to_float(vals.get("228")),  # 체결강도(%)
                     )
                 )
             elif t == "0D":

@@ -116,6 +116,22 @@ class HotStore:
             moved += 1
         return moved
 
+    def write_trade_side(self, date: str, rows: list[tuple], *, avail: int) -> int:
+        """키움 실시간 체결의 매수·매도 구분 1분 집계(trade_side_1m). 같은 분이 다시 오면(늦게 온 체결) 더하고,
+        체결강도는 더 늦은 체결 시각의 값으로 바꾼다. rows: MinuteAggregator.flush_side 형식."""
+        if not rows:
+            return 0
+        cols = ["date", "symbol", "m", "buy_vol", "sell_vol", "buy_cnt", "sell_cnt", "buy_value", "sell_value", "strength", "strength_sec",
+                "complete", "avail"]
+        add = ", ".join(f"{c}=trade_side_1m.{c}+excluded.{c}" for c in cols[3:9])
+        newer = "excluded.strength IS NOT NULL AND (trade_side_1m.strength IS NULL OR COALESCE(excluded.strength_sec, 0) >= COALESCE(trade_side_1m.strength_sec, 0))"
+        sql = (f"INSERT INTO trade_side_1m ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)}) ON CONFLICT (date, symbol, m) DO UPDATE SET "
+               f"{add}, strength=CASE WHEN {newer} THEN excluded.strength ELSE trade_side_1m.strength END, "
+               f"strength_sec=CASE WHEN {newer} THEN excluded.strength_sec ELSE trade_side_1m.strength_sec END, "
+               "complete=CASE WHEN trade_side_1m.complete=0 OR excluded.complete=0 THEN 0 ELSE 1 END, avail=excluded.avail")
+        self.db.executemany(sql, [(date, s, m, *rest, avail) for s, m, *rest in rows])
+        return len(rows)
+
     def write_prev_close(self, date: str, rows: Iterable[tuple[str, int]]) -> int:
         data = [(s, date, int(c)) for s, c in rows if c]
         self.db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], data)

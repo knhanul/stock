@@ -49,6 +49,9 @@ class MinuteAggregator:
         self.late: set[tuple[str, int]] = set()
         self.events = 0
         self.last_event_wall: float | None = None
+        # 매수·매도 구분(0B FID 15 부호)과 체결강도(228): (종목, 분) → [매수량, 매도량, 매수건, 매도건, 매수대금, 매도대금, 228, 228 시각(초)]
+        self.side: dict[tuple[str, int], list] = {}
+        self._partial_seen: set[tuple[str, int]] = set()  # 일부만 받은 분(체결 구분 complete=0 표시용)
 
     def minute_of(self, ev: MarketEvent) -> int | None:
         st = ev.source_time
@@ -69,6 +72,7 @@ class MinuteAggregator:
             return
         self.events += 1
         self.last_event_wall = ev.recv_wall_ns / 1e9
+        self._add_side(ev, m)  # 늦게 온 체결도 매수·매도 집계에는 더한다(분봉은 REST로 다시 받지만 체결 구분은 REST에 없음)
         if m < self.flushed_upto:
             self.late.add((ev.symbol, m))
             return
@@ -79,9 +83,34 @@ class MinuteAggregator:
         else:
             b[1], b[2], b[3], b[4], b[5] = max(b[1], p), min(b[2], p), p, b[4] + q, b[5] + p * q
 
+    def _add_side(self, ev: MarketEvent, m: int) -> None:
+        q = int(ev.qty)
+        p = int(ev.price)
+        st = ev.source_time
+        sec = int(st[:2]) * 3600 + int(st[2:4]) * 60 + int(st[4:6]) if st and len(st) >= 6 and st[:6].isdigit() else None
+        x = self.side.get((ev.symbol, m))
+        if x is None:
+            x = self.side[(ev.symbol, m)] = [0, 0, 0, 0, 0, 0, None, None]
+        if q > 0:
+            x[0] += q; x[2] += 1; x[4] += p * q  # noqa: E702
+        else:
+            x[1] -= q; x[3] += 1; x[5] -= p * q  # noqa: E702
+        if ev.strength is not None and (x[7] is None or sec is None or sec >= x[7]):
+            x[6], x[7] = ev.strength, sec if sec is not None else x[7]
+
+    def flush_side(self, upto: int) -> list[tuple]:
+        """upto 미만 분의 매수·매도 집계를 꺼낸다: (종목, 분, 매수량, 매도량, 매수건, 매도건, 매수대금, 매도대금, 228, 228 시각, 완전한 분)."""
+        out = []
+        for (s, m) in sorted(k for k in self.side if k[1] < upto):
+            x = self.side.pop((s, m))
+            out.append((s, m, *x, 0 if (s, m) in self._partial_seen else 1))
+        self._partial_seen = {k for k in self._partial_seen if k[1] >= upto}
+        return out
+
     def mark_partial(self, symbols, m: int) -> None:
         for s in symbols:
             self.partial.add((s, m))
+            self._partial_seen.add((s, m))
 
     def flush(self, upto: int) -> tuple[dict[str, list[tuple]], dict[str, set[int]]]:
         """upto 미만 분을 꺼낸다. 반환 (종목별 완성 봉, 종목별 REST 로 다시 받을 분)."""
@@ -406,11 +435,14 @@ class Collector:
 
     def _flush(self, date: str, upto: int) -> None:
         assert self.agg is not None
+        side = self.agg.flush_side(upto)  # flush 가 partial 을 지우기 전에
         done, refetch = self.agg.flush(upto)
         now = int(self.now())
         with self.db.tx():
             for s, rows in done.items():
                 self.store.write_bars(s, date, rows, src="kiwoom_ws", avail=now, overwrite=True)
+            if side:
+                self.store.write_trade_side(date, side, avail=now)
         for s, ms in refetch.items():
             self.refetch[s].update(ms)
 

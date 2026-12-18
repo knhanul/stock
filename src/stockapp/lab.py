@@ -51,7 +51,7 @@ def create(repo: Repo, name: str, spec: dict[str, Any], *, strategy_id: str | No
 
 def _insert_version(repo: Repo, sid: str, spec: dict[str, Any], parent: int | None, note: str) -> int:
     spec = _clean_spec(spec)
-    an = analyze(spec)
+    an = analyze(spec, data_level=repo.data_level)
     v = int(repo.db.scalar("SELECT COALESCE(MAX(version),0)+1 FROM strategy_versions WHERE strategy_id=?", (sid,)))
     repo.db.execute("INSERT INTO strategy_versions VALUES (?,?,?,?,?,?,?,?,?)",
                     (sid, v, json.dumps(spec, ensure_ascii=False, sort_keys=True), spec_hash(spec), parent, note,
@@ -94,9 +94,13 @@ def get(repo: Repo, sid: str, version: int | None = None) -> dict[str, Any]:
     name = repo.db.scalar("SELECT name FROM strategies WHERE strategy_id=?", (sid,))
     spec = json.loads(r["spec"])
     an = json.loads(r["analysis"])
+    status = r["status"]
+    if status == "data_missing":  # 저장 당시 없던 자료(예: 실시세 체결강도)가 지금 있으면 다시 검사한다. 내용·버전은 그대로
+        an = analyze(spec, data_level=repo.data_level)
+        status = an["status"]
     return {"strategy_id": sid, "name": name, "version": int(r["version"]), "spec": spec, "spec_hash": r["spec_hash"],
-            "parent_version": r["parent_version"], "note": r["note"], "status": r["status"], "analysis": an,
-            "runnable": r["status"] in RUNNABLE, "created_at": r["created_at"],
+            "parent_version": r["parent_version"], "note": r["note"], "status": status, "analysis": an,
+            "runnable": status in RUNNABLE, "created_at": r["created_at"],
             "conditions": [{"id": lf["id"], "text": describe_leaf(lf)} for lf in leaves(spec["root"])]}
 
 
@@ -163,7 +167,8 @@ GUIDE: dict[str, dict[str, str]] = {
     "pullback_rebound": {"purpose": "크게 오른 뒤 거래가 줄며 쉬었다가 다시 오르는 흐름(눌림목)을 순서대로 확인합니다.",
                          "ok": "+3% → 60분 안에 고점 대비 -1%·거래 감소 → 45분 안에 3분 +0.8%", "bad": "조정 중 고점 대비 -4%까지 밀림 → 무효"},
     "failed_breakout": {"purpose": "전일 고가를 넘었다가 곧 다시 내려오는 실패 패턴을 관찰합니다.", "ok": "전일 고가 돌파 후 10분 안에 다시 아래로", "bad": "10분 넘게 위에서 유지 → 실패 아님"},
-    "exec_strength": {"purpose": "매수 체결이 매도보다 강한지 봅니다.", "ok": "체결강도 120% 이상", "bad": "지금 자료(분봉)로는 판단할 수 없음 → 평가 불가"},
+    "exec_strength": {"purpose": "매수 체결이 매도보다 강한지 봅니다.", "ok": "체결강도 120% 이상(키움 실시간 FID 228)",
+                      "bad": "실시간 구독하지 않은 종목·저장 전 날짜, 합성 자료(분봉만) → 평가 불가"},
 }
 
 
@@ -241,11 +246,11 @@ def issues(an: dict) -> list[dict[str, Any]]:
     return out
 
 
-def check(spec: dict) -> dict[str, Any]:
+def check(spec: dict, *, data_level: str = "minute") -> dict[str, Any]:
     if not isinstance(spec, dict) or not isinstance(spec.get("root"), dict):
         an = analyze({"root": None})
     else:
-        an = analyze(spec)
+        an = analyze(spec, data_level=data_level)
     try:
         summary = explain(spec) if isinstance(spec, dict) else []
     except Exception as e:  # noqa: BLE001 — 형식이 깨진 초안도 요약 실패만 알리고 나머지는 계속
@@ -300,7 +305,7 @@ def spec_diff(a: dict, b: dict) -> list[dict[str, Any]]:
 
 def guide(repo: Repo, sid: str, version: int | None = None) -> dict[str, Any]:
     """기법 안내: 목적·필요 자료·성립 예시·무효 예시. 검증되지 않은 수익률은 넣지 않는다."""
-    from .engine.indicators import IND
+    from .engine.indicators import IND, LEVEL_KO
 
     g = get(repo, sid, version)
     key = sid.split(":", 1)[1] if sid.startswith("builtin:") else None
@@ -311,7 +316,7 @@ def guide(repo: Repo, sid: str, version: int | None = None) -> dict[str, Any]:
         for ind in [lf.get("ind"), (lf.get("ref") or {}).get("ind")]:
             d = IND.get(ind) if ind else None
             if d:
-                lvl = {"minute": "1분봉", "daily": "일봉", "tick": "체결 틱", "quote": "호가"}.get(d.level, d.level)
+                lvl = LEVEL_KO.get(d.level, d.level)
                 scope = {"theme": " · 테마 구성", "market": " · 시장 전체"}.get(d.scope, "")
                 need.append(f"{d.ko}({lvl}{scope})")
     return {"strategy_id": sid, "purpose": base.get("purpose") or g["spec"].get("description") or "사용자가 만든 기법입니다.",

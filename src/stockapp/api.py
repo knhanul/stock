@@ -30,7 +30,7 @@ from . import __version__, ai, auth, batch, discovery, experiment, lab, monitor,
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
-from .engine.indicators import IND
+from .engine.indicators import IND, LEVEL_ORDER
 from .market import market_snapshot, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
@@ -483,7 +483,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def indicators() -> dict[str, Any]:
         return _ok(st, None, [{"name": d.name, "label": d.ko, "unit": d.unit, "level": d.level, "target": d.scope, "source": d.source,
                                "params": d.params, "note": d.note,
-                               "supported": d.level in ("minute", "daily")} for d in IND.values()])
+                               "supported": LEVEL_ORDER[d.level] <= LEVEL_ORDER[st.repo.data_level]} for d in IND.values()])
 
     @app.get("/api/strategies")
     def strategies() -> dict[str, Any]:
@@ -525,7 +525,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     @app.post("/api/lab/check")
     def lab_check(body: dict = Body(...)) -> dict[str, Any]:
         """편집 초안 검사: 자연어 요약·입력 위치별 문제·바로 바꿀 값. 저장하지 않는다."""
-        return _ok(st, None, lab.check(body.get("spec")))
+        return _ok(st, None, lab.check(body.get("spec"), data_level=st.repo.data_level))
 
     @app.post("/api/lab/diff")
     def lab_diff(body: dict = Body(...)) -> dict[str, Any]:
@@ -541,7 +541,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/analyze")
     def analyze_spec(body: dict = Body(...)) -> dict[str, Any]:
-        return _ok(st, None, analyze(body["spec"]))
+        return _ok(st, None, analyze(body["spec"], data_level=st.repo.data_level))
 
     @app.get("/api/evaluate")
     def evaluate(sid: str, symbol: str, version: int | None = None, date: str | None = None, t: str | None = None,

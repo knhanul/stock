@@ -89,6 +89,12 @@ class Repo:
         return self.origin == LIVE_ORIGIN
 
     @property
+    def data_level(self) -> str:
+        """보유 자료 수준. 실시세 DB 는 키움 실시간 체결의 매수·매도 구분 1분 집계(trade_side_1m)를 가진다 → 'trade'.
+        합성 자료는 1분봉만('minute'). 날짜·종목별로 실제 자료가 있는지는 trade_side(d) 로 따로 본다."""
+        return "trade" if self.is_live else "minute"
+
+    @property
     def live_date(self) -> str:
         """실시간 기준 날짜. 합성은 설정값, 실시세는 오늘(KST)이 거래일이면 오늘, 아니면 가장 최근 거래일."""
         if not self.is_live:
@@ -146,7 +152,8 @@ class Repo:
                 q("SELECT COUNT(*), MAX(date) FROM trading_days")[0],
                 q("SELECT COUNT(*), MAX(listed_date), COUNT(delisted_date) FROM symbols")[0],
                 q("SELECT COUNT(*), MAX(known_at), COUNT(valid_to) FROM theme_membership")[0],
-                q("SELECT COUNT(*) FROM themes")[0])
+                q("SELECT COUNT(*) FROM themes")[0],
+                q("SELECT COUNT(*), MAX(avail) FROM trade_side_1m WHERE date=?", (t,))[0])
 
     def _drop_derived(self, date: str | None) -> None:
         """분봉에서 계산한 결과 캐시를 버린다(date=None 이면 전부). 지표 엔진도 다시 만들게 한다(오래된 계산값 재사용 방지)."""
@@ -349,6 +356,21 @@ class Repo:
                     b.o[m], b.h[m], b.l[m], b.c[m], b.v[m], b.val[m], b.avail[m] = o, h, l, c, v, val, av
                 self._day_cache[d] = out
             return self._day_cache[d]
+
+    def trade_side(self, d: str) -> dict[str, list]:
+        """그날 종목별 체결강도(228) 분 배열 {종목: [m분 마지막 체결강도 또는 None]×390}. 자료 없는 종목은 키가 없다.
+        실시세 DB 에만 표가 있다(합성은 빈 dict)."""
+        k = ("tside", d)
+        v = self._meta_cache.get(k)
+        if v is None:
+            v = {}
+            if self.is_live:
+                for s, m, st in self.db.rows("SELECT symbol, m, strength FROM trade_side_1m WHERE date=? AND strength IS NOT NULL "
+                                              "ORDER BY symbol, m", (d,)):
+                    if 0 <= m < MINUTES:
+                        v.setdefault(s, [None] * MINUTES)[m] = float(st)
+            self._meta_cache[k] = v
+        return v
 
     def index_day(self, d: str) -> list[tuple[float, int] | None]:
         k = ("idx", d)

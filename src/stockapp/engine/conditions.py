@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from .indicators import DATA_LEVEL, IND, LEVEL_ORDER, NodeKey, node_key
+from .indicators import DATA_LEVEL, IND, LEVEL_KO, LEVEL_ORDER, NodeKey, node_key
 
 SUPPORTED = {"AND", "OR", "NOT", "THEN", "HOLD", "CROSS", "COUNT", "CMP"}
 CMPS = {">=", ">", "<=", "<", "=="}
@@ -100,8 +100,9 @@ def _leaf_key(n: dict, target: str) -> NodeKey:
     return node_key(n["ind"], t, n.get("params"))
 
 
-def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
-    """조합 검증. status: valid | conflict | unsupported | unit_mismatch | data_missing | invalid"""
+def analyze(spec: dict, target: str = "SYMBOL", *, data_level: str = DATA_LEVEL) -> dict[str, Any]:
+    """조합 검증. status: valid | conflict | unsupported | unit_mismatch | data_missing | invalid
+    data_level: 보유 자료 수준(repo.data_level). 합성은 minute, 실시세는 trade(체결강도 사용 가능)."""
     errors: list[dict] = []
     conflicts: list[dict] = []
     data_missing: list[dict] = []
@@ -128,8 +129,9 @@ def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
             unit_err.append({"cond": cid, "reason": f"단위 불일치: 지표 {d.ko}는 '{d.unit}', 조건 값은 '{n['unit']}'"})
         if "cmp" in n and n["cmp"] not in CMPS:
             errors.append({"cond": cid, "reason": f"지원하지 않는 비교: {n['cmp']}"})
-        if LEVEL_ORDER[d.level] > LEVEL_ORDER[DATA_LEVEL]:
-            data_missing.append({"cond": cid, "indicator": ind, "reason": f"{d.ko}: '{d.level}' 수준 자료 필요(보유: {DATA_LEVEL}). {d.note}".strip()})
+        if LEVEL_ORDER[d.level] > LEVEL_ORDER[data_level]:
+            data_missing.append({"cond": cid, "indicator": ind,
+                                 "reason": f"{d.ko}: {LEVEL_KO[d.level]} 자료 필요(보유: {LEVEL_KO[data_level]}). {d.note}".strip()})
         for pk, pv in (n.get("params") or {}).items():
             if pk == "window" and (not isinstance(pv, (int, float)) or int(pv) != pv or pv < 1):
                 errors.append({"cond": cid, "field": "params.window", "reason": f"기간은 1 이상의 정수(분)여야 합니다: {pv}"})
@@ -163,7 +165,7 @@ def analyze(spec: dict, target: str = "SYMBOL") -> dict[str, Any]:
                     nodes.add(rk)
                     if k and IND[ref["ind"]].unit != IND[n["ind"]].unit:
                         unit_err.append({"cond": n.get("id"), "reason": f"CROSS 단위 불일치: {IND[n['ind']].unit} vs {IND[ref['ind']].unit}"})
-                    if LEVEL_ORDER[IND[ref["ind"]].level] > LEVEL_ORDER[DATA_LEVEL]:
+                    if LEVEL_ORDER[IND[ref["ind"]].level] > LEVEL_ORDER[data_level]:
                         data_missing.append({"cond": n.get("id"), "indicator": ref["ind"], "reason": "기준 지표 자료 부재"})
             elif "value" not in ref:
                 errors.append({"cond": n.get("id"), "reason": "CROSS 기준(ref) 필요"})

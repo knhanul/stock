@@ -35,7 +35,7 @@ def story_spec(or_window: int = 5, hold_min: int = 10, relvol: float = 2.0) -> d
 
 def build(repo: Repo, ctx: Ctx, symbol: str, *, or_window: int = 5, hold_min: int = 10, relvol: float = 2.0) -> dict[str, Any]:
     spec = story_spec(or_window, hold_min, relvol)
-    an = analyze(spec, symbol)
+    an = analyze(spec, symbol, data_level=repo.data_level)
     e = engine_for(repo, ctx.date)
     ev = Evaluator(e, symbol)
     k = repo.cutoff(ctx, symbol)          # 커서까지 이용 가능한 분 수
@@ -220,10 +220,10 @@ def _price_refs(spec: dict) -> list[tuple[str, dict | None]]:
 def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str | None, version: int | None,
               name: str | None = None, draft: bool = False, example: bool = False) -> dict[str, Any]:
     from .engine.conditions import leaves
-    from .engine.evaluate import evaluate_at, root_series
+    from .engine.evaluate import evaluate_at, missing_source, root_series
     from .engine.indicators import IND, fmt_num
 
-    an = analyze(spec, symbol)
+    an = analyze(spec, symbol, data_level=repo.data_level)
     e = engine_for(repo, ctx.date)
     ev = Evaluator(e, symbol)
     k = repo.cutoff(ctx, symbol)
@@ -242,8 +242,11 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
             "analysis": an, "analysis_status": an["status"], "knobs": knobs(spec), "layers": LAYERS, "bars": bars,
             "future_guard": "커서(기준 시각) 이후 봉·사건은 응답에 넣지 않음", "params": None}
     W = lambda x: fmt_num(x, "원") if x is not None else "알 수 없음"
-    if an["status"] in BLOCKED:
+    absent = None if an["status"] in BLOCKED else missing_source(e, spec, symbol)
+    if an["status"] in BLOCKED or absent:
         why = an["label"] + (": " + "; ".join(x.get("reason", "") for x in an.get("data_missing", [])) if an["status"] == "data_missing" else "")
+        if absent:
+            why = "필요 데이터 없음: " + absent
         scenes = [{"n": i + 1, "key": key, "title": t, "ready": False, "reason": f"이 기법은 이야기 차트로 설명할 수 없습니다({why}). 예시로 대체하지 않습니다.",
                    "text": "", "layers": ["price"], "focus": None, "evidence": {}, "highlight": [], "t": None}
                   for i, (key, t) in enumerate(zip(SCENE_ORDER, ["가격과 기준 범위", "거래량 변화", "조건 발생", "유지·무효화", "현재 판단"]))]

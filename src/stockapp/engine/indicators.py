@@ -18,8 +18,9 @@ from typing import Any, Callable
 from ..repo import Repo
 from ..timeutil import MINUTES
 
-DATA_LEVEL = "minute"
-LEVEL_ORDER = {"daily": 0, "minute": 1, "tick": 2, "quote": 3}
+DATA_LEVEL = "minute"  # 합성 자료 기본. 실제 보유 수준은 repo.data_level(실시세: 'trade')
+LEVEL_ORDER = {"daily": 0, "minute": 1, "trade": 2, "tick": 3, "quote": 4}
+LEVEL_KO = {"daily": "일봉", "minute": "1분봉", "trade": "실시간 체결 구분(1분 집계)", "tick": "체결 틱", "quote": "호가"}
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,8 @@ IND: dict[str, IndDef] = {d.name: d for d in [
     IndDef("vol_trend", "최근 5분 거래량 ÷ 직전 5분", "배", "minute", "symbol", "volume"),
     IndDef("rel_strength", "시장 대비 상대강도", "%p", "minute", "symbol", "price", group="market"),
     IndDef("value_rank", "누적 거래대금 순위", "위", "minute", "symbol", "volume", group="market"),
-    IndDef("exec_strength", "체결강도", "%", "tick", "symbol", "trade_side", note="체결 틱(매수·매도 구분)이 필요. 분봉으로 만들지 않음"),
+    IndDef("exec_strength", "체결강도", "%", "trade", "symbol", "trade_side",
+           note="키움 실시간 체결 FID 228(당일 누적 매수÷매도 체결량×100). 실시간 구독 종목·저장 시작일부터만 있음. 분봉으로 만들지 않음"),
     IndDef("bid_ask_imbalance", "호가 불균형", "비율", "quote", "symbol", "quote", note="호가 자료 필요"),
     IndDef("theme_breadth", "테마 상승 종목 비율", "비율", "minute", "theme", "breadth"),
     IndDef("theme_value_ratio", "테마 거래대금 전일 동시간 대비", "배", "minute", "theme", "volume", group="prev_day_same_time"),
@@ -128,7 +130,7 @@ class SeriesEngine:
 
     def _compute(self, k: NodeKey) -> list:
         d = IND[k.ind]
-        if LEVEL_ORDER[d.level] > LEVEL_ORDER[DATA_LEVEL]:
+        if LEVEL_ORDER[d.level] > LEVEL_ORDER[getattr(self.repo, "data_level", DATA_LEVEL)]:
             return [None] * MINUTES  # 데이터 부재: 만들어 내지 않는다
         if d.scope == "theme":
             return self._theme(k)
@@ -136,6 +138,17 @@ class SeriesEngine:
             return self._market(k)
         fn: Callable = getattr(self, f"_s_{k.ind}")
         return fn(k)
+
+    def _s_exec_strength(self, k):
+        """m분 값 = m분까지 받은 마지막 체결의 체결강도(당일 누적). 그 전에는 None(자료 없음). 앞 값으로 채우지만 첫 값 이전은 비운다."""
+        arr = self.repo.trade_side(self.date).get(k.target)
+        return self._ffill(arr) if arr else [None] * MINUTES
+
+    def has_data(self, ind: str, symbol: str) -> bool:
+        """이 날짜·종목에 지표 원천 자료가 있는지(체결 구분 지표만 따로 본다)."""
+        if IND[ind].level == "trade":
+            return symbol in self.repo.trade_side(self.date)
+        return True
 
     def _s_close(self, k):
         b = self._bars(k.target)

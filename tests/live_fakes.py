@@ -50,6 +50,21 @@ class FakeMarket:
         p0 = self.base_price(s) + m
         return [(sec, p0 + (sec // 10) % 3 * 5, 10 + (sec // 10)) for sec in range(0, 60, 10)]
 
+    @staticmethod
+    def is_sell(sec: int) -> bool:
+        return sec in (20, 50)  # 0B FID 15 음수(매도 체결)
+
+    @staticmethod
+    def strength(m: int, sec: int) -> float:
+        return round(80 + (m % 60) + sec / 100, 2)  # 0B FID 228
+
+    def side(self, s: str, m: int):
+        """(매수량, 매도량, 그 분 마지막 체결강도)"""
+        t = self.trades(s, m)
+        if not t:
+            return None
+        return (sum(q for sec, _, q in t if not self.is_sell(sec)), sum(q for sec, _, q in t if self.is_sell(sec)), self.strength(m, t[-1][0]))
+
     def bar(self, s: str, m: int):
         t = self.trades(s, m)
         if not t:
@@ -194,7 +209,8 @@ class FakeWsConn:
                 if at >= t:
                     hhmmss = datetime.fromtimestamp(self.m.base + 60 * m + sec, tz=KST).strftime("%H%M%S")
                     self._push(at, json.dumps({"trnm": "REAL", "data": [{"type": "0B", "item": s,
-                                                                          "values": {"20": hhmmss, "10": f"+{p}", "15": f"+{q}"}}]}))
+                                                                          "values": {"20": hhmmss, "10": f"+{p}", "15": f"{'-' if self.m.is_sell(sec) else '+'}{q}",
+                                                                                     "228": f"{self.m.strength(m, sec):.2f}"}}]}))
 
     def recv(self, timeout_s: float):
         if self.closed:

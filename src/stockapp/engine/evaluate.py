@@ -63,8 +63,20 @@ def symbol_data_state(repo: Repo, ctx: Ctx, symbol: str) -> dict[str, Any]:
     return {"state": "정상", "cutoff": k, "reason": ""}
 
 
+def missing_source(eng, spec: dict, symbol: str) -> str | None:
+    """이 날짜·종목에 원천 자료가 아예 없는 지표(체결강도: 실시간 구독 안 한 종목·저장 전 날짜)가 있으면 그 사유. 값을 꾸며내지 않는다."""
+    names = []
+    for lf in leaves(spec["root"]):
+        for ind in (lf.get("ind"), (lf.get("ref") or {}).get("ind")):
+            if ind in IND and not eng.has_data(ind, symbol) and IND[ind].ko not in names:
+                names.append(IND[ind].ko)
+    if not names:
+        return None
+    return ", ".join(names) + f" — {eng.date} {symbol} 는 키움 실시간 체결(매수·매도 구분) 자료가 없음(실시간 구독 종목·저장 시작일부터만 있음)"
+
+
 def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict | None = None) -> dict[str, Any]:
-    an = analysis or analyze(spec, symbol)
+    an = analysis or analyze(spec, symbol, data_level=repo.data_level)
     base = {"symbol": symbol, "as_of_kst": kst(ctx.as_of), "analysis_status": an["status"], "analysis_label": an["label"]}
     if an["status"] in ("conflict", "unsupported", "invalid", "unit_mismatch"):
         return base | {"status": "실행 차단", "reason": an["label"], "conditions": [], "progress": None, "alert_allowed": False,
@@ -103,6 +115,10 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
     if an["status"] == "data_missing":
         return base | {"status": "평가 불가", "reason": "필요 데이터 없음: " + "; ".join(x["reason"] for x in an["data_missing"]),
                        "conditions": conds, "progress": None, "alert_allowed": False, "data_state": ds}
+    absent = missing_source(eng, spec, symbol)
+    if absent:
+        return base | {"status": "평가 불가", "reason": "필요 데이터 없음: " + absent, "conditions": conds, "progress": None,
+                       "alert_allowed": False, "data_state": ds}
     if idx < 0:
         status, reason = "알 수 없음", "이용 가능한 자료 없음(" + ds["state"] + ")"
     elif states is not None:

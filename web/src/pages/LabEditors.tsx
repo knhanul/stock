@@ -287,5 +287,5 @@ export const TEMPLATES: Record<string, any> = {
   "충돌: RSI ≥70 ∧ ≤30": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "rsi", cmp: ">=", value: 70 }, { op: "CMP", id: "b", ind: "rsi", cmp: "<=", value: 30 }] },
   "허용: 1분 RSI와 5분 RSI는 별개": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "rsi", cmp: ">=", value: 70, params: { timeframe: "1m" } }, { op: "CMP", id: "b", ind: "rsi", cmp: "<=", value: 30, params: { timeframe: "5m" } }] },
   "허용: OR는 유지": { op: "OR", id: "g", args: [{ op: "CMP", id: "a", ind: "change_pct", cmp: ">", value: 3 }, { op: "CMP", id: "b", ind: "change_pct", cmp: "<=", value: -3 }] },
-  "자료 없음: 체결강도": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "exec_strength", cmp: ">=", value: 120 }, { op: "CMP", id: "b", ind: "rel_volume_1m", cmp: ">=", value: 2 }] },
+  "체결강도(실시세만) ∧ 거래 2배": { op: "AND", id: "g", args: [{ op: "CMP", id: "a", ind: "exec_strength", cmp: ">=", value: 120 }, { op: "CMP", id: "b", ind: "rel_volume_1m", cmp: ">=", value: 2 }] },
 };

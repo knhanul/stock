@@ -18,7 +18,7 @@ from typing import Any
 
 from . import lab
 from .engine.conditions import analyze
-from .engine.evaluate import signals
+from .engine.evaluate import engine_for, missing_source, signals
 from .repo import Repo
 from .timeutil import day_open_ts, kst, minute_label
 
@@ -244,13 +244,17 @@ def run(repo: Repo, *, symbol: str, date_from: str, date_to: str, strategy_id: s
         if symbol not in repo.listed_on(d):
             skipped.append({"date": d, "reason": "상장 전 또는 폐지 후(당시 존재하지 않음)"})
             continue
+        absent = missing_source(engine_for(repo, d), s["spec"], symbol)
+        if absent:
+            skipped.append({"date": d, "reason": "필요 데이터 없음: " + absent})
+            continue
         trades += simulate_day(repo, s["spec"], symbol, d, capital=capital, cost=cost, fill=fill, exit_rule=exit_rule)
     summary = summarize(trades)
     params = {"symbol": symbol, "date_from": date_from, "date_to": date_to, "strategy_id": strategy_id, "version": s["version"],
               "calc_version": CALC_VERSION,
               "spec_hash": s["spec_hash"], "capital": capital, "cost": asdict(cost), "fill": asdict(fill), "exit_rule": exit_rule,
-              "data_version": repo.data_version, "data_level": "1분봉(합성)"}
-    result = {"status": "완료", "origin": "synthetic", "params": params, "trades": trades, "skipped_days": skipped, "summary": summary,
+              "data_version": repo.data_version, "data_level": "1분봉·실시간 체결 구분(실시세)" if repo.is_live else "1분봉(합성)"}
+    result = {"status": "완료", "origin": repo.origin, "params": params, "trades": trades, "skipped_days": skipped, "summary": summary,
               "assumptions": ["봉 시작·봉 마감·자료 이용 가능·신호 확정·가상 체결 시각을 구분. 신호는 완성 봉 자료가 도착한 시각에 확정",
                               "체결은 신호 확정 시각 이후 시작하는 첫 봉의 시가(1분봉보다 세밀한 자료가 없어 그 사이 가격은 쓰지 않음)",
                               "봉 순서대로 체결·보유·청산을 갱신하고, 청산하면 남은 매수 잔량은 취소",

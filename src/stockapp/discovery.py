@@ -122,6 +122,8 @@ def discover(repo: Repo, ctx: Ctx, f: Filters | None = None) -> dict[str, Any]:
     }
 
 
+ES_MIN, ES_LOOKBACK = 120.0, 5  # 빠른 필터 '체결강도 증가': 기준값·비교 간격(분)
+
 QUICK_FILTERS = {
     "value_surge": {"label": "거래대금 급증", "formula": "최근 15분 상대 거래량 ≥ 3배 이면서 거래대금 순위 10위 이내"},
     "theme_spread": {"label": "상승 확산 테마", "formula": "속한 테마의 움직임 유형이 '상승 확산'(여러 종목 동반 상승)"},
@@ -144,6 +146,13 @@ def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> d
         return out
     e = engine_for(repo, ctx.date)
     themes = {t["theme_id"]: t for t in market_snapshot(repo, ctx, "full")["themes"]}
+    xs = out["exec_strength"]
+    use_es = repo.data_level == "trade" and bool(repo.trade_side(ctx.date))
+    if use_es:
+        xs.update(available=True, reason=None, formula=f"체결강도(키움 실시간 FID 228, 당일 누적 매수÷매도 체결량×100) ≥ {ES_MIN:g}% 이면서 "
+                                                      f"{ES_LOOKBACK}분 전보다 높음 · 실시간 구독 종목만")
+    elif repo.data_level == "trade":
+        xs["reason"] = "이 날짜에는 실시간 체결 구분(매수·매도) 자료가 없음"
     for r in rows:
         s, inp = r["symbol"], r["inputs"]
         ii = min(i, repo.cutoff(ctx, s) - 1)
@@ -166,6 +175,10 @@ def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> d
                 if (inp["change_pct"] is not None and th["avg_change_pct"] is not None and inp["change_pct"] < th["avg_change_pct"]
                         and ch5 is not None and ch5 >= 0.5 and s not in out["laggard"]["symbols"]):
                     out["laggard"]["symbols"].append(s)
+        if use_es:
+            es, es0 = e.value(node_key("exec_strength", s), ii), e.value(node_key("exec_strength", s), ii - ES_LOOKBACK)
+            if es is not None and es0 is not None and es >= ES_MIN and es > es0:
+                xs["symbols"].append(s)
         vt, rvc = e.value(node_key("vol_trend", s), ii), inp["rel_volume_cum"]
         if vt is not None and rvc is not None and 1.2 <= vt <= 2 and rvc >= 1.2:
             out["slow_volume"]["symbols"].append(s)

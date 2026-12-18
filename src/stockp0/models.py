@@ -114,6 +114,7 @@ class MarketEvent:
     session_code: str | None = None
     price: int | None = None
     qty: int | None = None
+    strength: float | None = None  # 키움 0B 228 체결강도(당일 누적 매수÷매도 체결량×100, %)
     payload_version: str = "v1"
     flags: list[str] = field(default_factory=list)
 

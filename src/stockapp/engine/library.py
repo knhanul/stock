@@ -40,7 +40,7 @@ TECHNIQUES: list[dict[str, Any]] = [
         C("c2", "rel_volume_1m", ">=", 2.0)]}, "첫 15분 고가를 거래 2배와 함께 상향 돌파"),
     _t("vwap_cross", "VWAP 상향 돌파", X("c1", "close", {"ind": "vwap"}), "종가가 VWAP를 아래에서 위로 돌파"),
     _t("exec_strength", "체결강도 증가", C("c1", "exec_strength", ">=", 120.0),
-       "체결강도 120% 이상(체결 틱 필요 → 분봉 자료로는 평가 불가)", level="tick"),
+       "체결강도 120% 이상(키움 실시간 체결 FID 228, 실시세만. 합성 분봉 자료로는 평가 불가)", level="trade"),
     _t("pullback_rebound", "거래량 감소 후 눌림목 반등", {"op": "THEN", "id": "p1", "steps": [
         {"cond": C("s1", "change_pct", ">=", 3.0)},
         {"cond": {"op": "AND", "id": "s2", "args": [C("s2a", "drawdown_pct", "<=", -1.0), C("s2b", "vol_trend", "<=", 0.8)]}, "within_min": 60},
