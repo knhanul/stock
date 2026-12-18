@@ -297,8 +297,28 @@ def cmd_toss_collect(a) -> int:
         return 2
     print(f"토스 수집 시작({feed.store.path}): 장중 {s.toss_fill_interval_s}초마다 전 종목 채우기, 남는 시간 과거 {s.toss_backfill_days}거래일 백필, "
           f"1분봉 {s.toss_keep_1m_days}거래일 보관 후 5분봉, 동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
+    if s.toss_quotes and not a.once:
+        _start_quotes(s, feed)
     _p(feed.run(once=a.once))
     return 0
+
+
+def _start_quotes(s, feed) -> None:
+    """전 종목 현재가 스레드(quotes.db). 분봉 채우기 뒤에는 누적 거래대금·마감 종가를 갱신한다."""
+    import threading
+
+    from .live.quotes import QuoteFeed, QuoteStore, quotes_db_path, update_values_from_toss
+
+    qs = QuoteStore(quotes_db_path(s))
+    qf = QuoteFeed(s, feed.db, feed.client, qs, universe=feed.universe)
+
+    def on_fill(date: str, job: str) -> None:
+        r = update_values_from_toss(feed.store, qs, date, final=(job in ("close", "ext")))
+        print(f"전 종목 거래대금 갱신({job}): {r}", flush=True)
+
+    feed.on_fill = on_fill
+    threading.Thread(target=qf.run, kwargs={"is_trading_day": feed.is_trading_day, "stop": feed._stop}, name="quotes", daemon=True).start()
+    print(f"전 종목 현재가 시작({qs.path}): 장중 {s.toss_quote_interval_s}초마다", flush=True)
 
 
 def cmd_toss_backfill(a) -> int:

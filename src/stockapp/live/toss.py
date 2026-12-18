@@ -72,6 +72,29 @@ def _num(v: Any) -> int | None:
         return None
 
 
+@dataclass(frozen=True)
+class Quote:
+    symbol: str
+    price: int
+    ts: int | None   # 마지막 체결 시각(epoch 초). 오늘 체결이 없으면 None 일 수 있음
+
+
+PRICE_BATCH = 200  # 현재가 한 번에 받을 수 있는 종목 수(2026-12-18 실측: 201 이상은 거부)
+
+
+def parse_quote(raw: Mapping[str, Any]) -> Quote | None:
+    sym, px = raw.get("symbol"), _num(raw.get("lastPrice"))
+    if not sym or not px or px <= 0:
+        return None
+    ts = None
+    if raw.get("timestamp"):
+        try:
+            ts = int(datetime.fromisoformat(str(raw["timestamp"]).replace("Z", "+00:00")).timestamp())
+        except ValueError:
+            ts = None
+    return Quote(str(sym), px, ts)
+
+
 def parse_candle(raw: Mapping[str, Any]) -> Candle | None:
     try:
         ts = int(datetime.fromisoformat(str(raw["timestamp"]).replace("Z", "+00:00")).timestamp())
@@ -134,6 +157,7 @@ class TossRateGate:
 
 class TossClient:
     def __init__(self, creds: TossCredentials, transport: Transport | None = None, *, gate: TossRateGate | None = None,
+                 price_gate: TossRateGate | None = None,
                  wall: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep, timeout_s: float = 10.0,
                  max_attempts: int = 3) -> None:
         if not creds.configured:
@@ -142,6 +166,7 @@ class TossClient:
         REDACTOR.register(creds.client_id, creds.client_secret)  # 로그·오류에서 가림(생성 경로와 무관하게)
         self.tr = transport or UrllibTransport()
         self.gate = gate or TossRateGate()
+        self.price_gate = price_gate or TossRateGate(margin=self.gate.margin, default_limit=15.0, now=self.gate._now, sleep=self.gate._sleep)
         self._wall, self._sleep = wall, sleep
         self.timeout_s = timeout_s
         self.max_attempts = max(1, max_attempts)
@@ -179,43 +204,31 @@ class TossClient:
             assert self._token is not None
             return self._token.reveal()
 
-    # ---------------------------------------------------------------- 캔들
-    def candles(self, symbol: str, *, before: str | None = None, count: int = MAX_COUNT, adjusted: bool = False,
-                interval: str = "1m") -> tuple[list[Candle], str | None]:
-        """최신순 캔들과 다음(더 과거) 페이지 커서. 커서가 None 이면 더 과거 자료 없음."""
-        if not (symbol.isalnum() and len(symbol) <= 12) or interval not in ("1m", "1d") or not 1 <= count <= MAX_COUNT:
-            raise TossError("TOSS_BAD_INPUT")
-        q = {"symbol": symbol, "interval": interval, "count": str(count), "adjusted": "true" if adjusted else "false"}
-        if before:
-            q["before"] = before
-        url = f"{TOSS_ORIGIN}/api/v1/candles?{urllib.parse.urlencode(q)}"
+    # ---------------------------------------------------------------- 공통 GET
+    def _get(self, path: str, q: dict[str, str], gate: TossRateGate, stat: str) -> Any:
+        url = f"{TOSS_ORIGIN}{path}?{urllib.parse.urlencode(q)}"
         need_reauth = reauthed = False
+        code, status = "TOSS_UNAVAILABLE", None
         for attempt in range(self.max_attempts):
             tok = self._bearer(force=need_reauth)
             if need_reauth:
                 need_reauth, reauthed = False, True
-            self.gate.acquire()
-            self.stats["candle_calls"] += 1
+            gate.acquire()
+            self.stats[stat] = self.stats.get(stat, 0) + 1
             try:
                 r = self.tr.request("GET", url, {"Authorization": f"Bearer {tok}", "Accept": "application/json"}, None, self.timeout_s)
             except (TransportTimeout, OSError):
                 code, status = "TOSS_NETWORK_ERROR", None
             else:
-                self.gate.observe(r.headers or {})
+                gate.observe(r.headers or {})
                 if r.status == 200:
-                    res = r.body.get("result") if isinstance(r.body, dict) else None
-                    if not isinstance(res, dict) or not isinstance(res.get("candles"), list):
-                        self.stats["errors"] += 1
-                        raise TossError("TOSS_INVALID_RESPONSE", 200)
-                    out = [c for c in (parse_candle(x) for x in res["candles"] if isinstance(x, dict)) if c is not None]
-                    nb = res.get("nextBefore")
-                    return out, (str(nb) if nb else None)
+                    return r.body.get("result") if isinstance(r.body, dict) else None
                 status = r.status
                 if r.status == 401 and not reauthed:  # 토큰 만료·무효화: 한 번만 다시 발급
                     need_reauth = True
                     continue
                 if r.status == 429:
-                    self.gate.n429 += 1
+                    gate.n429 += 1
                     code = "TOSS_RATE_LIMITED"
                 elif r.status >= 500:
                     code = "TOSS_UNAVAILABLE"
@@ -227,3 +240,31 @@ class TossClient:
                 self._sleep(min(8.0, 1.0 * (2 ** attempt)))
         self.stats["errors"] += 1
         raise TossError(code, status)
+
+    # ---------------------------------------------------------------- 캔들
+    def candles(self, symbol: str, *, before: str | None = None, count: int = MAX_COUNT, adjusted: bool = False,
+                interval: str = "1m") -> tuple[list[Candle], str | None]:
+        """최신순 캔들과 다음(더 과거) 페이지 커서. 커서가 None 이면 더 과거 자료 없음."""
+        if not (symbol.isalnum() and len(symbol) <= 12) or interval not in ("1m", "1d") or not 1 <= count <= MAX_COUNT:
+            raise TossError("TOSS_BAD_INPUT")
+        q = {"symbol": symbol, "interval": interval, "count": str(count), "adjusted": "true" if adjusted else "false"}
+        if before:
+            q["before"] = before
+        res = self._get("/api/v1/candles", q, self.gate, "candle_calls")
+        if not isinstance(res, dict) or not isinstance(res.get("candles"), list):
+            self.stats["errors"] += 1
+            raise TossError("TOSS_INVALID_RESPONSE", 200)
+        out = [c for c in (parse_candle(x) for x in res["candles"] if isinstance(x, dict)) if c is not None]
+        nb = res.get("nextBefore")
+        return out, (str(nb) if nb else None)
+
+    # ---------------------------------------------------------------- 현재가
+    def prices(self, symbols: list[str]) -> list[Quote]:
+        """현재가(최대 PRICE_BATCH 종목). 토스는 현재가·시각만 준다(등락률·거래량·거래대금 없음). 한도는 캔들과 따로(실측 초당 15)."""
+        if not symbols or len(symbols) > PRICE_BATCH or not all(x.isalnum() and len(x) <= 12 for x in symbols):
+            raise TossError("TOSS_BAD_INPUT")
+        res = self._get("/api/v1/prices", {"symbols": ",".join(symbols)}, self.price_gate, "price_calls")
+        if not isinstance(res, list):
+            self.stats["errors"] += 1
+            raise TossError("TOSS_INVALID_RESPONSE", 200)
+        return [q for q in (parse_quote(x) for x in res if isinstance(x, dict)) if q is not None]

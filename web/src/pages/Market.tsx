@@ -44,6 +44,10 @@ export function Market() {
   const thin = m.themes.filter((t: any) => t.movement?.kind === "관측 부족");
   const sorter = SORTS.find((s) => s[0] === sortK)![2];
   const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
+  const w = m.wide && (m.wide.status === "ok" || m.wide.status === "stale") ? m.wide : null;
+  const wt: Record<string, any> = Object.fromEntries((w?.themes || []).map((t: any) => [t.theme_id, t]));
+  const ago = (s: number | null | undefined) => (s == null ? "—" : s < 90 ? `${s}초 전` : `${Math.round(s / 60)}분 전`);
+  const vAgo = w?.value_asof ? Math.max(0, Math.round((w.as_of + (w.age_s || 0) - w.value_asof) / 60)) : null;
   return (
     <div className="grid g-main">
       <div className="col">
@@ -77,6 +81,19 @@ export function Market() {
           </div>
           {m.divergence.flag && <div className="note warn-text">◆ {m.divergence.text}</div>}
         </Card>
+
+        {m.wide && !w && <div className="note muted small">전 종목 시세: {m.wide.message || m.wide.status}</div>}
+        {w && (
+          <Card title="전 종목" sub={`${w.basis} · ${ago(w.age_s)} 갱신${w.status === "stale" ? " (지연)" : ""} · 거래대금은 ${vAgo == null ? "아직 없음" : `${w.value_asof_kst?.slice(11, 16)}까지(약 ${vAgo}분 전)`}`}>
+            <div className="stats">
+              <Stat label="상승 종목 비율(전 종목)" value={fmt.ratio(w.breadth.ratio)}
+                sub={<>오른 <span className="up">{w.breadth.up.toLocaleString()}</span> · 내린 <span className="down">{w.breadth.down.toLocaleString()}</span> · 보합 {w.breadth.flat.toLocaleString()} · 관측 {w.breadth.observed.toLocaleString()}</>} />
+              <Stat label="실시간 상위 종목 기준" value={fmt.ratio(m.breadth.ratio)} sub={`키움 실시간 ${m.breadth.observed}종목(1·3·5분 변화 기준)`} />
+              <Stat label="누적 거래대금(전 종목)" value={w.total_value == null ? "—" : fmt.big(w.total_value)} sub={w.value_basis} />
+            </div>
+            <div className="small muted">{w.note}</div>
+          </Card>
+        )}
 
         <Card title="테마 움직임" sub={`기존 지표·이력으로만 분류합니다(${m.movement_params.version}). 기준은 오른쪽 '판정 기준'에 있습니다.`}>
           {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}
@@ -129,6 +146,11 @@ export function Market() {
               { k: "leader", h: "대장주", r: (r) => <>{r.leader_name}{r.leader_changed && <span className="pill pill-warn">교체</span>}</> },
               { k: "conc", h: "쏠림", r: (r) => (r.single_stock_concentration ? <span className="warn-text small">한 종목 {fmt.ratio(r.concentration_10m)}</span> : <span className="muted small">{fmt.ratio(r.concentration_10m)}</span>) },
               { k: "cov", h: "관측", r: (r) => <span className="muted small">{r.coverage_label}</span> },
+              ...(w ? [
+                { k: "w_avg", h: "전 종목 평균", num: true, r: (r: any) => <span className={signClass(wt[r.theme_id]?.avg_change_pct)}>{fmt.pct(wt[r.theme_id]?.avg_change_pct)}</span> },
+                { k: "w_up", h: "전 종목 상승", num: true, r: (r: any) => (wt[r.theme_id] ? `${wt[r.theme_id].up}/${wt[r.theme_id].members_observed}` : "—") },
+                { k: "w_share", h: "전 종목 점유(10분 지연)", num: true, r: (r: any) => fmt.ratio(wt[r.theme_id]?.share) },
+              ] : []),
             ]}
             rows={rows} />
         </Card>
@@ -143,6 +165,23 @@ export function Market() {
         </Card>
       </div>
       <div className="col side">
+        {w && (
+          <Card title="전 종목 상승률 상위" sub={`보통주·우선주 · ${ago(w.age_s)}`}>
+            <Table caption="전 종목 상승률 상위" rowKey={(r: any) => r.symbol} cols={[
+              { k: "name", h: "이름", r: (r: any) => <>{r.name}{r.kind !== "stock" && <span className="muted xs"> {KIND[r.kind] || r.kind}</span>}</> },
+              { k: "c", h: "등락", num: true, r: (r: any) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
+            ]} rows={w.top_gainers} />
+          </Card>
+        )}
+        {w && w.top_value.length > 0 && (
+          <Card title="전 종목 거래대금 상위" sub={`${w.value_asof_kst?.slice(11, 16)}까지 누적(최대 10분 지연)`}>
+            <Table caption="전 종목 거래대금 상위" rowKey={(r: any) => r.symbol} cols={[
+              { k: "name", h: "이름" },
+              { k: "v", h: "거래대금", num: true, r: (r: any) => fmt.big(r.value_cum) },
+              { k: "c", h: "등락", num: true, r: (r: any) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
+            ]} rows={w.top_value} />
+          </Card>
+        )}
         <Card title="별도 표시 종목" sub="ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다">
           <Table caption="별도 표시 종목" cols={[
             { k: "name", h: "이름" },

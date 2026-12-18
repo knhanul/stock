@@ -92,7 +92,8 @@ class Chain:
 class TossFeed:
     def __init__(self, settings, db: Database, client: TossClient, *, store: TossStore | None = None, holidays: set[str] | None = None,
                  wall: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-                 stop: Callable[[], bool] | None = None, disk_pct: Callable[[], float] | None = None) -> None:
+                 stop: Callable[[], bool] | None = None, disk_pct: Callable[[], float] | None = None,
+                 on_fill: Callable[[str, str], None] | None = None) -> None:
         self.s = settings
         self.db = db  # 화면용 Hot DB: 종목 목록 읽기만
         self.client = client
@@ -101,6 +102,7 @@ class TossFeed:
         self.wall, self._sleep = wall, sleep
         self._stop = stop or (lambda: False)
         self._disk_pct = disk_pct or self._disk_usage_pct
+        self.on_fill = on_fill  # 채우기 끝난 뒤(date, job) — 전 종목 현재가 표의 누적 거래대금·마감 종가 갱신
         self.stats: dict[str, Any] = {"fill_runs": 0, "fill_bars": 0, "backfill_pages": 0, "backfill_bars": 0, "errors": 0,
                                       "repair_runs": 0, "compacted_days": 0}
         self.errors: list[str] = []
@@ -396,6 +398,11 @@ class TossFeed:
                         log.info("토스 채우기(%s) %s", job, json.dumps(last, ensure_ascii=False))
                     except Exception as e:  # noqa: BLE001
                         self._err(f"토스 채우기 실패: {type(e).__name__}: {e}")
+                    if self.on_fill:
+                        try:
+                            self.on_fill(today, job)
+                        except Exception as e:  # noqa: BLE001
+                            self._err(f"채우기 뒤 처리 실패: {type(e).__name__}: {e}")
                     last_fill_at = self.wall()
                     if once and job == "ext":
                         break

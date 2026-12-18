@@ -74,6 +74,9 @@ class Settings:
     toss_kinds: str = "stock,preferred,etf"  # 대상 종목 종류(symbols.kind). etf 에 ETN 포함 — 키움 실시간에서 뺀 ETF·ETN 도 토스로 채움
     toss_keep_1m_days: int = 30            # 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 장 마감 뒤 5분봉으로 묶고 1분봉은 지움
     toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
+    toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
+    toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
+    toss_quotes_path: str = ""             # 빈 값이면 <data_dir>/quotes.db
 
     @property
     def is_live(self) -> bool:
@@ -133,7 +136,7 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
     if s.kiwoom_bar_label not in ("start", "end") or s.kis_bar_label not in ("start", "end") or s.toss_bar_label not in ("start", "end"):
         raise ValueError("kiwoom_bar_label·kis_bar_label·toss_bar_label 은 start 또는 end")
     if s.toss_fill_interval_s < 60 or s.toss_backfill_days < 0 or not 1 <= s.toss_workers <= 32 or s.toss_rate_margin < 1.0 \
-            or not 1 <= s.toss_fill_max_pages <= 20 or s.toss_backfill_max_pages < 1 or s.toss_keep_1m_days < 1:
+            or not 1 <= s.toss_fill_max_pages <= 20 or s.toss_backfill_max_pages < 1 or s.toss_keep_1m_days < 1 or s.toss_quote_interval_s < 30:
         raise ValueError("toss_* 설정 범위 오류(fill_interval_s≥60, backfill_days≥0, workers 1~32, rate_margin≥1, fill_max_pages 1~20)")
     if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")

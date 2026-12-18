@@ -35,6 +35,7 @@ from .market import market_snapshot, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
+from .wide import WideMarket
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "web", "static")
 FEED_SCENARIOS = {"normal": "정상", "delayed": "지연(2분 늦게 도착)", "disconnected": "끊김(전환 시각 이후 수신 없음)", "empty": "빈 데이터(수신 0건)"}
@@ -258,6 +259,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     # ------------------------------------------------------------ 기본
     probe = HealthProbe(st)
+    wide = WideMarket(st.settings)
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -385,7 +387,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def market(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
         with st.lock:
-            return _ok(st, ctx, market_snapshot(st.repo, ctx, ctx.scope))
+            snap = market_snapshot(st.repo, ctx, ctx.scope)
+            w = wide.get(ctx, st.repo)  # 전 종목(토스 현재가 표) — 실시세·오늘·full 일 때만. 스냅샷 캐시와 따로
+            return _ok(st, ctx, {**snap, "wide": w} if w is not None else snap)
 
     @app.get("/api/themes/{theme_id}")
     def theme(theme_id: str, date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
