@@ -59,9 +59,10 @@ def ends_of(d: str) -> list[int]:
 class FakeToss:
     """종목 1분봉·일봉, 지수 1분봉. 최신순, nextBefore = 가장 오래된 봉 timestamp."""
 
-    def __init__(self, now: list[float], *, reject_before: bool = False) -> None:
+    def __init__(self, now: list[float], *, reject_before: bool = False, reject: set[str] | None = None) -> None:
         self.now = now
         self.reject_before = reject_before
+        self.reject = reject or set()
         self.calls: list[dict[str, Any]] = []
         self.tokens = 0
         self.ends = {s: sorted(t for d in DAYS if d >= LISTED.get(s, "") for t in ends_of(d)) for s in SYMS}
@@ -91,6 +92,8 @@ class FakeToss:
                                                         "lowPrice": "2649.75", "closePrice": f"{2650 + (t // 60) % 7}.5", "volume": "1000"})
         assert u.path == "/api/v1/candles"
         sym = q["symbol"]
+        if sym in self.reject:
+            return HttpResponse(404, {}, {"error": "not found"})
         if q["interval"] == "1d":
             days = {ts: d for ts, d in self.daily[sym]}
             # 종가 = 그날 15:31 끝 봉 종가(1분봉과 같게)
@@ -185,6 +188,29 @@ def test_deep_full_pipeline_to_nas(env):
     deep.step(deadline=now[0] + 3600)
     assert nas.query("SELECT COUNT(*) FROM toss_bars_1d")[0][0] == before
     assert deep.meta("deep_sync_on") == "2026-12-20"
+
+
+def test_run_loop_starts_deep_when_only_rejected_symbols_left(env):
+    """30일 백필에 토스가 늘 거절하는 종목 하나만 남아도(쉬는 중) 3년 백필은 돈다."""
+    s, db, nas_factory = env
+    now = [kst_ts("2026-12-19", "10:00")]
+    feed, deep, fake = make(s, db, nas_factory, now, reject={"000660"})
+    calls: list[float] = []
+    stop = {"v": False}
+
+    class Stub:
+        last: dict = {}
+
+        def step(self, deadline):
+            calls.append(deadline)
+            stop["v"] = True
+            return {"idle": True}
+
+    feed.deep = Stub()
+    feed._stop = lambda: stop["v"]
+    feed.run()
+    assert calls, "3년 백필이 불리지 않음"
+    assert feed.last_backfill["symbols_left"] == 1
 
 
 def test_probe_failure_blocks_without_writes(env):

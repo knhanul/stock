@@ -431,7 +431,9 @@ class TossFeed:
                         if once:
                             return res
                         dr = None
-                        if self.deep is not None and res.get("symbols_left", 1) == 0 and next_due - self.wall() >= 20:
+                        # 30일 백필이 끝났거나, 남은 종목이 모두 실패 뒤 쉬는 중(예: 토스가 404 로 거절하는 종목)이면 3년 백필
+                        idle30 = res.get("symbols_left", 1) == 0 or (res.get("chains") == 0 and not res.get("paused"))
+                        if self.deep is not None and idle30 and next_due - self.wall() >= 20:
                             self.set_status("deep")
                             dr = self.deep.step(deadline=next_due - 5)
                         if dr is None or dr.get("idle"):
