@@ -139,7 +139,8 @@ class WideMarket:
         st_chs = [ch for s, (_, ch, _) in q.items() if ch is not None and kind[s] in BREADTH_KINDS]
         breadth = br(st_chs)
         has_val = bool(vals)
-        total_val = sum(v or 0 for s, (_, _, v) in q.items() if kind[s] in THEME_KINDS) if has_val else None
+        total_val = sum(v or 0 for s, (_, _, v) in q.items() if kind[s] in THEME_KINDS) if has_val else None  # 테마 점유 분모(우선주 포함)
+        stock_val = sum(v or 0 for s, (_, _, v) in q.items() if kind[s] in BREADTH_KINDS) if has_val else None  # 대표값: 시장 폭과 같은 보통주
 
         themes = []
         for t, name in ((t, theme_label(n)) for t, n in self.repo.themes().items()):
@@ -167,14 +168,14 @@ class WideMarket:
         gainers = sorted((s for s in cand if q[s][1] is not None), key=lambda s: (-q[s][1], s))[:10]
         top_value = sorted((s for s in cand if q[s][2]), key=lambda s: (-q[s][2], s))[:10] if has_val else []
         n_quoted = len(q)
-        prev = self._prev_compare(date, vals, {s: q[s][2] for s in cand if q[s][2] is not None}) if has_val else None
+        prev = self._prev_compare(date, vals, {s: v for s, (_, _, v) in q.items() if kind[s] in BREADTH_KINDS and v is not None}) if has_val else None
         return {
             "status": "ok", "source": "toss", "as_of": rnd.get("at"), "as_of_kst": kst(rnd.get("at")),
             "value_asof": vals.get("asof"), "value_asof_kst": kst(vals.get("asof")), "final": bool(vals.get("final")),
             "basis": f"전 종목 {breadth['observed']:,}개(보통주) · 1분마다",
-            "value_basis": "토스 1분봉 누적(종가×거래량 추정, 최대 10분 늦음)" if has_val else "거래대금 아직 없음(첫 분봉 채우기 전)",
+            "value_basis": ("보통주 합, 토스 1분봉 누적(종가×거래량 추정, 최대 10분 늦음)" if has_val else "거래대금 아직 없음(첫 분봉 채우기 전)"),
             "quoted": n_quoted, "round": {k: rnd.get(k) for k in ("symbols", "quoted", "traded_today", "errors", "seconds")},
-            "breadth": breadth, "themes": themes, "total_value": total_val, "prev_compare": prev,
+            "breadth": breadth, "themes": themes, "total_value": total_val, "total_value_stock": stock_val, "prev_compare": prev,
             "top_gainers": [item(s) for s in gainers], "top_value": [item(s) for s in top_value],
             "note": "시장 폭·테마 평균 등락·상승률 상위는 전 종목 현재가(1분), 거래대금·점유는 최대 10분 늦음. 1·3·5분 변화와 흐름은 키움 실시간 상위 종목 기준.",
         }

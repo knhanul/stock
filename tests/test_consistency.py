@@ -121,7 +121,8 @@ def test_with_wide_prev_compare_and_kosdaq(repo):
             "value_basis": "토스", "value_asof_kst": "x"}
     ok = {"status": "비교 가능", "ratio": 1.25, "prev": 800, "today_same": 1000, "symbols": 2700, "symbols_today": 2722,
           "prev_date": "2026-12-17", "until": "15:31", "cover": 0.99}
-    s = with_wide(repo, ctx, snap, {**base, "prev_compare": ok, "indices": {"KOSDAQ": {"change_pct": 0.465}}})
+    s = with_wide(repo, ctx, snap, {**base, "total_value_stock": 900, "prev_compare": ok, "indices": {"KOSDAQ": {"change_pct": 0.465}}})
+    assert s["trade_value"]["cum"] == 900 and s["trade_value"]["with_preferred"] == 1000 and s["evidence"]["E-val"]["value"] == 900
     assert s["trade_value"]["ratio"] == 1.25 and s["evidence"]["E-valratio"]["value"] == 1.25
     assert "2,700개끼리" in s["trade_value"]["ratio_basis"] and s["indices"]["KOSDAQ"]["change_pct"] == 0.465
     hold = {"status": "판단 보류(전일 자료가 있는 종목 9/266개뿐)", "ratio": None}

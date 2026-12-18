@@ -176,11 +176,14 @@ def test_wide_on_last_trading_day_and_prev_compare(tmp_path, monkeypatch):
     P = "2026-12-17"
     ts.write_1m([(P, x, 590, 1, 1, 1, 1, 1, 100, "krx", 0) for x in "ABCD"]
                 + [(P, "A", 700, 1, 1, 1, 1, 1, 999, "krx", 0), (P, "A", 595, 1, 1, 1, 1, 1, 999, "nxt", 0)])
-    repo = StubRepo({x: "stock" for x in "ABCDE"})
+    qs.write_prices(D, [("F", 1000, 1000, 1.0, NOW)], NOW)
+    qs.write_values(D, {"F": 5000}, asof)   # 우선주: 대표 거래대금·전일 비교에서 빠지고 테마 점유 분모(total_value)에만
+    repo = StubRepo({**{x: "stock" for x in "ABCDE"}, "F": "preferred"})
     monkeypatch.setattr("stockapp.wide.today_kst", lambda: "2026-12-19")   # 토요일
     w = WideMarket(s, now=lambda: NOW + 86400)
     out = w.get(Ctx(D, NOW + 86400, mode="live", scope="full"), repo)
     assert out["status"] == "ok" and out["breadth"]["observed"] == 5
+    assert out["total_value_stock"] == 1500 and out["total_value"] == 6500
     pc = out["prev_compare"]
     assert pc["status"] == "비교 가능" and pc["symbols"] == 4 and pc["symbols_today"] == 5   # 4/5=0.8
     assert pc["prev"] == 400 and pc["today_same"] == 1200 and pc["ratio"] == 3.0 and pc["until"] == "10:00"  # 10:00 뒤·NXT 제외

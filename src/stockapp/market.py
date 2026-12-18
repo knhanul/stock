@@ -679,13 +679,14 @@ def with_wide(repo: Repo, ctx: Ctx, snap: dict[str, Any], w: dict[str, Any] | No
     tv = snap["trade_value"]
     s["trade_value_realtime"] = tv
     if w.get("total_value") is not None:
+        cum = w["total_value_stock"] if w.get("total_value_stock") is not None else w["total_value"]
         pc = w.get("prev_compare") or {"status": "판단 보류(전일 비교 없음)", "ratio": None}
         ok = pc.get("ratio") is not None
         rb = (f"토스 1분봉 {pc['prev_date']} {pc['until']}까지 합과 같은 종목 {pc['symbols']:,}개끼리 비교" if ok else pc["status"])
-        s["trade_value"] = {**tv, "cum": w["total_value"], "basis": w.get("value_basis"), "asof_kst": w.get("value_asof_kst"),
+        s["trade_value"] = {**tv, "cum": cum, "with_preferred": w["total_value"], "basis": w.get("value_basis"), "asof_kst": w.get("value_asof_kst"),
                             "ratio": pc.get("ratio"), "prev_same_time": pc.get("prev") if ok else None, "status": pc["status"],
                             "compare": pc, "ratio_basis": rb}
-        ev["E-val"]["value"], ev["E-val"]["basis"] = w["total_value"], w.get("value_basis") or "토스"
+        ev["E-val"]["value"], ev["E-val"]["basis"] = cum, w.get("value_basis") or "토스"
         ev["E-valratio"]["value"], ev["E-valratio"]["basis"] = pc.get("ratio"), rb
     if w.get("indices"):
         s["indices"] = w["indices"]
