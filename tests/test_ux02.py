@@ -47,7 +47,7 @@ def test_story_numbers_match_raw(repo):
     t = next(t for t in s["themes"] if t["movement"]["kind"] == "상승 확산")
     ev = t["movement"]["evidence"]
     assert ev["up"] == t["up"] and ev["observed"] == t["members_observed"]
-    assert f"{t['members_observed']}종목 중 {t['up']}종목" in t["movement"]["text"]
+    assert f"{t['members_observed']}종목 중" in t["movement"]["text"] and f" {t['up']}종목이 오르고({t['breadth']:.0%})" in t["movement"]["text"]
     assert set(s["story"]["reasons"][1]["evidence"]) <= set(s["evidence"])
 
 

@@ -67,7 +67,7 @@ export function Theme() {
               </div>
               <KV items={[
                 ["거래대금 점유율", `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p)`],
-                ["상승 종목", `${d.theme.up}/${d.theme.members_observed} (2% 이상 ${d.theme.up2}개)`],
+                ["상승 종목", `${d.theme.up}/${d.theme.members_priced ?? d.theme.members_observed}${d.theme.members_priced != null && d.theme.members_priced !== d.theme.members_observed ? `(등락 확인 종목 기준, 관측 구성 ${d.theme.members_observed})` : ""} · 2% 이상 ${d.theme.up2}개`],
                 ["평균 등락률", <span className={signClass(d.theme.avg_change_pct)}>{fmt.pct(d.theme.avg_change_pct)}</span>],
                 ["시장 대비", d.theme.rel_strength_pp == null ? "—" : `${d.theme.rel_strength_pp > 0 ? "+" : ""}${d.theme.rel_strength_pp.toFixed(2)}%p`],
                 ["전일 동시간 거래대금", fmt.x(d.theme.value_ratio_prev_day)],

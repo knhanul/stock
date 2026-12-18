@@ -56,6 +56,12 @@ def _pct(a: float | None, b: float | None) -> float | None:
     return None if a is None or b in (None, 0) else round((a / b - 1) * 100, 3)
 
 
+def _base(c: dict[str, Any]) -> str:
+    """테마 상승 비율의 분모를 문장에 그대로: 등락을 확인한 종목 수(관측 구성 중 오늘 분봉 있는 종목)."""
+    n, obs = c.get("members_priced"), c["members_observed"]
+    return f"관측 {obs}종목 중" if n is None or n == obs else f"관측 {obs}종목 중 등락 확인 {n}종목에서"
+
+
 class MarketView:
     def __init__(self, repo: Repo, ctx: Ctx, scope: str = "full") -> None:
         self.repo, self.ctx, self.scope = repo, ctx, scope
@@ -247,7 +253,7 @@ class MarketView:
         vr = self.v("theme_value_ratio", t, i) if self.scope == "full" else None
         avg = round(sum(known) / len(known), 3) if known else None
         mk = self.v("market_change_pct", "MARKET", i)
-        return {"theme_id": t, "name": self.repo.themes()[t], "members_total": len(mem), "members_observed": len(obs),
+        return {"theme_id": t, "name": self.repo.themes()[t], "members_total": len(mem), "members_observed": len(obs), "members_priced": len(known),
                 "value": tv, "share": round(tv / mt, 4) if mt else None, "breadth": round(up / len(known), 3) if known else None,
                 "up": up, "up2": up2, "avg_change_pct": avg, "rel_strength_pp": None if avg is None or mk is None else round(avg - mk, 3),
                 "value_ratio_prev_day": vr, "concentration_10m": conc,
@@ -317,7 +323,7 @@ class MarketView:
         spread_now = c["breadth"] >= SP["spread_breadth"] and (c["up2"] or 0) >= SP["spread_min_up2"]
         if c["state"] in ("확산", "주도") and spread_now:  # 상태(이전 판정 유지)만이 아니라 지금 숫자도 조건을 만족해야 '함께 오름'
             return {"kind": "상승 확산", "evidence": ev,
-                    "text": f"{name}: 관측 {c['members_observed']}종목 중 {c['up']}종목이 오르고 2% 이상이 {c['up2']}종목입니다. 여러 종목이 함께 오릅니다."}
+                    "text": f"{name}: {_base(c)} {c['up']}종목이 오르고({c['breadth']:.0%}) 2% 이상이 {c['up2']}종목입니다. 여러 종목이 함께 오릅니다."}
         if recent_turn or top3_new:
             why = f"{last['t']}에 '{last['state']}'으로 바뀜" if recent_turn else f"{c['top3_since']}부터 거래대금 점유 상위 3위"
             return {"kind": "새로 움직임", "evidence": ev, "text": f"{name}: {why}. 아직 여러 종목 확산은 확인되지 않았습니다."}
@@ -326,7 +332,7 @@ class MarketView:
                     "text": f"{name}: 거래대금이 전일 같은 시각의 {vr:.2f}배지만 최근 5분 평균 등락 변화는 {a5:+.2f}%p로 가격은 조용합니다."}
         if c["state"] in ("확산", "주도"):
             return {"kind": "변화 없음", "evidence": ev,
-                    "text": (f"{name}: 관측 {c['members_observed']}종목 중 {c['up']}종목 상승, 2% 이상 {c['up2'] or 0}종목으로 "
+                    "text": (f"{name}: {_base(c)} {c['up']}종목 상승({c['breadth']:.0%}), 2% 이상 {c['up2'] or 0}종목으로 "
                              f"지금은 확산 조건(상승 {SP['spread_breadth']:.0%} 이상·2% 이상 {SP['spread_min_up2']}종목)에 못 미칩니다.")}
         return {"kind": "변화 없음", "evidence": ev, "text": f"{name}: 뚜렷한 변화 기준에 해당하지 않습니다."}
 

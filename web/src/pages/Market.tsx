@@ -139,7 +139,7 @@ export function Market() {
               { k: "state", h: "상태", r: (r) => <Pill s={r.state} /> },
               { k: "mv", h: "움직임", r: (r) => <span className="small">{r.movement?.kind}</span> },
               { k: "share", h: "거래대금 점유", num: true, r: (r) => <>{fmt.ratio(r.share)} <span className="muted xs">{r.share_change_10m_pp > 0 ? "+" : ""}{r.share_change_10m_pp ?? "—"}%p</span></> },
-              { k: "breadth", h: "상승 종목", num: true, r: (r) => `${r.up}/${r.members_observed}` },
+              { k: "breadth", h: "상승 종목", num: true, r: (r) => <span title={`등락 확인 ${r.members_priced ?? r.members_observed}종목 중 상승 ${r.up}(관측 구성 ${r.members_observed})`}>{r.up}/{r.members_priced ?? r.members_observed}</span> },
               { k: "avg", h: "평균 등락", num: true, r: (r) => <span className={signClass(r.avg_change_pct)}>{fmt.pct(r.avg_change_pct)}</span> },
               { k: "rs", h: "시장 대비", num: true, r: (r) => r.rel_strength_pp === null ? "—" : <span className={signClass(r.rel_strength_pp)}>{r.rel_strength_pp > 0 ? "+" : ""}{r.rel_strength_pp?.toFixed(2)}%p</span> },
               { k: "vr", h: "전일 동시간", num: true, r: (r) => fmt.x(r.value_ratio_prev_day) },

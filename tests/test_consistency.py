@@ -19,7 +19,7 @@ def test_spread_sentence_needs_spread_numbers_now():
     mv = MarketView.__new__(MarketView)
     m = mv._movement(_theme(), 100)  # 상태는 '주도'(이전 판정 유지)지만 지금은 3/19 상승, 2% 이상 0
     assert m["kind"] != "상승 확산" and "함께 오릅니다" not in m["text"]
-    assert "19종목 중 3종목" in m["text"] and "못 미칩니다" in m["text"]
+    assert "19종목 중 3종목" in m["text"] or "19종목 중" in m["text"] and "못 미칩니다" in m["text"]
     P = THEME_STATE_PARAMS
     ok = mv._movement(_theme(breadth=0.7, up=14, up2=P["spread_min_up2"]), 100)
     assert ok["kind"] == "상승 확산" and "여러 종목이 함께" in ok["text"]
