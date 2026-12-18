@@ -74,6 +74,22 @@ def pid_alive(pid: int | None) -> bool:
         return False
 
 
+def server_alive(info: dict[str, Any] | None) -> bool:
+    """pid 파일의 서버가 지금 살아 있는 '다른' 서버 프로세스인지. 컨테이너를 다시 만들면 새 컨테이너의 pid 1 이
+    예전 pid 파일의 pid(1)와 같아지므로 자기 자신은 제외하고, /proc 가 있으면 명령줄이 'stockapp ... serve' 인지도 본다(재사용된 pid 무시)."""
+    pid = (info or {}).get("pid")
+    if not pid or pid == os.getpid() or not pid_alive(pid):
+        return False
+    cmd = f"/proc/{pid}/cmdline"
+    if os.path.exists(cmd):
+        try:
+            args = open(cmd, "rb").read().split(b"\0")
+        except OSError:
+            return True
+        return any(b"stockapp" in x for x in args) and b"serve" in args
+    return True
+
+
 def clear_stale_pid(data_dir: str) -> dict[str, Any]:
     info = read_pid(data_dir)
     if info and not pid_alive(info.get("pid")):

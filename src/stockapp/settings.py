@@ -49,6 +49,7 @@ class Settings:
     backup_keep: int = 14                  # 남길 백업 개수
     live_exchange: str = "KRX"             # KRX | NXT | INTEGRATED (분봉·실시간 구독 거래소)
     live_universe_top_n: int = 100         # 거래대금 상위 몇 종목을 실시간 구독할지(키움 세션당 200종목 한도 이하)
+    live_universe_exclude_kinds: str = "etf"  # 실시간 구독에서 뺄 종목 종류(쉼표 구분, etf 에 ETN 포함). 빈 값이면 제외 없음(예전 동작)
     live_universe_refresh_s: int = 300     # 거래대금 순위로 구독 대상을 넓히는 주기
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
@@ -60,16 +61,18 @@ class Settings:
     kis_fallback: bool = True              # 키움 분봉 실패·누락 시 한투(읽기 전용) 당일 분봉으로 보완
     archive_batch_rows: int = 1000         # NAS UPSERT 한 번에 보내는 행 수
     # ---- 토스 Open API 1분봉(전 종목 보완·과거 백필, stockapp toss-collect) ----
-    toss_fill_interval_s: int = 600        # 장중 키움 구독 밖 종목을 토스로 채우는 주기
+    toss_fill_interval_s: int = 600        # 장중 전 종목 최근 봉을 토스로 받는 주기
     toss_fill_max_pages: int = 3           # 채우기 1회 종목당 최대 페이지(페이지당 200봉)
     toss_backfill_days: int = 30           # 과거 백필 거래일 수(hot_retention_days 이하 권장)
     toss_backfill_max_pages: int = 400     # 종목당 백필 페이지 상한(무한 순회 방지, 30거래일 ≈ 110페이지)
-    toss_workers: int = 4                  # 동시 조회 스레드(한도는 공용 rate gate 가 지킨다)
+    toss_workers: int = 16                 # 동시 조회 스레드(서버→토스 왕복 약 1.6초라 여럿 필요. 초당 한도는 공용 rate gate 가 지킨다)
     toss_rate_margin: float = 1.5          # 요청 시작 간격 = 1/초당한도 × 이 값
     toss_disk_max_pct: float = 80.0        # 데이터 디스크 사용률이 이 값 이상이면 과거 백필 일시정지(장중 채우기는 계속)
     toss_bar_label: str = "end"            # 토스 캔들 timestamp 가 봉 끝(end) 시각인지 시작(start) 시각인지(2026-12-18 실측: end 로 보임)
-    toss_store_ext: bool = True            # 정규장 밖(NXT 프리·애프터마켓) 봉을 bars_1m_ext 에 보관(화면·분석 미사용)
+    toss_store_ext: bool = True            # 정규장 밖(NXT 프리·애프터마켓) 봉도 session='nxt' 로 보관
     toss_kinds: str = "stock,preferred"    # 대상 종목 종류(symbols.kind)
+    toss_keep_1m_days: int = 30            # 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 장 마감 뒤 5분봉으로 묶고 1분봉은 지움
+    toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
 
     @property
     def is_live(self) -> bool:
@@ -128,9 +131,9 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
         raise ValueError("mode(STOCKAPP_MODE)는 synthetic 또는 live")
     if s.kiwoom_bar_label not in ("start", "end") or s.kis_bar_label not in ("start", "end") or s.toss_bar_label not in ("start", "end"):
         raise ValueError("kiwoom_bar_label·kis_bar_label·toss_bar_label 은 start 또는 end")
-    if s.toss_fill_interval_s < 60 or s.toss_backfill_days < 0 or not 1 <= s.toss_workers <= 8 or s.toss_rate_margin < 1.0 \
-            or not 1 <= s.toss_fill_max_pages <= 20 or s.toss_backfill_max_pages < 1:
-        raise ValueError("toss_* 설정 범위 오류(fill_interval_s≥60, backfill_days≥0, workers 1~8, rate_margin≥1, fill_max_pages 1~20)")
+    if s.toss_fill_interval_s < 60 or s.toss_backfill_days < 0 or not 1 <= s.toss_workers <= 32 or s.toss_rate_margin < 1.0 \
+            or not 1 <= s.toss_fill_max_pages <= 20 or s.toss_backfill_max_pages < 1 or s.toss_keep_1m_days < 1:
+        raise ValueError("toss_* 설정 범위 오류(fill_interval_s≥60, backfill_days≥0, workers 1~32, rate_margin≥1, fill_max_pages 1~20)")
     if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
     if s.hot_retention_days < 1 or s.backup_keep < 1:

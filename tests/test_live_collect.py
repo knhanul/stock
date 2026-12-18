@@ -148,3 +148,31 @@ def test_bar_label_check_prefers_end(live):
     r = labelcheck.check(db, src, DATE, symbols=2)
     assert r["kiwoom"]["suggest"] == "end" and r["kiwoom"]["match_ratio"]["end"] == 1.0
     assert r["kis"]["suggest"] == "end"
+
+
+def test_universe_excludes_etf_and_fills_with_next_ranked(live):
+    """실시간 구독은 ETF(ETN 포함)를 빼고 다음 거래대금 순위 일반 종목으로 채운다. 설정을 비우면 예전처럼 포함."""
+    from stockapp.live.store import HotStore
+
+    s, db = live
+    clock = make_clock(DATE, "09:30")
+    src = make_source(s, FakeMarket(clock, DATE))
+    HotStore(db).ensure_symbols([{"symbol": "000010", "name": "가", "kind": "stock", "market": "KOSPI"},
+                                 {"symbol": "069500", "name": "KODEX 200", "kind": "etf", "market": "KOSPI"},
+                                 {"symbol": "500001", "name": "신한 레버리지 ETN", "kind": "etf", "market": "KOSPI"},
+                                 {"symbol": "000020", "name": "나", "kind": "stock", "market": "KOSDAQ"},
+                                 {"symbol": "005935", "name": "삼성전자우", "kind": "preferred", "market": "KOSPI"}], DATE)
+    ranked = [("069500", "KODEX 200"), ("000010", "가"), ("500001", "신한 레버리지 ETN"), ("777770", "TIGER 미국S&P500"),
+              ("000020", "나"), ("005935", "삼성전자우"), ("000030", "다")]
+    asked: list[int] = []
+
+    def ranking(n):
+        asked.append(n)
+        return [{"symbol": x, "name": nm, "rank": i + 1, "value_mn": 0} for i, (x, nm) in enumerate(ranked)][:n]
+
+    src.ranking = ranking  # type: ignore[method-assign]
+    c = Collector(s, db, src, clock=clock, holidays=set())
+    # 마스터에 없는 777770 은 이름(TIGER)으로 ETF 추정 → 제외
+    assert c._ranked(4) == ["000010", "000020", "005935", "000030"] and asked[-1] > 4
+    s.live_universe_exclude_kinds = ""
+    assert c._ranked(4) == ["069500", "000010", "500001", "777770"] and asked[-1] == 4

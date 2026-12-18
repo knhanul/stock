@@ -183,6 +183,22 @@ def test_stale_pid_cleared(tmp_path):
     assert ops.clear_stale_pid(d)["cleared"] is False  # 살아 있는 자신의 pid
 
 
+
+def test_serve_guard_ignores_own_pid_and_non_server_pid(tmp_path):
+    """컨테이너를 다시 만들면 예전 pid 파일의 pid(1)가 새 컨테이너 자신의 pid 와 같다 → 실행 중으로 보지 않는다."""
+    import subprocess
+    import sys
+
+    assert ops.server_alive({"pid": os.getpid()}) is False            # 자기 자신
+    assert ops.server_alive({"pid": 999_999_9}) is False               # 없는 pid
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert ops.server_alive({"pid": p.pid}) is (not os.path.exists(f"/proc/{p.pid}/cmdline"))   # 살아 있지만 stockapp serve 가 아님
+    finally:
+        p.kill()
+        p.wait()
+
+
 def test_cli_init_quality_settings(tmp_path, capsys):
     assert app_main(["init", "--data-dir", str(tmp_path)]) == 0
     assert app_main(["quality", "--data-dir", str(tmp_path)]) == 0

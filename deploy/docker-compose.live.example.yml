@@ -3,7 +3,7 @@
 #
 #   story-stock            화면+API(+n8n 이 부르는 내부 배치 API)       stockapp serve
 #   story-stock-collector  장중 상시 수집 워커(키움 WebSocket·REST)     stockapp collect
-#   story-stock-toss       토스 1분봉 워커(키움 밖 종목 채우기·과거 백필)  stockapp toss-collect  (docs/live/toss.md)
+#   story-stock-toss       토스 분봉 워커(전 종목, 분석 전용 toss.db)       stockapp toss-collect  (docs/live/toss.md)
 # 두 컨테이너가 같은 자료 볼륨(/data/stockapp)의 SQLite Hot DB 를 공유한다(WAL, 쓰기는 수집기·배치, 읽기는 화면).
 # NAS(192.168.0.250:3306)는 WireGuard 로만 닿으므로 archive-nas 를 실행하는 컨테이너(story-stock)가 VPN 경로를 볼 수 있어야 한다.
 services:

@@ -29,7 +29,7 @@ from stockp0.realtime import ConnectionLost, RealtimeSession
 
 from ..db import Database
 from ..timeutil import KST, MINUTES, day_open_ts, minute_index
-from .source import LiveSource
+from .source import LiveSource, classify_kind
 from .store import HotStore
 
 log = logging.getLogger("stockapp.collect")
@@ -295,17 +295,41 @@ class Collector:
     def _cur_m(self, date: str) -> int:
         return int((self.now() - day_open_ts(date)) // 60)
 
+    def _excluded_kinds(self) -> set[str]:
+        return {k.strip() for k in (self.s.live_universe_exclude_kinds or "").split(",") if k.strip()}
+
+    def _ranked(self, n: int) -> list[str]:
+        """거래대금 순위 상위 n종목(실시간 구독 제외 종류는 빼고 다음 순위로 채움). 종류는 종목 마스터, 없으면 이름으로 추정."""
+        ex = self._excluded_kinds()
+        rows = self.src.ranking(min(300, n + 150) if ex else n)  # 제외분만큼 더 받아 빈자리를 다음 순위로(순위 조회는 최대 300)
+        if not ex:
+            return [r["symbol"] for r in rows][:n]
+        kinds = {r[0]: r[1] for r in self.db.rows("SELECT symbol, kind FROM symbols")}
+        out = []
+        for r in rows:
+            sym = r["symbol"]
+            k = kinds.get(sym)
+            if k in ex or ((k is None or k == "unclassified") and classify_kind(sym, r.get("name") or "") in ex):
+                continue
+            out.append(sym)
+        return out[:n]
+
     def _initial_universe(self, date: str) -> list[str]:
         top = max(1, min(self.s.live_universe_top_n, WS_SYMBOL_LIMIT - 10))
         syms: list[str] = []
         try:
-            syms = [r["symbol"] for r in self.src.ranking(top)]
+            syms = self._ranked(top)
         except ProviderError as e:
             self._err(f"거래대금 순위 조회 실패: {e.safe_message}")
         if len(syms) < top:  # 장 시작 전 순위가 비면 직전 거래일 거래대금 상위로 시작
             prev = self.store.last_trading_day_before(date)
             if prev:
-                for (s,) in self.db.rows("SELECT symbol FROM bars_1m WHERE date=? GROUP BY symbol ORDER BY SUM(value) DESC LIMIT ?", (prev, top)):
+                ex = sorted(self._excluded_kinds())
+                q = ",".join("?" for _ in ex)
+                sql = ("SELECT b.symbol FROM bars_1m b LEFT JOIN symbols s ON s.symbol=b.symbol WHERE b.date=? "
+                       + (f"AND COALESCE(s.kind, '') NOT IN ({q}) " if ex else "")
+                       + "GROUP BY b.symbol ORDER BY SUM(b.value) DESC LIMIT ?")
+                for (s,) in self.db.rows(sql, (prev, *ex, top)):
                     if s not in syms:
                         syms.append(s)
         watched = [r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1")]
@@ -330,7 +354,7 @@ class Collector:
 
     def _grow_universe(self, session: RealtimeSession, date: str) -> None:
         try:
-            ranked = [r["symbol"] for r in self.src.ranking(self.s.live_universe_top_n)]
+            ranked = self._ranked(self.s.live_universe_top_n)
         except ProviderError as e:
             self._err(f"순위 갱신 실패: {e.safe_message}")
             return

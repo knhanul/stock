@@ -31,7 +31,7 @@ import sys
 import time
 
 from . import __version__, compare, ops
-from .db import open_db
+from .db import Database, open_db
 from .repo import Repo
 from .settings import load
 
@@ -69,7 +69,7 @@ def cmd_serve(a) -> int:
     if stale["cleared"]:
         print(f"[알림] {stale['note']}: {stale['previous']}")
     cur = ops.read_pid(s.data_dir)
-    if cur and ops.pid_alive(cur.get("pid")):
+    if cur and ops.server_alive(cur):
         print(f"[중단] 이미 실행 중(pid {cur['pid']}, 포트 {cur.get('port')}). 'stockapp stop' 후 다시 시작")
         return 2
     app = create_app(s)
@@ -271,9 +271,16 @@ def _toss_db(a):
     if not s.is_live:
         print("[중단] 토스 수집은 STOCKAPP_MODE=live 에서만 실행")
         return None, None
-    db = open_db(s)
-    _repo(s, db).init_live()
-    return s, db
+    if s.db_backend != "sqlite":
+        print("[중단] 토스 수집은 SQLite 화면 DB 에서만 지원(종목 목록을 읽기 전용으로 엶)")
+        return None, None
+    import os as _os
+
+    path = _os.path.join(s.data_dir, "stockapp.db")
+    if not _os.path.exists(path):
+        print(f"[중단] 화면 DB 없음: {path} (story-stock 을 먼저 시작)")
+        return None, None
+    return s, Database.sqlite_reader(path, timeout_s=30.0)  # 화면 DB 는 읽기만(종목 목록). 쓰기는 toss.db 에만
 
 
 def cmd_toss_collect(a) -> int:
@@ -288,8 +295,8 @@ def cmd_toss_collect(a) -> int:
     feed = _toss(s, db, stop=install_signal_stop())
     if feed is None:
         return 2
-    print(f"토스 수집 시작: 장중 {s.toss_fill_interval_s}초마다 키움 밖 종목 채우기, 남는 시간 과거 {s.toss_backfill_days}거래일 백필, "
-          f"동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
+    print(f"토스 수집 시작({feed.store.path}): 장중 {s.toss_fill_interval_s}초마다 전 종목 채우기, 남는 시간 과거 {s.toss_backfill_days}거래일 백필, "
+          f"1분봉 {s.toss_keep_1m_days}거래일 보관 후 5분봉, 동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
     _p(feed.run(once=a.once))
     return 0
 
@@ -327,17 +334,58 @@ def cmd_toss_fill(a) -> int:
     return 0 if r.get("errors", 0) == 0 else 1
 
 
-def cmd_toss_status(a) -> int:
+def _toss_store(a):
+    from .live.tossfeed import toss_db_path
+    from .live.tossstore import TossStore
+
     s = _settings(a)
-    db = open_db(s)
-    db.migrate()
+    return s, TossStore(toss_db_path(s))
+
+
+def cmd_toss_status(a) -> int:
     from .live.tossfeed import STATUS_KEY
 
-    v = db.scalar("SELECT v FROM meta WHERE k=?", (STATUS_KEY,))
-    st = db.one("SELECT COUNT(*) AS n, SUM(CASE WHEN cursor IS NULL AND exhausted=1 THEN 1 ELSE 0 END) AS exhausted, "
-                "MIN(reached_date) AS oldest, SUM(pages) AS pages, SUM(CASE WHEN last_error IS NOT NULL THEN 1 ELSE 0 END) AS with_error FROM toss_state")
-    by_day = db.query("SELECT date, COUNT(DISTINCT symbol) AS symbols, COUNT(*) AS bars FROM bars_1m WHERE src='toss_rest' GROUP BY date ORDER BY date DESC LIMIT 40")
-    _p({"status": json.loads(v) if v else None, "state": st, "toss_bars_by_day": by_day})
+    s, st = _toss_store(a)
+    v = st.get_meta(STATUS_KEY)
+    state = st.query("SELECT COUNT(*) AS n, SUM(CASE WHEN cursor IS NULL AND exhausted=1 THEN 1 ELSE 0 END) AS exhausted, "
+                     "MIN(reached_date) AS oldest, SUM(pages) AS pages, SUM(CASE WHEN last_error IS NOT NULL THEN 1 ELSE 0 END) AS with_error "
+                     "FROM toss_state")[0]
+    _p({"status": json.loads(v) if v else None, "backfill_state": state, "store": st.summary()})
+    return 0
+
+
+def cmd_toss_bars(a) -> int:
+    """분석용: 토스 분봉 읽기(봉 끝 시각 기준). 화면 경로와 무관."""
+    s, st = _toss_store(a)
+    rows = st.bars(a.symbol, a.date_from, a.date_to, interval=a.interval, session=None if a.session == "all" else a.session)
+    if a.csv:
+        import csv
+        import sys
+
+        w = csv.writer(sys.stdout)
+        keys = list(rows[0].keys()) if rows else ["date", "t", "hhmm", "o", "h", "l", "c", "volume", "value", "session"]
+        w.writerow(keys)
+        for r in rows:
+            w.writerow([r.get(k) for k in keys])
+    else:
+        _p({"symbol": a.symbol, "interval": a.interval, "count": len(rows), "bars": rows})
+    return 0
+
+
+def cmd_toss_compact(a) -> int:
+    """오래된 토스 1분봉을 5분봉으로 묶는다(상시 워커가 매일 장 마감 뒤 자동 실행. 수동 실행용)."""
+    from .live.tossfeed import TossFeed
+
+    s, st = _toss_store(a)
+    if a.keep_days is not None:
+        s.toss_keep_1m_days = a.keep_days
+
+    class _NoClient:
+        gate = None
+        stats: dict = {}
+
+    feed = TossFeed(s, None, _NoClient(), store=st)  # type: ignore[arg-type]
+    _p(feed.compact())
     return 0
 
 
@@ -420,17 +468,26 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)
-    sp = add("toss-collect", cmd_toss_collect, "토스 1분봉 상시 워커(live): 장중 키움 밖 종목 채우기 + 과거 백필")
+    sp = add("toss-collect", cmd_toss_collect, "토스 분봉 상시 워커(live, toss.db 전용): 장중 전 종목 채우기 + 과거 백필 + 매일 5분봉 묶기")
     sp.add_argument("--once", action="store_true", help="백필이 끝나거나(장외) 오늘 마무리 채우기까지 하고 종료")
     sp = add("toss-backfill", cmd_toss_backfill, "토스 1분봉 과거 백필 1회 실행(live, 체크포인트 이어받기)")
     sp.add_argument("--days", type=int, help="최근 거래일 수(기본 toss_backfill_days)")
     sp.add_argument("--symbols", help="특정 종목코드 쉼표 구분(기본 전 종목)")
     sp.add_argument("--max-pages", type=int, help="종목당 페이지 상한(기본 toss_backfill_max_pages)")
     sp.add_argument("--minutes", type=float, help="이 시간(분)만 돌고 멈춤(다음에 이어받음)")
-    sp = add("toss-fill", cmd_toss_fill, "토스로 오늘(또는 --date) 키움 밖 종목 분봉 채우기 1회(live)")
+    sp = add("toss-fill", cmd_toss_fill, "토스로 오늘(또는 --date) 전 종목 분봉 채우기 1회(live, toss.db)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", help="특정 종목만(시험용)")
-    add("toss-status", cmd_toss_status, "토스 수집 상태·백필 진행·날짜별 토스 분봉 수")
+    add("toss-status", cmd_toss_status, "토스 수집 상태·백필 진행·toss.db 날짜별 분봉 수")
+    sp = add("toss-bars", cmd_toss_bars, "분석용: toss.db 분봉 읽기(봉 끝 시각 기준, 화면과 무관)")
+    sp.add_argument("symbol")
+    sp.add_argument("date_from")
+    sp.add_argument("date_to", nargs="?")
+    sp.add_argument("--interval", choices=["1m", "5m"], default="1m")
+    sp.add_argument("--session", choices=["krx", "nxt", "all"], default="krx")
+    sp.add_argument("--csv", action="store_true")
+    sp = add("toss-compact", cmd_toss_compact, "오래된 토스 1분봉을 5분봉으로 묶기(워커가 매일 자동 실행)")
+    sp.add_argument("--keep-days", type=int, help="1분봉으로 남길 최근 거래일 수(기본 toss_keep_1m_days)")
     sp = add("check-toss-label", cmd_check_toss_label, "토스 분봉 시각 표기(봉 끝/시작) 확인: 키움 WebSocket 봉과 대조(live, 장중)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)

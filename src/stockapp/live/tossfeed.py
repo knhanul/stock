@@ -1,18 +1,20 @@
-"""토스 1분봉으로 전 종목 분봉을 채운다(`stockapp toss-collect` 상시 워커, `stockapp toss-backfill` 1회 실행).
+"""토스 1분봉으로 전 종목 분봉을 모은다(`stockapp toss-collect` 상시 워커, `stockapp toss-backfill` 1회 실행). 분석 전용.
 
-역할 분담
-  - 키움 WebSocket(최대 200종목, story-stock-collector)이 주력이다. 토스는 그 밖의 종목을 채운다.
-  - 토스 봉은 언제나 '빈 분만' 채운다(overwrite=False). 키움 쓰기는 덮어쓰기라 같은 분이 겹치면 키움 값이 남는다.
-  - 장중: toss_fill_interval_s(기본 10분)마다 키움이 그날 받지 않은 종목의 최근 봉을 받는다. 15:45·20:10 에 마무리 1회씩.
-  - 그 밖의 시간(그리고 장중 채우기 사이의 남는 시간): 최근 toss_backfill_days 거래일 과거 백필. 종목별 커서(toss_state)로 이어받는다.
+저장 위치
+  - 화면용 Hot DB(stockapp.db)에는 아무것도 쓰지 않는다. 별도 파일 toss.db(TossStore)에만 쓴다.
+    웹 화면 경로는 toss.db 를 읽지 않으므로 화면 성능·키움 수집기와 무관하다. 종목 목록만 Hot DB 에서 읽는다.
+  - 최근 toss_keep_1m_days 거래일은 1분봉, 그보다 오래된 날은 매일 장 마감 뒤 5분봉으로 묶는다(tossstore 참고).
+
+일정
+  - 장중: toss_fill_interval_s(기본 10분)마다 전 종목 최근 봉을 받는다(키움 구독 종목 포함 — 분석 자료를 한 공급원으로 맞춤).
+    15:45·20:10(NXT 애프터마켓 끝) 에 마무리 1회씩.
+  - 그 밖의 시간: 최근 toss_backfill_days 거래일 과거 백필. 종목별 커서(toss_state)로 이어받는다.
     데이터 디스크 사용률이 toss_disk_max_pct 이상이면 백필만 멈춘다.
 
 봉 해석
-  - 토스 timestamp 는 봉 끝 시각으로 해석한다(toss_bar_label=end, 2026-12-18 08:26 조회에서 최신 봉이 08:27 → 시작 시각일 수 없음).
-  - 정규장 09:00~15:30 시작 봉은 m=0..389. 15:30 시작 봉(장 마감 단일가)은 m=389 에 합친다(키움과 같은 규칙).
-  - 그 밖(NXT 08:00~08:50, 15:40~20:00)은 bars_1m_ext 에만 보관한다(toss_store_ext). 화면·분석은 KRX 정규장 기준 그대로.
-  - 토스 봉은 KRX·NXT 통합 시세로 보인다(거래량에 NXT 포함 가능). src='toss_rest' 로 구분한다.
-  - 진행 중인 분(아직 끝나지 않은 봉)은 저장하지 않는다.
+  - 토스 timestamp 는 봉 끝 시각(toss_bar_label=end, 키움 봉과 OHLC 대조로 확인). 저장도 끝 시각 기준(t=그날 0시부터 분).
+  - 정규장 밖(NXT 08:00~08:50, 15:40~20:00) 봉은 session='nxt' 로 함께 보관한다(toss_store_ext=false 면 버림).
+  - 진행 중인 분(아직 끝나지 않은 봉)과 거래 없는 봉은 저장하지 않는다.
 """
 
 from __future__ import annotations
@@ -31,50 +33,41 @@ from stockp0.market_calendar import load_holidays
 
 from ..db import Database
 from ..timeutil import KST, MINUTES, day_open_ts
-from .source import merge_bars
-from .store import HotStore
 from .toss import Candle, TossClient, TossError
+from .tossstore import TossStore, session_1m
 
 log = logging.getLogger("stockapp.toss")
-SRC = "toss_rest"
 STATUS_KEY = "toss_status"
-EXT_COLS = ["symbol", "date", "hhmm", "ts", "o", "h", "l", "c", "volume", "src"]
 
 
 # ====================================================================== 봉 해석
 @dataclass
 class Split:
-    reg: dict[str, list[tuple]] = field(default_factory=dict)   # date → [(m, key, o, h, l, c, v)] (merge_bars 입력)
-    ext: dict[str, list[tuple]] = field(default_factory=dict)   # date → [(hhmm, ts_start, o, h, l, c, v)]
-    last_close: dict[str, int] = field(default_factory=dict)    # date → 이 페이지에서 가장 늦은 정규장 봉 종가
+    rows: dict[str, list[tuple]] = field(default_factory=dict)  # date → [(t_end, o, h, l, c, volume, value_est, session)]
     oldest_start: int | None = None
     newest_start: int | None = None
     n: int = 0
 
 
-def split_candles(candles: list[Candle], *, label: str = "end", now: float | None = None, grace_s: int = 2) -> Split:
+def split_candles(candles: list[Candle], *, label: str = "end", now: float | None = None, grace_s: int = 2,
+                  keep_ext: bool = True) -> Split:
     out = Split()
-    latest_reg: dict[str, tuple[int, int]] = {}
     for c in candles:
         start = c.ts - 60 if label == "end" else c.ts
         if now is not None and start + 60 > now - grace_s:
             continue  # 진행 중인 봉
         if c.volume is None or c.volume <= 0 or min(c.o, c.h, c.l, c.c) <= 0:
             continue
+        end = datetime.fromtimestamp(start + 60, tz=KST)
+        d = datetime.fromtimestamp(start, tz=KST).date().isoformat()
+        t = end.hour * 60 + end.minute if end.date().isoformat() == d else 24 * 60
+        se = session_1m(t)
         out.n += 1
         out.oldest_start = start if out.oldest_start is None else min(out.oldest_start, start)
         out.newest_start = start if out.newest_start is None else max(out.newest_start, start)
-        dt = datetime.fromtimestamp(start, tz=KST)
-        d = dt.date().isoformat()
-        mm = (dt.hour - 9) * 60 + dt.minute
-        if 0 <= mm < MINUTES or mm == MINUTES:  # 15:30 시작(마감 단일가) → 389
-            m = min(mm, MINUTES - 1)
-            out.reg.setdefault(d, []).append((m, start, c.o, c.h, c.l, c.c, c.volume))
-            if d not in latest_reg or start > latest_reg[d][0]:
-                latest_reg[d] = (start, c.c)
-        else:
-            out.ext.setdefault(d, []).append((f"{dt.hour:02d}{dt.minute:02d}", start, c.o, c.h, c.l, c.c, c.volume))
-    out.last_close = {d: v[1] for d, v in latest_reg.items()}
+        if se == "nxt" and not keep_ext:
+            continue
+        out.rows.setdefault(d, []).append((t, c.o, c.h, c.l, c.c, c.volume, c.c * c.volume, se))
     return out
 
 
@@ -90,7 +83,6 @@ class Chain:
     cursor: str | None = None
     pages: int = 0
     avail: int = 0
-    seen_close: set[str] = field(default_factory=set)  # 종가(=다음 거래일 전일종가)를 이미 기록한 날짜
     reached_date: str | None = None
     exhausted: bool = False
     written: int = 0
@@ -98,25 +90,24 @@ class Chain:
 
 
 class TossFeed:
-    def __init__(self, settings, db: Database, client: TossClient, *, holidays: set[str] | None = None,
+    def __init__(self, settings, db: Database, client: TossClient, *, store: TossStore | None = None, holidays: set[str] | None = None,
                  wall: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  stop: Callable[[], bool] | None = None, disk_pct: Callable[[], float] | None = None) -> None:
         self.s = settings
-        self.db = db
+        self.db = db  # 화면용 Hot DB: 종목 목록 읽기만
         self.client = client
-        self.store = HotStore(db)
+        self.store = store or TossStore(toss_db_path(settings))
         self.holidays = holidays if holidays is not None else (load_holidays(os.environ.get("STOCKAPP_HOLIDAYS_FILE")) or load_holidays())
         self.wall, self._sleep = wall, sleep
         self._stop = stop or (lambda: False)
         self._disk_pct = disk_pct or self._disk_usage_pct
-        self.stats: dict[str, Any] = {"fill_runs": 0, "fill_bars": 0, "backfill_pages": 0, "backfill_bars": 0, "ext_bars": 0,
-                                      "prev_close": 0, "errors": 0, "repair_runs": 0}
+        self.stats: dict[str, Any] = {"fill_runs": 0, "fill_bars": 0, "backfill_pages": 0, "backfill_bars": 0, "errors": 0,
+                                      "repair_runs": 0, "compacted_days": 0}
         self.errors: list[str] = []
         self._repaired: dict[str, set[str]] = {}
-        self._prepared_target: tuple[str, ...] | None = None
-        self._last_prune: str | None = None
         self.last_fill: dict[str, Any] | None = None
         self.last_backfill: dict[str, Any] | None = None
+        self.last_compact: dict[str, Any] | None = None
 
     # ---------------------------------------------------------------- 공통
     def _disk_usage_pct(self) -> float:
@@ -155,52 +146,24 @@ class TossFeed:
             f"SELECT symbol FROM symbols WHERE delisted_date IS NULL AND market IN ('KOSPI','KOSDAQ') AND kind IN ({q}) ORDER BY symbol",
             kinds)]
 
-    def kiwoom_symbols(self, d: str) -> set[str]:
-        """그날 실시간 수집기(키움 WebSocket·REST, 한투 보조)가 쓴 종목. 토스가 아닌 공급원 봉이 하나라도 있으면 수집기 담당."""
-        return {r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM bars_1m WHERE date=? AND src IS NOT NULL AND src <> ?", (d, SRC))}
-
     def set_status(self, state: str, **extra: Any) -> None:
         st = {"state": state, "pid": os.getpid(), "updated_at": int(self.wall()), "stats": self.stats, "gate": self.client.gate.stats(),
               "client": self.client.stats, "recent_errors": self.errors[-5:], "last_fill": self.last_fill,
-              "last_backfill": self.last_backfill, **extra}
-        self.db.upsert("meta", ["k", "v"], ["k"], [(STATUS_KEY, json.dumps(st, ensure_ascii=False, default=str))])
+              "last_backfill": self.last_backfill, "last_compact": self.last_compact, **extra}
+        self.store.set_meta(STATUS_KEY, json.dumps(st, ensure_ascii=False, default=str))
 
     # ---------------------------------------------------------------- 저장
     def _apply(self, ch: Chain, sp: Split) -> int:
-        n = 0
-        today = datetime.fromtimestamp(self.wall(), tz=KST).date().isoformat()
-        with self.db.tx():
-            for d, rows in sp.reg.items():
-                if d in ch.allowed and self.is_trading_day(d):
-                    n += self.store.write_bars(ch.symbol, d, merge_bars(rows), src=SRC, avail=ch.avail, overwrite=False)
-                    self.store.clamp_listed_date([ch.symbol], d)
-            if self.s.toss_store_ext:
-                ext = [(ch.symbol, d, hhmm, ts, o, h, l, c, v, SRC) for d, rows in sp.ext.items()
-                       if (d in ch.allowed or d == today) for (hhmm, ts, o, h, l, c, v) in rows]
-                if ext:
-                    self.db.upsert("bars_1m_ext", EXT_COLS, ["symbol", "date", "hhmm"], ext)
-                    self.stats["ext_bars"] += len(ext)
-            # 과거 방향으로 읽으므로 어떤 날짜의 정규장 봉을 처음 보는 페이지에 그날 마지막 봉이 있다 → 다음 거래일의 전일종가
-            if ch.kind != "fill":
-                for d, close in sp.last_close.items():
-                    if d in ch.seen_close or d >= today:
-                        continue
-                    ch.seen_close.add(d)
-                    nd = self.next_trading_day(d)
-                    if nd in ch.allowed or nd == today:
-                        self.db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], [(ch.symbol, nd, int(close))], update=[])
-                        self.stats["prev_close"] += 1
+        rows = [(d, ch.symbol, *r[:7], r[7], ch.avail) for d, rs in sp.rows.items() if d in ch.allowed for r in rs]
+        n = self.store.write_1m(rows)
         ch.written += n
         return n
 
     def _save_state(self, ch: Chain, target_from: str) -> None:
         now = int(self.wall())
-        self.db.upsert("toss_state", ["symbol", "cursor", "reached_date", "last_seen_date", "target_from", "exhausted", "pages",
-                                      "errors", "cool_until", "last_error", "updated_at"], ["symbol"],
-                       [(ch.symbol, ch.cursor, ch.reached_date, ch.reached_date, target_from, int(ch.exhausted), 0,
-                         1 if ch.error else 0, now + 1800 if ch.error else 0, ch.error, now)],
-                       update=["cursor", "reached_date", "last_seen_date", "target_from", "exhausted", "errors", "cool_until", "last_error",
-                               "updated_at"])
+        self.store.save_state({"symbol": ch.symbol, "cursor": ch.cursor, "reached_date": ch.reached_date, "target_from": target_from,
+                               "exhausted": int(ch.exhausted), "errors": 1 if ch.error else 0, "cool_until": now + 1800 if ch.error else 0,
+                               "last_error": ch.error, "updated_at": now})
 
     # ---------------------------------------------------------------- 사슬 실행(조회는 스레드, 저장은 여기서)
     def _run(self, chains: list[Chain], *, deadline: float | None = None, on_page: Callable[[Chain], None] | None = None) -> dict[str, int]:
@@ -239,7 +202,7 @@ class TossFeed:
                         candles, nxt = None, None
                     more = False
                     if candles is not None:
-                        sp = split_candles(candles, label=self.s.toss_bar_label, now=self.wall())
+                        sp = split_candles(candles, label=self.s.toss_bar_label, now=self.wall(), keep_ext=self.s.toss_store_ext)
                         try:
                             res["bars"] += self._apply(ch, sp)
                         except Exception as e:  # noqa: BLE001
@@ -272,23 +235,19 @@ class TossFeed:
     def fill(self, date: str) -> dict[str, Any]:
         t0 = time.monotonic()
         now = self.wall()
-        if not self.db.scalar("SELECT COUNT(*) FROM trading_days WHERE date=?", (date,)):
-            self.store.ensure_trading_day(date, self.store.last_trading_day_before(date), "toss-collect 가 등록(sync-master 전)")
-        kw = self.kiwoom_symbols(date)
-        syms = [s for s in self.universe() if s not in kw]
-        have = {s: m for s, m in self.db.rows("SELECT symbol, MAX(m) FROM bars_1m WHERE date=? GROUP BY symbol", (date,))}
-        base = day_open_ts(date)
-        pre = base - 3600 if self.s.toss_store_ext else base  # NXT 프리마켓 08:00 부터
+        syms = self.universe()
+        have = {s: t for s, t in self.store.rows("SELECT symbol, MAX(t) FROM toss_bars_1m WHERE date=? GROUP BY symbol", (date,))}
+        midnight = day_open_ts(date) - 9 * 3600
+        first = day_open_ts(date) - (3600 if self.s.toss_store_ext else 0)  # NXT 프리마켓 08:00 부터
         chains = []
         for s in syms:
-            last_m = have.get(s)
-            stop = pre if last_m is None else base + 60 * (int(last_m) + 1)
+            last_t = have.get(s)
+            stop = first if last_t is None else midnight + 60 * (int(last_t) - 1)  # 마지막으로 받은 봉의 시작까지
             chains.append(Chain(s, "fill", {date}, stop, self.s.toss_fill_max_pages, avail=int(now)))
         r = self._run(chains)
         self.stats["fill_runs"] += 1
         self.stats["fill_bars"] += r["bars"]
-        self.last_fill = {"date": date, "at": int(now), "symbols": len(syms), "kiwoom_skipped": len(kw), **r,
-                          "seconds": round(time.monotonic() - t0, 1)}
+        self.last_fill = {"date": date, "at": int(now), "symbols": len(syms), **r, "seconds": round(time.monotonic() - t0, 1)}
         return self.last_fill
 
     # ---------------------------------------------------------------- 과거 백필
@@ -307,18 +266,6 @@ class TossFeed:
             d = self.prev_trading_day(d)
         return sorted(out)
 
-    def _prepare(self, days: list[str]) -> None:
-        if self._prepared_target == tuple(days) or not days:
-            return
-        with self.db.tx():
-            prev = self.prev_trading_day(days[0])
-            for d in days:
-                if not self.db.scalar("SELECT COUNT(*) FROM trading_days WHERE date=?", (d,)):
-                    self.store.ensure_trading_day(d, prev, "toss-backfill")
-                prev = d
-            self.store.extend_theme_membership_back(days[0])
-        self._prepared_target = tuple(days)
-
     def backfill(self, *, deadline: float | None = None, symbols: list[str] | None = None, days: list[str] | None = None,
                  max_pages: int | None = None) -> dict[str, Any]:
         t0 = time.monotonic()
@@ -329,12 +276,11 @@ class TossFeed:
         if disk >= self.s.toss_disk_max_pct:
             self.last_backfill = {"paused": "disk", "disk_pct": disk, "limit": self.s.toss_disk_max_pct, "at": int(self.wall())}
             return {"ok": False, **self.last_backfill}
-        self._prepare(days)
         target_from = days[0]
         anchor = self.prev_trading_day(target_from)
-        stop_ts = day_open_ts(anchor) + (MINUTES - 1) * 60  # 직전 거래일 마지막 정규장 봉(전일종가)까지
+        stop_ts = day_open_ts(anchor) + (MINUTES - 1) * 60  # 직전 거래일 마지막 정규장 봉까지(그날 봉은 저장하지 않음, 완료 판정용)
         allowed = set(days)
-        states = {r["symbol"]: r for r in self.db.query("SELECT * FROM toss_state")}
+        states = {r["symbol"]: r for r in self.store.query("SELECT * FROM toss_state")}
         now = int(self.wall())
         syms = symbols if symbols is not None else self.universe()
         chains: list[Chain] = []
@@ -350,17 +296,15 @@ class TossFeed:
                     continue
             pending += 1
             ch = Chain(s, "backfill", allowed, stop_ts, max_pages or self.s.toss_backfill_max_pages, avail=0)
-            if st and st["cursor"]:  # 체크포인트에서 이어받기(직전 실패 페이지는 같은 커서로 다시 시도)
+            if st and st["cursor"] and st["target_from"] == target_from:  # 체크포인트에서 이어받기(직전 실패 페이지는 같은 커서로 다시 시도)
                 ch.cursor = st["cursor"]
                 ch.reached_date = st["reached_date"]
-                if st["last_seen_date"]:
-                    ch.seen_close.add(st["last_seen_date"])  # 이어받는 첫 페이지에 그날 마지막 봉은 없다(이미 지나감)
             chains.append(ch)
 
         def on_page(ch: Chain) -> None:
             self._save_state(ch, target_from)
             if not ch.error:
-                self.db.execute("UPDATE toss_state SET pages = pages + 1 WHERE symbol=?", (ch.symbol,))
+                self.store.execute("UPDATE toss_state SET pages = pages + 1 WHERE symbol=?", (ch.symbol,))
 
         r = self._run(chains, deadline=deadline, on_page=on_page)
         self.stats["backfill_pages"] += r["pages"]
@@ -372,7 +316,7 @@ class TossFeed:
 
     def _backfill_left(self, target_from: str) -> int:
         uni = set(self.universe())
-        done = {r[0] for r in self.db.rows(
+        done = {r[0] for r in self.store.rows(
             "SELECT symbol FROM toss_state WHERE (reached_date IS NOT NULL AND reached_date < ?) OR (exhausted=1 AND cursor IS NULL)",
             (target_from,))}
         return len(uni - done)
@@ -387,7 +331,7 @@ class TossFeed:
         stop_ts = day_open_ts(self.prev_trading_day(oldest)) + (MINUTES - 1) * 60
         need: set[str] = set()
         for d in days:
-            have = {r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM bars_1m WHERE date=?", (d,))}
+            have = {r[0] for r in self.store.rows("SELECT DISTINCT symbol FROM toss_bars_1m WHERE date=?", (d,))}
             tried = self._repaired.setdefault(d, set())
             miss = [s for s in uni if s not in have and s not in tried]
             tried.update(miss)
@@ -400,12 +344,19 @@ class TossFeed:
         self.stats["repair_runs"] += 1
         return r
 
-    def prune_ext(self) -> int:
-        """bars_1m_ext 를 hot_retention_days 거래일만 남긴다(하루 한 번)."""
-        days = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date DESC LIMIT ?", (self.s.hot_retention_days,))]
-        if len(days) < self.s.hot_retention_days:
-            return 0
-        return self.db.execute("DELETE FROM bars_1m_ext WHERE date < ?", (days[-1],))
+    def compact(self) -> dict[str, Any]:
+        """최근 toss_keep_1m_days 거래일보다 오래된 1분봉을 5분봉으로 묶고 1분봉은 지운다."""
+        t0 = time.monotonic()
+        keep = max(1, int(self.s.toss_keep_1m_days))
+        nk = datetime.fromtimestamp(self.wall(), tz=KST)
+        today = nk.date().isoformat()
+        d = today if self.is_trading_day(today) else self.prev_trading_day(today)
+        for _ in range(keep - 1):
+            d = self.prev_trading_day(d)
+        done = self.store.compact(d)
+        self.stats["compacted_days"] += len(done)
+        self.last_compact = {"at": int(self.wall()), "keep_from": d, "days": done, "seconds": round(time.monotonic() - t0, 1)}
+        return self.last_compact
 
     # ---------------------------------------------------------------- 상시 실행
     def run(self, *, once: bool = False) -> dict[str, Any]:
@@ -416,14 +367,15 @@ class TossFeed:
             now = self.wall()
             nk = datetime.fromtimestamp(now, tz=KST)
             today = nk.date().isoformat()
-            if self._last_prune != today:
+            if self.store.get_meta("compacted_on") != today and (not self.is_trading_day(today)
+                                                                 or now >= day_open_ts(today) + MINUTES * 60 + 15 * 60):
                 try:
-                    n = self.prune_ext()
-                    if n:
-                        log.info("bars_1m_ext 정리 %d행", n)
+                    res = self.compact()  # 하루 한 번 장 마감 뒤
+                    if res["days"]:
+                        log.info("토스 1분봉 → 5분봉 묶기 %s", json.dumps(res, ensure_ascii=False))
+                    self.store.set_meta("compacted_on", today)
                 except Exception as e:  # noqa: BLE001
-                    self._err(f"bars_1m_ext 정리 실패: {type(e).__name__}")
-                self._last_prune = today
+                    self._err(f"토스 5분봉 묶기 실패: {type(e).__name__}: {e}")
             next_due = now + 300
             if self.is_trading_day(today):
                 base = day_open_ts(today)
@@ -477,3 +429,7 @@ class TossFeed:
     def _sleep_until(self, t: float) -> None:
         while not self._stop() and self.wall() < t:
             self._sleep(min(1.0, t - self.wall()))
+
+
+def toss_db_path(settings) -> str:
+    return settings.toss_db_path or os.path.join(settings.data_dir, "toss.db")

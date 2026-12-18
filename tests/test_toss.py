@@ -15,6 +15,7 @@ from stockapp.db import Database
 from stockapp.live.store import HotStore
 from stockapp.live.toss import Candle, TossClient, TossCredentials, TossError, TossRateGate, parse_candle
 from stockapp.live.tossfeed import TossFeed, split_candles
+from stockapp.live.tossstore import TossStore, aggregate_5m
 from stockapp.repo import Repo
 from stockapp.settings import Settings, load
 from stockapp.timeutil import KST, day_open_ts
@@ -94,22 +95,24 @@ def make_feed(s, db, now: list[float], **kw) -> tuple[TossFeed, FakeToss]:
     fake = FakeToss(now, **kw)
     gate = TossRateGate(margin=1.0, now=lambda: 0.0, sleep=lambda x: None)
     client = TossClient(TossCredentials(Secret(CID), Secret(CSEC)), fake, gate=gate, wall=lambda: now[0], sleep=lambda x: None)
-    feed = TossFeed(s, db, client, holidays=set(), wall=lambda: now[0], sleep=lambda x: None, disk_pct=lambda: 10.0)
+    feed = TossFeed(s, db, client, store=TossStore(s.data_dir + "/toss.db"), holidays=set(), wall=lambda: now[0], sleep=lambda x: None,
+                    disk_pct=lambda: 10.0)
     return feed, fake
 
 
 # ---------------------------------------------------------------------------- 봉 해석
-def test_split_end_label_maps_regular_closing_and_ext():
+def test_split_end_label_keeps_end_time_and_session():
     d = "2026-12-17"
     b = day_open_ts(d)
     cs = [Candle(b + 60, 1, 2, 1, 2, 5), Candle(b + 391 * 60, 3, 3, 3, 3, 7), Candle(b - 1800, 4, 4, 4, 4, 1),
           Candle(b + 401 * 60 + 60, 5, 5, 5, 5, 1), Candle(b + 120, 1, 1, 1, 1, 0)]
     sp = split_candles(cs, label="end")
-    assert [r[0] for r in sp.reg[d]] == [0, 389]          # 09:00 시작 → 0, 15:30 시작(마감 단일가) → 389
-    assert sorted(r[0] for r in sp.ext[d]) == ["0829", "1541"]
-    assert sp.last_close[d] == 3                           # 정규장 마지막 봉 종가
+    rows = sorted(sp.rows[d])
+    assert [(r[0], r[7]) for r in rows] == [(510, "nxt"), (541, "krx"), (931, "krx"), (942, "nxt")]   # 08:30, 09:01, 15:31(마감 단일가), 15:42
+    assert rows[1][6] == 2 * 5                                    # 거래대금 추정 = 종가×거래량
+    assert [r[0] for r in split_candles(cs, label="end", keep_ext=False).rows[d]] == [541, 931]
     sp2 = split_candles(cs, label="start")
-    assert [r[0] for r in sp2.reg[d]] == [1]               # start 해석이면 09:01 표기 → m=1, 15:31 → 범위 밖(ext)
+    assert sorted(r[0] for r in sp2.rows[d])[1] == 542            # start 해석이면 09:01 표기 → 09:02 끝
 
 
 def test_split_drops_in_progress_bar():
@@ -117,7 +120,17 @@ def test_split_drops_in_progress_bar():
     b = day_open_ts(d)
     cs = [Candle(b + 600, 1, 1, 1, 1, 1), Candle(b + 660, 1, 1, 1, 1, 1)]   # 09:10 끝, 09:11 끝
     sp = split_candles(cs, label="end", now=b + 630)                         # 09:10:30 → 09:10~09:11 봉은 진행 중
-    assert [r[0] for r in sp.reg[d]] == [9]
+    assert [r[0] for r in sp.rows[d]] == [550]
+
+
+def test_aggregate_5m_boundaries_and_values():
+    rows = [("A", t, 10 + t % 7, 20 + t % 5, 1 + t % 3, 11 + t % 4, 2, 22) for t in (541, 542, 545, 546, 930, 931, 941)]
+    agg = aggregate_5m(rows)
+    assert [(r[1], r[8], r[9]) for r in agg] == [(545, 3, "krx"), (550, 1, "krx"), (930, 1, "krx"), (935, 1, "krx"), (945, 1, "nxt")]
+    a = agg[0]
+    assert a[2] == rows[0][2] and a[5] == rows[2][5]              # 시가=첫 봉, 종가=마지막 봉
+    assert a[3] == max(r[3] for r in rows[:3]) and a[4] == min(r[4] for r in rows[:3])
+    assert a[6] == 6 and a[7] == 66                               # 거래량·거래대금 합
 
 
 def test_parse_candle_decimal_strings():
@@ -182,85 +195,79 @@ def test_client_reissues_token_on_401_and_retries_5xx_and_redacts():
 
 
 # ---------------------------------------------------------------------------- 장중 채우기
-def test_fill_skips_kiwoom_symbols_and_never_overwrites(env):
+def _main_untouched(db) -> None:
+    """화면용 Hot DB 에는 토스가 아무것도 쓰지 않는다."""
+    assert db.scalar("SELECT COUNT(*) FROM bars_1m") == 0
+    assert db.scalar("SELECT COUNT(*) FROM prev_close") == 0
+    assert db.scalar("SELECT COUNT(*) FROM meta WHERE k LIKE 'toss%'") == 0
+    assert not db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'toss%' OR name LIKE 'bars_1m_ext%'")
+
+
+def test_fill_all_symbols_into_toss_store_only(env):
     s, db = env
     d = "2026-12-18"
     now = [kst_ts(d, "10:00") + 30]
-    st = HotStore(db)
-    st.ensure_trading_day(d, "2026-12-17")
-    # 키움이 오늘 받은 종목(005930)은 건너뛰고, 000660 은 이미 있는 09:00 봉을 그대로 둔다
-    st.write_bars("005930", d, [(m, 1, 1, 1, 1, 1, 1) for m in range(60)], src="kiwoom_ws", avail=int(now[0]))
-    st.write_bars("000660", d, [(0, 7, 7, 7, 7, 7, 49)], src="toss_rest", avail=int(now[0]))   # 이전 채우기 봉
     feed, fake = make_feed(s, db, now)
     r = feed.fill(d)
-    assert r["kiwoom_skipped"] == 1 and r["symbols"] == 3 and r["errors"] == 0
-    assert {c["q"]["symbol"] for c in fake.calls if c["path"].endswith("candles")} == {"000660", "035420", "086520"}
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date=? AND symbol='035420' AND src='toss_rest'", (d,)) == 60   # 09:00~09:59
-    assert db.scalar("SELECT MAX(m) FROM bars_1m WHERE date=? AND symbol='035420'", (d,)) == 59                       # 진행 중인 10:00 봉 제외
-    assert db.one("SELECT c, src FROM bars_1m WHERE date=? AND symbol='000660' AND m=0", (d,)) == {"c": 7, "src": "toss_rest"}
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE symbol='005930' AND src='toss_rest'") == 0
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE symbol='069500'") == 0                                         # ETF 제외
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m_ext WHERE date=? AND symbol='035420'", (d,)) == 50                 # NXT 프리마켓
-    assert db.scalar("SELECT MIN(avail - ts) FROM bars_1m WHERE src='toss_rest'") >= 60
+    assert r["symbols"] == 4 and r["errors"] == 0
+    assert {c["q"]["symbol"] for c in fake.calls if c["path"].endswith("candles")} == set(SYMS)   # ETF(069500) 제외
+    st = feed.store
+    q = "SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND symbol='035420' AND session=?"
+    assert st.scalar(q, (d, "krx")) == 60 and st.scalar(q, (d, "nxt")) == 50         # 09:01~10:00 끝, NXT 프리마켓 50
+    assert st.scalar("SELECT MAX(t) FROM toss_bars_1m WHERE date=? AND symbol='035420'", (d,)) == 600   # 진행 중인 10:00~10:01 봉 제외
+    assert st.scalar("SELECT MIN(avail) FROM toss_bars_1m") == int(now[0])
+    _main_untouched(db)
     # 10분 뒤 다시: 새 분만 받는다(1페이지로 충분)
     now[0] += 600
     n_calls = len(fake.calls)
     r2 = feed.fill(d)
-    assert r2["pages"] == 3 and len(fake.calls) - n_calls == 3
-    assert db.scalar("SELECT MAX(m) FROM bars_1m WHERE date=? AND symbol='035420'", (d,)) == 69
-    # 이후 키움이 같은 분을 쓰면 키움 값이 남는다(키움은 덮어쓰기)
-    st.write_bars("035420", d, [(5, 9, 9, 9, 9, 9, 81)], src="kiwoom_rest", avail=int(now[0]), overwrite=True)
-    assert db.scalar("SELECT src FROM bars_1m WHERE date=? AND symbol='035420' AND m=5", (d,)) == "kiwoom_rest"
+    assert r2["pages"] == 4 and len(fake.calls) - n_calls == 4
+    assert st.scalar("SELECT MAX(t) FROM toss_bars_1m WHERE date=? AND symbol='035420'", (d,)) == 610
+    assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND symbol='035420'", (d,)) == 120
 
 
 # ---------------------------------------------------------------------------- 과거 백필
-def test_backfill_checkpoint_resume_prev_close_and_idempotent(env):
+def test_backfill_checkpoint_resume_and_idempotent(env):
     s, db = env
     now = [kst_ts("2026-12-18", "07:30")]
     feed, fake = make_feed(s, db, now)
     assert feed.target_days() == ["2026-12-15", "2026-12-16", "2026-12-17"]
+    st = feed.store
     # 1) 종목당 2페이지만 받고 멈춤 → 커서 저장
     r1 = feed.backfill(max_pages=2)
     assert r1["symbols_left"] == 4 and r1["errors"] == 0
-    st = {r["symbol"]: r for r in db.query("SELECT * FROM toss_state")}
-    assert set(st) == set(SYMS) and all(v["cursor"] for v in st.values()) and all(v["pages"] == 2 for v in st.values())
-    # 2) 이어받기 → 직전 거래일(12-14) 마감 봉까지 보고 멈춤
+    state = {r["symbol"]: r for r in st.query("SELECT * FROM toss_state")}
+    assert set(state) == set(SYMS) and all(v["cursor"] for v in state.values()) and all(v["pages"] == 2 for v in state.values())
+    # 2) 이어받기 → 직전 거래일(12-14) 마감 봉까지 보고 멈춤(그날 봉은 저장 안 함)
     r2 = feed.backfill()
     assert r2["symbols_left"] == 0 and r2["errors"] == 0
     for d in feed.target_days():
-        assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date=? AND src='toss_rest'", (d,)) == 4 * 381
-        assert db.scalar("SELECT COUNT(*) FROM prev_close WHERE date=?", (d,)) == 4
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE date='2026-12-14'") == 0     # 기준일은 전일종가만
-    b14 = day_open_ts("2026-12-14")
-    assert db.scalar("SELECT close FROM prev_close WHERE symbol='005930' AND date='2026-12-15'") == price("005930", b14 + 391 * 60)
+        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='krx'", (d,)) == 4 * 381
+        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='nxt'", (d,)) == 4 * 310
+    assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date='2026-12-14'") == 0
     b16 = day_open_ts("2026-12-16")
-    assert db.scalar("SELECT close FROM prev_close WHERE symbol='000660' AND date='2026-12-17'") == price("000660", b16 + 391 * 60)
-    assert db.scalar("SELECT COUNT(*) FROM trading_days WHERE date IN ('2026-12-15','2026-12-16','2026-12-17')") == 3
-    assert db.scalar("SELECT listed_date FROM symbols WHERE symbol='005930'") == "2026-12-15"      # 상장일 보정
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE m=389 AND date='2026-12-16'") == 4        # 마감 단일가 봉
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m_ext WHERE date='2026-12-16'") == 4 * 310
+    assert st.scalar("SELECT c FROM toss_bars_1m WHERE symbol='000660' AND date='2026-12-16' AND t=931") == price("000660", b16 + 391 * 60)
+    _main_untouched(db)
     # 3) 다시 돌려도 호출 없음(모두 완료)
     n = len(fake.calls)
     r3 = feed.backfill()
     assert r3["chains"] == 0 and len(fake.calls) == n
+    # 분석용 읽기: 1분봉, 즉석 5분봉
+    one = st.bars("005930", "2026-12-16")
+    assert len(one) == 381 and one[0]["hhmm"] == "09:01" and one[-1]["hhmm"] == "15:31"
+    five = st.bars("005930", "2026-12-16", interval="5m")
+    assert five[0]["hhmm"] == "09:05" and five[-1]["hhmm"] == "15:35" and sum(x["volume"] for x in five) == sum(x["volume"] for x in one)
 
 
-def test_backfill_keeps_kiwoom_rows_and_pauses_on_disk(env):
+def test_backfill_pauses_on_disk(env):
     s, db = env
     now = [kst_ts("2026-12-18", "07:30")]
-    st = HotStore(db)
-    st.ensure_trading_day("2026-12-16", "2026-12-15")
-    st.write_bars("005930", "2026-12-16", [(0, 1, 1, 1, 1, 1, 1)], src="kiwoom_rest:backfill", avail=0)
-    db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], [("005930", "2026-12-16", 4242)])
-    feed, _ = make_feed(s, db, now)
+    feed, fake = make_feed(s, db, now)
     feed._disk_pct = lambda: 85.0  # type: ignore[method-assign]
     r = feed.backfill()
-    assert r["ok"] is False and r["paused"] == "disk"
+    assert r["ok"] is False and r["paused"] == "disk" and not fake.calls
     feed._disk_pct = lambda: 10.0  # type: ignore[method-assign]
-    feed.backfill(symbols=["005930"])
-    assert db.one("SELECT c, src FROM bars_1m WHERE symbol='005930' AND date='2026-12-16' AND m=0") == {"c": 1, "src": "kiwoom_rest:backfill"}
-    assert db.scalar("SELECT COUNT(*) FROM bars_1m WHERE symbol='005930' AND date='2026-12-16'") == 381
-    assert db.scalar("SELECT close FROM prev_close WHERE symbol='005930' AND date='2026-12-16'") == 4242   # 기존 전일종가 유지
+    assert feed.backfill(symbols=["005930"])["symbols_left"] == 3
 
 
 def test_backfill_error_cools_down_and_resumes(env):
@@ -269,13 +276,13 @@ def test_backfill_error_cools_down_and_resumes(env):
     feed, fake = make_feed(s, db, now, fail={"086520": 3})   # 3회 시도 모두 실패
     r = feed.backfill()
     assert r["errors"] == 1 and r["symbols_left"] == 1
-    row = db.one("SELECT * FROM toss_state WHERE symbol='086520'")
+    row = feed.store.query("SELECT * FROM toss_state WHERE symbol='086520'")[0]
     assert row["last_error"] and row["cool_until"] > now[0]
     assert feed.backfill()["chains"] == 0                     # 쿨다운 중에는 건너뜀
     now[0] += 3600
     r3 = feed.backfill()
     assert r3["symbols_left"] == 0
-    assert db.one("SELECT last_error FROM toss_state WHERE symbol='086520'")["last_error"] is None
+    assert feed.store.query("SELECT last_error FROM toss_state WHERE symbol='086520'")[0]["last_error"] is None
 
 
 def test_repair_fills_missing_recent_day_once(env):
@@ -284,20 +291,45 @@ def test_repair_fills_missing_recent_day_once(env):
     feed, fake = make_feed(s, db, now)
     r = feed.repair(["2026-12-17"])
     assert r["errors"] == 0
-    assert db.scalar("SELECT COUNT(DISTINCT symbol) FROM bars_1m WHERE date='2026-12-17'") == 4
+    assert feed.store.scalar("SELECT COUNT(DISTINCT symbol) FROM toss_bars_1m WHERE date='2026-12-17'") == 4
     n = len(fake.calls)
     feed.repair(["2026-12-17"])
     assert len(fake.calls) == n
 
 
-def test_run_once_offhours_backfills_then_returns(env):
+# ---------------------------------------------------------------------------- 5분봉 묶기
+def test_compact_moves_old_days_to_5m_and_keeps_recent(env):
+    s, db = env
+    s.toss_keep_1m_days = 2
+    now = [kst_ts("2026-12-18", "07:30")]
+    feed, _ = make_feed(s, db, now)
+    feed.backfill()
+    st = feed.store
+    before = {d: st.scalar("SELECT SUM(volume) FROM toss_bars_1m WHERE date=? AND symbol='005930'", (d,)) for d in st.dates_1m()}
+    r = feed.compact()      # 12-18(금, 오늘) 기준 최근 2거래일 = 12-17·12-18 → 12-15·12-16 묶기
+    assert r["keep_from"] == "2026-12-17" and [x["date"] for x in r["days"]] == ["2026-12-15", "2026-12-16"]
+    assert st.dates_1m() == ["2026-12-17"]
+    for d in ("2026-12-15", "2026-12-16"):
+        assert st.scalar("SELECT SUM(volume) FROM toss_bars_5m WHERE date=? AND symbol='005930'", (d,)) == before[d]
+        assert st.scalar("SELECT SUM(bars) FROM toss_bars_5m WHERE date=? AND symbol='005930'", (d,)) == 691
+        assert st.scalar("SELECT COUNT(*) FROM toss_bars_5m WHERE date=? AND symbol='005930' AND session='krx'", (d,)) == 77   # 09:05~15:20(76) + 15:35
+    five = st.bars("005930", "2026-12-15", "2026-12-17", interval="5m")
+    assert {x["date"] for x in five} == {"2026-12-15", "2026-12-16", "2026-12-17"}       # 묶은 날 + 1분봉 날(즉석 묶기)
+    assert st.bars("005930", "2026-12-15") == []                                          # 1분봉은 지워짐
+    assert feed.compact()["days"] == []                                                   # 다시 돌려도 그대로
+    _main_untouched(db)
+
+
+def test_run_once_offhours_backfills_compacts_then_returns(env):
     s, db = env
     now = [kst_ts("2026-12-19", "10:00")]   # 토요일
     feed, _ = make_feed(s, db, now)
     r = feed.run(once=True)
     assert r.get("symbols_left") == 0
-    st = db.scalar("SELECT v FROM meta WHERE k='toss_status'")
-    assert st and CSEC not in st and "SECRETVALUE" not in st
+    v = feed.store.get_meta("toss_status")
+    assert v and CSEC not in v and "SECRETVALUE" not in v
+    assert feed.store.get_meta("compacted_on") == "2026-12-19"
+    _main_untouched(db)
 
 
 def test_settings_validation():
@@ -306,6 +338,8 @@ def test_settings_validation():
     with pytest.raises(ValueError):
         load(env={}, toss_workers=0)
     assert load(env={"STOCKAPP_TOSS_BACKFILL_DAYS": "10"}).toss_backfill_days == 10
+    with pytest.raises(ValueError):
+        load(env={}, toss_keep_1m_days=0)
 
 
 def test_repo_day_cache_is_bounded(env, monkeypatch):
