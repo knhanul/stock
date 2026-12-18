@@ -77,6 +77,9 @@ class Repo:
         self.data_version = DATA_VERSION
         self._meta_cache: dict[str, Any] = {}
         self._cut_cache: dict[tuple, int] = {}
+        # 자료가 바뀔 때마다 1씩 오르는 세대 번호. 화면 계산 결과 캐시(스냅샷·테마 상태·발굴 이력)의 열쇠에 넣는다.
+        self.generation = 0
+        self._stamp: tuple | None = None
 
     @property
     def is_live(self) -> bool:
@@ -128,15 +131,56 @@ class Repo:
         self.invalidate()
         return {"status": "실시세 DB 준비", "origin": LIVE_ORIGIN, "data_version": self.data_version}
 
+    def _data_stamp(self) -> tuple:
+        """오늘 자료가 바뀌었는지 가늠하는 값(인덱스를 타는 가벼운 집계 몇 개). 같으면 캐시를 그대로 쓴다."""
+        t = self._today()
+        q = self.db.rows
+        return (t,
+                q("SELECT COUNT(*), MAX(avail) FROM bars_1m WHERE date=?", (t,))[0],
+                q("SELECT COUNT(*), MAX(avail) FROM index_1m WHERE date=?", (t,))[0],
+                q("SELECT COUNT(*) FROM prev_close WHERE date=?", (t,))[0],
+                q("SELECT COUNT(*) FROM feed_gaps WHERE date=?", (t,))[0],
+                q("SELECT COUNT(*), MAX(date) FROM trading_days")[0],
+                q("SELECT COUNT(*), MAX(listed_date), COUNT(delisted_date) FROM symbols")[0],
+                q("SELECT COUNT(*), MAX(known_at), COUNT(valid_to) FROM theme_membership")[0],
+                q("SELECT COUNT(*) FROM themes")[0])
+
+    def _drop_derived(self, date: str | None) -> None:
+        """분봉에서 계산한 결과 캐시를 버린다(date=None 이면 전부). 지표 엔진도 다시 만들게 한다(오래된 계산값 재사용 방지)."""
+        eng = self.__dict__.get("_engines")
+        if eng is not None:
+            if date is None:
+                eng.clear()
+            else:
+                eng.pop(date, None)
+        for k in ("_ts_cache", "_disc_cache", "_snap_cache"):
+            c = self.__dict__.get(k)
+            if c is not None:
+                c.clear()
+        self.generation += 1
+
+    def calc_key(self, ctx: Ctx, i: int) -> str:
+        """계산 결과 캐시 키. 실시세 'live' 요청은 as_of가 매초 바뀌므로 (날짜, 기준 분, 관측 범위, 자료 세대)로 묶는다
+        — 같은 세대 안에서는 새 분봉이 없으므로 같은 분의 결과가 같다. 그 밖(합성·시각 고정·재생·피드 장면)은 ctx 전체로 구분한다."""
+        if self.is_live and ctx.mode == "live" and ctx.feed.scenario == "normal":
+            return f"L|{ctx.date}|{i}|{ctx.scope}|g{self.generation}"
+        return f"{ctx.key()}|{ctx.mode}|g{self.generation}"
+
     def maybe_refresh(self) -> None:
-        """실시세: 오늘 분봉·기준정보 캐시를 live_ttl_s 마다 새로 읽는다(수집 워커가 다른 프로세스에서 쓰므로)."""
+        """실시세: live_ttl_s 마다 오늘 자료가 바뀌었는지 보고, 바뀌었을 때만 오늘 분봉·기준정보·계산 캐시를 새로 읽는다
+        (수집 워커가 다른 프로세스에서 쓰므로)."""
         if not self.is_live or time.monotonic() - self._refreshed < self.live_ttl_s:
             return
         with self._lock:
             self._refreshed = time.monotonic()
+            stamp = self._data_stamp()
+            if stamp == self._stamp:
+                return
+            self._stamp = stamp
             self._day_cache.pop(self._today(), None)
             self._meta_cache.clear()
             self._cut_cache.clear()
+            self._drop_derived(self._today())
 
     def init_synthetic(self, *, force: bool = False) -> dict[str, Any]:
         self.db.migrate()
@@ -205,7 +249,20 @@ class Repo:
         return self._meta_cache["symbols"]
 
     def listed_on(self, d: str) -> list[str]:
-        return [s for s, r in self.symbols().items() if r["listed_date"] <= d and (r["delisted_date"] is None or d <= r["delisted_date"])]
+        """그날 상장 종목(종목코드 순). 날짜별로 한 번만 만든다(돌려준 목록을 바꾸지 말 것)."""
+        k = ("listed", d)
+        v = self._meta_cache.get(k)
+        if v is None:
+            v = self._meta_cache[k] = [s for s, r in self.symbols().items()
+                                       if r["listed_date"] <= d and (r["delisted_date"] is None or d <= r["delisted_date"])]
+        return v
+
+    def listed_set(self, d: str) -> frozenset[str]:
+        k = ("listed_set", d)
+        v = self._meta_cache.get(k)
+        if v is None:
+            v = self._meta_cache[k] = frozenset(self.listed_on(d))
+        return v
 
     def themes(self) -> dict[str, str]:
         if "themes" not in self._meta_cache:
@@ -217,18 +274,49 @@ class Repo:
             self._meta_cache["membership"] = self.db.query("SELECT * FROM theme_membership")
         return self._meta_cache["membership"]
 
+    def _membership_by_theme(self) -> dict[str, list[dict]]:
+        v = self._meta_cache.get("membership_by_theme")
+        if v is None:
+            v = {}
+            for m in self.membership():
+                v.setdefault(m["theme_id"], []).append(m)
+            self._meta_cache["membership_by_theme"] = v
+        return v
+
+    def _members_map(self, d: str, as_of: int) -> dict[str, list[str]]:
+        """(날짜, 기준 시각) → 테마별 구성 종목. 모든 테마를 한 번에 만들어 둔다."""
+        cache = self._meta_cache.setdefault("members_map", {})
+        k = (d, as_of)
+        v = cache.get(k)
+        if v is None:
+            listed = self.listed_set(d)
+            v = {}
+            for t, rows in self._membership_by_theme().items():
+                v[t] = sorted({m["symbol"] for m in rows if m["valid_from"] <= d and (m["valid_to"] is None or d < m["valid_to"])
+                               and m["known_at"] <= as_of and m["symbol"] in listed})
+            if len(cache) > 256:
+                cache.clear()
+            cache[k] = v
+        return v
+
     def members(self, theme_id: str, d: str, as_of: int) -> list[str]:
-        """기준일에 유효하고 기준 시각까지 알려진 소속만. 현재 구성으로 과거를 채우지 않는다."""
-        out = set()
-        listed = set(self.listed_on(d))
-        for m in self.membership():
-            if m["theme_id"] == theme_id and m["valid_from"] <= d and (m["valid_to"] is None or d < m["valid_to"]) \
-                    and m["known_at"] <= as_of and m["symbol"] in listed:
-                out.add(m["symbol"])
-        return sorted(out)
+        """기준일에 유효하고 기준 시각까지 알려진 소속만. 현재 구성으로 과거를 채우지 않는다(돌려준 목록을 바꾸지 말 것)."""
+        return self._members_map(d, as_of).get(theme_id, [])
 
     def themes_of(self, symbol: str, d: str, as_of: int) -> list[str]:
-        return [t for t in self.themes() if symbol in self.members(t, d, as_of)]
+        cache = self._meta_cache.setdefault("themes_of_map", {})
+        k = (d, as_of)
+        inv = cache.get(k)
+        if inv is None:
+            mm = self._members_map(d, as_of)
+            inv = {}
+            for t in self.themes():  # 테마 순서 유지
+                for s_ in mm.get(t, ()):
+                    inv.setdefault(s_, []).append(t)
+            if len(cache) > 256:
+                cache.clear()
+            cache[k] = inv
+        return inv.get(symbol, [])
 
     def gaps(self, d: str) -> list[dict]:
         return self.db.query("SELECT * FROM feed_gaps WHERE date=? ORDER BY start_m", (d,))
@@ -356,3 +444,5 @@ class Repo:
                 self._day_cache.clear()
             self._meta_cache.clear()
             self._cut_cache.clear()
+            self._stamp = None
+            self._drop_derived(d)

@@ -23,6 +23,8 @@ export function entityKey(path: string): string {
 }
 
 /** GET 하나를 불러온다. live 모드면 주기적으로 다시 불러온다(합성 시계가 흐름).
+ *  - 폴링은 이전 요청이 끝난 뒤에 다음 요청을 예약한다(느린 응답이 쌓여 서버를 막지 않음). 탭이 숨겨져 있으면 쉬었다가 다시 보일 때 부른다.
+ *  - 화면을 떠나거나 경로(대상·시각)가 바뀌면 진행 중 요청을 AbortController 로 취소한다.
  *  - 늦게 도착한 이전 요청의 응답은 버린다(seq).
  *  - 선택(대상)이 바뀌거나 해제되면 이전 대상의 응답을 즉시 숨긴다(다른 종목 결과가 남지 않음). */
 export function useApi<T = Json>(path: string | null, opts?: { poll?: number }): Loaded<T> {
@@ -31,6 +33,7 @@ export function useApi<T = Json>(path: string | null, opts?: { poll?: number }):
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
+  const poll = opts?.poll;
 
   const reload = useCallback(() => setTick((x) => x + 1), []);
 
@@ -41,25 +44,50 @@ export function useApi<T = Json>(path: string | null, opts?: { poll?: number }):
       return;
     }
     const my = ++seq.current;
-    setLoading(true);
-    api<Envelope<T>>(path)
-      .then((r) => {
-        if (my !== seq.current) return;
-        setGot({ path, env: r });
-        setError(null);
-      })
-      .catch((e) => {
-        if (my !== seq.current) return;
-        setError({ path, e });
-      })
-      .finally(() => my === seq.current && setLoading(false));
-  }, [path, tick]);
-
-  useEffect(() => {
-    if (!path || !opts?.poll) return;
-    const id = window.setInterval(() => setTick((x) => x + 1), opts.poll);
-    return () => window.clearInterval(id);
-  }, [path, opts?.poll]);
+    const ac = new AbortController();
+    let alive = true;
+    let timer: number | undefined;
+    const schedule = () => {
+      if (alive && poll) timer = window.setTimeout(run, poll);
+    };
+    const onVisible = () => {
+      if (!document.hidden) {
+        document.removeEventListener("visibilitychange", onVisible);
+        run();
+      }
+    };
+    function run() {
+      if (!alive) return;
+      if (poll && document.hidden && my === seq.current && timer !== undefined) {
+        // 숨겨진 탭: 폴링을 멈췄다가 다시 보일 때 한 번 부르고 이어 간다(첫 요청은 그대로 보낸다)
+        document.addEventListener("visibilitychange", onVisible);
+        return;
+      }
+      setLoading(true);
+      api<Envelope<T>>(path!, { signal: ac.signal })
+        .then((r) => {
+          if (!alive || my !== seq.current) return;
+          setGot({ path: path!, env: r });
+          setError(null);
+        })
+        .catch((e) => {
+          if (!alive || ac.signal.aborted || my !== seq.current) return;
+          setError({ path: path!, e });
+        })
+        .finally(() => {
+          if (!alive || my !== seq.current) return;
+          setLoading(false);
+          schedule();
+        });
+    }
+    run();
+    return () => {
+      alive = false;
+      ac.abort();
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [path, tick, poll]);
 
   useEffect(() => {
     const f = () => setTick((x) => x + 1);

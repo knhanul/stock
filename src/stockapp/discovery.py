@@ -35,7 +35,15 @@ class Filters:
         return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()[:12]
 
 
-def _inputs(repo: Repo, ctx: Ctx, i: int, s: str) -> dict[str, Any]:
+def _idle_inputs(i: int) -> dict[str, Any]:
+    """그날 분봉이 없는 종목: 이용 가능한 분이 없으므로 모든 입력이 없음(엔진 계산 없이 같은 결과)."""
+    return {"value_rank": None, "value_cum": None, "rel_volume_15m": None, "rel_volume_cum": None, "rel_strength": None,
+            "change_pct": None, "close": None, "data_until": None, "stale": -1 < i}
+
+
+def _inputs(repo: Repo, ctx: Ctx, i: int, s: str, active: Any = None) -> dict[str, Any]:
+    if active is not None and s not in active:
+        return _idle_inputs(i)
     e = engine_for(repo, ctx.date)
     ii = min(i, repo.cutoff(ctx, s) - 1) if i >= 0 else -1
     g = lambda ind: e.value(node_key(ind, s), ii) if ii >= 0 else None  # noqa: E731
@@ -66,6 +74,8 @@ def judge(inp: dict[str, Any], f: Filters) -> tuple[bool | None, list[str]]:
 def candidates_at(repo: Repo, ctx: Ctx, i: int, f: Filters) -> dict[str, Any]:
     syms = repo.symbols()
     listed = repo.listed_on(ctx.date)
+    active = repo.day(ctx.date)
+    tnames = repo.themes()
     rows, excluded = [], []
     for s in listed:
         info = syms[s]
@@ -73,13 +83,13 @@ def candidates_at(repo: Repo, ctx: Ctx, i: int, f: Filters) -> dict[str, Any]:
             excluded.append({"symbol": s, "name": info["name"], "kind": KIND_KO[info["kind"]],
                              "reason": "미분류 종목(유형 확인 전 기본 제외)" if info["kind"] == "unclassified" else f"{KIND_KO[info['kind']]}(필터에서 제외)"})
             continue
-        inp = _inputs(repo, ctx, i, s)
+        inp = _inputs(repo, ctx, i, s, active)
         if f.exclude_halted and inp["stale"] and i >= 0:
             excluded.append({"symbol": s, "name": info["name"], "kind": KIND_KO[info["kind"]], "reason": f"최근 체결 없음({inp['data_until']}까지)"})
             continue
         ok, reasons = judge(inp, f)
         rows.append({"symbol": s, "name": info["name"], "kind": KIND_KO[info["kind"]], "candidate": ok, "reasons": reasons, "inputs": inp,
-                     "themes": [repo.themes()[t] for t in repo.themes_of(s, ctx.date, ctx.as_of)]})
+                     "themes": [tnames[t] for t in repo.themes_of(s, ctx.date, ctx.as_of)]})
     return {"t": minute_label(i) if i >= 0 else None, "rows": rows, "excluded": excluded}
 
 
@@ -125,7 +135,7 @@ QUICK_FILTERS = {
 
 def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> dict[str, Any]:
     """빠른 필터: 실제로 계산 가능한 유형만 활성화하고, 각 유형의 계산식과 해당 종목을 돌려준다."""
-    from .market import MarketView
+    from .market import market_snapshot
 
     out = {k: dict(v, available=v.get("available", True), symbols=[]) for k, v in QUICK_FILTERS.items()}
     if i < 0:
@@ -133,8 +143,7 @@ def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> d
             v["available"], v["reason"] = False, v.get("reason") or "기준 시각에 자료 없음"
         return out
     e = engine_for(repo, ctx.date)
-    mv = MarketView(repo, ctx)
-    themes = {t["theme_id"]: t for t in mv.themes(mv.i)}
+    themes = {t["theme_id"]: t for t in market_snapshot(repo, ctx, "full")["themes"]}
     for r in rows:
         s, inp = r["symbol"], r["inputs"]
         ii = min(i, repo.cutoff(ctx, s) - 1)
@@ -198,10 +207,13 @@ def symbol_story(repo: Repo, ctx: Ctx, symbol: str, f: Filters | None = None) ->
 def first_movers(repo: Repo, ctx: Ctx, f: Filters, i: int, pct: float = 3.0, rv: float = 2.0) -> list[dict[str, Any]]:
     """테마별로 '먼저 움직인 종목': 상승률 3% 이상·상대 거래량 2배 이상을 가장 먼저 동시에 만족한 종목."""
     e = engine_for(repo, ctx.date)
+    active = repo.day(ctx.date)
     out = []
     for t, name in repo.themes().items():
         best = None
         for s in repo.members(t, ctx.date, ctx.as_of):
+            if s not in active:
+                continue  # 분봉 없는 종목은 이용 가능한 분이 없음
             ch = e.series(node_key("change_pct", s))
             r = e.series(node_key("rel_volume_cum", s))
             lim = min(i, repo.cutoff(ctx, s) - 1)
@@ -219,7 +231,7 @@ def first_movers(repo: Repo, ctx: Ctx, f: Filters, i: int, pct: float = 3.0, rv:
 def history(repo: Repo, ctx: Ctx, f: Filters) -> dict[str, Any]:
     """편입·탈락·재진입 이력. 각 판정 시점까지의 자료만 사용한다."""
     i = repo.market_cutoff(ctx) - 1
-    key = ("disc_hist", ctx.key(), f.hash())
+    key = ("disc_hist", repo.calc_key(ctx, i), f.hash())
     cache = repo.__dict__.setdefault("_disc_cache", {})
     if key in cache:
         return cache[key]

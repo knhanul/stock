@@ -56,15 +56,19 @@ export function Story() {
   useEffect(() => {
     if (!useDraft || !symbol) return;
     let live = true;
+    const ac = new AbortController();
+    let timer: number | undefined;
+    // 이전 요청이 끝난 뒤 다음 요청을 예약(겹쳐 쌓이지 않음), 떠나거나 초안이 바뀌면 진행 중 요청 취소
     const run = () => {
+      if (!live) return;
       setDq((p) => ({ ...p, loading: true }));
-      api<any>(`/api/story/${symbol}`, { method: "POST", body: { spec: draft!.spec, sid, base_version: draft!.base_version, ...timeParams } })
+      api<any>(`/api/story/${symbol}`, { method: "POST", body: { spec: draft!.spec, sid, base_version: draft!.base_version, ...timeParams }, signal: ac.signal })
         .then((r) => live && setDq({ data: r.data, error: null, loading: false }))
-        .catch((e) => live && setDq((p) => ({ ...p, error: e, loading: false })));
+        .catch((e) => live && !ac.signal.aborted && setDq((p) => ({ ...p, error: e, loading: false })))
+        .finally(() => { if (live && sel.mode === "live") timer = window.setTimeout(run, 5000); });
     };
-    const id0 = window.setTimeout(run, 200);
-    const iv = sel.mode === "live" ? window.setInterval(run, 5000) : undefined;
-    return () => { live = false; window.clearTimeout(id0); if (iv) window.clearInterval(iv); };
+    timer = window.setTimeout(run, 200);
+    return () => { live = false; ac.abort(); if (timer !== undefined) window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dkey, useDraft]);
   const d = useDraft ? dq.data : g.data;

@@ -140,9 +140,9 @@ class OpenClawAdapter:
 
 
 def explain_market(repo, ctx, settings, *, transport: Transport | None = None, clock: Callable[[], float] = time.time) -> dict[str, Any]:
-    from .market import MarketView
+    from .market import market_snapshot
 
-    snap = MarketView(repo, ctx, settings.observation_scope).snapshot()
+    snap = market_snapshot(repo, ctx, settings.observation_scope)  # /api/market 과 같은 계산 결과를 재사용
 
     def log(r: dict) -> None:
         repo.db.execute("INSERT INTO ai_logs (created_at, kind, verdict, reason, request, response) VALUES (?,?,?,?,?,?)",

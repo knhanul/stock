@@ -41,9 +41,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = Json>(path: string, init?: { method?: string; body?: Json }): Promise<T> {
+export async function api<T = Json>(path: string, init?: { method?: string; body?: Json; signal?: AbortSignal }): Promise<T> {
   const res = await fetch(path, {
     method: init?.method || "GET",
+    signal: init?.signal,
     headers: init?.body !== undefined ? { "Content-Type": "application/json" } : undefined,
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   });

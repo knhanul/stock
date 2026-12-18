@@ -10,11 +10,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import os
 import threading
 import time
 import traceback
 from dataclasses import asdict, fields
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import hmac
@@ -28,7 +31,7 @@ from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
 from .engine.indicators import IND
-from .market import MarketView, theme_detail
+from .market import market_snapshot, theme_detail
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
@@ -144,13 +147,13 @@ class State:
                 "data_version": self.repo.data_version, "app_version": __version__,
                 "verification": VERIFICATION[o]}
 
-    def collector(self) -> dict[str, Any]:
+    def collector(self, db: Database | None = None) -> dict[str, Any]:
         """수집 워커(별도 프로세스)가 meta 에 남긴 상태. 하트비트가 오래되면 '응답 없음'으로 본다."""
         from .live.store import HotStore
 
         if not self.live:
             return {"state": "synthetic", "note": "합성 모드: 실시세 수집기 없음"}
-        stt = HotStore(self.db).get_status()
+        stt = HotStore(db or self.db).get_status()
         if not stt:
             return {"state": "not_started", "note": "수집 기록 없음(stockapp collect 미실행)"}
         age = int(time.time()) - int(stt.get("updated_at") or 0)
@@ -168,6 +171,62 @@ def jsonable(o: Any) -> Any:
     import json as _j
 
     return _j.loads(_j.dumps(o, ensure_ascii=False, default=str))
+
+
+_LIGHT = ThreadPoolExecutor(max_workers=4, thread_name_prefix="light")
+
+
+async def _light(fn, *args):
+    """가벼운 동기 작업을 공용 스레드풀이 아닌 전용 스레드에서 실행(무거운 요청이 스레드풀을 다 써도 응답)."""
+    return await asyncio.get_running_loop().run_in_executor(_LIGHT, functools.partial(fn, *args))
+
+
+class HealthProbe:
+    """헬스 응답용 수집 상태 읽기. 실시세 SQLite 는 별도 읽기 전용 연결을 전용 스레드에서 쓴다(공유 연결의 잠금을 기다리지 않음)."""
+
+    def __init__(self, st: "State", timeout_s: float = 1.0, ttl_s: float = 1.0) -> None:
+        self.st, self.timeout_s, self.ttl_s = st, timeout_s, ttl_s
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="health")
+        self._db: Database | None = None
+        self._last: dict[str, Any] | None = None
+        self._at = 0.0
+
+    def _reader(self) -> Database:
+        if self._db is None:
+            src = self.st.db
+            if src.backend == "sqlite" and src.path:
+                self._db = Database.sqlite_reader(src.path)
+            else:
+                self._db = src
+        return self._db
+
+    def _read(self) -> dict[str, Any]:
+        from .live.store import HotStore
+
+        st = self.st
+        if not st.live:
+            return {"collector": st.collector(), "last_bar_ts": None}
+        db = self._reader()
+        lb = HotStore(db).last_bar_ts()
+        return {"collector": st.collector(db), "last_bar_ts": lb}
+
+    async def get(self) -> dict[str, Any]:
+        st = self.st
+        now = time.monotonic()
+        part, note = self._last, None
+        if part is None or now - self._at >= self.ttl_s:
+            try:
+                part = await asyncio.wait_for(asyncio.get_running_loop().run_in_executor(self.pool, self._read), self.timeout_s)
+                self._last, self._at = part, now
+            except Exception as e:  # noqa: BLE001 - 헬스는 늘 답한다(상태 읽기 실패는 그대로 표시)
+                note = f"수집 상태 읽기 지연·실패: {type(e).__name__}"
+                part = self._last or {"collector": None, "last_bar_ts": None}
+        lb = part["last_bar_ts"]
+        out = {"ok": True, "origin": st.repo.origin, "mode": st.settings.mode, "version": __version__, "pid": os.getpid(),
+               "collector": part["collector"], "last_bar_ts": lb, "last_bar_kst": kst(lb) if lb else None}
+        if note:
+            out["note"] = note
+        return out
 
 
 def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time,
@@ -198,13 +257,13 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return st.ctx(date, t, mode, scope)
 
     # ------------------------------------------------------------ 기본
-    @app.get("/api/health")
-    def health() -> dict[str, Any]:
-        from .live.store import HotStore
+    probe = HealthProbe(st)
 
-        lb = HotStore(st.db).last_bar_ts() if st.live else None
-        return {"ok": True, "origin": st.repo.origin, "mode": settings.mode, "version": __version__, "pid": os.getpid(),
-                "collector": st.collector(), "last_bar_ts": lb, "last_bar_kst": kst(lb) if lb else None}
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        """헬스 체크: 이벤트 루프에서 바로 답한다. 무거운 조회가 스레드풀·st.lock·공유 DB 연결을 잡고 있어도 막히지 않도록
+        전용 스레드 1개와 별도 읽기 전용 연결로 수집 상태만 읽는다(최대 1초 대기, 넘으면 직전 값)."""
+        return await probe.get()
 
     # ------------------------------------------------------------ 내부 배치(n8n)
     def _check_token(token: str | None) -> None:
@@ -255,11 +314,15 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     app.state.job_overrides = {}  # 시험용: {"sync-master": {"source": 모의 공급원}}
 
-    @app.get("/api/context")
-    def context(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
+    def _context(date: str | None, t: str | None, mode: str | None, scope: str | None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
         return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.repo.live_date,
                              "feed_scenarios": FEED_SCENARIOS})
+
+    @app.get("/api/context")
+    async def context(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
+        # st.lock 을 쓰지 않는 가벼운 조회: 공용 스레드풀(무거운 화면 요청이 차지) 대신 전용 스레드에서 처리한다
+        return await _light(_context, date, t, mode, scope)
 
     @app.get("/api/meta")
     def meta(date: str | None = None) -> dict[str, Any]:
@@ -322,7 +385,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def market(date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
         with st.lock:
-            return _ok(st, ctx, MarketView(st.repo, ctx, ctx.scope).snapshot())
+            return _ok(st, ctx, market_snapshot(st.repo, ctx, ctx.scope))
 
     @app.get("/api/themes/{theme_id}")
     def theme(theme_id: str, date: str | None = None, t: str | None = None, mode: str | None = None, scope: str | None = None) -> dict[str, Any]:

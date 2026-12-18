@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -336,24 +337,38 @@ class SeriesEngine:
         return [None if ch[i] is None or mk[i] is None else round(ch[i] - mk[i], 3) for i in range(MINUTES)]
 
     def _s_value_rank(self, k):
-        ranks = self._cross_value_rank()
-        return [r.get(k.target) for r in ranks]
+        tables = self._cross_value_rank()
+        return [t.rank(k.target) for t in tables]
 
     # ------------------------------------------------------------ 횡단면(시장·테마)
     def stock_universe(self) -> list[str]:
         syms = self.repo.symbols()
         return [s for s in self.repo.listed_on(self.date) if syms[s]["kind"] == "stock"]
 
-    def _cross_value_rank(self) -> list[dict[str, int]]:
+    def _cross_value_rank(self) -> list["_RankTable"]:
+        """분마다 (누적 거래대금 내림차순, 종목코드) 순위. 그날 분봉이 없는 종목은 늘 0이므로 정렬하지 않고
+        종목코드 순서로 0 묶음에 끼워 넣는다(전 종목을 매분 정렬하던 것과 같은 결과, 계산은 분봉 있는 종목 수에 비례)."""
         if "rank" in self._cross:
             return self._cross["rank"]
         uni = self.stock_universe()
-        cums = {s: self.series(node_key("value_cum", s)) for s in uni}
+        day = self.repo.day(self.date)
+        act = [s for s in uni if s in day]
+        act_set = set(act)
+        idle = sorted(s for s in uni if s not in act_set)
+        cums = {s: self.series(node_key("value_cum", s)) for s in act}
         out = []
         for i in range(MINUTES):
-            vals = sorted(((cums[s][i] or 0, s) for s in uni), key=lambda x: (-x[0], x[1]))
-            out.append({s: r + 1 for r, (_, s) in enumerate(vals)})
+            pos, zero, neg = [], [], []
+            for s in act:
+                v = cums[s][i] or 0
+                (pos if v > 0 else neg if v < 0 else zero).append((v, s))
+            pos.sort(key=lambda x: (-x[0], x[1]))
+            neg.sort(key=lambda x: (-x[0], x[1]))
+            out.append(_RankTable([s for _, s in pos], sorted(s for _, s in zero), idle, [s for _, s in neg], None))
         self._cross["rank"] = out
+        self._cross["rank_universe"] = frozenset(uni)
+        for t in out:
+            t.universe = self._cross["rank_universe"]
         return out
 
     def _market(self, k: NodeKey) -> list:
@@ -405,6 +420,30 @@ class SeriesEngine:
                 out.append(None if not vals or mk[i] is None else round(sum(vals) / len(vals) - mk[i], 3))
             return out
         raise KeyError(k.ind)
+
+
+class _RankTable:
+    """한 분의 거래대금 순위. 양수 → 0(분봉 있는 종목·없는 종목을 종목코드 순으로 섞음) → 음수 순."""
+
+    __slots__ = ("pos", "pos_idx", "zero_act", "idle", "neg", "neg_idx", "universe")
+
+    def __init__(self, pos: list[str], zero_act: list[str], idle: list[str], neg: list[str], universe) -> None:
+        self.pos, self.zero_act, self.idle, self.neg = pos, zero_act, idle, neg
+        self.pos_idx = {s: r for r, s in enumerate(pos)}
+        self.neg_idx = {s: r for r, s in enumerate(neg)}
+        self.universe = universe
+
+    def rank(self, s: str) -> int | None:
+        if self.universe is None or s not in self.universe:
+            return None
+        r = self.pos_idx.get(s)
+        if r is not None:
+            return r + 1
+        r = self.neg_idx.get(s)
+        nz = len(self.zero_act) + len(self.idle)
+        if r is not None:
+            return len(self.pos) + nz + r + 1
+        return len(self.pos) + bisect_left(self.idle, s) + bisect_left(self.zero_act, s) + 1
 
 
 def fmt_num(v: Any, unit: str) -> str:

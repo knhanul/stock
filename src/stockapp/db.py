@@ -44,6 +44,14 @@ class Database:
         else:
             raise ValueError(backend)
 
+    @classmethod
+    def sqlite_reader(cls, path: str, timeout_s: float = 1.0) -> "Database":
+        """같은 SQLite 파일의 별도 읽기 전용 연결(공유 연결·잠금과 독립). 헬스 체크처럼 막히면 안 되는 가벼운 조회용."""
+        db = cls.__new__(cls)
+        db.backend, db.path, db._lock, db._tx_depth = "sqlite", path, threading.RLock(), 0
+        db.conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False, isolation_level=None, timeout=timeout_s)
+        return db
+
     # ---- 기본 ----
     def _sql(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.backend == "postgres" else sql

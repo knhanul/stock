@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import math
+import threading
 from typing import Any
 
 from .engine.evaluate import engine_for
@@ -63,6 +64,14 @@ class MarketView:
         syms = repo.symbols()
         self.stocks = [s for s in repo.listed_on(ctx.date) if syms[s]["kind"] == "stock"]
         self.others = [s for s in repo.listed_on(ctx.date) if syms[s]["kind"] != "stock"]
+        # 그날 분봉이 하나도 없는 종목은 어느 분이든 거래대금 0·등락률 없음이므로 계산을 건너뛴다(결과는 같고 비용은 분봉 있는 종목 수에 비례).
+        self.active = frozenset(repo.day(ctx.date))
+        self._obs: dict[int, list[str]] = {}
+        self._obs_set: dict[int, frozenset] = {}
+        self._mv: dict[int, int] = {}
+        self._stats: dict[int, dict[str, dict]] = {}
+        self._top3: dict[int, list[str]] = {}
+        self._breadth: dict[int, dict] = {}
 
     # ------------------------------------------------------------ 기본 값
     def v(self, ind: str, target: str, i: int, params: dict | None = None) -> Any:
@@ -75,25 +84,47 @@ class MarketView:
         return min(i, self.repo.cutoff(self.ctx, s) - 1) if i == self.i else i
 
     def observed(self, i: int) -> list[str]:
-        if self.scope.startswith("top:"):
-            n = int(self.scope.split(":")[1])
-            vals = sorted(self.stocks, key=lambda s: (-(self.v("value_cum", s, i) or 0), s))
-            return sorted(vals[:n])
-        return list(self.stocks)
+        """관측 종목(반환 목록은 공유하므로 고치지 말 것)."""
+        o = self._obs.get(i)
+        if o is None:
+            if self.scope.startswith("top:"):
+                n = int(self.scope.split(":")[1])
+                vals = sorted(self.stocks, key=lambda s: (-((self.v("value_cum", s, i) if s in self.active else None) or 0), s))
+                o = sorted(vals[:n])
+            else:
+                o = self.stocks
+            self._obs[i] = o
+        return o
+
+    def observed_set(self, i: int) -> frozenset:
+        o = self._obs_set.get(i)
+        if o is None:
+            o = self._obs_set[i] = frozenset(self.observed(i))
+        return o
 
     def breadth(self, i: int) -> dict[str, Any]:
-        obs = self.observed(i)
-        chs = [(s, self.v("change_pct", s, self.sym_idx(s, i))) for s in obs]
+        b = self._breadth.get(i)
+        if b is not None:
+            return dict(b)
+        act = self.active
+        chs = [(s, self.v("change_pct", s, self.sym_idx(s, i))) for s in self.observed(i) if s in act]
         known = [(s, c) for s, c in chs if c is not None]
         up = sum(1 for _, c in known if c > 0)
         down = sum(1 for _, c in known if c < 0)
         flat = len(known) - up - down
-        return {"up": up, "down": down, "flat": flat, "observed": len(known), "ratio": round(up / len(known), 3) if known else None}
+        b = self._breadth[i] = {"up": up, "down": down, "flat": flat, "observed": len(known), "ratio": round(up / len(known), 3) if known else None}
+        return dict(b)
 
     def market_value(self, i: int, syms: list[str] | None = None) -> int:
         """시장 거래대금 합계: 종목당 한 번(테마 중복 없음)."""
-        syms = syms if syms is not None else self.observed(i)
-        return sum(self.v("value_cum", s, self.sym_idx(s, i)) or 0 for s in sorted(set(syms)))
+        if syms is None and i in self._mv:
+            return self._mv[i]
+        act = self.active
+        src = syms if syms is not None else self.observed(i)
+        tot = sum(self.v("value_cum", s, self.sym_idx(s, i)) or 0 for s in sorted(set(src)) if s in act)
+        if syms is None:
+            self._mv[i] = tot
+        return tot
 
     def prev_same_time_value(self, i: int) -> int | None:
         pd = self.repo.prev_day(self.ctx.date)
@@ -162,7 +193,7 @@ class MarketView:
             "volatility_1m_pct": vol,
             "scope": self.scope_info(i),
             "others": [{"symbol": s, "name": self.repo.symbols()[s]["name"], "kind": self.repo.symbols()[s]["kind"],
-                        "change_pct": self.v("change_pct", s, self.sym_idx(s, i))} for s in self.others],
+                        "change_pct": self.v("change_pct", s, self.sym_idx(s, i)) if s in self.active else None} for s in self.others],
             "themes": themes,
             "evidence": ev,
         }
@@ -197,17 +228,19 @@ class MarketView:
     # ------------------------------------------------------------ 테마
     def theme_stat(self, t: str, i: int, market_total: int | None = None) -> dict[str, Any]:
         mem = self.repo.members(t, self.ctx.date, self.ctx.as_of)
-        obs_set = set(self.observed(i))
+        obs_set = self.observed_set(i)
         obs = [s for s in mem if s in obs_set]
-        vals = {s: self.v("value_cum", s, self.sym_idx(s, i)) or 0 for s in obs}
-        chs = {s: self.v("change_pct", s, self.sym_idx(s, i)) for s in obs}
+        act = self.active
+        # 분봉 없는 종목: 거래대금 0, 등락률 없음(엔진 계산 생략, 동점 처리 순서는 그대로)
+        vals = {s: (self.v("value_cum", s, self.sym_idx(s, i)) or 0) if s in act else 0 for s in obs}
+        chs = {s: self.v("change_pct", s, self.sym_idx(s, i)) for s in obs if s in act}
         tv = sum(vals.values())
         mt = market_total if market_total is not None else self.market_value(i)
         known = [c for c in chs.values() if c is not None]
         up = sum(1 for c in known if c > 0)
         up2 = sum(1 for c in known if c >= 2.0)
         lead = max(vals, key=lambda s: (vals[s], s)) if vals else None
-        recent = {s: (vals[s] - (self.v("value_cum", s, i - 10) or 0)) if i >= 10 else vals[s] for s in obs}
+        recent = {s: (vals[s] - ((self.v("value_cum", s, i - 10) if s in act else None) or 0)) if i >= 10 else vals[s] for s in obs}
         rtot = sum(recent.values())
         leader_now = max(recent, key=lambda s: (recent[s], s)) if recent else None
         conc = round(max(recent.values()) / rtot, 3) if rtot else None
@@ -221,11 +254,18 @@ class MarketView:
                 "leader": leader_now, "leader_name": self.repo.symbols()[leader_now]["name"] if leader_now else None,
                 "top_value_member": lead}
 
+    def stats_at(self, j: int) -> dict[str, dict[str, Any]]:
+        """j분 시점 모든 테마 통계(한 번만 계산해 공유한다. 반환값은 고치지 말 것)."""
+        st = self._stats.get(j)
+        if st is None:
+            mt = self.market_value(j)
+            st = self._stats[j] = {t: self.theme_stat(t, j, mt) for t in self.repo.themes()}
+        return st
+
     def themes(self, i: int) -> list[dict[str, Any]]:
-        mt = self.market_value(i)
-        cur = {t: self.theme_stat(t, i, mt) for t in self.repo.themes()}
+        cur = {t: dict(x) for t, x in self.stats_at(i).items()}
         prev_i = max(-1, i - 10)
-        prev = {t: self.theme_stat(t, prev_i, self.market_value(prev_i)) for t in self.repo.themes()} if prev_i >= 0 else {}
+        prev = self.stats_at(prev_i) if prev_i >= 0 else {}
         order = sorted(cur, key=lambda t: (-(cur[t]["share"] or 0), t))
         porder = sorted(prev, key=lambda t: (-(prev[t]["share"] or 0), t)) if prev else []
         hist = self.theme_states(i)
@@ -361,17 +401,23 @@ class MarketView:
         return out[:20]
 
     def _avg_change_delta(self, t: str, i: int, n: int) -> float | None:
-        a = self.theme_stat(t, i)["avg_change_pct"]
-        b = self.theme_stat(t, i - n)["avg_change_pct"]
+        a = self.stats_at(i)[t]["avg_change_pct"]
+        b = self.stats_at(i - n)[t]["avg_change_pct"]
         return None if a is None or b is None else round(a - b, 3)
+
+    def top3_at(self, j: int) -> list[str]:
+        top3 = self._top3.get(j)
+        if top3 is None:
+            st = self.stats_at(j)
+            shares = {x: st[x]["share"] or 0 for x in self.repo.themes()}
+            top3 = self._top3[j] = sorted(shares, key=lambda x: (-shares[x], x))[:3]
+        return top3
 
     def _top3_since(self, t: str, i: int) -> str | None:
         since = None
         step = THEME_STATE_PARAMS["step_min"]
         for j in range(i, -1, -step):
-            mt = self.market_value(j)
-            shares = {x: self.theme_stat(x, j, mt)["share"] or 0 for x in self.repo.themes()}
-            top3 = sorted(shares, key=lambda x: (-shares[x], x))[:3]
+            top3 = self.top3_at(j)
             if t in top3:
                 since = j
             else:
@@ -381,7 +427,7 @@ class MarketView:
     def theme_states(self, i: int) -> dict[str, list[dict]]:
         """테마 상태 전환 이력(잠잠→움직임 감지→확산→주도→약화→소멸, 재점화). 5분 간격 판정, 각 판정은 그 시점까지 자료만."""
         P = THEME_STATE_PARAMS
-        key = ("theme_states", self.ctx.key(), self.scope)
+        key = ("theme_states", self.repo.calc_key(self.ctx, i), self.scope)
         cache = self.repo.__dict__.setdefault("_ts_cache", {})
         if key in cache:
             return cache[key]
@@ -393,8 +439,7 @@ class MarketView:
         if i >= 0 and (not checkpoints or checkpoints[-1] != i):
             checkpoints.append(i)
         for j in checkpoints:
-            mt = self.market_value(j)
-            stats = {t: self.theme_stat(t, j, mt) for t in self.repo.themes()}
+            stats = self.stats_at(j)
             share_up = {t: ((stats[t]["share"] or 0) - (prev_share.get(t) or stats[t]["share"] or 0)) * 100 for t in stats}
             if not stats:
                 continue
@@ -484,12 +529,41 @@ class MarketView:
         return out
 
 
+_SNAP_MAX = 64
+_snap_guard = threading.Lock()
+
+
+def market_snapshot(repo: Repo, ctx: Ctx, scope: str = "full") -> dict[str, Any]:
+    """시장 스냅샷을 (날짜, 기준 분, 관측 범위, 자료 세대) 단위로 한 번만 계산해 /api/market·/api/ai/market·테마 상세가 함께 쓴다.
+    같은 조건이 동시에 들어오면 하나만 계산하고 나머지는 그 결과를 기다린다(single-flight). 반환값은 공유하므로 고치지 말 것."""
+    ctx = Ctx(ctx.date, ctx.as_of, ctx.feed, ctx.mode, scope)
+    key = repo.calc_key(ctx, repo.market_cutoff(ctx) - 1)
+    with _snap_guard:
+        cache = repo.__dict__.setdefault("_snap_cache", {})
+        locks = repo.__dict__.setdefault("_snap_locks", {})
+        if key in cache:
+            return cache[key]
+        lk = locks.setdefault(key, threading.Lock())
+    with lk:
+        with _snap_guard:
+            if key in cache:
+                return cache[key]
+        snap = MarketView(repo, ctx, scope).snapshot()
+        with _snap_guard:
+            if len(cache) >= _SNAP_MAX:
+                cache.clear()
+            # 자료 세대가 바뀌어 캐시가 비워진 뒤라도 이 결과는 계산 당시 자료 기준으로 맞다(키에 세대가 들어 있음)
+            cache[key] = snap
+            locks.pop(key, None)
+        return snap
+
+
 def theme_detail(repo: Repo, ctx: Ctx, theme_id: str, scope: str = "full") -> dict[str, Any]:
     mv = MarketView(repo, ctx, scope)
     i = mv.i
     if i < 0:
         return {"theme_id": theme_id, "status": "자료 없음", "members": []}
-    stat = next(t for t in mv.themes(i) if t["theme_id"] == theme_id)
+    stat = next(t for t in market_snapshot(repo, ctx, scope)["themes"] if t["theme_id"] == theme_id)
     mem = repo.members(theme_id, ctx.date, ctx.as_of)
     rows = []
     for s in mem:
@@ -528,7 +602,7 @@ def theme_detail(repo: Repo, ctx: Ctx, theme_id: str, scope: str = "full") -> di
     leaders = []
     prev = None
     for j in range(4, i + 1, 5):
-        ld = mv.theme_stat(theme_id, j)["leader"]
+        ld = mv.stats_at(j)[theme_id]["leader"]
         if ld and ld != prev:
             leaders.append({"t": minute_label(j), "symbol": ld, "name": repo.symbols()[ld]["name"], "from": repo.symbols()[prev]["name"] if prev else None})
             prev = ld
