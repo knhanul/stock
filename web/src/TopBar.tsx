@@ -48,6 +48,12 @@ export function TopBar() {
   const d = ctxQ.data;
   // 로그인 사용자(누니 ID). 로그인 없음(mode none)이면 아무것도 표시하지 않는다.
   const { me } = useMe();
+  // 브라우저 탭 제목: 화면 이름 · 서비스 이름, 합성 자료일 때만 (합성)
+  useEffect(() => {
+    const screen = NAV.find(([p]) => p === loc.pathname)?.[1] || (loc.pathname === "/" ? "오늘의 시장" : "");
+    const syn = c?.origin === "synthetic" ? " (합성)" : "";
+    document.title = `${screen ? screen + " · " : ""}이야기가 있는 스톡${syn}`;
+  }, [loc.pathname, c?.origin]);
   const [dev, setDev] = useState(() => localStorage.getItem("stockapp.dev") === "1");
   const [menu, setMenu] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
@@ -225,7 +231,7 @@ function Crumb({ label, onGo, onX, kind }: { label: string; onGo: () => void; on
   return (
     <span className="crumb" title={`${kind}: ${label}`}>
       <button className="crumb-l" onClick={onGo}>{label}</button>
-      <button className="crumb-x" aria-label={`${kind} ${label} 선택 해제`} onClick={onX}>×</button>
+      <button className="crumb-x" aria-label={`${kind} ${label} 선택 해제`} title="선택 해제" onClick={onX}>×<span className="long"> 해제</span></button>
     </span>
   );
 }

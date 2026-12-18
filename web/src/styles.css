@@ -76,7 +76,7 @@ h3 { margin: 0; font-size: var(--fs-h); } h4 { margin: 12px 0 6px; font-size: va
 .crumb { display: inline-flex; align-items: center; background: var(--accent-bg); border-radius: 999px; min-width: 0; max-width: 260px; }
 .crumb-l { background: none; border: none; color: var(--accent); padding: 2px 4px 2px 10px; min-height: 26px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .crumb-l:hover { background: none; text-decoration: underline; }
-.crumb-x { background: none; border: none; color: var(--accent); padding: 0 8px 0 2px; min-height: 26px; }
+.crumb-x { background: none; border: none; border-left: 1px solid rgba(0,0,0,.08); color: var(--accent); padding: 0 10px 0 6px; min-height: 26px; font-size: var(--fs-sm); white-space: nowrap; }
 .crumb-x:hover { background: none; color: var(--bad); }
 .sep { color: var(--text3); }
 .crumb-detail { position: relative; }
@@ -315,7 +315,7 @@ td { overflow-wrap: break-word; word-break: keep-all; }
   .form select, .form input { max-width: 100%; }
 }
 @media (max-width: 600px) {
-  .badge-syn .long { display: none; }
+  .badge-syn .long, .crumb-x .long { display: none; }
   .btn-settings .lbl { display: none; }
   .tb-ctx { gap: 4px 10px; }
   .feedbox .feed-more, .scope-note { display: none; }

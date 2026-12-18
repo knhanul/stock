@@ -11,6 +11,10 @@ export function Theme() {
   const meta = useMeta().data;
   const mk = useTimed<any>("/api/market");
   const tid = sel.theme || mk.data?.themes?.[0]?.theme_id;
+  // 기본으로 고른 첫 테마도 주소에 넣는다(주소를 공유하면 같은 테마가 열리게)
+  useEffect(() => {
+    if (!sel.theme && tid) set({ theme: tid }, { replace: true });
+  }, [sel.theme, tid, set]);
   const openSym = (sym: string) => go("/symbol", { symbol: sym, theme: tid }, { from: "테마 탐색", row: sym });
   const q = useTimed<any>(tid ? `/api/themes/${tid}` : null);
   const d = q.data;
