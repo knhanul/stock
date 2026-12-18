@@ -70,7 +70,7 @@ class Settings:
     toss_disk_max_pct: float = 80.0        # 데이터 디스크 사용률이 이 값 이상이면 과거 백필 일시정지(장중 채우기는 계속)
     toss_bar_label: str = "end"            # 토스 캔들 timestamp 가 봉 끝(end) 시각인지 시작(start) 시각인지(2026-12-18 실측: end 로 보임)
     toss_store_ext: bool = True            # 정규장 밖(NXT 프리·애프터마켓) 봉도 session='nxt' 로 보관
-    toss_kinds: str = "stock,preferred"    # 대상 종목 종류(symbols.kind)
+    toss_kinds: str = "stock,preferred,etf"  # 대상 종목 종류(symbols.kind). etf 에 ETN 포함 — 키움 실시간에서 뺀 ETF·ETN 도 토스로 채움
     toss_keep_1m_days: int = 30            # 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 장 마감 뒤 5분봉으로 묶고 1분봉은 지움
     toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
 

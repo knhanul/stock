@@ -23,6 +23,7 @@ from stockapp.timeutil import KST, day_open_ts
 CID, CSEC = "toss-client-id-ABCDEF123", "toss-client-secret-XYZ987654"
 DAYS = ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
 SYMS = ["005930", "000660", "035420", "086520"]
+UNI = SYMS + ["069500"]   # 토스 대상: 보통주 + ETF(기본 toss_kinds)
 
 
 def iso(ts: int) -> str:
@@ -209,8 +210,8 @@ def test_fill_all_symbols_into_toss_store_only(env):
     now = [kst_ts(d, "10:00") + 30]
     feed, fake = make_feed(s, db, now)
     r = feed.fill(d)
-    assert r["symbols"] == 4 and r["errors"] == 0
-    assert {c["q"]["symbol"] for c in fake.calls if c["path"].endswith("candles")} == set(SYMS)   # ETF(069500) 제외
+    assert r["symbols"] == 5 and r["errors"] == 0
+    assert {c["q"]["symbol"] for c in fake.calls if c["path"].endswith("candles")} == set(SYMS) | {"069500"}   # ETF 포함(키움 실시간에서 뺀 ETF 를 토스가 채움)
     st = feed.store
     q = "SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND symbol='035420' AND session=?"
     assert st.scalar(q, (d, "krx")) == 60 and st.scalar(q, (d, "nxt")) == 50         # 09:01~10:00 끝, NXT 프리마켓 50
@@ -221,7 +222,7 @@ def test_fill_all_symbols_into_toss_store_only(env):
     now[0] += 600
     n_calls = len(fake.calls)
     r2 = feed.fill(d)
-    assert r2["pages"] == 4 and len(fake.calls) - n_calls == 4
+    assert r2["pages"] == 5 and len(fake.calls) - n_calls == 5
     assert st.scalar("SELECT MAX(t) FROM toss_bars_1m WHERE date=? AND symbol='035420'", (d,)) == 610
     assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND symbol='035420'", (d,)) == 120
 
@@ -235,15 +236,15 @@ def test_backfill_checkpoint_resume_and_idempotent(env):
     st = feed.store
     # 1) 종목당 2페이지만 받고 멈춤 → 커서 저장
     r1 = feed.backfill(max_pages=2)
-    assert r1["symbols_left"] == 4 and r1["errors"] == 0
+    assert r1["symbols_left"] == 5 and r1["errors"] == 0
     state = {r["symbol"]: r for r in st.query("SELECT * FROM toss_state")}
-    assert set(state) == set(SYMS) and all(v["cursor"] for v in state.values()) and all(v["pages"] == 2 for v in state.values())
+    assert set(state) == set(UNI) and all(v["cursor"] for v in state.values()) and all(v["pages"] == 2 for v in state.values())
     # 2) 이어받기 → 직전 거래일(12-14) 마감 봉까지 보고 멈춤(그날 봉은 저장 안 함)
     r2 = feed.backfill()
     assert r2["symbols_left"] == 0 and r2["errors"] == 0
     for d in feed.target_days():
-        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='krx'", (d,)) == 4 * 381
-        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='nxt'", (d,)) == 4 * 310
+        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='krx'", (d,)) == 5 * 381
+        assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date=? AND session='nxt'", (d,)) == 5 * 310
     assert st.scalar("SELECT COUNT(*) FROM toss_bars_1m WHERE date='2026-12-14'") == 0
     b16 = day_open_ts("2026-12-16")
     assert st.scalar("SELECT c FROM toss_bars_1m WHERE symbol='000660' AND date='2026-12-16' AND t=931") == price("000660", b16 + 391 * 60)
@@ -267,7 +268,7 @@ def test_backfill_pauses_on_disk(env):
     r = feed.backfill()
     assert r["ok"] is False and r["paused"] == "disk" and not fake.calls
     feed._disk_pct = lambda: 10.0  # type: ignore[method-assign]
-    assert feed.backfill(symbols=["005930"])["symbols_left"] == 3
+    assert feed.backfill(symbols=["005930"])["symbols_left"] == 4
 
 
 def test_backfill_error_cools_down_and_resumes(env):
@@ -291,7 +292,7 @@ def test_repair_fills_missing_recent_day_once(env):
     feed, fake = make_feed(s, db, now)
     r = feed.repair(["2026-12-17"])
     assert r["errors"] == 0
-    assert feed.store.scalar("SELECT COUNT(DISTINCT symbol) FROM toss_bars_1m WHERE date='2026-12-17'") == 4
+    assert feed.store.scalar("SELECT COUNT(DISTINCT symbol) FROM toss_bars_1m WHERE date='2026-12-17'") == 5
     n = len(fake.calls)
     feed.repair(["2026-12-17"])
     assert len(fake.calls) == n

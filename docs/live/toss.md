@@ -1,6 +1,6 @@
 # 토스 분봉 수집 (전 종목 · 분석 전용)
 
-`stockapp toss-collect` 는 토스증권 Open API(`openapi.tossinvest.com`)로 코스피·코스닥 보통주·우선주 전 종목의 1분봉을 받아
+`stockapp toss-collect` 는 토스증권 Open API(`openapi.tossinvest.com`)로 코스피·코스닥 보통주·우선주·ETF(ETN 포함) 전 종목의 1분봉을 받아
 **분석 전용 파일 `toss.db`** 에 모은다. 예전 nuni-trade 수집기를 옮긴 것이다.
 
 - 화면용 Hot DB(`stockapp.db`)에는 **아무것도 쓰지 않는다**(종목 목록만 읽기 전용으로 연다). 웹 화면 경로(`/api/market` 등)는 `toss.db` 를 읽지 않는다.
@@ -68,7 +68,7 @@
 | `toss_disk_max_pct` | 80 | 백필 정지 디스크 사용률 |
 | `toss_bar_label` | end | timestamp 해석 |
 | `toss_store_ext` | true | NXT 봉도 `session='nxt'` 로 보관 |
-| `toss_kinds` | stock,preferred | 대상 종목 종류 |
+| `toss_kinds` | stock,preferred,etf | 대상 종목 종류(etf 에 ETN 포함. 키움 실시간에서 뺀 ETF·ETN 도 여기서 채운다) |
 | `toss_keep_1m_days` | 30 | 1분봉으로 남길 거래일 수(그 이전은 5분봉) |
 | `toss_db_path` | (빈 값) | 토스 분봉 파일. 빈 값이면 `<data_dir>/toss.db` |
 
@@ -87,11 +87,12 @@ docker exec story-stock-toss stockapp toss-compact                          # 5�
 
 ## 예상 규모
 
-- 백필 30거래일 × 약 2,950종목 × 약 3.5페이지/일 ≈ 31만 호출 → 실측 초당 약 9.4회로 9시간 안팎(장 마감 뒤·밤 시간에 이어받으며 진행).
-- 장중 채우기 1회 ≈ 2,950호출 ≈ 5분(실측 200종목 21.6초).
+- 백필 30거래일 × 약 4,270종목(보통주·우선주 약 2,950 + ETF·ETN 1,319) × 약 3.5페이지/일 ≈ 40만 호출 안팎(ETN 은 거래가 적어 페이지가 적음) → 실측 초당 약 9.4회로 12시간 안팎(장 마감 뒤·밤 시간에 이어받으며 진행).
+- 장중 채우기 1회 ≈ 4,270호출 ≈ 7~8분(실측 200종목 21.6초). 2026-12-18 확인: ETF(069500·122630)·ETN(500029 등) 1분봉도 받음.
 - 1분봉: 정규장 하루 약 115만 행 + NXT 봉. 30거래일분이 `toss.db` 에 남고, 그보다 오래된 날은 5분봉(약 1/5)으로 줄어든다.
 
 ## 키움 실시간 구독(화면용)과의 관계
 
 키움 수집기는 거래대금 상위 종목을 실시간 구독해 화면용 `bars_1m` 에 쓴다. `live_universe_exclude_kinds`(기본 `etf`, ETN 포함)에
 해당하는 종목은 구독에서 빼고 다음 순위 일반 종목으로 채운다. 빈 값으로 두면 예전처럼 ETF 도 구독한다.
+뺀 ETF·ETN 은 토스 수집 대상(`toss_kinds` 의 etf)이라 장중 10분마다, 그리고 30거래일 백필로 `toss.db` 에 채워진다(화면용 `bars_1m` 에는 들어가지 않음).
