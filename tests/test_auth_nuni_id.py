@@ -265,3 +265,50 @@ def test_safe_next():
     assert auth.safe_next("/watch?x=1") == "/watch?x=1"
     for bad in ("//evil.com", "https://evil.com", "/\\evil.com", "evil", "/auth/nuni/login", None):
         assert auth.safe_next(bad) == "/"
+
+
+# ---------------------------------------------------------------- 로그인 없이 보기(STOCKAPP_PUBLIC_READ=1)
+@pytest.fixture(scope="module")
+def public(tmp_path_factory, rsa_key):
+    fake = FakeNuni(rsa_key)
+    c = make(tmp_path_factory, "authpublic", env(STOCKAPP_PUBLIC_READ="1"), fake)
+    c.fake = fake
+    return c
+
+
+def test_public_read_guest_can_view(public):
+    public.cookies.clear()
+    me = public.get("/api/auth/me")
+    assert me.status_code == 200 and me.json()["guest"] is True and me.json()["authenticated"] is False
+    for u in ("/", "/theme", "/symbol", "/lab", "/trend-lab", "/experiment", "/watch", "/api/market", "/api/strategies", "/api/indicators",
+              "/api/lab/trend-bt/days", "/api/discovery", "/api/context", "/api/meta"):
+        assert public.get(u).status_code == 200, u
+    secret = "test-client-secret-not-real"
+    for u in ("/api/market", "/api/meta", "/api/context", "/api/strategies", "/api/auth/me"):
+        assert secret not in public.get(u).text
+
+
+def test_public_read_guest_blocked_from_writes_and_admin(public):
+    public.cookies.clear()
+    for u in ("/api/settings", "/api/ops/status", "/api/ops/quality", "/api/ai/logs", "/openapi.json", "/docs"):
+        r = public.get(u)
+        assert r.status_code == 403 and r.json()["error"] == "읽기 전용", u
+    for m, u in (("post", "/api/watch"), ("delete", "/api/watch/1"), ("post", "/api/strategy"), ("post", "/api/ops/backup"),
+                 ("post", "/api/clock"), ("post", "/api/experiments"), ("post", "/api/discovery/snapshot"), ("post", "/api/batch")):
+        r = getattr(public, m)(u, **({"json": {}} if m == "post" else {}))
+        assert r.status_code == 403, (m, u)
+    # 저장하지 않는 검사는 허용, 추세 백테스트는 쿨다운
+    assert public.post("/api/lab/check", json={}).status_code not in (401, 403)
+    assert public.post("/api/lab/trend-bt", json={}).status_code not in (401, 403, 429)
+    r = public.post("/api/lab/trend-bt", json={})
+    assert r.status_code == 429 and r.headers["retry-after"] == "20"
+
+
+def test_public_read_logged_in_user_unchanged(public):
+    public.cookies.clear()
+    r = login(public, public.fake)
+    assert r.status_code == 303
+    assert public.get("/api/settings").status_code == 200
+    assert public.post("/api/watch", json={}).status_code not in (401, 403)
+    assert public.get("/api/auth/me").json()["guest"] is False
+    public.cookies.clear()

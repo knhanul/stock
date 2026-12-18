@@ -46,7 +46,7 @@ export function TopBar() {
   const ctxQ = useApi<any>(`/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
   const d = ctxQ.data;
-  const [me, setMe] = useState<{ mode: string; user: { sub: string; nickname: string } | null } | null>(null);
+  const [me, setMe] = useState<{ mode: string; user: { sub: string; nickname: string } | null; guest?: boolean; login_url?: string } | null>(null);
   useEffect(() => {
     // 로그인 사용자(누니 ID). 로그인 없음(mode none)이면 아무것도 표시하지 않는다.
     fetch("/api/auth/me").then((r) => r.json()).then(setMe).catch(() => setMe(null));
@@ -130,6 +130,12 @@ export function TopBar() {
             <span className="tb-user" title={`누니 회원 ID ${me.user.sub}`}>
               <span className="lbl">{me.user.nickname}</span>
               <button className="ghost small-btn logout-btn" onClick={() => void logout()}>로그아웃</button>
+            </span>
+          )}
+          {me?.guest && (
+            <span className="tb-user" title="로그인 없이 보기: 화면 조회와 추세 백테스트만 됩니다. 저장·변경·운영 기능은 로그인 뒤에 쓸 수 있어요.">
+              <span className="pill pill-info">읽기 전용</span>
+              <a className="ghost small-btn" href={me.login_url || "/auth/nuni/login"}>로그인</a>
             </span>
           )}
           <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>

@@ -552,8 +552,12 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/lab/trend-bt")
     def tbt_start(body: dict = Body(...)) -> dict[str, Any]:
+        from .trendbt import BusyError
+
         try:
             return _ok(st, None, tbt.start(body))
+        except BusyError as e:
+            raise HTTPException(429, str(e)) from e
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
 

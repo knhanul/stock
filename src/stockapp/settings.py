@@ -107,6 +107,7 @@ class Settings:
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["pg_dsn"] = "설정됨" if self.pg_dsn else ""
+        d["ai_endpoint"] = "설정됨" if self.ai_endpoint else ""  # 주소에 토큰이 들어갈 수 있음
         return d
 
 

@@ -4,6 +4,8 @@
 - 흐름: /auth/nuni/login → id.nuni.co.kr (Authorization Code + PKCE S256, state, nonce, idp_hint=kakao)
   → /auth/nuni/callback → id_token(RS256)을 JWKS 로 검증 → 허용 목록(STOCKAPP_ALLOWED_NUNI_SUBS) 확인 → 서명된 세션 쿠키.
 - 미로그인: 화면 요청은 로그인으로 303, /api/* 는 401 JSON. /api/health 는 항상 열림(헬스체크).
+- STOCKAPP_PUBLIC_READ=1(로그인 없이 보기): 미로그인도 화면·조회(GET)를 쓴다. 설정·운영·AI 기록 조회와 쓰기(POST·DELETE)는 403,
+  예외로 저장하지 않는 검사(/api/lab/check·diff)와 추세 백테스트(동시 1개, 미로그인 20초에 한 번)만 허용. 끄려면 값을 0으로 두고 웹 재시작.
 - 켜져 있는데 설정이 빠졌으면 잠긴 상태(503)로 둔다(열어 두지 않음).
 - 토큰·시크릿은 로그에 남기지 않는다. 외부 패키지 없이 표준 라이브러리만 쓴다(RSA 검증 포함).
 """
@@ -32,6 +34,10 @@ RELOGIN_COOKIE = "stock_relogin"
 SESSION_DAYS = 7
 # 로그인 없이 열어 두는 경로
 INTERNAL_PREFIX = "/api/internal/"
+# 로그인 없이 보기(STOCKAPP_PUBLIC_READ=1): 로그인 안 한 사람도 화면·조회 API(GET)를 쓴다. 쓰기는 막고 아래만 허용.
+GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/ai/logs", "/docs", "/redoc", "/openapi.json")
+GUEST_POST_ALLOW = {"/api/lab/check", "/api/lab/diff", "/api/lab/trend-bt"}  # 저장하지 않는 검사·추세 백테스트(동시 1개·쿨다운)
+GUEST_TBT_COOLDOWN_S = 20
 PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico"}
 
 _SHA256_DIGESTINFO = bytes.fromhex("3031300d060960864801650304020105000420")
@@ -67,6 +73,7 @@ def config(env: dict[str, str] | None = None) -> dict[str, Any]:
         idp_hint=g("NUNI_ID_IDP_HINT", "kakao"),
         logout_sso=g("NUNI_ID_LOGOUT_SSO", "1") != "0",
         session_secret=g("STOCKAPP_SESSION_SECRET"),
+        public_read=g("STOCKAPP_PUBLIC_READ", "0").lower() in ("1", "true", "yes", "on"),
         cookie_secure=g("STOCKAPP_COOKIE_SECURE", "1").lower() not in ("0", "false", "no", "off"),
         allowed={x.strip().lower() for x in re.split(r"[,\s]+", g("STOCKAPP_ALLOWED_NUNI_SUBS")) if UUID_RE.match(x.strip().lower())},
     )
@@ -306,13 +313,17 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
     def page(code: str, status: int = 200, sub: str | None = None) -> HTMLResponse:
         return HTMLResponse(message_page(code, sub), status_code=status, headers={"Cache-Control": "no-store"})
 
+    public = bool(cfg.get("public_read"))
+    guest_last = {"tbt": 0.0}
+
     @app.get("/api/auth/me")
     def auth_me(request: Request) -> Any:
         if not on:
             return {"mode": "none", "authenticated": False, "user": None}
         u = session_user(request.cookies.get(SESSION_COOKIE), cfg)
-        body = {"mode": "nuni_id", "configured": ready, "authenticated": bool(u), "user": u, "login_url": "/auth/nuni/login"}
-        return JSONResponse(body, status_code=200 if u else 401, headers={"Cache-Control": "no-store"})
+        body = {"mode": "nuni_id", "configured": ready, "authenticated": bool(u), "user": u, "login_url": "/auth/nuni/login",
+                "guest": bool(public and not u)}
+        return JSONResponse(body, status_code=200 if (u or public) else 401, headers={"Cache-Control": "no-store"})
 
     if not on:
         return cfg
@@ -328,6 +339,21 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
             return page("not_configured", 503)
         if session_user(request.cookies.get(SESSION_COOKIE), cfg):
             return await call_next(request)
+        if public:
+            ro = {"error": "읽기 전용", "reason": "로그인 없이 보기 모드에서는 저장·변경·관리 기능을 쓸 수 없습니다. 로그인하면 쓸 수 있어요."}
+            if request.method in ("GET", "HEAD"):
+                if any(path == p.rstrip("/") or path.startswith(p) for p in GUEST_BLOCK_GET):
+                    return JSONResponse(ro, status_code=403, headers={"Cache-Control": "no-store"})
+                return await call_next(request)
+            if request.method == "POST" and path in GUEST_POST_ALLOW:
+                if path == "/api/lab/trend-bt":
+                    now = time.monotonic()
+                    if now - guest_last["tbt"] < GUEST_TBT_COOLDOWN_S:
+                        return JSONResponse({"error": "잠시 뒤 다시", "reason": f"로그인 없이 보기: 추세 백테스트는 {GUEST_TBT_COOLDOWN_S}초에 한 번"},
+                                            status_code=429, headers={"Retry-After": str(GUEST_TBT_COOLDOWN_S)})
+                    guest_last["tbt"] = now
+                return await call_next(request)
+            return JSONResponse(ro, status_code=403, headers={"Cache-Control": "no-store"})
         if path.startswith("/api/") or path in ("/docs", "/redoc", "/openapi.json") or request.method not in ("GET", "HEAD"):
             return JSONResponse({"error": "로그인 필요", "reason": "누니 ID(카카오)로 로그인하세요.", "login_url": "/auth/nuni/login"},
                                 status_code=401, headers={"Cache-Control": "no-store"})

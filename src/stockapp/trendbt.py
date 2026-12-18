@@ -277,6 +277,10 @@ def evaluate(days: list[dict], cond: dict, *, names: dict[str, str], cost_pct: f
 
 
 # ------------------------------------------------------------------ 실행(백그라운드)·캐시
+class BusyError(RuntimeError):
+    pass
+
+
 class TrendBacktester:
     def __init__(self, settings, db) -> None:
         self.s, self.db = settings, db
@@ -319,6 +323,8 @@ class TrendBacktester:
             raise ValueError("기간 안에 토스 1분봉이 있는 날이 없음")
         if len(days) > MAX_DAYS:
             raise ValueError(f"한 번에 최대 {MAX_DAYS}거래일")
+        if any(r["status"] == "running" for r in self._runs.values()):
+            raise BusyError("다른 추세 백테스트가 계산 중입니다(동시 1개). 끝난 뒤 다시 실행하세요.")
         cond = {k: body.get(k) for k in (*COND_KEYS, "new_high", "min_ref_days", "regimes", "top_n", "once_per_day")}
         cost = float(body.get("cost_pct", 0.21))
         rid = uuid.uuid4().hex[:10]
