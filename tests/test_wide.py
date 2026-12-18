@@ -157,3 +157,69 @@ def test_wide_block(tmp_path, monkeypatch):
     assert w.get(Ctx(D, NOW, mode="live", scope="top:50"), repo) is None
     assert WideMarket(Settings(mode="synthetic", data_dir=str(tmp_path))).get(ctx, repo) is None
     assert WideMarket(Settings(mode="live", data_dir=str(tmp_path / "x"))).get(ctx, repo)["status"] == "none"
+
+
+def test_wide_on_last_trading_day_and_prev_compare(tmp_path, monkeypatch):
+    """주말엔 '오늘' 대신 현재가 표의 마지막 거래일에 전 종목 수치를 붙이고, 전일 같은 시각 거래대금은 같은 종목끼리 비교한다."""
+    s = Settings(mode="live", data_dir=str(tmp_path))
+    qs = QuoteStore(str(tmp_path / "quotes.db"))
+    rows = [(x, 1000, 1000, 1.0, NOW) for x in "ABCDE"]
+    qs.write_prices(D, rows, NOW)
+    qs.write_values(D, {"A": 300, "B": 300, "C": 300, "D": 300, "E": 300}, NOW)
+    t_end = 600
+    asof = day_open_ts(D) - 9 * 3600 + 60 * t_end
+    qs.set_meta("last_round", {"date": D, "at": NOW, "final": True})
+    qs.set_meta("last_values", {"date": D, "asof": asof, "final": True})
+    qs.set_meta("last_index", {"KOSDAQ": {"date": D, "t": 930, "value": 746.92, "change_pct": 0.465},
+                               "KOSPI": {"date": "2026-12-17", "value": 1.0}})
+    ts = TossStore(str(tmp_path / "toss.db"))
+    P = "2026-12-17"
+    ts.write_1m([(P, x, 590, 1, 1, 1, 1, 1, 100, "krx", 0) for x in "ABCD"]
+                + [(P, "A", 700, 1, 1, 1, 1, 1, 999, "krx", 0), (P, "A", 595, 1, 1, 1, 1, 1, 999, "nxt", 0)])
+    repo = StubRepo({x: "stock" for x in "ABCDE"})
+    monkeypatch.setattr("stockapp.wide.today_kst", lambda: "2026-12-19")   # 토요일
+    w = WideMarket(s, now=lambda: NOW + 86400)
+    out = w.get(Ctx(D, NOW + 86400, mode="live", scope="full"), repo)
+    assert out["status"] == "ok" and out["breadth"]["observed"] == 5
+    pc = out["prev_compare"]
+    assert pc["status"] == "비교 가능" and pc["symbols"] == 4 and pc["symbols_today"] == 5   # 4/5=0.8
+    assert pc["prev"] == 400 and pc["today_same"] == 1200 and pc["ratio"] == 3.0 and pc["until"] == "10:00"  # 10:00 뒤·NXT 제외
+    assert out["indices"] == {"KOSDAQ": {"date": D, "t": 930, "value": 746.92, "change_pct": 0.465}}
+    assert w.get(Ctx("2026-12-17", NOW, mode="live", scope="full"), repo) is None   # 마지막 거래일이 아닌 날
+    # 겹치는 종목이 적으면 판단 보류(비교 종목 수 표시)
+    ts.conn.execute("DELETE FROM toss_bars_1m WHERE symbol IN ('C','D')")
+    w2 = WideMarket(s, now=lambda: NOW + 86400)
+    pc2 = w2.get(Ctx(D, NOW + 86400, mode="live", scope="full"), repo)["prev_compare"]
+    assert pc2["ratio"] is None and pc2["status"] == "판단 보류(전일 자료가 있는 종목 2/5개뿐)"
+
+
+class FakeIndex:
+    def __init__(self, bars):
+        self.bars = bars  # code -> [(ts_end, close)] 최신순
+        self.calls = []
+
+    def index_candles(self, code, before=None, count=200):
+        self.calls.append((code, before))
+        b = self.bars[code]
+        k = int(before) if before else 0
+        page = b[k:k + 3]
+        nb = str(k + 3) if k + 3 < len(b) else None
+        return [SimpleNamespace(ts=t, c=c) for t, c in page], nb
+
+
+def test_sync_index_from_toss(tmp_path):
+    from stockapp.live.quotes import sync_index_from_toss
+    P = "2026-12-17"
+    end = lambda d, hm: day_open_ts(d) + (int(hm[:2]) - 9) * 60 * 60 + int(hm[3:]) * 60   # noqa: E731
+    now = end(D, "15:40")
+    kosdaq = [(end(D, "15:30"), 746.92), (end(D, "15:19"), 745.0), (end(D, "15:18"), 744.0), (end(D, "09:01"), 740.0),
+              (end(P, "15:30"), 743.46), (end(P, "15:19"), 742.0)]
+    kospi = [(now + 60, 1.0), (end(D, "15:30"), 5150.48), (end(P, "15:30"), 5153.66)]   # 진행 중 봉은 버림
+    fake = FakeIndex({"KOSDAQ": kosdaq, "KOSPI": kospi})
+    qs = QuoteStore(str(tmp_path / "quotes.db"))
+    r = sync_index_from_toss(fake, qs, now=now)
+    k = qs.get_meta("last_index")
+    assert k["KOSDAQ"]["date"] == D and k["KOSDAQ"]["t"] == 930 and k["KOSDAQ"]["prev_close"] == 743.46
+    assert k["KOSDAQ"]["change_pct"] == round((746.92 / 743.46 - 1) * 100, 3) == 0.465
+    assert k["KOSPI"]["value"] == 5150.48 and k["KOSPI"]["prev_date"] == P and r["KOSPI"]["change_pct"] == -0.062
+    assert len([c for c in fake.calls if c[0] == "KOSDAQ"]) == 2   # 전일 봉이 보이면 멈춤

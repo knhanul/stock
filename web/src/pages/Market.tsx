@@ -5,6 +5,7 @@ import { useMeta, useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, fold, Loading, Pill, StaleBar, Stat, Table, useFoldState } from "../ui";
 import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
+const hm = (t?: number) => (t == null ? "" : `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
 const KIND: Record<string, string> = { etf: "ETF", preferred: "우선주", spac: "스팩", unclassified: "미분류", stock: "보통주" };
 const MOVE_ORDER = ["상승 확산", "일부 종목 쏠림", "새로 움직임", "조용한 거래대금 증가", "약화"];
 const MOVE_PILL: Record<string, string> = { "상승 확산": "확산", "일부 종목 쏠림": "재진입", "새로 움직임": "움직임 감지", "조용한 거래대금 증가": "관찰", 약화: "약화", "관측 부족": "데이터 부족" };
@@ -84,14 +85,19 @@ export function Market() {
 
         <Card title="시장 숫자" sub="지수 상승과 실제 상승 종목 비율(확산)은 다를 수 있어 나눠 봅니다">
           <div className="stats">
-            <Stat label="지수 등락률(전일 대비)" value={fmt.pct(m.index.change_pct)} cls={signClass(m.index.change_pct)}
-              sub={`최근 1·3·5분 ${fmt.pct(m.index.change_recent["1"])} · ${fmt.pct(m.index.change_recent["3"])} · ${fmt.pct(m.index.change_recent["5"])}`} />
+            <Stat label="코스피 등락률(전일 대비)" value={fmt.pct(m.index.change_pct)} cls={signClass(m.index.change_pct)}
+              sub={<>{m.index.gap ? m.index.gap.text
+                : `최근 1·3·5분 ${fmt.pct(m.index.change_recent["1"])} · ${fmt.pct(m.index.change_recent["3"])} · ${fmt.pct(m.index.change_recent["5"])}`}
+                {m.indices?.KOSDAQ && <><br />코스닥 <span className={signClass(m.indices.KOSDAQ.change_pct)}>{fmt.pct(m.indices.KOSDAQ.change_pct)}</span>
+                  {" "}({m.indices.KOSDAQ.value?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · 토스 1분봉 {hm(m.indices.KOSDAQ.t)})</>}</>} />
             <Stat label="상승 종목 비율" value={fmt.ratio(m.breadth.ratio)}
               sub={<>오른 <span className="up">{m.breadth.up.toLocaleString()}</span> · 내린 <span className="down">{m.breadth.down.toLocaleString()}</span>{m.breadth.flat != null && <> · 보합 {m.breadth.flat.toLocaleString()}</>} · {m.breadth.basis || `관측 ${m.breadth.observed}종목`}
                 {m.breadth_realtime && <><br />실시간 분봉 {m.breadth_realtime.observed}종목 기준 {fmt.ratio(m.breadth_realtime.ratio)}</>} · 5분 변화 {m.breadth.ratio_change_pp["5"] ?? "—"}%p</>} />
             <Stat label="누적 거래대금" value={fmt.big(m.trade_value.cum)}
               sub={<>{m.trade_value.basis ? `${m.trade_value.basis}${m.trade_value.asof_kst ? `, ${m.trade_value.asof_kst.slice(11, 16)}까지` : ""}` : "종목당 1회 합산"}
-                <br />{m.trade_value.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)}${m.trade_value_realtime ? "(키움 분봉 합계끼리 비교)" : ""}` : `전일 비교: ${m.trade_value.status}`}</>} />
+                <br />{m.trade_value.status === "비교 가능"
+                  ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)}${m.trade_value.compare?.symbols ? ` (같은 종목 ${m.trade_value.compare.symbols.toLocaleString()}개끼리)` : ""}`
+                  : `전일 비교: ${m.trade_value.status}`}</>} />
             <Stat label="1분 변동성" value={m.volatility_1m_pct === null ? "—" : `${m.volatility_1m_pct.toFixed(3)}%`} sub="지수 1분 변화의 표준편차(최근 30분)" />
           </div>
           {m.divergence.flag && <div className="note warn-text">◆ {m.divergence.text}</div>}

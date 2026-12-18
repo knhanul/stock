@@ -192,3 +192,49 @@ def update_values_from_toss(toss_store, quote_store: QuoteStore, date: str, *, f
         closed = quote_store.write_close(date, {r[0]: int(r[3]) for r in rows if r[3]}, int(time.time()))
     quote_store.set_meta("last_values", {"date": date, "asof": asof, "symbols": n, "final": final, "closed": closed})
     return {"symbols": n, "asof": asof, "final": final, "closed": closed}
+
+
+def sync_index_from_toss(client: TossClient, quote_store: QuoteStore, *, label: str = "end", now: float | None = None,
+                         max_pages: int = 4) -> dict[str, Any]:
+    """KOSPI·KOSDAQ 지수 1분봉(토스)으로 최근 거래일의 마지막 값·전일 종가·등락률을 quotes_meta 'last_index' 에 남긴다.
+
+    최신 봉부터 거꾸로 받아 전 거래일 봉이 하나 보이면 멈춘다(전일 종가 = 전 거래일 마지막 봉 종가). 진행 중 봉은 쓰지 않는다.
+    키움 수집기는 코스피만 받으므로 코스닥 지수는 여기서만 생긴다(토스 키는 토스 워커만 쓴다)."""
+    from .toss import INDEX_CODES
+
+    now = time.time() if now is None else now
+    out: dict[str, Any] = {}
+    for code in INDEX_CODES:
+        bars: dict[tuple[str, int], float] = {}
+        cur = None
+        try:
+            for _ in range(max_pages):
+                cs, nb = client.index_candles(code, before=cur)
+                for x in cs:
+                    start = x.ts - 60 if label == "end" else x.ts
+                    if start + 60 > now:  # 진행 중 봉
+                        continue
+                    end = datetime.fromtimestamp(start + 60, tz=KST)
+                    bars[(datetime.fromtimestamp(start, tz=KST).date().isoformat(), end.hour * 60 + end.minute)] = x.c
+                if len({d for d, _ in bars}) >= 2 or not cs or not nb:
+                    break
+                cur = nb
+        except TossError as e:
+            out[code] = {"error": e.safe_message}
+            continue
+        if not bars:
+            out[code] = {"error": "no_bars"}
+            continue
+        (d, t) = max(bars)
+        older = [k for k in bars if k[0] < d]
+        pk = max(older) if older else None
+        pc = bars[pk] if pk else None
+        v = bars[(d, t)]
+        out[code] = {"date": d, "t": t, "value": round(v, 2), "prev_close": None if pc is None else round(pc, 2),
+                     "prev_date": pk[0] if pk else None,
+                     "change_pct": round((v / pc - 1) * 100, 3) if pc else None, "at": int(now)}
+    old = quote_store.get_meta("last_index") or {}
+    keep = {k: v for k, v in out.items() if "error" not in v}
+    if keep:
+        quote_store.set_meta("last_index", {**old, **keep})
+    return out

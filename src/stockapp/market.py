@@ -16,7 +16,9 @@ from typing import Any
 from .engine.evaluate import engine_for
 from .engine.indicators import node_key
 from .repo import Ctx, Repo, theme_label  # noqa: F401  (theme_label 은 여기서도 쓰고 다른 모듈에 다시 내보낸다)
-from .timeutil import day_open_ts, kst, minute_label
+from .timeutil import MINUTES, day_open_ts, kst, minute_label
+
+PREV_COVER_MIN = 0.8  # 전일 대비 거래대금: 오늘 관측 종목 중 어제도 자료가 있는 종목이 이 비율 이상일 때만 비교
 
 THEME_STATE_PARAMS = {
     "version": "theme-state-v1", "step_min": 5,
@@ -132,19 +134,22 @@ class MarketView:
             self._mv[i] = tot
         return tot
 
-    def prev_same_time_value(self, i: int) -> int | None:
+    def prev_same_time_value(self, i: int) -> dict[str, Any] | None:
+        """전일 같은 분까지 누적 거래대금: 어제도 자료가 있는 종목끼리만(오늘 합계도 같은 종목으로) 비교한다.
+        실시세에서는 구독 종목이 날마다 바뀌므로, 오늘 관측 종목 전체 합을 어제 일부 종목 합으로 나누면 크게 부풀려진다."""
         pd = self.repo.prev_day(self.ctx.date)
         if not pd:
             return None
         pe = engine_for(self.repo, pd)
-        tot = 0
-        syms = self.observed(i)
-        have = 0
-        for s in syms:
-            if s in self.repo.day(pd):
-                tot += pe.value(node_key("value_cum", s), i) or 0
-                have += 1
-        return tot if have else None
+        act = self.active
+        syms = [s for s in sorted(set(self.observed(i))) if s in act]
+        prev_day = self.repo.day(pd)
+        common = [s for s in syms if s in prev_day]
+        if not common:
+            return None
+        prev = sum(pe.value(node_key("value_cum", s), i) or 0 for s in common)
+        today = sum(self.v("value_cum", s, self.sym_idx(s, i)) or 0 for s in common)
+        return {"prev": prev, "today_same": today, "symbols": len(common), "symbols_today": len(syms)}
 
     # ------------------------------------------------------------ 시장
     def snapshot(self) -> dict[str, Any]:
@@ -171,10 +176,28 @@ class MarketView:
         b = self.breadth(i)
         bchg = {n: (None if i - n < 0 or (bp := self.breadth(i - n)["ratio"]) is None or b["ratio"] is None else round((b["ratio"] - bp) * 100, 1))
                 for n in (1, 3, 5)}
-        ichg = {n: (None if i - n < 0 or idx_val is None or _iv(i - n) is None else _pct(idx_val, _iv(i - n))) for n in (1, 3, 5)}
+        # 지수 분봉이 빈 구간(장 마감 동시호가 15:20~15:30 등)에 걸리는 n분 변화는 비우고, 빈 구간 직전 대비 변화를 따로 준다
+        k_prev = i - 1
+        while k_prev >= 0 and not arr[k_prev]:
+            k_prev -= 1
+        gap = None
+        if arr[i] and k_prev >= 0 and i - k_prev > 1:
+            pct = _pct(idx_val, arr[k_prev][0])
+            auction = minute_label(k_prev) == "15:19" and i >= MINUTES - 1
+            gap = {"from": minute_label(k_prev + 1), "to": minute_label(i), "since": minute_label(k_prev), "pct": pct,
+                   "text": (f"15:20~15:30 동시호가: 15:19 대비 마감 {pct:+.2f}%" if auction and pct is not None else
+                            f"{minute_label(k_prev + 1)}~{minute_label(i)} 지수 분봉 없음: {minute_label(k_prev)} 대비 "
+                            f"{'' if pct is None else f'{pct:+.2f}%'}")}
+        ichg = {n: (None if i - n < 0 or idx_val is None or _iv(i - n) is None or (gap is not None and i - n > k_prev)
+                    else _pct(idx_val, _iv(i - n))) for n in (1, 3, 5)}
         mv = self.market_value(i)
-        pv = self.prev_same_time_value(i)
-        ratio = round(mv / pv, 3) if pv else None
+        pvd = self.prev_same_time_value(i)
+        cover = pvd["symbols"] / pvd["symbols_today"] if pvd and pvd["symbols_today"] else 0.0
+        pv = pvd["prev"] if pvd and cover >= PREV_COVER_MIN else None
+        ratio = round(pvd["today_same"] / pvd["prev"], 3) if pv else None
+        pv_status = ("비교 가능" if pv else
+                     f"판단 보류(어제도 자료가 있는 종목 {pvd['symbols']}/{pvd['symbols_today']}개뿐)" if pvd else
+                     "판단 보류(전일 같은 시각 표본 없음)")
         rets = []
         for j in range(max(1, i - 29), i + 1):
             if arr[j] and arr[j - 1]:
@@ -185,17 +208,19 @@ class MarketView:
         E("E-up", "상승 종목 수", b["up"], "개", "관측 종목")
         E("E-down", "하락 종목 수", b["down"], "개", "관측 종목")
         E("E-val", "누적 거래대금(종목당 1회)", mv, "원", "관측 종목 합계")
-        E("E-valratio", "전일 동시간 대비 거래대금", ratio, "배", "전일 같은 분까지 누적" if pv else "전일 표본 없음")
+        E("E-valratio", "전일 동시간 대비 거래대금", ratio, "배",
+          f"전일 같은 분까지 누적, 같은 종목 {pvd['symbols']}개끼리" if pv else pv_status)
         E("E-adv5", "최근 5분 상승 비율 변화", bchg[5], "%p", "5분 전 대비")
         themes = self.themes(i)
         snap = {
             "status": "ok",
             "index": {"value": round(idx_val, 2) if idx_val is not None else None, "change_pct": idx_chg, "change_recent": ichg,
-                      "note": "change_pct는 전일 종가 대비, change_recent는 최근 1·3·5분 변화(서로 다른 값)"},
+                      "gap": gap,
+                      "note": "change_pct는 전일 종가 대비, change_recent는 최근 1·3·5분 변화(서로 다른 값). 분봉이 빈 구간에 걸리면 비움(gap)"},
             "breadth": b | {"ratio_change_pp": bchg},
             "divergence": self._divergence(idx_chg, b["ratio"]),
-            "trade_value": {"cum": mv, "prev_same_time": pv, "ratio": ratio,
-                            "status": "비교 가능" if pv else "판단 보류(전일 같은 시각 표본 없음)"},
+            "trade_value": {"cum": mv, "prev_same_time": pv, "ratio": ratio, "status": pv_status,
+                            "compare": pvd and {**pvd, "cover": round(cover, 3)}},
             "volatility_1m_pct": vol,
             "scope": self.scope_info(i),
             "others": [{"symbol": s, "name": self.repo.symbols()[s]["name"], "kind": self.repo.symbols()[s]["kind"],
@@ -377,7 +402,7 @@ class MarketView:
         elif tv["ratio"] is not None:
             r2 = {"text": f"누적 거래대금은 전일 같은 시각의 {fmt_num(tv['ratio'], '배')}입니다(종목당 한 번 합산).", "evidence": ["E-valratio"]}
         else:
-            r2 = {"text": "전일 같은 시각 자료가 없어 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]}
+            r2 = {"text": "전일 같은 시각과 같은 종목끼리 비교할 표본이 부족해 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]}
         related = [t for t in (spread + conc + new) if t is not None][:3] or th[:2]
         return {"kind": kind, "headline": head, "reasons": [r1, r2],
                 "related_themes": [{"theme_id": t["theme_id"], "name": t["name"], "kind": t["movement"]["kind"], "state": t["state"]} for t in related],
@@ -515,7 +540,7 @@ class MarketView:
         if tv["ratio"] is not None:
             out.append({"id": "S3", "text": f"거래대금은 전일 같은 시각의 {fmt_num(tv['ratio'], '배')}입니다.", "evidence": ["E-valratio"]})
         else:
-            out.append({"id": "S3", "text": "전일 같은 시각 자료가 없어 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]})
+            out.append({"id": "S3", "text": "전일 같은 시각과 같은 종목끼리 비교할 표본이 부족해 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]})
         if b["ratio_change_pp"][5] is not None:
             cb = f", {b['change_basis']}" if b.get("change_basis") else ""
             out.append({"id": "S4", "text": f"최근 5분 동안 상승 비율은 {fmt_num(b['ratio_change_pp'][5], '%p')} 변했습니다(전일 대비 등락과 다른 값{cb}).",
@@ -654,9 +679,16 @@ def with_wide(repo: Repo, ctx: Ctx, snap: dict[str, Any], w: dict[str, Any] | No
     tv = snap["trade_value"]
     s["trade_value_realtime"] = tv
     if w.get("total_value") is not None:
+        pc = w.get("prev_compare") or {"status": "판단 보류(전일 비교 없음)", "ratio": None}
+        ok = pc.get("ratio") is not None
+        rb = (f"토스 1분봉 {pc['prev_date']} {pc['until']}까지 합과 같은 종목 {pc['symbols']:,}개끼리 비교" if ok else pc["status"])
         s["trade_value"] = {**tv, "cum": w["total_value"], "basis": w.get("value_basis"), "asof_kst": w.get("value_asof_kst"),
-                            "ratio_basis": "전일 비교는 키움 분봉 합계끼리(같은 기준) 비교"}
+                            "ratio": pc.get("ratio"), "prev_same_time": pc.get("prev") if ok else None, "status": pc["status"],
+                            "compare": pc, "ratio_basis": rb}
         ev["E-val"]["value"], ev["E-val"]["basis"] = w["total_value"], w.get("value_basis") or "토스"
+        ev["E-valratio"]["value"], ev["E-valratio"]["basis"] = pc.get("ratio"), rb
+    if w.get("indices"):
+        s["indices"] = w["indices"]
     sc = snap["scope"]
     s["counts"] = {"listed": sc["universe"], "quoted": wb["observed"], "realtime": rt["observed"],
                    "label": f"상장 보통주 {sc['universe']:,} · 오늘 시세 {wb['observed']:,} · 키움 실시간 분봉 {rt['observed']}",

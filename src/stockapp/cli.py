@@ -400,7 +400,7 @@ def _start_quotes(s, feed) -> None:
     """전 종목 현재가 스레드(quotes.db). 분봉 채우기 뒤에는 누적 거래대금·마감 종가를 갱신한다."""
     import threading
 
-    from .live.quotes import QuoteFeed, QuoteStore, quotes_db_path, update_values_from_toss
+    from .live.quotes import QuoteFeed, QuoteStore, quotes_db_path, sync_index_from_toss, update_values_from_toss
 
     qs = QuoteStore(quotes_db_path(s))
     qf = QuoteFeed(s, feed.db, feed.client, qs, universe=feed.universe)
@@ -419,10 +419,18 @@ def _start_quotes(s, feed) -> None:
         if eng.ref_due(base):
             start_ref_build(eng, base)
 
+    def sync_index(why: str) -> None:
+        try:
+            r = sync_index_from_toss(feed.client, qs, label=s.toss_bar_label)
+            print(f"지수(KOSPI·KOSDAQ) 갱신({why}): " + ", ".join(f"{k} {v.get('change_pct', v.get('error'))}" for k, v in r.items()), flush=True)
+        except Exception as e:  # noqa: BLE001  지수는 부가 정보: 실패해도 분봉·현재가는 계속
+            print(f"지수 갱신 실패({why}): {type(e).__name__}", flush=True)
+
     def on_fill(date: str, job: str) -> None:
         final = job in ("close", "ext")
         r = update_values_from_toss(feed.store, qs, date, final=final)
         print(f"전 종목 거래대금 갱신({job}): {r}", flush=True)
+        sync_index(job)
         if eng is None:
             return
         eng.reload_bars(date)
@@ -432,6 +440,7 @@ def _start_quotes(s, feed) -> None:
                 start_ref_build(eng, date)
 
     feed.on_fill = on_fill
+    threading.Thread(target=sync_index, args=("start",), name="index-sync", daemon=True).start()
     threading.Thread(target=qf.run, kwargs={"is_trading_day": feed.is_trading_day, "stop": feed._stop}, name="quotes", daemon=True).start()
     print(f"전 종목 현재가 시작({qs.path}): 장중 {s.toss_quote_interval_s}초마다", flush=True)
 
