@@ -1,7 +1,8 @@
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmt, signClass } from "../api";
 import { LineChart } from "../Chart";
 import { themeSwitch, useSel } from "../ctx";
-import { useMeta, useTimed } from "../hooks";
+import { useMeta, useNarrow, useTimed } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, StaleBar, Table } from "../ui";
 
 export function Theme() {
@@ -13,23 +14,12 @@ export function Theme() {
   const q = useTimed<any>(tid ? `/api/themes/${tid}` : null);
   const d = q.data;
   return (
-    <div className="grid g-side-left">
-      <div className="col side">
-        <Card title="테마 선택">
-          {mk.error && <ErrorBox error={mk.error} />}
-          <ul className="picker">
-            {(mk.data?.themes || []).map((t: any) => (
-              <li key={t.theme_id}>
-                <button className={t.theme_id === tid ? "on" : ""} onClick={() => set(themeSwitch(sel, t.theme_id, meta?.theme_members))}>
-                  <span>{t.name}</span> <Pill s={t.state} />
-                </button>
-              </li>
-            ))}
-          </ul>
-          {mk.data && mk.data.status !== "ok" && <Empty>시장 자료 없음</Empty>}
-        </Card>
+    <div className="grid g-side-left theme-page">
+      <div className="col side theme-side">
+        <ThemePicker themes={mk.data?.themes || []} tid={tid} error={mk.error} empty={!!mk.data && mk.data.status !== "ok"}
+          onPick={(id) => set(themeSwitch(sel, id, meta?.theme_members))} />
       </div>
-      <div className="col">
+      <div className="col" id="theme-detail">
         {q.error && <ErrorBox error={q.error} what="테마" onRetry={q.reload} />}
         <StaleBar on={q.stale} />
         {d && d.status === "자료 없음" && <Card title="테마"><Empty>기준 시각에 이용할 수 있는 자료가 없습니다.</Empty></Card>}
@@ -117,5 +107,94 @@ export function Theme() {
         )}
       </div>
     </div>
+  );
+}
+
+const STATE_ORDER: Record<string, number> = { 주도: 0, 확산: 1, "움직임 감지": 2, 약화: 3, 소멸: 4, 잠잠: 5 };
+const SORTS = { move: "움직임 순", avg: "평균 등락 순", name: "이름 순" } as const;
+type SortK = keyof typeof SORTS;
+const MOBILE_TOP = 10;
+let pendingJump: string | null = null; // 고른 테마 ID. 주소가 바뀐 뒤(새 테마로 다시 그려진 뒤) 한 번 이동한다
+
+/** 테마 선택: 검색·정렬·한 줄 요약(평균 등락·상승 종목). PC 는 목록만 따로 스크롤, 좁은 화면은 상위 10개 + 전체 보기, 고르면 접고 상세로 이동. */
+function ThemePicker({ themes, tid, error, empty, onPick }: { themes: any[]; tid?: string; error: any; empty: boolean; onPick: (id: string) => void }) {
+  const narrow = useNarrow(1100);
+  const [qtext, setQ] = useState("");
+  const [sortK, setSortK] = useState<SortK>("move");
+  const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const rows = useMemo(() => {
+    const k = qtext.trim().toLowerCase();
+    const f = k ? themes.filter((t) => t.name.toLowerCase().includes(k)) : themes;
+    const by: Record<SortK, (a: any, b: any) => number> = {
+      move: (a, b) => (STATE_ORDER[a.state] ?? 9) - (STATE_ORDER[b.state] ?? 9) || (b.avg_change_pct ?? -999) - (a.avg_change_pct ?? -999),
+      avg: (a, b) => (b.avg_change_pct ?? -999) - (a.avg_change_pct ?? -999),
+      name: (a, b) => a.name.localeCompare(b.name, "ko"),
+    };
+    return [...f].sort(by[sortK]);
+  }, [themes, qtext, sortK]);
+  const cur = themes.find((t) => t.theme_id === tid);
+  const collapsed = narrow && !open && !qtext;
+  const shown = collapsed ? rows.slice(0, MOBILE_TOP) : rows;
+  // PC: 선택한 줄이 목록 패널 안에서 보이게(목록만 스크롤)
+  useEffect(() => {
+    if (narrow) return;
+    listRef.current?.querySelector("button.on")?.scrollIntoView({ block: "nearest" });
+  }, [tid, narrow]);
+  // 고른 뒤(목록이 접힌 다음 그려진 뒤) 상세 첫머리로: 위에 붙어 있는 상단 막대 높이만큼 띄운다
+  useEffect(() => {
+    if (!pendingJump || pendingJump !== tid) return;
+    pendingJump = null;
+    // 상세 자료가 도착해 화면이 길어진 뒤에 이동한다(그 전에는 끝까지 내릴 수 없음). 최대 3초 기다림
+    let tries = 0;
+    let timer = 0;
+    const go = () => {
+      const el = document.getElementById("theme-detail");
+      if (!el) return;
+      if (!el.querySelector(".hero") && tries++ < 30) { timer = window.setTimeout(go, 100); return; }
+      const bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+      const r = el.getBoundingClientRect();
+      if (narrow || r.top < bar) window.scrollTo({ top: Math.max(0, r.top + window.scrollY - bar - 8), behavior: "smooth" });
+    };
+    go();
+    return () => window.clearTimeout(timer);
+  }, [tid, open, qtext, narrow]);
+  const pick = (id: string) => {
+    pendingJump = id;
+    onPick(id);
+    if (narrow) {
+      setOpen(false);
+      setQ("");
+    }
+  };
+  return (
+    <Card className="theme-picker" title={<>테마 선택 <span className="muted small">{themes.length}개</span></>}
+      right={<label className="small">정렬 <select value={sortK} onChange={(e) => setSortK(e.target.value as SortK)} aria-label="테마 정렬">
+        {Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}>
+      {error && <ErrorBox error={error} />}
+      <input className="tp-search" type="search" placeholder="테마 이름 검색" value={qtext} onChange={(e) => setQ(e.target.value)} aria-label="테마 이름 검색" />
+      {narrow && cur && !open && <div className="tp-cur small">선택: <b>{cur.name}</b> <Pill s={cur.state} /></div>}
+      <ul className="picker tp-list" ref={listRef}>
+        {shown.map((t: any) => (
+          <li key={t.theme_id}>
+            <button className={t.theme_id === tid ? "on" : ""} onClick={() => pick(t.theme_id)} aria-current={t.theme_id === tid ? "true" : undefined}>
+              <span className="tp-name">{t.name}</span>
+              <span className="tp-meta">
+                <span className={`tp-avg ${signClass(t.avg_change_pct)}`}>{fmt.pct(t.avg_change_pct)}</span>
+                <span className="muted xs" title="오른 종목/관측 종목">{t.up ?? "—"}/{t.members_observed ?? "—"}</span>
+                <Pill s={t.state} />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {qtext && rows.length === 0 && <Empty>'{qtext}' 테마가 없습니다</Empty>}
+      {narrow && !qtext && rows.length > MOBILE_TOP && (
+        <button className="ghost tp-more" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "접기" : `전체 보기(${rows.length}개)`}
+        </button>
+      )}
+      {empty && <Empty>시장 자료 없음</Empty>}
+    </Card>
   );
 }

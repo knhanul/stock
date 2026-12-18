@@ -339,3 +339,17 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .actions { flex-wrap: wrap; }
 .actions label { min-width: 0; max-width: 100%; display: inline-flex; gap: 6px; align-items: center; }
 .actions label select { min-width: 0; flex: 1 1 auto; }
+
+/* 테마 선택: PC 는 목록만 따로 스크롤(오른쪽 상세가 늘 보임), 좁은 화면은 상위 10개 + 전체 보기 */
+.tp-search { width: 100%; margin-bottom: 8px; }
+.tp-cur { margin: 0 0 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tp-list button { gap: 8px; }
+.tp-name { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
+.tp-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.tp-avg { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); min-width: 4.2em; text-align: right; }
+.tp-more { width: 100%; margin-top: 8px; }
+@media (min-width: 1101px) {
+  .theme-page .theme-side { position: sticky; top: var(--sticky-top, 180px); }
+  .theme-page .theme-picker { display: flex; flex-direction: column; max-height: calc(100vh - var(--sticky-top, 180px) - 16px); }
+  .theme-page .tp-list { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+}
