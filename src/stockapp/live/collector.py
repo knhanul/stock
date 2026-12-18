@@ -32,6 +32,7 @@ from ..db import Database
 from ..timeutil import KST, MINUTES, day_open_ts, minute_index
 from .source import LiveSource, classify_kind
 from .store import HotStore
+from .universe import UniversePlanner, read_trend_picks
 
 log = logging.getLogger("stockapp.collect")
 WS_SYMBOL_LIMIT = 200  # 키움 이용안내: 세션당 200종목(0차 evidence, 미실측)
@@ -154,6 +155,9 @@ class Collector:
         self._last_heartbeat = 0.0
         self.date: str | None = None
         self.agg: MinuteAggregator | None = None
+        self.planner = UniversePlanner(settings, WS_SYMBOL_LIMIT)
+        self._dropped: set[str] = set()       # 구독에서 뺀 종목(남은 이벤트는 분봉에 넣지 않음)
+        self.uni_info: dict[str, Any] = {"mode": "value"}
 
     # ---------------------------------------------------------------- 시각
     def now(self) -> float:
@@ -183,7 +187,8 @@ class Collector:
                               reconnects=self.reconnects, gaps=self.gaps, events=agg.events if agg else 0,
                               last_event_ts=int(agg.last_event_wall) if agg and agg.last_event_wall else None,
                               refetch_pending=sum(len(v) for v in self.refetch.values()), source=self.src.status().to_dict(),
-                              source_stats=self.src.stats, recent_errors=self.errors[-5:], heartbeat_s=self.s.live_heartbeat_s, **extra)
+                              source_stats=self.src.stats, recent_errors=self.errors[-5:], heartbeat_s=self.s.live_heartbeat_s,
+                              universe_detail={**self.uni_info, "composition": self.planner.composition(self.universe)}, **extra)
 
     # ---------------------------------------------------------------- 상시 실행
     def run(self, *, once: bool = False) -> dict[str, Any]:
@@ -301,9 +306,13 @@ class Collector:
             if upto - 1 > last_index_m and upto > 0:
                 last_index_m = upto - 1
                 self._refresh_index(date)
-            if self.now() - last_universe >= self.s.live_universe_refresh_s and self.now() < close and session is not None:
+            every = self.s.live_universe_rebalance_s if self.uni_info.get("mode") == "trend" else self.s.live_universe_refresh_s  # 복귀 상태는 예전 주기
+            if self.now() - last_universe >= every and self.now() < close and session is not None:
                 last_universe = self.now()
-                self._grow_universe(session, date)
+                if self.s.live_universe_mode == "trend":
+                    self._rebalance(session, date)
+                else:
+                    self._grow_universe(session, date)
             self._work(date, budget_s=0.0)
             self.heartbeat("collecting")
         if session is not None:
@@ -362,9 +371,79 @@ class Collector:
                 for (s,) in self.db.rows(sql, (prev, *ex, top)):
                     if s not in syms:
                         syms.append(s)
-        watched = [r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1")]
+        watched = self._watched()
+        if self.s.live_universe_mode == "trend":
+            trend, why = self._trend(date)
+            self.uni_info = {"mode": "trend" if trend is not None else "fallback", "why": why}
+            if trend is not None:
+                return self.planner.initial(watched, syms[:top], trend, self.now())
         out = list(dict.fromkeys(syms[:top] + watched))
         return out[:WS_SYMBOL_LIMIT]
+
+    def _watched(self) -> list[str]:
+        return [r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1")]
+
+    def _trend(self, date: str) -> tuple[list[str] | None, str]:
+        kinds = {r[0]: r[1] for r in self.db.rows("SELECT symbol, kind FROM symbols")}
+        return read_trend_picks(self.s, date, self.now(), exclude_kinds=self._excluded_kinds(), kinds=kinds)
+
+    def _rebalance(self, session: RealtimeSession, date: str) -> None:
+        """고정·거래대금·추세 몫으로 구독 교체(최대 swap_max). 추세 표를 못 쓰면 예전 방식(넓히기만)."""
+        trend, why = self._trend(date)
+        if trend is None:
+            if self.uni_info.get("mode") != "fallback":
+                self._err(f"구독 선정: 추세 못 씀({why}) → 거래대금 순위 방식으로 복귀")
+            self.uni_info = {**self.uni_info, "mode": "fallback", "why": why}
+            self._grow_universe(session, date)
+            return
+        try:
+            ranked = self._ranked(self.s.live_universe_top_n)
+        except ProviderError as e:
+            self._err(f"순위 갱신 실패: {e.safe_message}")
+            return
+        p = self.planner.plan(self.universe, self._watched(), ranked, trend, self.now())
+        if p.remove:
+            self._remove(session, p.remove, date)
+        if p.add:
+            self._add(session, p.add, date)
+        last = {"at": int(self.now()), "added": p.add, "removed": p.remove, **p.info}
+        hist = (self.uni_info.get("history") or [])[-11:] + [{"at": last["at"], "added": len(p.add), "removed": len(p.remove)}]
+        self.uni_info = {"mode": "trend", "why": "ok", "last": last, "history": hist,
+                         "swaps_today": int(self.uni_info.get("swaps_today") or 0) + len(p.add)}
+        if p.add or p.remove:
+            log.info("구독 교체: +%d -%d (목표 %d, 대기 %s)", len(p.add), len(p.remove), p.info["target"], p.info)
+
+    def _remove(self, session: RealtimeSession, syms: list[str], date: str) -> None:
+        try:
+            session.unsubscribe(syms, reason="구독 교체")
+        except ConnectionLost:
+            session.connected = False
+        gone = set(syms)
+        self._dropped |= gone
+        self.universe = [s for s in self.universe if s not in gone]
+        cm = self._cur_m(date)
+        if self.agg is not None and 0 <= cm < MINUTES:
+            self.agg.mark_partial(syms, cm)  # 뺀 분의 WebSocket 봉은 쓰지 않고 REST 로
+            for s in syms:
+                self.refetch[s].add(cm)
+
+    def _add(self, session: RealtimeSession, new: list[str], date: str) -> None:
+        self._dropped -= set(new)
+        self.store.ensure_placeholder_symbols(new, date)
+        try:
+            session.subscribe(new)
+        except ConnectionLost:
+            session.connected = False
+        self.universe += [s for s in new if s not in self.universe]
+        cm = self._cur_m(date)
+        if self.agg is not None and 0 <= cm < MINUTES:
+            self.agg.mark_partial(new, cm)
+        for s in new:  # 편입 전 분봉은 REST로
+            self.refetch[s].update(range(0, max(0, cm) + 1))
+
+    def _on_event(self, ev: MarketEvent) -> None:
+        if self.agg is not None and ev.symbol not in self._dropped:
+            self.agg.add(ev)
 
     def _raw_trade_sampler(self):
         """진단: 키움 0B 원본 값 일부를 <data_dir>/diag/kiwoom_0b_<날짜>.jsonl 에 남긴다(체결강도 저장 전 형식 확인용).
@@ -400,7 +479,7 @@ class Collector:
             proto.on_raw_trade = self._raw_trade_sampler()
         sess = self._session_factory(proto, self.src.ws_connect, self.clock, ack_timeout_s=5.0,
                                      max_reconnect_attempts=3, reconnect_backoff=RetryPolicy(max_attempts=3, base_backoff_s=1.0, max_backoff_s=8.0),
-                                     on_event=self.agg.add if self.agg else None)
+                                     on_event=self._on_event)
         sess.open()
         if self.universe:
             recs = sess.subscribe(self.universe)
@@ -421,17 +500,7 @@ class Collector:
         new = [s for s in ranked if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
         if not new:
             return
-        self.store.ensure_placeholder_symbols(new, date)
-        try:
-            session.subscribe(new)
-        except ConnectionLost:
-            session.connected = False
-        self.universe += new
-        cm = self._cur_m(date)
-        if self.agg is not None and 0 <= cm < MINUTES:
-            self.agg.mark_partial(new, cm)
-        for s in new:  # 편입 전 분봉은 REST로
-            self.refetch[s].update(range(0, max(0, cm) + 1))
+        self._add(session, new, date)
 
     def _flush(self, date: str, upto: int) -> None:
         assert self.agg is not None

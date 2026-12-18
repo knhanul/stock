@@ -52,6 +52,13 @@ class Settings:
     live_universe_exclude_kinds: str = "etf"  # 실시간 구독에서 뺄 종목 종류(쉼표 구분, etf 에 ETN 포함). 빈 값이면 제외 없음(예전 동작)
     live_diag_0b_max: int = 300               # 진단: 키움 0B 원본 값(체결시각·가격·부호 있는 수량·체결강도 228) 하루 기록 건수(종목당 1분 1건). 0 이면 끔
     live_universe_refresh_s: int = 300     # 거래대금 순위로 구독 대상을 넓히는 주기
+    live_universe_mode: str = "trend"      # trend = 고정+거래대금+전 종목 추세 몫(10분마다 교체), value = 거래대금 순위로 넓히기만(예전)
+    live_universe_trend_n: int = 60        # 추세 몫 자리 수
+    live_universe_spare: int = 20          # 비워 두는 예비 자리(200 한도 중)
+    live_universe_swap_max: int = 20       # 한 번에 넣고 빼는 최대 종목 수(각각)
+    live_universe_rebalance_s: int = 600   # 교체 주기
+    live_universe_min_hold_s: int = 1800   # 구독 뒤 이 시간 안에는 빼지 않음
+    live_universe_trend_stale_s: int = 1800  # 추세 표가 이보다 낡으면 예전 방식으로 복귀
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
     live_bar_grace_s: int = 3              # 분이 바뀐 뒤 이만큼 기다렸다가 직전 분봉을 확정 저장
@@ -134,6 +141,9 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
     s = Settings(**conv)
     if s.mode not in ("synthetic", "live"):
         raise ValueError("mode(STOCKAPP_MODE)는 synthetic 또는 live")
+    if s.live_universe_mode not in ("trend", "value") or s.live_universe_rebalance_s < 60 or not 0 <= s.live_universe_trend_n <= 180 \
+            or not 0 <= s.live_universe_spare <= 100 or s.live_universe_swap_max < 1:
+        raise ValueError("live_universe_* 설정 범위 오류(mode trend|value, rebalance_s≥60, trend_n 0~180, spare 0~100, swap_max≥1)")
     if s.kiwoom_bar_label not in ("start", "end") or s.kis_bar_label not in ("start", "end") or s.toss_bar_label not in ("start", "end"):
         raise ValueError("kiwoom_bar_label·kis_bar_label·toss_bar_label 은 start 또는 end")
     if s.toss_fill_interval_s < 60 or s.toss_backfill_days < 0 or not 1 <= s.toss_workers <= 32 or s.toss_rate_margin < 1.0 \
