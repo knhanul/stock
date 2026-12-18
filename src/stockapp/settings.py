@@ -76,7 +76,8 @@ class Settings:
     toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
     toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
-    toss_quotes_path: str = ""             # 빈 값이면 <data_dir>/quotes.db
+    toss_trend: bool = True                # 전 종목 장중 추세(현재가 바퀴마다, quotes.db 의 trend_* 표) — 분봉 최대 10분 지연
+    toss_quotes_path: str = ""               # 빈 값이면 <data_dir>/quotes.db
 
     @property
     def is_live(self) -> bool:

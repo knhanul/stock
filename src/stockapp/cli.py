@@ -312,9 +312,31 @@ def _start_quotes(s, feed) -> None:
     qs = QuoteStore(quotes_db_path(s))
     qf = QuoteFeed(s, feed.db, feed.client, qs, universe=feed.universe)
 
+    eng = None
+    if s.toss_trend:
+        from .live.tossfeed import toss_db_path
+        from .live.trend import TrendEngine, start_ref_build
+        from .timeutil import MINUTES, day_open_ts, today_kst
+        eng = TrendEngine(s, feed.db, toss_db_path(s), qs.path)
+        qf.on_round = lambda date, at: eng.update(date, at)
+        today = today_kst()
+        # 장 마감 채우기(15:45) 전이면 직전 거래일까지, 그 뒤(또는 휴장일)면 오늘까지로 기준표를 만든다
+        after = not feed.is_trading_day(today) or time.time() >= day_open_ts(today) + MINUTES * 60 + 15 * 60
+        base = today if after else feed.prev_trading_day(today)
+        if eng.ref_due(base):
+            start_ref_build(eng, base)
+
     def on_fill(date: str, job: str) -> None:
-        r = update_values_from_toss(feed.store, qs, date, final=(job in ("close", "ext")))
+        final = job in ("close", "ext")
+        r = update_values_from_toss(feed.store, qs, date, final=final)
         print(f"전 종목 거래대금 갱신({job}): {r}", flush=True)
+        if eng is None:
+            return
+        eng.reload_bars(date)
+        if final:
+            print(f"전 종목 추세(마감): {eng.update(date, final=True)}", flush=True)
+            if job == "close" and eng.ref_due(date):
+                start_ref_build(eng, date)
 
     feed.on_fill = on_fill
     threading.Thread(target=qf.run, kwargs={"is_trading_day": feed.is_trading_day, "stop": feed._stop}, name="quotes", daemon=True).start()

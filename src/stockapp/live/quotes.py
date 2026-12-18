@@ -114,6 +114,7 @@ class QuoteFeed:
         self.universe = universe
         self.wall = wall
         self.last: dict[str, Any] | None = None
+        self.on_round: Callable[[str, int], None] | None = None  # 바퀴 끝난 뒤(date, at) — 전 종목 추세 계산
 
     def round(self, date: str) -> dict[str, Any]:
         t0 = time.monotonic()
@@ -142,6 +143,12 @@ class QuoteFeed:
         self.last = {"date": date, "at": now, "symbols": len(syms), "quoted": len(rows), "traded_today": sum(1 for r in rows if r[4]),
                      "calls": len(chunks), "errors": errors, "seconds": round(time.monotonic() - t0, 1)}
         self.store.set_meta("last_round", self.last)
+        if self.on_round:
+            try:
+                self.on_round(date, now)
+            except Exception as e:  # noqa: BLE001
+                log.warning("전 종목 추세 계산 실패: %s: %s", type(e).__name__, e)
+                self.store.set_meta("trend_error", {"at": now, "error": f"{type(e).__name__}: {e}"[:300]})
         return self.last
 
 
