@@ -510,7 +510,8 @@ class MarketView:
         else:
             out.append({"id": "S3", "text": "전일 같은 시각 자료가 없어 거래대금 비교는 보류합니다.", "evidence": ["E-valratio"]})
         if b["ratio_change_pp"][5] is not None:
-            out.append({"id": "S4", "text": f"최근 5분 동안 상승 비율은 {fmt_num(b['ratio_change_pp'][5], '%p')} 변했습니다(전일 대비 등락과 다른 값).",
+            cb = f", {b['change_basis']}" if b.get("change_basis") else ""
+            out.append({"id": "S4", "text": f"최근 5분 동안 상승 비율은 {fmt_num(b['ratio_change_pp'][5], '%p')} 변했습니다(전일 대비 등락과 다른 값{cb}).",
                         "evidence": ["E-adv5"]})
         if snap["themes"]:
             t = snap["themes"][0]
@@ -625,3 +626,38 @@ def theme_detail(repo: Repo, ctx: Ctx, theme_id: str, scope: str = "full") -> di
             "changes": {"vs_prev_close_pct": stat["avg_change_pct"], "recent_pp": stat["avg_change_recent"],
                         "note": "전일 대비(평균 등락률)와 최근 1·3·5분 변화(%p)는 다른 값입니다"},
             "membership_note": "기준일에 유효하고 기준 시각까지 알려진 구성만 사용(현재 구성으로 과거를 채우지 않음)"}
+
+
+def with_wide(repo: Repo, ctx: Ctx, snap: dict[str, Any], w: dict[str, Any] | None) -> dict[str, Any]:
+    """실시세·오늘·전체 시장: 대표 수치(상승 비율·오른/내린 종목·누적 거래대금)를 전 종목 현재가(토스) 기준 하나로 통일한다.
+    키움 실시간 분봉 기준 값은 *_realtime 으로 옆에 남기고, 문장(이야기·해설)과 근거 값도 같은 기준으로 다시 만든다.
+    snap 은 공유 캐시이므로 고치지 않고 얕은 복사본을 돌려준다."""
+    if not w or w.get("status") not in ("ok", "stale") or not (w.get("breadth") or {}).get("observed") or snap.get("status") != "ok":
+        return snap
+    s = dict(snap)
+    ev = {k: dict(v) for k, v in snap["evidence"].items()}
+    rt, wb = snap["breadth"], w["breadth"]
+    basis = f"전 종목 {wb['observed']:,}개(토스 현재가)"
+    s["breadth_realtime"] = rt
+    s["breadth"] = {**wb, "ratio_change_pp": rt["ratio_change_pp"], "basis": basis,
+                    "change_basis": f"1·3·5분 변화는 키움 실시간 {rt['observed']}종목 기준"}
+    s["divergence"] = MarketView._divergence(snap["index"]["change_pct"], wb["ratio"])
+    for eid, val in (("E-adv", wb["ratio"]), ("E-up", wb["up"]), ("E-down", wb["down"])):
+        ev[eid]["value"], ev[eid]["basis"] = val, basis
+    tv = snap["trade_value"]
+    s["trade_value_realtime"] = tv
+    if w.get("total_value") is not None:
+        s["trade_value"] = {**tv, "cum": w["total_value"], "basis": w.get("value_basis"), "asof_kst": w.get("value_asof_kst"),
+                            "ratio_basis": "전일 비교는 키움 분봉 합계끼리(같은 기준) 비교"}
+        ev["E-val"]["value"], ev["E-val"]["basis"] = w["total_value"], w.get("value_basis") or "토스"
+    sc = snap["scope"]
+    s["counts"] = {"listed": sc["universe"], "quoted": wb["observed"], "realtime": rt["observed"],
+                   "label": f"상장 보통주 {sc['universe']:,} · 오늘 시세 {wb['observed']:,} · 키움 실시간 분봉 {rt['observed']}",
+                   "note": "상승 비율·거래대금 대표값은 '오늘 시세' 종목 전체, 1·3·5분 변화와 흐름은 '키움 실시간 분봉' 종목 기준"}
+    s["scope"] = {**sc, "label": f"전체 시장 {wb['observed']:,}종목(오늘 시세 있는 보통주 · ETF·우선주·스팩 별도)"}
+    s["evidence"] = ev
+    mv = MarketView.__new__(MarketView)
+    mv.repo, mv.ctx = repo, ctx
+    s["commentary"] = mv.commentary(s, ev)
+    s["story"] = mv.story(s)
+    return s

@@ -31,7 +31,7 @@ from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
 from .engine.indicators import IND, LEVEL_ORDER
-from .market import market_snapshot, theme_detail
+from .market import market_snapshot, theme_detail, with_wide
 from .repo import Ctx, Feed, Repo
 from .settings import Settings
 from .timeutil import MINUTES, at, date_of, day_open_ts, kst
@@ -395,6 +395,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             snap = market_snapshot(st.repo, ctx, ctx.scope)
             w = wide.get(ctx, st.repo)  # 전 종목(토스 현재가 표) — 실시세·오늘·full 일 때만. 스냅샷 캐시와 따로
             tr = trend.market(ctx, st.repo)  # 전 종목 장중 추세(분봉 최대 10분 지연) — 같은 조건
+            snap = with_wide(st.repo, ctx, snap, w)  # 대표 수치를 전 종목 기준 하나로(실시간 분봉 기준은 *_realtime)
             extra = {k: v for k, v in (("wide", w), ("trend", tr)) if v is not None}
             return _ok(st, ctx, {**snap, **extra} if extra else snap)
 

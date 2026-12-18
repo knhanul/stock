@@ -63,3 +63,24 @@ def test_story_state_why_names_remaining(repo):
             assert b["state_why"] and ("남은 조건" in b["state_why"] or "기준선 위지만" in b["state_why"]), (t, b["state_why"])
         elif b["state_now"] == "충족":
             assert b["state_why"] is None
+
+
+def test_with_wide_one_basis(repo):
+    """대표 수치를 전 종목 기준 하나로: 카드·문장·근거 값이 같은 숫자, 실시간 분봉 값은 옆에 따로."""
+    from stockapp.market import market_snapshot, with_wide
+    from stockapp.repo import Ctx
+    from test_stockapp_engine import D, at
+    ctx = Ctx(D, at(D, "10:30"))
+    snap = market_snapshot(repo, ctx)
+    before = snap["breadth"]["ratio"]
+    w = {"status": "ok", "breadth": {"up": 1239, "down": 1364, "flat": 116, "observed": 2719, "ratio": 0.456},
+         "total_value": 21_714_100_303_159, "value_basis": "토스 추정", "value_asof_kst": "2026-12-17 10:20:00"}
+    s = with_wide(repo, ctx, snap, w)
+    assert snap["breadth"]["ratio"] == before  # 공유 캐시는 그대로
+    assert s["breadth"]["ratio"] == 0.456 and s["breadth_realtime"]["ratio"] == before
+    assert s["evidence"]["E-adv"]["value"] == 0.456 and s["evidence"]["E-up"]["value"] == 1239
+    assert "오른 종목 1239개" in s["story"]["reasons"][0]["text"] and "2719종목" in s["story"]["reasons"][0]["text"]
+    assert "1239개" in s["commentary"][0]["text"]
+    assert s["trade_value"]["cum"] == 21_714_100_303_159 and s["trade_value_realtime"]["cum"] == snap["trade_value"]["cum"]
+    assert s["counts"]["quoted"] == 2719 and "2,719" in s["scope"]["label"]
+    assert with_wide(repo, ctx, snap, None) is snap and with_wide(repo, ctx, snap, {"status": "error"}) is snap

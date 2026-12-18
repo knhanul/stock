@@ -25,7 +25,7 @@ export function TrendMarketCard({ t, onTheme }: { t: any; onTheme: (tid: string)
           <div className="stats">
             <div className="stat"><div className="stat-l">30분 상승 비율</div><div className="stat-v">{fmt.ratio(r.up30)}</div><div className="stat-s">유동성 통과 {r.n_liquid}종목 기준</div></div>
             <div className="stat"><div className="stat-l">VWAP 위 비율</div><div className="stat-v">{fmt.ratio(r.above_vwap)}</div><div className="stat-s">당일 고점 1% 이내 {fmt.ratio(r.near_high)}</div></div>
-            <div className="stat"><div className="stat-l">시장 30분(거래대금 가중)</div><div className={`stat-v ${signClass(r.mkt_ret30)}`}>{fmt.pct(r.mkt_ret30)}</div><div className="stat-s">계산 종목 {r.n_symbols?.toLocaleString()}</div></div>
+            <div className="stat"><div className="stat-l">시장 30분(거래대금 가중)</div><div className={`stat-v ${signClass(r.mkt_ret30)}`}>{fmt.pct(r.mkt_ret30)}</div><div className="stat-s">계산 {r.n_symbols?.toLocaleString()}종목(보통주·우선주, 분봉 있는 종목)</div></div>
           </div>
           {t.series?.length > 1 && (
             <LineChart xLabels={t.series.map((s: any) => s.t)} ymin={0} ymax={1} yFmt={(v) => `${Math.round(v * 100)}%`}

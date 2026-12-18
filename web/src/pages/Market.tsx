@@ -77,26 +77,20 @@ export function Market() {
           <div className="stats">
             <Stat label="지수 등락률(전일 대비)" value={fmt.pct(m.index.change_pct)} cls={signClass(m.index.change_pct)}
               sub={`최근 1·3·5분 ${fmt.pct(m.index.change_recent["1"])} · ${fmt.pct(m.index.change_recent["3"])} · ${fmt.pct(m.index.change_recent["5"])}`} />
-            <Stat label="상승 종목 비율" value={fmt.ratio(m.breadth.ratio)} sub={<>오른 <span className="up">{m.breadth.up}</span> · 내린 <span className="down">{m.breadth.down}</span> · 관측 {m.breadth.observed} · 5분 변화 {m.breadth.ratio_change_pp["5"] ?? "—"}%p</>} />
+            <Stat label="상승 종목 비율" value={fmt.ratio(m.breadth.ratio)}
+              sub={<>오른 <span className="up">{m.breadth.up.toLocaleString()}</span> · 내린 <span className="down">{m.breadth.down.toLocaleString()}</span>{m.breadth.flat != null && <> · 보합 {m.breadth.flat.toLocaleString()}</>} · {m.breadth.basis || `관측 ${m.breadth.observed}종목`}
+                {m.breadth_realtime && <><br />실시간 분봉 {m.breadth_realtime.observed}종목 기준 {fmt.ratio(m.breadth_realtime.ratio)}</>} · 5분 변화 {m.breadth.ratio_change_pp["5"] ?? "—"}%p</>} />
             <Stat label="누적 거래대금" value={fmt.big(m.trade_value.cum)}
-              sub={m.trade_value.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)} · 종목당 1회 합산` : `전일 비교: ${m.trade_value.status}`} />
+              sub={<>{m.trade_value.basis ? `${m.trade_value.basis}${m.trade_value.asof_kst ? `, ${m.trade_value.asof_kst.slice(11, 16)}까지` : ""}` : "종목당 1회 합산"}
+                <br />{m.trade_value.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(m.trade_value.ratio)}${m.trade_value_realtime ? "(키움 분봉 합계끼리 비교)" : ""}` : `전일 비교: ${m.trade_value.status}`}</>} />
             <Stat label="1분 변동성" value={m.volatility_1m_pct === null ? "—" : `${m.volatility_1m_pct.toFixed(3)}%`} sub="지수 1분 변화의 표준편차(최근 30분)" />
           </div>
           {m.divergence.flag && <div className="note warn-text">◆ {m.divergence.text}</div>}
+          {m.counts && <div className="small muted" title={m.counts.note}>종목 수 기준: {m.counts.label} — {m.counts.note}</div>}
+          {w && <div className="small muted">전 종목 시세 {ago(w.age_s)} 갱신{w.status === "stale" ? " (지연)" : ""} · 거래대금은 {vAgo == null ? "아직 없음" : `${w.value_asof_kst?.slice(11, 16)}까지(약 ${vAgo}분 전)`} · {w.note}</div>}
         </Card>
 
         {m.wide && !w && <div className="note muted small">전 종목 시세: {m.wide.message || m.wide.status}</div>}
-        {w && (
-          <Card title="전 종목" sub={`${w.basis} · ${ago(w.age_s)} 갱신${w.status === "stale" ? " (지연)" : ""} · 거래대금은 ${vAgo == null ? "아직 없음" : `${w.value_asof_kst?.slice(11, 16)}까지(약 ${vAgo}분 전)`}`}>
-            <div className="stats">
-              <Stat label="상승 종목 비율(전 종목)" value={fmt.ratio(w.breadth.ratio)}
-                sub={<>오른 <span className="up">{w.breadth.up.toLocaleString()}</span> · 내린 <span className="down">{w.breadth.down.toLocaleString()}</span> · 보합 {w.breadth.flat.toLocaleString()} · 관측 {w.breadth.observed.toLocaleString()}</>} />
-              <Stat label="실시간 상위 종목 기준" value={fmt.ratio(m.breadth.ratio)} sub={`키움 실시간 ${m.breadth.observed}종목(1·3·5분 변화 기준)`} />
-              <Stat label="누적 거래대금(전 종목)" value={w.total_value == null ? "—" : fmt.big(w.total_value)} sub={w.value_basis} />
-            </div>
-            <div className="small muted">{w.note}</div>
-          </Card>
-        )}
 
         {m.trend && !tr && <div className="note muted small">전 종목 추세: {m.trend.message || m.trend.status}</div>}
         {tr && <TrendMarketCard t={tr} onTheme={openTheme} />}
