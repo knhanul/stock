@@ -242,19 +242,19 @@ def cmd_nas_migrate(a) -> int:
     return 0
 
 
-def _nas_or_none():
+def _nas_or_none(read_timeout: int = 600):
     from .archive import NasStore, connect_mysql, nas_config
 
     cfg = nas_config()
     if not cfg.configured:
         _p({"ok": False, "error": "NAS 접속 정보 미설정", "env": cfg.describe()})
         return None
-    return NasStore(connect_mysql(cfg))
+    return NasStore(connect_mysql(cfg, read_timeout=read_timeout))
 
 
 def cmd_nas_partition(a) -> int:
     """NAS toss_bars_1m 을 월 단위 파티션으로(한 번만. 표 전체를 다시 쓰므로 archive-nas·3년 백필이 쉬는 때에)."""
-    nas = _nas_or_none()
+    nas = _nas_or_none(read_timeout=4 * 3600)  # 표 전체를 다시 쓰는 ALTER(1,200만 줄에 10분 넘게)
     if nas is None:
         return 2
     try:

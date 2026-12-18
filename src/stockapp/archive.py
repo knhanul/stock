@@ -71,14 +71,14 @@ def nas_config(environ: Mapping[str, str] | None = None) -> NasConfig:
     return cfg
 
 
-def connect_mysql(cfg: NasConfig, *, connect_timeout: int = 10):
+def connect_mysql(cfg: NasConfig, *, connect_timeout: int = 10, read_timeout: int = 600):
     import pymysql
 
     if not cfg.configured:
         raise RuntimeError("NAS 접속 정보 미설정(NAS_STOCK_DB_HOST·USER·NAME)")
     try:
         return pymysql.connect(host=cfg.host, port=cfg.port, user=cfg.user, password=cfg.password.reveal(), database=cfg.name,
-                               charset="utf8mb4", autocommit=False, connect_timeout=connect_timeout, read_timeout=600, write_timeout=600)
+                               charset="utf8mb4", autocommit=False, connect_timeout=connect_timeout, read_timeout=read_timeout, write_timeout=600)
     except Exception as e:  # noqa: BLE001
         raise ConnectionError("NAS MySQL 접속 실패: " + REDACTOR.text(str(e)).replace(cfg.host, "<NAS_HOST>")) from None
 
