@@ -398,6 +398,18 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
         txt5 += f" ({j['reason']})"
     if rem and j["status"] not in ("충족",):
         txt5 += " 남은 조건: " + ", ".join(rem[:3]) + "."
+    # 상태 표시 옆 한 줄: 같은 판단(j)으로 '왜 이 상태인지'를 말한다. 가격만 기준선 위인 경우를 따로 짚는다.
+    why = None
+    last_c = bars[-1]["c"] if bars else None
+    if j["status"] in ("미충족", "대기", "형성 중", "알 수 없음"):
+        parts = []
+        if baseline is not None and last_c is not None and last_c >= baseline and j["status"] != "알 수 없음":
+            parts.append(f"현재가 {W(last_c)}은 기준선 {W(baseline)} 위지만, 조건이 모두 맞아야 충족입니다")
+        if j.get("reason"):
+            parts.append(j["reason"])
+        if rem:
+            parts.append("남은 조건: " + ", ".join(rem[:2]))
+        why = ". ".join(parts) or None
     sc5 = {"ready": k > 0, "reason": None if k > 0 else "기준 시각까지 자료가 없습니다", "text": txt5, "focus": [max(0, k - 5), k - 1] if k > 0 else None,
            "evidence": {"status": j["status"], "progress": j.get("progress"), "conditions": [{"id": c["id"], "now": c["current_text"], "ok": c["satisfied_now"]} for c in j.get("conditions", [])]},
            "highlight": [c["id"] for c in j.get("conditions", [])]}
@@ -446,7 +458,7 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
                               "rel_volume_1m": [{"i": i, "v": rv1[i]} for i in range(k) if rv1[i] is not None], "theme_breadth": th_series},
                    "judgement": {"status": j["status"], "progress": j.get("progress"), "remaining": rem, "reason": j.get("reason"),
                                  "conditions": j.get("conditions", []), "same_as": "관찰 화면과 같은 평가 함수(evaluate_at)"},
-                   "state_now": j["status"]}
+                   "state_now": j["status"], "state_why": why}
 
 
 def describe(lf: dict) -> str:

@@ -209,7 +209,7 @@ def watch_view(repo: Repo, ctx: Ctx, w: dict, cooldown_min: int = 30, *, make_al
     ds = cur.get("data_state") or symbol_data_state(repo, ctx, w["symbol"])
     state = trans[-1]["state"] if trans else ("평가 불가" if s["status"] == "data_missing" else "실행 차단")
     hold = None
-    if ds["state"] in ("지연", "끊김", "수신 공백"):
+    if ds["state"] in ("지연", "끊김", "수신 공백", "분봉 늦음"):
         hold = f"판단 보류: 자료 {ds['state']}({ds.get('reason', '')})"
         state = "데이터 부족"
     elif ds["state"] == "무체결":

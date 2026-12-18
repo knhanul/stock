@@ -78,6 +78,7 @@ class Repo:
         self._day_cache: dict[str, dict[str, DayBars]] = {}
         self._lock = threading.RLock()
         self.data_version = DATA_VERSION
+        self.quote_hint = None  # 실시세: (ctx, symbol) → 토스 현재가 {price_ts, change_pct} | None. 분봉이 늦은 종목을 '무체결'로 오판하지 않게
         self._meta_cache: dict[str, Any] = {}
         self._cut_cache: dict[tuple, int] = {}
         # 자료가 바뀔 때마다 1씩 오르는 세대 번호. 화면 계산 결과 캐시(스냅샷·테마 상태·발굴 이력)의 열쇠에 넣는다.

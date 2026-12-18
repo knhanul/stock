@@ -36,7 +36,7 @@ MOVEMENT_PARAMS = {
     "min_observed": 3,             # 관측 구성 종목이 3개 미만이면 '관측 부족'
     "first_move_pct": 2.0,         # 테마 상세 '먼저 움직인 종목': 전일 대비 +2% 이상을 처음 기록
     "formulas": {
-        "상승 확산": "테마 상태가 확산·주도(구성 60% 이상 상승, 2% 이상 3종목 이상, 한 종목 쏠림 60% 이하)",
+        "상승 확산": "테마 상태가 확산·주도이고 지금도 구성 60% 이상 상승·2% 이상 3종목 이상(한 종목 쏠림 60% 이하)",
         "일부 종목 쏠림": "최근 10분 테마 거래대금 증가분 중 한 종목 비중 ≥ 60%",
         "새로 움직임": "최근 15분 안에 '움직임 감지' 또는 '확산'으로 전환, 또는 거래대금 점유 상위 3위에 새로 진입",
         "약화": "테마 상태가 약화·소멸(상승 비율 50% 미만 등)",
@@ -313,7 +313,9 @@ class MarketView:
                     "text": f"{name}: {lead} 한 종목이 최근 10분 테마 거래대금의 {conc:.0%}를 차지합니다. 테마 전체가 함께 오르는 것은 아닙니다."}
         if c["state"] in ("약화", "소멸"):
             return {"kind": "약화", "evidence": ev, "text": f"{name}: 상승 종목 비율이 {c['breadth']:.0%}로 낮아져 상태가 '{c['state']}'입니다."}
-        if c["state"] in ("확산", "주도"):
+        SP = THEME_STATE_PARAMS
+        spread_now = c["breadth"] >= SP["spread_breadth"] and (c["up2"] or 0) >= SP["spread_min_up2"]
+        if c["state"] in ("확산", "주도") and spread_now:  # 상태(이전 판정 유지)만이 아니라 지금 숫자도 조건을 만족해야 '함께 오름'
             return {"kind": "상승 확산", "evidence": ev,
                     "text": f"{name}: 관측 {c['members_observed']}종목 중 {c['up']}종목이 오르고 2% 이상이 {c['up2']}종목입니다. 여러 종목이 함께 오릅니다."}
         if recent_turn or top3_new:
@@ -322,6 +324,10 @@ class MarketView:
         if vr is not None and a5 is not None and vr >= P["quiet_value_ratio"] and abs(a5) <= P["quiet_max_move_pp"]:
             return {"kind": "조용한 거래대금 증가", "evidence": ev,
                     "text": f"{name}: 거래대금이 전일 같은 시각의 {vr:.2f}배지만 최근 5분 평균 등락 변화는 {a5:+.2f}%p로 가격은 조용합니다."}
+        if c["state"] in ("확산", "주도"):
+            return {"kind": "변화 없음", "evidence": ev,
+                    "text": (f"{name}: 관측 {c['members_observed']}종목 중 {c['up']}종목 상승, 2% 이상 {c['up2'] or 0}종목으로 "
+                             f"지금은 확산 조건(상승 {SP['spread_breadth']:.0%} 이상·2% 이상 {SP['spread_min_up2']}종목)에 못 미칩니다.")}
         return {"kind": "변화 없음", "evidence": ev, "text": f"{name}: 뚜렷한 변화 기준에 해당하지 않습니다."}
 
     # ------------------------------------------------------------ 첫 화면 이야기

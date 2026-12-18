@@ -262,6 +262,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # ------------------------------------------------------------ 기본
     probe = HealthProbe(st)
     wide = WideMarket(st.settings)
+    st.repo.quote_hint = wide.quote
     trend = TrendView(st.settings)
     tbt = TrendBacktester(st.settings, st.db)
 

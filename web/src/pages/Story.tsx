@@ -152,7 +152,7 @@ export function Story() {
       <div className="grid g-main">
         <div className="col">
           <Card className="hero" title={<>{d.name} <span className="muted small">{d.symbol}</span> · {stratName} <span className="muted small">v{d.version ?? "?"}{useDraft ? " + 초안" : ""}</span> {d.supported ? <Pill s={d.state_now} /> : <Pill s="실행 차단" />}</>}
-            sub={`${d.date} · 기준 시각 ${cursor} · ${d.future_guard}`}>
+            sub={<>{`${d.date} · 기준 시각 ${cursor} · ${d.future_guard}`}{d.state_why && <><br /><span className="small">{d.state_now}: {d.state_why}</span></>}</>}>
             {!d.supported ? (
               <div className="notice notice-bad" role="alert">
                 이 기법은 이야기 차트로 설명할 수 없습니다: {d.unsupported_reason}. 예시로 대체하지 않습니다.

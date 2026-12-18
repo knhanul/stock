@@ -1,0 +1,65 @@
+"""화면 문장과 근거 숫자 정합(UX 과제 2): 같은 조건으로 문장을 만든다."""
+from test_stockapp_engine import repo  # noqa: F401  (픽스처 재사용)
+from types import SimpleNamespace
+
+from stockapp.engine.evaluate import symbol_data_state
+from stockapp.market import THEME_STATE_PARAMS, MarketView
+from stockapp.timeutil import day_open_ts
+
+
+def _theme(**kw):
+    c = {"name": "T", "members_observed": 19, "members_total": 20, "breadth": 3 / 19, "up": 3, "up2": 0, "leader_name": "A",
+         "concentration_10m": 0.2, "state_history": [], "top3_since": None, "rank": 5, "rank_10m_ago": 5,
+         "avg_change_recent": {5: 0.0}, "value_ratio_prev_day": 1.0, "state": "주도", "single_stock_concentration": False}
+    c.update(kw)
+    return c
+
+
+def test_spread_sentence_needs_spread_numbers_now():
+    mv = MarketView.__new__(MarketView)
+    m = mv._movement(_theme(), 100)  # 상태는 '주도'(이전 판정 유지)지만 지금은 3/19 상승, 2% 이상 0
+    assert m["kind"] != "상승 확산" and "함께 오릅니다" not in m["text"]
+    assert "19종목 중 3종목" in m["text"] and "못 미칩니다" in m["text"]
+    P = THEME_STATE_PARAMS
+    ok = mv._movement(_theme(breadth=0.7, up=14, up2=P["spread_min_up2"]), 100)
+    assert ok["kind"] == "상승 확산" and "여러 종목이 함께" in ok["text"]
+
+
+class _Repo:
+    def __init__(self, hint=None):
+        self.quote_hint = hint
+
+    def feed_status(self, ctx):
+        return {"state": "정상"}
+
+    def cutoff(self, ctx, symbol):
+        return 255   # 13:15까지 분봉
+
+    def market_cutoff(self, ctx):
+        return 336   # 시장은 14:36까지
+
+    def gaps(self, date):
+        return []
+
+
+def test_stale_bars_with_fresh_quote_is_not_no_trade():
+    ctx = SimpleNamespace(date="2026-12-18", as_of=day_open_ts("2026-12-18") + 60 * 336)
+    assert symbol_data_state(_Repo(), ctx, "056360")["state"] == "무체결"
+    q = {"price": 8650, "change_pct": 22.0, "price_ts": day_open_ts("2026-12-18") + 60 * 335}
+    ds = symbol_data_state(_Repo(lambda c, s: q), ctx, "056360")
+    assert ds["state"] == "분봉 늦음" and "체결은 있음" in ds["reason"] and "+22.00%" in ds["reason"]
+    old = {"price": 8650, "change_pct": 22.0, "price_ts": day_open_ts("2026-12-18") + 60 * 200}  # 마지막 분봉보다 오래된 현재가
+    assert symbol_data_state(_Repo(lambda c, s: old), ctx, "056360")["state"] == "무체결"
+
+
+def test_story_state_why_names_remaining(repo):
+    from stockapp import story
+    from stockapp.engine.library import ORB_STORY
+    from stockapp.repo import Ctx
+    from test_stockapp_engine import D, at
+    for t in ("09:07", "09:12", "09:20", "09:30"):
+        b = story.build_for(repo, Ctx(D, at(D, t)), "900402", ORB_STORY, strategy_id="orb", version=1, name="ORB")
+        if b["state_now"] in ("미충족", "대기", "형성 중"):
+            assert b["state_why"] and ("남은 조건" in b["state_why"] or "기준선 위지만" in b["state_why"]), (t, b["state_why"])
+        elif b["state_now"] == "충족":
+            assert b["state_why"] is None

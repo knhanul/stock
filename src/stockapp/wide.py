@@ -55,6 +55,23 @@ class WideMarket:
                 self._conn = None
                 return {"status": "error", "message": f"전 종목 시세 읽기 실패: {type(e).__name__}"}
 
+    def quote(self, ctx, symbol: str) -> dict[str, Any] | None:
+        """한 종목의 토스 현재가(오늘·실시간일 때만). 기준 시각보다 새 값은 쓰지 않는다."""
+        if not self.applies(ctx):
+            return None
+        with self._lock:
+            try:
+                db = self._db()
+                if db is None:
+                    return None
+                r = db.execute("SELECT price, change_pct, price_ts FROM quotes WHERE symbol=? AND date=?", (symbol, ctx.date)).fetchone()
+            except sqlite3.Error:
+                self._conn = None
+                return None
+        if not r or r[2] is None or r[2] > ctx.as_of:
+            return None
+        return {"price": r[0], "change_pct": r[1], "price_ts": int(r[2])}
+
     def _get(self, date: str, as_of: int) -> dict[str, Any]:
         db = self._db()
         if db is None:

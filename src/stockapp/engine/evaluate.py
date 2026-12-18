@@ -59,6 +59,12 @@ def symbol_data_state(repo: Repo, ctx: Ctx, symbol: str) -> dict[str, Any]:
             return {"state": "무체결", "cutoff": k, "reason": "다른 종목은 정상 수신 중인데 이 종목만 체결 없음(" + g["note"] + ")"}
         if g and g["kind"] == "subscription_gap":
             return {"state": "수신 공백", "cutoff": k, "reason": g["note"]}
+        hint = getattr(repo, "quote_hint", None)
+        q = hint(ctx, symbol) if hint else None
+        if q and q["price_ts"] >= day_open_ts(ctx.date) + 60 * k:  # 마지막 분봉 뒤에도 체결(현재가 갱신)이 있음 → 무체결 아님
+            return {"state": "분봉 늦음", "cutoff": k,
+                    "reason": (f"실시간 분봉 구독 밖이라 분봉이 {minute_label(k - 1) if k else '장 시작'}까지만 있습니다. "
+                               f"체결은 있음(현재가 {kst(q['price_ts'])[11:16]} 기준 {q['change_pct']:+.2f}%)")}
         return {"state": "무체결", "cutoff": k, "reason": f"마지막 체결 {minute_label(k - 1) if k else '없음'}, 다른 종목은 {minute_label(mk - 1)}까지 수신"}
     return {"state": "정상", "cutoff": k, "reason": ""}
 
@@ -128,7 +134,7 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
         v = s[idx]
         status = "알 수 없음" if v is None else ("충족" if v else "미충족")
         reason = ""
-    if ds["state"] in ("지연", "끊김", "수신 공백") and status in ("충족", "형성 중", "미충족", "대기"):
+    if ds["state"] in ("지연", "끊김", "수신 공백", "분봉 늦음") and status in ("충족", "형성 중", "미충족", "대기"):
         reason = f"자료 {ds['state']}: 판단 보류(신규 충족 알림 없음)"
         status = "알 수 없음"
     missing = [c for c in conds if c["missing"]]
