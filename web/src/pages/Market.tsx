@@ -2,7 +2,7 @@ import { useState } from "react";
 import { fmt, signClass } from "../api";
 import { themeSwitch, useSel } from "../ctx";
 import { useMeta, useTimed } from "../hooks";
-import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Stat, Table } from "../ui";
+import { Card, Empty, ErrorBox, fold, Loading, Pill, StaleBar, Stat, Table, useFoldState } from "../ui";
 import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
 const KIND: Record<string, string> = { etf: "ETF", preferred: "우선주", spac: "스팩", unclassified: "미분류", stock: "보통주" };
@@ -22,6 +22,8 @@ export function Market() {
   const aiq = useTimed<any>("/api/ai/market");
   const [ev, setEv] = useState<string | null>(null);
   const [sortK, setSortK] = useState("share");
+  const themeFs = useFoldState();
+  const othersFs = useFoldState();
   const m = q.data;
   const openTheme = (tid: string) => go("/theme", themeSwitch(sel, tid, meta?.theme_members), { from: "오늘의 시장" });
   if (q.error) return <ErrorBox error={q.error} what="시장 요약" onRetry={q.reload} />;
@@ -46,6 +48,13 @@ export function Market() {
   const sorter = SORTS.find((s) => s[0] === sortK)![2];
   const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
   const w = m.wide && (m.wide.status === "ok" || m.wide.status === "stale") ? m.wide : null;
+  const nameHit = (r: any, q: string) => String(r.name || "").toLowerCase().includes(q) || String(r.symbol || "").includes(q);
+  const themeFold = fold(themeFs, rows, 20, nameHit, (r: any) => r.theme_id === sel.theme);
+  // 별도 표시 종목: 이름이 코드뿐인 행은 숨기고(개수만 표시), 등락이 있는 종목을 위로
+  const othersNamed: any[] = m.others.filter((r: any) => r.name && r.name !== r.symbol);
+  const othersHidden = m.others.length - othersNamed.length;
+  const othersSorted = [...othersNamed].sort((a: any, b: any) => (b.change_pct ?? -1e9) - (a.change_pct ?? -1e9));
+  const othersFold = fold(othersFs, othersSorted, 15, nameHit);
   const wt: Record<string, any> = Object.fromEntries((w?.themes || []).map((t: any) => [t.theme_id, t]));
   const tr = trendOk(m.trend) ? m.trend : null;
   const tt: Record<string, any> = tr?.themes || {};
@@ -160,7 +169,8 @@ export function Market() {
                 } },
               ] : []),
             ]}
-            rows={rows} />
+            rows={themeFold.shown} />
+          {themeFold.ctl}
         </Card>
 
         <Card title="시장 해설(근거 상세)" sub="모든 숫자는 근거 표시와 같은 값입니다. 원인을 단정하지 않습니다."
@@ -191,12 +201,13 @@ export function Market() {
             ]} rows={w.top_value} />
           </Card>
         )}
-        <Card title="별도 표시 종목" sub="ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다">
+        <Card title="별도 표시 종목" sub={`ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다 · 등락 높은 순${othersHidden ? ` · 이름 정보가 없는 ${othersHidden}종목은 숨김` : ""}`}>
+          {othersFold.ctl}
           <Table caption="별도 표시 종목" cols={[
             { k: "name", h: "이름" },
             { k: "kind", h: "유형", r: (r) => KIND[r.kind] || r.kind },
             { k: "c", h: "등락", num: true, r: (r) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
-          ]} rows={m.others} />
+          ]} rows={othersFold.shown} />
         </Card>
         <Card title="판정 기준" sub={m.movement_params.note}>
           <h4>움직임 유형({m.movement_params.version})</h4>

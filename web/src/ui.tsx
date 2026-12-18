@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError } from "./api";
 
 export function Card({ title, sub, right, children, className }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
@@ -167,4 +167,31 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
       ))}
     </div>
   );
+}
+
+/** 긴 표 접기 상태(화면 맨 위에서 부른다: 조건부 return 앞). */
+export function useFoldState() {
+  const [all, setAll] = useState(false);
+  const [q, setQ] = useState("");
+  return { all, setAll, q, setQ };
+}
+
+/** 긴 표 접기: 처음 n행만 보이고 '전체 보기'로 펼친다. 검색어가 있으면 전체에서 찾는다. keep 행(선택된 행)은 접어도 보인다. */
+export function fold<T>(st: ReturnType<typeof useFoldState>, rows: T[], n: number, match?: (r: T, q: string) => boolean, keep?: (r: T) => boolean): { shown: T[]; ctl: ReactNode } {
+  const { all, setAll, q, setQ } = st;
+  const qq = q.trim().toLowerCase();
+  const hit = qq && match ? rows.filter((r) => match(r, qq)) : rows;
+  let shown = all || qq ? hit : hit.slice(0, n);
+  if (!all && !qq && keep) {
+    const extra = hit.slice(n).filter(keep);
+    if (extra.length) shown = [...shown, ...extra];
+  }
+  const ctl = (
+    <div className="fold-ctl small">
+      {match && <input type="search" placeholder="이름 검색" aria-label="표 검색" value={q} onChange={(e) => setQ(e.target.value)} />}
+      <span className="muted">{qq ? `${hit.length}개 찾음` : `${shown.length} / ${rows.length}개 표시`}</span>
+      {!qq && rows.length > n && <button className="ghost small-btn" onClick={() => setAll(!all)}>{all ? `상위 ${n}개만` : `전체 ${rows.length}개 보기`}</button>}
+    </div>
+  );
+  return { shown, ctl };
 }

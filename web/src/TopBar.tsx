@@ -158,7 +158,9 @@ export function TopBar() {
             ))}
           </div>
           <span className="asof" aria-label="기준 시각">
-            <span className="asof-d">{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
+            <span className={`asof-d ${sel.mode !== "live" ? "past" : ""}`}>{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
+            {sel.mode !== "live" && <span className="pill pill-warn" title="과거 시점 화면입니다. 지금 시세가 아닙니다.">{sel.mode === "replay" ? "재생" : "시각 고정"} · 지금 시세 아님</span>}
+            {sel.mode === "live" && c?.date && d?.live_date && c.date !== today() && <span className="pill pill-warn" title="오늘 자료가 아직 없어 마지막 거래일을 보여 줍니다">마지막 거래일</span>}
             {!isLive && sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
           </span>
           {sel.mode === "fixed" && (
@@ -175,7 +177,7 @@ export function TopBar() {
           )}
         </div>
         <span className="feedbox">
-          수신 <Pill s={fs?.state} title={fs?.reason} />
+          {sel.mode === "live" ? "수신" : "그 시점 자료"} <Pill s={fs?.state} title={fs?.reason} />
           {fs?.last_data_kst && <span className="muted small feed-more"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
         </span>
         <span className={`small ${c?.scope === "full" ? "muted scope-note" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
@@ -225,6 +227,10 @@ function Breadcrumb() {
       </details>
     </span>
   );
+}
+
+function today(): string {
+  return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // KST 날짜
 }
 
 function Crumb({ label, onGo, onX, kind }: { label: string; onGo: () => void; onX: () => void; kind: string }) {
