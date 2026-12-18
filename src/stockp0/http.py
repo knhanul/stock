@@ -36,7 +36,9 @@ class UrllibTransport:
 
     def request(self, method, url, headers, body, timeout_s):  # type: ignore[override]
         data = None
-        if body is not None:
+        if isinstance(body, (bytes, str)):  # 이미 인코딩된 본문(예: 토스 토큰 발급의 form-urlencoded)
+            data = body.encode("utf-8") if isinstance(body, str) else body
+        elif body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         hdrs_out = dict(headers)
         # 키움 WAF 는 urllib 기본 User-Agent("Python-urllib/x.y")를 HTML 400 "Request Blocked" 로 막는다(2026-12-18 OVH 실측).

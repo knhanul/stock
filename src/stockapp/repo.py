@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import os
+
 import hashlib
 import json
 import threading
@@ -23,6 +25,7 @@ from .timeutil import MINUTES, day_open_ts, kst, today_kst
 
 LIVE_ORIGIN = "live"
 LIVE_DATA_VERSION = "live-v1"
+DAY_CACHE_SYMBOL_DAYS = int(os.environ.get("STOCKAPP_DAY_CACHE_SYMBOL_DAYS", "9000"))  # 메모리에 둘 분봉 종목×일 상한(전 종목 약 3일)
 CLOSING_AUCTION_M = 380  # 15:20 — 실시세는 15:20~15:30 사이 체결이 없고 15:30 단일가 체결만 m=389 에 들어간다
 
 
@@ -330,7 +333,13 @@ class Repo:
     # ------------------------------------------------------------ 분봉
     def day(self, d: str) -> dict[str, DayBars]:
         with self._lock:
-            if d not in self._day_cache:
+            if d in self._day_cache:
+                self._day_cache[d] = self._day_cache.pop(d)  # 최근 사용 순서 유지(LRU)
+            else:
+                # 전 종목(약 3천 종목×390분)이 들어오면 하루치가 수백 MB가 될 수 있다. 메모리에 둔 '종목×일' 합이
+                # DAY_CACHE_SYMBOL_DAYS 를 넘으면 가장 오래 안 쓴 날부터 내린다(종목 수가 적으면 여러 날을 그대로 둔다).
+                while self._day_cache and sum(len(v) for v in self._day_cache.values()) >= DAY_CACHE_SYMBOL_DAYS:
+                    self._day_cache.pop(next(iter(self._day_cache)))
                 out: dict[str, DayBars] = {}
                 for (s, m, o, h, l, c, v, val, av) in self.db.rows(
                         "SELECT symbol, m, o, h, l, c, volume, value, avail FROM bars_1m WHERE date=? ORDER BY symbol, m", (d,)):
