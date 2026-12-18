@@ -254,6 +254,106 @@ def cmd_check_bar_label(a) -> int:
     return 0
 
 
+def _toss(s, db, stop=None):
+    from .live.toss import TossClient, TossRateGate, load_toss_credentials
+    from .live.tossfeed import TossFeed
+
+    creds = load_toss_credentials()
+    if not creds.configured:
+        print("[중단] 토스 인증정보 미설정(TOSS_CLIENT_ID·TOSS_CLIENT_SECRET)")
+        return None
+    client = TossClient(creds, gate=TossRateGate(margin=s.toss_rate_margin))
+    return TossFeed(s, db, client, stop=stop)
+
+
+def _toss_db(a):
+    s = _settings(a)
+    if not s.is_live:
+        print("[중단] 토스 수집은 STOCKAPP_MODE=live 에서만 실행")
+        return None, None
+    db = open_db(s)
+    _repo(s, db).init_live()
+    return s, db
+
+
+def cmd_toss_collect(a) -> int:
+    import logging
+
+    from .live.collector import install_signal_stop
+
+    s, db = _toss_db(a)
+    if db is None:
+        return 2
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    feed = _toss(s, db, stop=install_signal_stop())
+    if feed is None:
+        return 2
+    print(f"토스 수집 시작: 장중 {s.toss_fill_interval_s}초마다 키움 밖 종목 채우기, 남는 시간 과거 {s.toss_backfill_days}거래일 백필, "
+          f"동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
+    _p(feed.run(once=a.once))
+    return 0
+
+
+def cmd_toss_backfill(a) -> int:
+    s, db = _toss_db(a)
+    if db is None:
+        return 2
+    if a.days is not None:
+        s.toss_backfill_days = a.days
+    feed = _toss(s, db)
+    if feed is None:
+        return 2
+    syms = [x.strip() for x in a.symbols.split(",") if x.strip()] if a.symbols else None
+    deadline = time.time() + a.minutes * 60 if a.minutes else None
+    r = feed.backfill(deadline=deadline, symbols=syms, max_pages=a.max_pages)
+    _p({**r, "client": feed.client.stats, "gate": feed.client.gate.stats(), "recent_errors": feed.errors[-5:]})
+    return 0 if r.get("ok") else 1
+
+
+def cmd_toss_fill(a) -> int:
+    from .timeutil import today_kst
+
+    s, db = _toss_db(a)
+    if db is None:
+        return 2
+    feed = _toss(s, db)
+    if feed is None:
+        return 2
+    if a.symbols:
+        keep = {x.strip() for x in a.symbols.split(",") if x.strip()}
+        feed.universe = lambda: sorted(keep)  # type: ignore[method-assign]
+    r = feed.fill(a.date or today_kst())
+    _p({**r, "client": feed.client.stats, "gate": feed.client.gate.stats(), "recent_errors": feed.errors[-5:]})
+    return 0 if r.get("errors", 0) == 0 else 1
+
+
+def cmd_toss_status(a) -> int:
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    from .live.tossfeed import STATUS_KEY
+
+    v = db.scalar("SELECT v FROM meta WHERE k=?", (STATUS_KEY,))
+    st = db.one("SELECT COUNT(*) AS n, SUM(CASE WHEN cursor IS NULL AND exhausted=1 THEN 1 ELSE 0 END) AS exhausted, "
+                "MIN(reached_date) AS oldest, SUM(pages) AS pages, SUM(CASE WHEN last_error IS NOT NULL THEN 1 ELSE 0 END) AS with_error FROM toss_state")
+    by_day = db.query("SELECT date, COUNT(DISTINCT symbol) AS symbols, COUNT(*) AS bars FROM bars_1m WHERE src='toss_rest' GROUP BY date ORDER BY date DESC LIMIT 40")
+    _p({"status": json.loads(v) if v else None, "state": st, "toss_bars_by_day": by_day})
+    return 0
+
+
+def cmd_check_toss_label(a) -> int:
+    from .live import labelcheck
+    from .timeutil import today_kst
+
+    s = _settings(a)
+    db = open_db(s)
+    feed = _toss(s, db)
+    if feed is None:
+        return 2
+    _p(labelcheck.check_toss(db, feed.client, a.date or today_kst(), symbols=a.symbols))
+    return 0
+
+
 def cmd_jobs(a) -> int:
     from . import jobs
 
@@ -318,6 +418,20 @@ def build_parser() -> argparse.ArgumentParser:
     add("archive-nas", _job("archive-nas"), "NAS MySQL 이관 + 대조 + OVH 정리(live)")
     add("nas-migrate", cmd_nas_migrate, "NAS MySQL 스키마 적용")
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
+    sp.add_argument("--date")
+    sp.add_argument("--symbols", type=int, default=5)
+    sp = add("toss-collect", cmd_toss_collect, "토스 1분봉 상시 워커(live): 장중 키움 밖 종목 채우기 + 과거 백필")
+    sp.add_argument("--once", action="store_true", help="백필이 끝나거나(장외) 오늘 마무리 채우기까지 하고 종료")
+    sp = add("toss-backfill", cmd_toss_backfill, "토스 1분봉 과거 백필 1회 실행(live, 체크포인트 이어받기)")
+    sp.add_argument("--days", type=int, help="최근 거래일 수(기본 toss_backfill_days)")
+    sp.add_argument("--symbols", help="특정 종목코드 쉼표 구분(기본 전 종목)")
+    sp.add_argument("--max-pages", type=int, help="종목당 페이지 상한(기본 toss_backfill_max_pages)")
+    sp.add_argument("--minutes", type=float, help="이 시간(분)만 돌고 멈춤(다음에 이어받음)")
+    sp = add("toss-fill", cmd_toss_fill, "토스로 오늘(또는 --date) 키움 밖 종목 분봉 채우기 1회(live)")
+    sp.add_argument("--date")
+    sp.add_argument("--symbols", help="특정 종목만(시험용)")
+    add("toss-status", cmd_toss_status, "토스 수집 상태·백필 진행·날짜별 토스 분봉 수")
+    sp = add("check-toss-label", cmd_check_toss_label, "토스 분봉 시각 표기(봉 끝/시작) 확인: 키움 WebSocket 봉과 대조(live, 장중)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)
     sp = add("jobs", cmd_jobs, "최근 배치 실행 이력")
