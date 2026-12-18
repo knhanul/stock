@@ -141,3 +141,18 @@ docker exec story-stock-toss stockapp toss-compact                          # 5�
   그보다 오래된 날은 삭제 직전 다시 잰 대조값이 NAS와 같을 때만 지운다(한 번에 표마다 최대 3일). 추세 기록은 추세 엔진이 5일 뒤 스스로 지운다.
 - OVH 5분봉 묶기는 끔(`STOCKAPP_TOSS_COMPACT_5M=0` 기본). 끄기·조절: `STOCKAPP_ARCHIVE_EXTRA=0`(확장 이관 끔), `STOCKAPP_ARCHIVE_EXTRA_PURGE=0`(OVH 삭제 끔),
   `STOCKAPP_ARCHIVE_EXTRA_MAX_S`(한 번 실행 시간 한도, 넘으면 다음 실행에서 이어서).
+
+## 3년 과거 자료 → NAS(2026-12-18)
+
+토스 워커(`story-stock-toss`) 안에서 가장 낮은 우선순위로 돈다(같은 키·같은 한도라 별도 프로세스 없음). 코드 `live/tossdeep.py`, 상태·임시 자료 `/data/live/toss_deep.db`.
+
+- 언제: 최근 30거래일 백필이 끝난 뒤, 쉬는 시간(거래일 `STOCKAPP_TOSS_DEEP_QUIET`=08:00~17:00, 매일 `STOCKAPP_TOSS_DEEP_NAS_QUIET`=15:50~16:40)을 피해.
+- 순서: 시험 호출(과거 시점 커서·3년 전 자료·일봉 날짜 해석·지수) → 일봉(`toss_bars_1d`, 전일 종가 `prev_c` 포함) + 거래일 달력(`trading_days`, 없는 날만)
+  → 지수 1분봉(`toss_index_1m`, KOSPI·KOSDAQ) → 1분봉 `STOCKAPP_TOSS_DEEP_CHUNK_DAYS`(20) 거래일씩 과거로 → 추세 기록 재계산(`trend_market_hist`·`trend_theme_hist`).
+- 1분봉 구간: 전 종목을 '구간 마지막 날 다음 날 0시' 커서부터 받아 임시 파일에 쌓고, 다른 스레드가 날짜 순서로 NAS `toss_bars_1m` 에 UPSERT → 대조(`archive_table_log`)
+  → 일치한 날만 임시 파일에서 지운다. 받기는 적재보다 한 구간까지만 앞선다. 디스크 `STOCKAPP_TOSS_DEEP_DISK_MAX_PCT`(70%) 이상이면 받기만 쉰다.
+- 하루 한 번 일봉·지수에 새 날을 이어 붙인다. 구간에서 3번 실패한 종목은 그 구간만 건너뛰고 `deep_chunks.gave_up` 에 남긴다.
+- NAS `toss_bars_1m` 은 월 파티션(`stockapp nas-partition`, 한 번). `archive-nas` 가 다음 달 파티션을 미리 만든다.
+- 추세 재계산: 실시간과 같은 식, 분봉 지연 0분, 1분 간격, 테마 구성은 지금 기준(`params`=lag0-step1-mem_now). 따로 돌리기: `stockapp trend-history --from … --to … [--source file]`.
+- 한계: 지금 상장 종목만(상장폐지 목록 없음 → 생존 편향), 수정주가 아님, 거래대금은 종가×거래량 추정, 체결강도(매수·매도 구분)는 과거분 없음.
+- 확인 `docker exec story-stock-toss stockapp toss-deep-status`. 끄기 `STOCKAPP_TOSS_DEEP_YEARS=0`(토스 워커 재시작).

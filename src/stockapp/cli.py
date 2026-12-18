@@ -242,6 +242,88 @@ def cmd_nas_migrate(a) -> int:
     return 0
 
 
+def _nas_or_none():
+    from .archive import NasStore, connect_mysql, nas_config
+
+    cfg = nas_config()
+    if not cfg.configured:
+        _p({"ok": False, "error": "NAS 접속 정보 미설정", "env": cfg.describe()})
+        return None
+    return NasStore(connect_mysql(cfg))
+
+
+def cmd_nas_partition(a) -> int:
+    """NAS toss_bars_1m 을 월 단위 파티션으로(한 번만. 표 전체를 다시 쓰므로 archive-nas·3년 백필이 쉬는 때에)."""
+    nas = _nas_or_none()
+    if nas is None:
+        return 2
+    try:
+        nas.migrate()
+        r = nas.partition_by_month("toss_bars_1m", a.first, a.last)
+        r["added"] = nas.ensure_month_partitions("toss_bars_1m", a.last)
+        r["partitions"] = len(nas.partitions("toss_bars_1m"))
+        _p({"ok": True, **r})
+    finally:
+        nas.close()
+    return 0
+
+
+def cmd_trend_history(a) -> int:
+    """과거 토스 1분봉으로 추세 기록(시장 국면·테마 순위) 재계산 → NAS trend_market_hist·trend_theme_hist."""
+    from . import trendhist
+
+    s = _settings(a)
+    db = open_db(s)
+    nas = _nas_or_none()
+    if nas is None:
+        return 2
+    try:
+        nas.migrate()
+        if a.source == "file":
+            from .live.tossfeed import toss_db_path
+
+            path = a.path or toss_db_path(s)
+            import sqlite3
+
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            dates = [r[0] for r in con.execute("SELECT DISTINCT date FROM toss_bars_1m WHERE date BETWEEN ? AND ? ORDER BY date",
+                                               (a.date_from, a.date_to))]
+            con.close()
+            r = trendhist.run_from_file(nas, db, path, dates, step=a.step, progress=print)
+        else:
+            cal = [str(x[0]) for x in nas.query("SELECT date FROM trading_days ORDER BY date")]
+            todo = [d for d in cal if a.date_from <= d <= a.date_to]
+            r = trendhist.run_from_nas(nas, db, cal, todo, a.path or trendhist.work_path_for(s), step=a.step, progress=print)
+        _p({"ok": True, "days": len(r["days"])})
+    finally:
+        nas.close()
+    return 0
+
+
+def cmd_toss_deep_status(a) -> int:
+    from .live.tossdeep import deep_db_path
+
+    s = _settings(a)
+    import sqlite3
+
+    path = deep_db_path(s)
+    if not os.path.exists(path):
+        _p({"ok": False, "error": f"3년 백필 상태 파일 없음: {path}"})
+        return 1
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    meta = {k: json.loads(v) for k, v in con.execute("SELECT k, v FROM toss_meta WHERE k LIKE 'deep_%' OR k='trend_done_through'")}
+    chunks = [dict(zip(["i", "d_from", "d_to", "phase", "pages", "bars", "gave_up", "note"], r)) for r in
+              con.execute("SELECT i, d_from, d_to, phase, pages, bars, gave_up, note FROM deep_chunks ORDER BY i")]
+    daily = con.execute("SELECT COUNT(*), SUM(done), SUM(rows), SUM(errors>=3) FROM deep_daily").fetchone()
+    con.close()
+    phases: dict[str, int] = {}
+    for c in chunks:
+        phases[c["phase"]] = phases.get(c["phase"], 0) + 1
+    _p({"meta": meta, "chunk_phases": phases, "chunks_recent": [c for c in chunks if c["phase"] != "todo"][-5:],
+        "daily": {"symbols": daily[0], "done": daily[1], "rows": daily[2], "gave_up": daily[3]}})
+    return 0
+
+
 def cmd_check_bar_label(a) -> int:
     from .live import labelcheck
     from .live.source import LiveSource
@@ -296,7 +378,18 @@ def cmd_toss_collect(a) -> int:
     if feed is None:
         return 2
     print(f"토스 수집 시작({feed.store.path}): 장중 {s.toss_fill_interval_s}초마다 전 종목 채우기, 남는 시간 과거 {s.toss_backfill_days}거래일 백필, "
-          f"1분봉 {s.toss_keep_1m_days}거래일 보관 후 5분봉, 동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
+          f"1분봉 {s.toss_keep_1m_days}거래일 보관(그보다 오래된 날은 NAS 이관·대조 뒤 archive-nas 가 정리"
+          f"{', 5분봉 묶기 켬' if s.toss_compact_5m else ''}), 동시 {s.toss_workers}, 디스크 {s.toss_disk_max_pct}% 이상이면 백필 정지")
+    if s.toss_deep_years > 0 and not a.once:
+        from .live.tossdeep import DeepBackfill
+
+        deep = DeepBackfill(feed)
+        if deep.enabled():
+            feed.deep = deep
+            print(f"토스 {s.toss_deep_years}년 과거 자료 → NAS({deep.path}): 30일 백필이 끝난 뒤, 거래일 {s.toss_deep_quiet}·매일 "
+                  f"{s.toss_deep_nas_quiet} 는 쉼, {s.toss_deep_chunk_days}거래일씩", flush=True)
+        else:
+            print("토스 과거 자료(NAS) 끔: NAS 접속 정보 없음", flush=True)
     if s.toss_quotes and not a.once:
         _start_quotes(s, feed)
     _p(feed.run(once=a.once))
@@ -521,6 +614,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--date")
     sp.add_argument("--symbols", help="특정 종목만(시험용)")
     add("toss-status", cmd_toss_status, "토스 수집 상태·백필 진행·toss.db 날짜별 분봉 수")
+    add("toss-deep-status", cmd_toss_deep_status, "토스 3년 과거 자료(NAS) 진행 상태")
+    sp = add("nas-partition", cmd_nas_partition, "NAS toss_bars_1m 월 단위 파티션 전환(한 번, 오래 걸림)")
+    sp.add_argument("--first", default="2022-11-01", help="첫 달(그 이전 자료도 첫 파티션에)")
+    sp.add_argument("--last", default="2027-12-01", help="미리 만들 마지막 달")
+    sp = add("trend-history", cmd_trend_history, "과거 토스 1분봉으로 추세 기록 재계산 → NAS trend_*_hist")
+    sp.add_argument("--from", dest="date_from", required=True)
+    sp.add_argument("--to", dest="date_to", required=True)
+    sp.add_argument("--source", choices=["file", "nas"], default="nas", help="file: 로컬 toss.db(그 전 20거래일도 들어 있어야 함)")
+    sp.add_argument("--path", help="file 이면 읽을 파일, nas 면 작업 파일")
+    sp.add_argument("--step", type=int, default=1, help="계산 간격(분)")
     sp = add("toss-bars", cmd_toss_bars, "분석용: toss.db 분봉 읽기(봉 끝 시각 기준, 화면과 무관)")
     sp.add_argument("symbol")
     sp.add_argument("date_from")

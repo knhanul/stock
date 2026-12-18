@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -86,6 +87,15 @@ class Settings:
     toss_keep_1m_days: int = 30            # OVH에 1분봉으로 남길 최근 거래일 수. 더 오래된 날은 NAS 이관·대조 일치 뒤 archive-nas 가 지움
     toss_compact_5m: bool = False          # 예전 방식(오래된 1분봉을 OVH에서 5분봉으로 묶고 1분봉 삭제). NAS가 원본이 된 뒤 기본 끔
     toss_db_path: str = ""                 # 토스 분봉 파일(분석 전용, 화면 DB와 분리). 빈 값이면 <data_dir>/toss.db
+    # 3년 과거 자료 → NAS(분석 원본). 토스 워커 안에서 30일 백필이 끝난 뒤, 쉬는 시간을 피해 가장 낮은 우선순위로(live/tossdeep.py)
+    toss_deep_years: int = 3               # 0 이면 끔
+    toss_deep_chunk_days: int = 20         # 1분봉을 몇 거래일씩 받아 NAS 로 보내고 임시 파일에서 지울지(한 구간 ≈ 1.2GB)
+    toss_deep_disk_max_pct: float = 70.0   # 데이터 디스크 사용률이 이 값 이상이면 3년 백필 받기만 쉼(적재·삭제는 계속)
+    toss_deep_quiet: str = "08:00-17:00"   # 거래일에 3년 백필을 쉬는 시간(장중·장 마감 채우기·16:00 이관)
+    toss_deep_nas_quiet: str = "15:50-16:40"  # 매일 쉬는 시간(archive-nas 와 NAS 쓰기가 겹치지 않게)
+    toss_deep_trend: bool = True           # 1분봉을 다 받은 뒤 추세 기록(시장 국면·테마 순위) 재계산
+    toss_deep_trend_step: int = 1          # 추세 재계산 간격(분). 실시간과 같은 1분
+    toss_deep_path: str = ""               # 3년 백필 임시 파일·상태. 빈 값이면 <data_dir>/toss_deep.db
     toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
     toss_trend: bool = True                # 전 종목 장중 추세(현재가 바퀴마다, quotes.db 의 trend_* 표) — 분봉 최대 10분 지연
@@ -155,6 +165,11 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
     if s.toss_fill_interval_s < 60 or s.toss_backfill_days < 0 or not 1 <= s.toss_workers <= 32 or s.toss_rate_margin < 1.0 \
             or not 1 <= s.toss_fill_max_pages <= 20 or s.toss_backfill_max_pages < 1 or s.toss_keep_1m_days < 1 or s.toss_quote_interval_s < 30:
         raise ValueError("toss_* 설정 범위 오류(fill_interval_s≥60, backfill_days≥0, workers 1~32, rate_margin≥1, fill_max_pages 1~20)")
+    if s.toss_deep_years < 0 or not 1 <= s.toss_deep_chunk_days <= 60 or not 1 <= s.toss_deep_trend_step <= 30:
+        raise ValueError("toss_deep_* 설정 범위 오류(years≥0, chunk_days 1~60, trend_step 1~30)")
+    for rng in (s.toss_deep_quiet, s.toss_deep_nas_quiet):
+        if rng and not re.fullmatch(r"\d{2}:\d{2}-\d{2}:\d{2}", rng):
+            raise ValueError("toss_deep_quiet·toss_deep_nas_quiet 은 HH:MM-HH:MM")
     if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
     if s.hot_retention_days < 1 or s.backup_keep < 1:

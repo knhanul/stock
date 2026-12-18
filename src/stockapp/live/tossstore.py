@@ -1,7 +1,7 @@
 """토스 분봉 저장소(분석용). 화면용 Hot DB(stockapp.db)와 다른 SQLite 파일(toss.db)에 둔다.
 
 - 웹 화면 경로(/api/market 등)는 이 파일을 열지 않는다. 키움 수집기와 쓰기 잠금을 다투지도 않는다.
-- 최근 toss_keep_1m_days 거래일은 1분봉(toss_bars_1m), 그보다 오래된 날은 5분봉(toss_bars_5m)으로만 남긴다.
+- 최근 toss_keep_1m_days 거래일은 1분봉(toss_bars_1m). 그보다 오래된 날은 NAS 이관·대조 뒤 archive-nas 가 지운다(5분봉 묶기는 기본 끔).
   묶기(compact)는 하루 한 번 장 마감 뒤: 오래된 날짜의 1분봉을 5분봉으로 합쳐 넣고 그 날짜의 1분봉을 지운다.
 
 봉 시각(끝 기준)

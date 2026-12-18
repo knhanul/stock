@@ -142,6 +142,43 @@ class NasStore:
             applied.append(name)
         return applied
 
+    # ---- 월 단위 파티션(MySQL 전용, 시험용 sqlite 에서는 하지 않음)
+    def partitions(self, table: str) -> list[str]:
+        if self.dialect != "mysql":
+            return []
+        return [r[0] for r in self.query(
+            "SELECT partition_name FROM information_schema.partitions WHERE table_schema=DATABASE() AND table_name=%s "
+            "AND partition_name IS NOT NULL ORDER BY partition_ordinal_position", (table,))]
+
+    def partition_by_month(self, table: str, first: str, last: str) -> dict[str, Any]:
+        """date 열 기준 월 파티션으로 바꾼다(표 전체를 다시 쓰는 ALTER: 큰 표는 오래 걸리고 그동안 쓰기가 막힌다). 이미 나뉘어 있으면 그대로."""
+        if self.dialect != "mysql":
+            return {"skipped": "sqlite"}
+        have = self.partitions(table)
+        if have:
+            return {"already": len(have)}
+        months = month_starts(first, last)
+        parts = [f"PARTITION p{m[:4]}{m[5:7]} VALUES LESS THAN ('{nxt}')" for m, nxt in zip(months, months[1:] + [next_month(months[-1])])]
+        parts.append("PARTITION pmax VALUES LESS THAN (MAXVALUE)")
+        t0 = time.time()
+        self.execute(f"ALTER TABLE {table} PARTITION BY RANGE COLUMNS(date) ({', '.join(parts)})")
+        return {"partitions": len(parts), "seconds": round(time.time() - t0, 1)}
+
+    def ensure_month_partitions(self, table: str, upto: str) -> list[str]:
+        """upto 가 든 달까지 이름 있는 파티션을 만든다(pmax 를 쪼갬, pmax 가 비어 있으면 바로 끝남). 나뉘지 않은 표는 그대로."""
+        have = self.partitions(table)
+        named = sorted(p for p in have if p != "pmax")
+        if not named or "pmax" not in have:
+            return []
+        last = f"{named[-1][1:5]}-{named[-1][5:7]}-01"
+        want = [m for m in month_starts(next_month(last), upto) if m > last]
+        if not want:
+            return []
+        parts = [f"PARTITION p{m[:4]}{m[5:7]} VALUES LESS THAN ('{next_month(m)}')" for m in want]
+        parts.append("PARTITION pmax VALUES LESS THAN (MAXVALUE)")
+        self.execute(f"ALTER TABLE {table} REORGANIZE PARTITION pmax INTO ({', '.join(parts)})")
+        return [f"p{m[:4]}{m[5:7]}" for m in want]
+
     # ---- 쓰기
     def upsert(self, table: str, cols: list[str], keys: list[str], rows: list[tuple]) -> int:
         if not rows:
@@ -190,6 +227,20 @@ class NasStore:
 
     def mark_purged(self, date: str) -> None:
         self.execute("UPDATE archive_log SET hot_purged_at=%s WHERE date=%s", (int(time.time()), date))
+
+
+def next_month(d: str) -> str:
+    y, m = int(d[:4]), int(d[5:7])
+    return f"{y + (m == 12)}-{1 if m == 12 else m + 1:02d}-01"
+
+
+def month_starts(first: str, last: str) -> list[str]:
+    """first 가 든 달부터 last 가 든 달까지 각 달 1일(YYYY-MM-01)."""
+    out, m = [], f"{first[:7]}-01"
+    while m <= f"{last[:7]}-01":
+        out.append(m)
+        m = next_month(m)
+    return out
 
 
 def _quote(c: str, dialect: str) -> str:
@@ -278,6 +329,10 @@ def archive_to_nas(db: Database, nas: NasStore, *, today: str, retention_days: i
     t0 = time.time()
     say = progress or (lambda _m: None)
     res: dict[str, Any] = {"migrated": nas.migrate(), "reference": {}, "days": [], "purged": [], "kept_unverified": [], "errors": []}
+    try:  # 월 파티션을 쓰는 표면 다음 달 파티션을 미리(나뉘지 않았으면 아무것도 안 함)
+        res["partitions_added"] = nas.ensure_month_partitions("toss_bars_1m", next_month(today))
+    except Exception as e:  # noqa: BLE001
+        res["partitions_error"] = REDACTOR.text(f"{type(e).__name__}: {e}")[:200]
     # 1) 기준 정보(작은 표)는 매번 전체 UPSERT
     for t, (cols, keys) in REF_TABLES.items():
         rows = _hot_rows(db, t, cols)
@@ -500,7 +555,7 @@ def _extra_stats(q: Callable[[str, tuple], list[tuple]], t: ExtraTable, dates: l
 def archive_extra(sources: Mapping[str, Any], nas: NasStore, *, today: str, include_today: bool, trading_days: list[str],
                   keep_days: Mapping[str, int], batch_rows: int = 4000, purge: bool = True, max_seconds: float | None = None,
                   pause_s: float = 0.0, only: Iterable[str] | None = None, progress: Callable[[str], None] | None = None,
-                  max_purge_days: int = 3) -> dict[str, Any]:
+                  max_purge_days: int = 3, date_range: tuple[str, str] | None = None) -> dict[str, Any]:
     """확장 표를 날짜 단위로 NAS에 UPSERT → 대조 → (보관 기간 밖 + 재대조 일치) OVH 삭제.
     max_seconds 를 넘기면 남은 날은 다음 실행으로 넘긴다(초기 적재를 여러 번에 나눠도 같은 결과)."""
     t0 = time.time()
@@ -525,6 +580,8 @@ def archive_extra(sources: Mapping[str, Any], nas: NasStore, *, today: str, incl
             continue
         dates = sorted(str(r[0]) for r in src.rows(f"SELECT DISTINCT date FROM {t.name}"))
         dates = [d for d in dates if d < today or (include_today and d == today)]
+        if date_range is not None:  # 3년 백필: 받기가 끝난 구간만(받는 중인 구간은 보내지 않음)
+            dates = [d for d in dates if date_range[0] <= d <= date_range[1]]
         hot = _extra_stats(src.rows, t, dates, "?")
         cold = _extra_stats(nas.query, t, dates, "%s")
         cols, keys = list(t.cols), list(t.keys)

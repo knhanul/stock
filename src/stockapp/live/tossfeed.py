@@ -3,7 +3,7 @@
 저장 위치
   - 화면용 Hot DB(stockapp.db)에는 아무것도 쓰지 않는다. 별도 파일 toss.db(TossStore)에만 쓴다.
     웹 화면 경로는 toss.db 를 읽지 않으므로 화면 성능·키움 수집기와 무관하다. 종목 목록만 Hot DB 에서 읽는다.
-  - 최근 toss_keep_1m_days 거래일은 1분봉, 그보다 오래된 날은 매일 장 마감 뒤 5분봉으로 묶는다(tossstore 참고).
+  - 최근 toss_keep_1m_days 거래일은 1분봉. 그보다 오래된 날은 NAS 이관·대조 뒤 archive-nas 가 지운다. 3년 과거 자료는 tossdeep(NAS 직행).
 
 일정
   - 장중: toss_fill_interval_s(기본 10분)마다 전 종목 최근 봉을 받는다(키움 구독 종목 포함 — 분석 자료를 한 공급원으로 맞춤).
@@ -87,6 +87,7 @@ class Chain:
     exhausted: bool = False
     written: int = 0
     error: str | None = None
+    store: Any = None              # 쓸 저장소(None 이면 toss.db). 3년 백필은 임시 파일(toss_deep.db)
 
 
 class TossFeed:
@@ -110,6 +111,7 @@ class TossFeed:
         self.last_fill: dict[str, Any] | None = None
         self.last_backfill: dict[str, Any] | None = None
         self.last_compact: dict[str, Any] | None = None
+        self.deep: Any = None  # 3년 과거 자료(DeepBackfill). 30일 백필이 끝난 뒤 남는 시간에만
 
     # ---------------------------------------------------------------- 공통
     def _disk_usage_pct(self) -> float:
@@ -151,13 +153,14 @@ class TossFeed:
     def set_status(self, state: str, **extra: Any) -> None:
         st = {"state": state, "pid": os.getpid(), "updated_at": int(self.wall()), "stats": self.stats, "gate": self.client.gate.stats(),
               "client": self.client.stats, "recent_errors": self.errors[-5:], "last_fill": self.last_fill,
-              "last_backfill": self.last_backfill, "last_compact": self.last_compact, **extra}
+              "last_backfill": self.last_backfill, "last_compact": self.last_compact,
+              "deep": self.deep.last if self.deep is not None else None, **extra}
         self.store.set_meta(STATUS_KEY, json.dumps(st, ensure_ascii=False, default=str))
 
     # ---------------------------------------------------------------- 저장
     def _apply(self, ch: Chain, sp: Split) -> int:
         rows = [(d, ch.symbol, *r[:7], r[7], ch.avail) for d, rs in sp.rows.items() if d in ch.allowed for r in rs]
-        n = self.store.write_1m(rows)
+        n = (ch.store or self.store).write_1m(rows)
         ch.written += n
         return n
 
@@ -427,8 +430,13 @@ class TossFeed:
                     if res.get("symbols_left", 1) == 0 or res.get("paused") or (res.get("chains") == 0):
                         if once:
                             return res
-                        self.set_status("idle", next_due=int(next_due))
-                        self._sleep_until(min(next_due, self.wall() + 60))
+                        dr = None
+                        if self.deep is not None and res.get("symbols_left", 1) == 0 and next_due - self.wall() >= 20:
+                            self.set_status("deep")
+                            dr = self.deep.step(deadline=next_due - 5)
+                        if dr is None or dr.get("idle"):
+                            self.set_status("idle", next_due=int(next_due))
+                            self._sleep_until(min(next_due, self.wall() + 60))
                 except Exception as e:  # noqa: BLE001
                     self._err(f"토스 백필 실패: {type(e).__name__}: {e}")
                     self._sleep_until(min(next_due, self.wall() + 60))

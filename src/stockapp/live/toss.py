@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Mapping
 
@@ -105,6 +105,35 @@ def parse_candle(raw: Mapping[str, Any]) -> Candle | None:
         return None
     o, h, l, c, v = vals  # type: ignore[misc]
     return Candle(ts, o, h, l, c, v)
+
+
+@dataclass
+class IndexCandle:
+    """지수 캔들(값이 소수). 시각 해석은 종목 캔들과 같다."""
+    ts: int
+    o: float
+    h: float
+    l: float
+    c: float
+    volume: int | None
+
+
+def parse_index_candle(raw: Mapping[str, Any]) -> IndexCandle | None:
+    try:
+        ts = int(datetime.fromisoformat(str(raw["timestamp"]).replace("Z", "+00:00")).timestamp())
+        o, h, l, c = (float(Decimal(str(raw[k]))) for k in ("openPrice", "highPrice", "lowPrice", "closePrice"))
+    except (KeyError, ValueError, TypeError, InvalidOperation):
+        return None
+    return IndexCandle(ts, o, h, l, c, _num(raw.get("volume")))
+
+
+def before_cursor(ts: float) -> str:
+    """과거 방향 조회 커서(이 시각보다 이전 봉만). 토스 nextBefore 와 같은 모양: 2026-11-05T15:14:00.000+09:00"""
+    dt = datetime.fromtimestamp(int(ts), tz=timezone(timedelta(hours=9)))
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.000+09:00")
+
+
+INDEX_CODES = ("KOSPI", "KOSDAQ")
 
 
 class TossRateGate:
@@ -255,6 +284,22 @@ class TossClient:
             self.stats["errors"] += 1
             raise TossError("TOSS_INVALID_RESPONSE", 200)
         out = [c for c in (parse_candle(x) for x in res["candles"] if isinstance(x, dict)) if c is not None]
+        nb = res.get("nextBefore")
+        return out, (str(nb) if nb else None)
+
+    def index_candles(self, code: str, *, before: str | None = None, count: int = MAX_COUNT, interval: str = "1m"
+                      ) -> tuple[list[IndexCandle], str | None]:
+        """지수(KOSPI·KOSDAQ) 캔들, 최신순. 종목 캔들과 같은 한도 그룹."""
+        if code not in INDEX_CODES or interval not in ("1m", "1d") or not 1 <= count <= MAX_COUNT:
+            raise TossError("TOSS_BAD_INPUT")
+        q = {"interval": interval, "count": str(count)}
+        if before:
+            q["before"] = before
+        res = self._get(f"/api/v1/market-indicators/{code}/candles", q, self.gate, "index_calls")
+        if not isinstance(res, dict) or not isinstance(res.get("candles"), list):
+            self.stats["errors"] += 1
+            raise TossError("TOSS_INVALID_RESPONSE", 200)
+        out = [c for c in (parse_index_candle(x) for x in res["candles"] if isinstance(x, dict)) if c is not None]
         nb = res.get("nextBefore")
         return out, (str(nb) if nb else None)
 
