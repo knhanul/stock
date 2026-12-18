@@ -176,3 +176,20 @@ def test_universe_excludes_etf_and_fills_with_next_ranked(live):
     assert c._ranked(4) == ["000010", "000020", "005935", "000030"] and asked[-1] > 4
     s.live_universe_exclude_kinds = ""
     assert c._ranked(4) == ["069500", "000010", "500001", "777770"] and asked[-1] == 4
+
+
+def test_raw_0b_diag_sampler_is_capped_and_redacted(live):
+    """진단: 0B 원본 값 일부만, 하루 상한·종목당 1분 1건. 끄면(0) 파일 없음."""
+    import json as _json
+    import os
+
+    s, db = live
+    s.live_diag_0b_max = 3
+    clock = make_clock(DATE, "15:00")
+    mk = FakeMarket(clock, DATE)
+    Collector(s, db, make_source(s, mk), clock=clock, holidays=set()).run_session(DATE)
+    p = os.path.join(s.data_dir, "diag", f"kiwoom_0b_{DATE}.jsonl")
+    rows = [_json.loads(x) for x in open(p, encoding="utf-8")]
+    assert 1 <= len(rows) <= 3
+    assert all(set(r) <= {"recv", "symbol", "20", "10", "15", "228", "290", "9081"} for r in rows)
+    assert len({(r["symbol"], r["recv"] // 60) for r in rows}) == len(rows)

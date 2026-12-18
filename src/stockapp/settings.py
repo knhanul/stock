@@ -50,6 +50,7 @@ class Settings:
     live_exchange: str = "KRX"             # KRX | NXT | INTEGRATED (분봉·실시간 구독 거래소)
     live_universe_top_n: int = 100         # 거래대금 상위 몇 종목을 실시간 구독할지(키움 세션당 200종목 한도 이하)
     live_universe_exclude_kinds: str = "etf"  # 실시간 구독에서 뺄 종목 종류(쉼표 구분, etf 에 ETN 포함). 빈 값이면 제외 없음(예전 동작)
+    live_diag_0b_max: int = 300               # 진단: 키움 0B 원본 값(체결시각·가격·부호 있는 수량·체결강도 228) 하루 기록 건수(종목당 1분 1건). 0 이면 끔
     live_universe_refresh_s: int = 300     # 거래대금 순위로 구독 대상을 넓히는 주기
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한

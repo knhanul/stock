@@ -373,6 +373,10 @@ def _parse_expires(v: Any) -> int | None:
 # ====================== WebSocket 프로토콜 ======================
 
 
+# 진단으로 남기는 0B 항목: 20 체결시간, 10 현재가, 15 거래량(+매수/-매도 체결), 228 체결강도, 290 장구분, 9081 거래소구분
+RAW_TRADE_FIDS = ("20", "10", "15", "228", "290", "9081")
+
+
 class KiwoomWsProtocol:
     """키움 WebSocket 패킷 생성·해석. 연결 관리는 stockp0.realtime.RealtimeSession이 맡는다."""
 
@@ -383,6 +387,8 @@ class KiwoomWsProtocol:
         self.exchange = exchange
         self.types = list(types)
         self.group = group
+        # 진단용: 0B 원본 값 일부(체결시각·가격·부호 있는 체결량·체결강도 등)를 받는 콜백. None 이면 아무것도 하지 않는다.
+        self.on_raw_trade = None
 
     def subscribe_packets(self, symbols: list[str]) -> list[str]:
         # 한 번의 REG에 여러 종목을 싣는다. refresh=1로 기존 등록을 유지한다(기존 구독과 신규 편입 구분).
@@ -435,6 +441,11 @@ class KiwoomWsProtocol:
             item = str(d.get("item", ""))
             symbol = item.split("_")[0]
             if t == "0B":
+                if self.on_raw_trade is not None:
+                    try:
+                        self.on_raw_trade(symbol, {k: vals.get(k) for k in RAW_TRADE_FIDS if k in vals})
+                    except Exception:  # noqa: BLE001 - 진단 실패가 수신을 막지 않게
+                        pass
                 out.append(
                     MarketEvent(
                         provider=PROVIDER,

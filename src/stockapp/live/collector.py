@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import signal
@@ -336,9 +337,39 @@ class Collector:
         out = list(dict.fromkeys(syms[:top] + watched))
         return out[:WS_SYMBOL_LIMIT]
 
+    def _raw_trade_sampler(self):
+        """진단: 키움 0B 원본 값 일부를 <data_dir>/diag/kiwoom_0b_<날짜>.jsonl 에 남긴다(체결강도 저장 전 형식 확인용).
+        하루 live_diag_0b_max 건까지, 같은 종목은 1분에 1건만. 체결 자료 값만 있고 비밀값은 없다. 0 이면 끔."""
+        limit = int(self.s.live_diag_0b_max)
+        if limit <= 0:
+            return None
+        state = {"date": None, "n": 0, "seen": set()}
+        d = os.path.join(self.s.data_dir, "diag")
+
+        def sample(symbol: str, vals: dict) -> None:
+            now = self.now()
+            day = datetime.fromtimestamp(now, tz=KST).date().isoformat()
+            if state["date"] != day:
+                state.update(date=day, n=0, seen=set())
+            if state["n"] >= limit:
+                return
+            key = (symbol, int(now // 60))
+            if key in state["seen"]:
+                return
+            state["seen"].add(key)
+            state["n"] += 1
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, f"kiwoom_0b_{day}.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps({"recv": int(now), "symbol": symbol, **vals}, ensure_ascii=False) + "\n")
+
+        return sample
+
     def _open_session(self) -> RealtimeSession:
         self.ws_state = "connecting"
-        sess = self._session_factory(self.src.ws_protocol(), self.src.ws_connect, self.clock, ack_timeout_s=5.0,
+        proto = self.src.ws_protocol()
+        if hasattr(proto, "on_raw_trade"):
+            proto.on_raw_trade = self._raw_trade_sampler()
+        sess = self._session_factory(proto, self.src.ws_connect, self.clock, ack_timeout_s=5.0,
                                      max_reconnect_attempts=3, reconnect_backoff=RetryPolicy(max_attempts=3, base_backoff_s=1.0, max_backoff_s=8.0),
                                      on_event=self.agg.add if self.agg else None)
         sess.open()
