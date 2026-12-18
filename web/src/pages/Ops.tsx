@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../api";
 import { useSel } from "../ctx";
-import { useApi } from "../hooks";
+import { useApi, useMe } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
 const AI_MODES: [string, string][] = [
@@ -10,6 +10,23 @@ const AI_MODES: [string, string][] = [
 ];
 
 export function Ops() {
+  const { me, ready } = useMe();
+  if (!ready) return <Loading />;
+  if (me?.guest) return <OpsGuest loginUrl={me.login_url} />;
+  return <OpsAdmin />;
+}
+
+/** 로그인 없이 보기: 운영 화면은 내용·버튼을 아예 그리지 않는다(서버도 운영 API를 403으로 막는다). */
+function OpsGuest({ loginUrl }: { loginUrl?: string }) {
+  return (
+    <Card title="운영·설정은 로그인 뒤에 볼 수 있어요" sub="지금은 로그인 없이 보기(읽기 전용)입니다">
+      <p>서버 상태, 백업, 설정 같은 운영 정보는 로그인한 관리자에게만 보여 줍니다.</p>
+      <a className="btn-ghost btn-settings" href={loginUrl || "/auth/nuni/login"}>카카오로 로그인</a>
+    </Card>
+  );
+}
+
+function OpsAdmin() {
   const { timeParams, isLive } = useSel();
   const st = useApi<any>("/api/ops/status");
   const cfg = useApi<any>("/api/settings");

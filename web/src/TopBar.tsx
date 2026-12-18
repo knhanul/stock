@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, logout, qs } from "./api";
 import { themeSwitch, useSel } from "./ctx";
-import { useApi, useMeta } from "./hooks";
+import { useApi, useMe, useMeta } from "./hooks";
 import { Pill } from "./ui";
 
 /** 상단 메뉴 묶음. 하위 기능은 각 화면의 탭으로 제공한다. 기존 10개 주소는 그대로 쓴다. */
@@ -46,11 +46,8 @@ export function TopBar() {
   const ctxQ = useApi<any>(`/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
   const d = ctxQ.data;
-  const [me, setMe] = useState<{ mode: string; user: { sub: string; nickname: string } | null; guest?: boolean; login_url?: string } | null>(null);
-  useEffect(() => {
-    // 로그인 사용자(누니 ID). 로그인 없음(mode none)이면 아무것도 표시하지 않는다.
-    fetch("/api/auth/me").then((r) => r.json()).then(setMe).catch(() => setMe(null));
-  }, []);
+  // 로그인 사용자(누니 ID). 로그인 없음(mode none)이면 아무것도 표시하지 않는다.
+  const { me } = useMe();
   const [dev, setDev] = useState(() => localStorage.getItem("stockapp.dev") === "1");
   const [menu, setMenu] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
@@ -138,7 +135,7 @@ export function TopBar() {
               <a className="ghost small-btn" href={me.login_url || "/auth/nuni/login"}>로그인</a>
             </span>
           )}
-          <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>
+          {!me?.guest && <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>}
         </div>
       </div>
       <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">

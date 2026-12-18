@@ -312,3 +312,34 @@ def test_public_read_logged_in_user_unchanged(public):
     assert public.post("/api/watch", json={}).status_code not in (401, 403)
     assert public.get("/api/auth/me").json()["guest"] is False
     public.cookies.clear()
+
+
+def test_public_read_every_write_route_blocked(public):
+    """앱에 있는 모든 쓰기 경로(허용 목록 제외)를 게스트로 찔러 본다: 새 API가 생겨도 빠짐없이 403."""
+    import re
+    from stockapp.auth import GUEST_POST_ALLOW
+    public.cookies.clear()
+    seen = 0
+    for r in public.app.routes:
+        methods = getattr(r, "methods", None) or set()
+        path = re.sub(r"\{[^}]+\}", "x", getattr(r, "path", ""))
+        for m in methods - {"GET", "HEAD", "OPTIONS"}:
+            if path in GUEST_POST_ALLOW or path.startswith(("/api/auth/", "/auth/")):  # 로그인 흐름 자체
+                continue
+            res = public.request(m, path, json={})
+            if path.startswith("/api/internal/"):  # n8n 내부 배치: 로그인 대신 자체 토큰으로 보호
+                assert res.status_code in (401, 503), (m, path, res.status_code)
+                continue
+            assert res.status_code == 403, (m, path, res.status_code)
+            seen += 1
+    assert seen >= 10
+
+
+def test_ai_market_off_does_not_write(public):
+    """AI 꺼짐이면 5초마다 오는 해설 조회가 ai_logs 에 쓰지 않는다(게스트 조회가 DB 쓰기를 만들지 않게)."""
+    public.cookies.clear()
+    db = public.app.state.st.db
+    assert public.get("/api/ai/market").status_code == 200
+    n = len(db.query("SELECT id FROM ai_logs"))
+    assert public.get("/api/ai/market").status_code == 200
+    assert len(db.query("SELECT id FROM ai_logs")) == n

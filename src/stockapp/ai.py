@@ -112,8 +112,7 @@ class OpenClawAdapter:
         out = {"text": base, "source": "기본 문장", "ai_used": False, "evidence_ids": sorted({e for s in sentences for e in s.get("evidence", [])})}
         if not self.enabled:
             out["ai_status"] = "꺼짐(외부 통신 OFF·권한 미확인)"
-            self.log({"verdict": "skipped", "reason": out["ai_status"]})
-            return out
+            return out  # 꺼짐은 기록하지 않는다(5초마다 조회되는 화면 요청이 DB 쓰기를 만들지 않게)
         payload = {"as_of_kst": as_of_kst, "created_at": created, "sentences": sentences,
                    "evidence": [{"id": k, "label": v["label"], "value": v["value"], "unit": v["unit"], "basis": v.get("basis")} for k, v in evidence.items()],
                    "rules": "수치를 바꾸지 말 것. 근거에 없는 원인을 덧붙이지 말 것. 한국어 일상어로 다듬기만 할 것."}

@@ -157,3 +157,20 @@ export function useNarrow(px = 860): boolean {
   }, [q]);
   return n;
 }
+
+/** 로그인 상태(/api/auth/me). 한 번만 불러 여러 화면이 같이 쓴다. guest=true 면 로그인 없이 보기(읽기 전용). */
+export interface Me { mode: string; authenticated?: boolean; user: { sub: string; nickname: string } | null; guest?: boolean; login_url?: string }
+let meP: Promise<Me | null> | null = null;
+export function loadMe(): Promise<Me | null> {
+  if (!meP) meP = fetch("/api/auth/me").then((r) => r.json()).catch(() => null);
+  return meP;
+}
+export function useMe(): { me: Me | null; ready: boolean } {
+  const [s, setS] = useState<{ me: Me | null; ready: boolean }>({ me: null, ready: false });
+  useEffect(() => {
+    let on = true;
+    loadMe().then((me) => on && setS({ me, ready: true }));
+    return () => { on = false; };
+  }, []);
+  return s;
+}
