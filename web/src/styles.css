@@ -135,6 +135,7 @@ h3 { margin: 0; font-size: var(--fs-h); } h4 { margin: 12px 0 6px; font-size: va
 .pill-ok::before { content: "● "; } .pill-warn::before { content: "◆ "; } .pill-bad::before { content: "■ "; } .pill-muted::before { content: "○ "; } .pill-strong::before { content: "★ "; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.stat-pct { font-size: 0.6em; font-weight: 600; }
 .stat { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
 .stat-l { color: var(--text2); font-size: var(--fs-sm); } .stat-v { font-size: var(--fs-num); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; line-height: 1.25; }
 .stat-s { color: var(--text2); font-size: var(--fs-xs); }
