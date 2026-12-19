@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, replay, story
+from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -233,7 +233,7 @@ class HealthProbe:
 
 
 def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time,
-               auth_env: dict[str, str] | None = None, auth_fetch=None) -> FastAPI:
+               auth_env: dict[str, str] | None = None, auth_fetch=None, provider_env: dict[str, str] | None = None) -> FastAPI:
     settings = settings or Settings()
     st = State(settings, db, wall=wall)
     app = FastAPI(title="이야기가 있는 스톡" + ("(실시세)" if settings.is_live else "(합성)"), version=__version__)
@@ -251,10 +251,13 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.exception_handler(Exception)
     async def _err(_: Request, e: Exception) -> JSONResponse:
-        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "error", repr(e)[:500]))
-        return JSONResponse(status_code=500, content={"error": "서버 오류", "reason": repr(e)[:300],
+        from stockp0.secrets import REDACTOR
+
+        msg = REDACTOR.text(repr(e))  # 비밀값(공급처 키·토큰)이 예외 문구에 섞여도 가린다
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "error", msg[:500]))
+        return JSONResponse(status_code=500, content={"error": "서버 오류", "reason": msg[:300],
                                                       "note": "오류를 합성 값으로 바꾸지 않고 그대로 표시합니다",
-                                                      "trace": traceback.format_exc().splitlines()[-3:]})
+                                                      "trace": [REDACTOR.text(x) for x in traceback.format_exc().splitlines()[-3:]]})
 
     def C(date: str | None, t: str | None, mode: str | None, scope: str | None = None) -> Ctx:
         return st.ctx(date, t, mode, scope)
@@ -818,8 +821,129 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "backup", r["backup"]))
         return _ok(st, None, r)
 
+    # ------------------------------------------------------------ 운영 > 데이터 공급처 연결(키 등록·연결 확인)
+    # provider_env: 공급처 키·서버 측 암호화 키를 읽을 환경(기본 os.environ, 시험에서 주입)
+    keys_env = {**(os.environ if auth_env is None else auth_env), **(provider_env or {})}
+    key_store = provider_keys.ProviderKeyStore(st.db, os.environ if provider_env is None else provider_env)
+
+    def _keys_actor(request: Request) -> str:
+        """공급처 키 API 권한: 로그인(누니 ID) 켜진 서버의 허용 회원(STOCKAPP_OPS_ADMIN_SUBS 가 있으면 그 회원만).
+        로그인 없는 서버(STOCKAPP_AUTH_MODE=none)는 STOCKAPP_PROVIDER_KEYS_ALLOW_NO_AUTH=1 일 때만(로컬 개발용)."""
+        cfg = app.state.auth
+        if auth.enabled(cfg):
+            u = auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg)
+            if not u:
+                raise HTTPException(401, "로그인 필요")
+            admins = {x.strip().lower() for x in str(keys_env.get(provider_keys.ADMIN_ENV, "") or "").replace(" ", ",").split(",") if x.strip()}
+            if admins and u["sub"] not in admins:
+                raise HTTPException(403, "공급처 키 관리 권한이 없는 계정입니다(STOCKAPP_OPS_ADMIN_SUBS)")
+            return u["sub"]
+        if str(keys_env.get(provider_keys.NO_AUTH_ENV, "") or "").lower() in ("1", "true", "yes", "on"):
+            return "local(no-auth)"
+        raise HTTPException(403, "로그인(STOCKAPP_AUTH_MODE=nuni_id)이 켜진 서버에서만 공급처 키를 보고 바꿀 수 있습니다. "
+                                 f"로컬 개발은 {provider_keys.NO_AUTH_ENV}=1")
+
+    def _reflect(data: dict[str, Any]) -> dict[str, Any]:
+        """프로세스별 반영 상태. 웹 서버는 다음 호출부터 바로, 수집기는 시작할 때 읽은 개정 번호와 비교해 재시작 필요를 표시."""
+        from .live.store import HotStore
+
+        col = HotStore(st.db).get_status() if st.live else None
+        alive = bool(col) and st.collector().get("alive") and col.get("state") != "stopped"
+        restart: list[str] = []
+        for p in data["providers"]:
+            for u in p["used_by"]:
+                if u["process"] == "web":
+                    u["state"], u["note"] = "즉시 반영", "저장 후 다음 호출부터 새 설정(같은 키면 발급된 토큰을 그대로 씀)"
+                    continue
+                if not st.live:
+                    u["state"], u["note"] = "해당 없음", "합성 모드: 수집기 없음"
+                    continue
+                if not col:
+                    u["state"], u["note"] = "수집기 기록 없음", "수집기를 시작할 때 이 설정을 읽습니다"
+                    continue
+                c = (col.get("cred") or {}).get(p["id"])
+                if c is None:
+                    same = p["source"] == "env" and not p["has_screen"] and p["revision"] == 0
+                    u["state"] = "반영됨(환경변수)" if same else "재시작 필요"
+                    u["note"] = "실행 중인 수집기는 이 기능 이전 버전이라 서버 환경변수만 읽습니다" + ("" if same else " → 다시 시작해야 화면 설정을 씁니다")
+                elif int(c.get("revision") or 0) == p["revision"] and c.get("source") == p["source"]:
+                    u["state"], u["note"] = "반영됨", f"수집기 시작 때 읽은 설정과 같음({ {'screen': '화면 등록', 'env': '환경변수', 'none': '미설정'}[p['source']] })"
+                else:
+                    u["state"] = "재시작 필요" if alive else "다음 시작 때 반영"
+                    u["note"] = ("수집기는 시작할 때 읽은 키를 계속 씁니다(실행 중 교체하지 않음 — 토큰·실시간 세션 보호). "
+                                 "반영하려면 장 마감 뒤 등 적절한 때에 수집기(story-stock-collector)를 직접 다시 시작하세요")
+                if u["state"] == "재시작 필요" and "수집기(story-stock-collector)" not in restart:
+                    restart.append("수집기(story-stock-collector)")
+        data["restart_needed"] = restart
+        data["restart_note"] = "키를 저장해도 서비스를 자동으로 다시 시작하지 않습니다."
+        return data
+
+    def _keys_status() -> dict[str, Any]:
+        d = key_store.status_all()
+        d["mode"] = st.settings.mode
+        d["call_allowed"], d["call_blocked_reason"] = macro_svc.allowed()
+        d["kiwoom_check_note"] = ("키움 연결 확인은 웹 서버에서 새 토큰을 발급할 수 있습니다(이미 받은 토큰이 있으면 재사용). "
+                                  "같은 키로 수집기가 실행 중일 때 새 토큰이 수집기 토큰·실시간 세션에 주는 영향은 공식 문서로 확인되지 않았습니다(미검증).")
+        return _reflect(d)
+
+    @app.get("/api/ops/providers")
+    def providers_status(request: Request) -> JSONResponse:
+        try:
+            _keys_actor(request)
+        except HTTPException as e:
+            if e.status_code == 403 and not auth.enabled(app.state.auth):
+                # 로그인 없는 서버: 상태 자료는 주지 않고 잠김 이유만(화면이 오류 대신 안내를 그린다)
+                return JSONResponse(_ok(st, None, {"locked": True, "reason": e.detail}), headers={"Cache-Control": "no-store"})
+            raise
+        return JSONResponse(_ok(st, None, _keys_status()), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/ops/providers/{pid}")
+    def providers_save(pid: str, request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        who = _keys_actor(request)
+        if pid not in provider_keys.PROVIDERS:
+            raise HTTPException(404, "없는 공급처")
+        try:
+            r = key_store.save(pid, body.get("values") or {}, by=who)
+        except provider_keys.KeysUnavailable as e:
+            raise HTTPException(409, str(e)) from None
+        except provider_keys.InvalidInput as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
+                      (int(time.time()), "provider-keys", f"{pid} 저장: {', '.join(r['changed'])}"))  # 항목 이름만(값 없음)
+        d = _keys_status()
+        d["saved"] = {"provider": pid, "changed": r["changed"], "notes": r["notes"]}
+        return JSONResponse(_ok(st, None, d), headers={"Cache-Control": "no-store"})
+
+    @app.delete("/api/ops/providers/{pid}")
+    def providers_delete(pid: str, request: Request, confirm: str = Query("")) -> JSONResponse:
+        who = _keys_actor(request)
+        if pid not in provider_keys.PROVIDERS:
+            raise HTTPException(404, "없는 공급처")
+        if confirm != pid:
+            raise HTTPException(400, "삭제 확인이 필요합니다(confirm=<공급처 id>)")
+        try:
+            key_store.delete(pid, by=who)
+        except provider_keys.InvalidInput as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "provider-keys", f"{pid} 화면 등록값 삭제"))
+        d = _keys_status()
+        d["deleted"] = pid
+        return JSONResponse(_ok(st, None, d), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/ops/providers/{pid}/check")
+    def providers_check(pid: str, request: Request) -> JSONResponse:
+        _keys_actor(request)
+        if pid not in provider_keys.PROVIDERS:
+            raise HTTPException(404, "없는 공급처")
+        try:
+            r = macro_svc.check(pid)  # st.lock 을 잡지 않는다(시장 화면을 막지 않음)
+        except macro.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        return JSONResponse(_ok(st, None, {"result": r, "status": _keys_status()}), headers={"Cache-Control": "no-store"})
+
     # ------------------------------------------------------------ 운영 > 매크로 데이터 연결·추출(조회 버튼을 누를 때만 외부 호출)
-    macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db))
+    macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db), keys=key_store, environ=provider_env)
+    app.state.macro = macro_svc
 
     @app.get("/api/ops/macro/catalog")
     def macro_catalog() -> dict[str, Any]:

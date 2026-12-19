@@ -1,11 +1,11 @@
 // 운영·설정 > 매크로 데이터 연결·추출. 조회 버튼을 누를 때만 서버가 공급처를 호출한다(이 화면은 자동 조회하지 않음).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useApi } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, Table, Tabs } from "../ui";
 
 type Ind = { id: string; provider: string; group: string; name: string; code: string | null; kind: string; unit: string | null; ready: boolean; basis: string; note: string };
-type Prov = { id: string; name: string; configured: boolean; env: string; key_env: string[]; live_call?: boolean };
+type Prov = { id: string; name: string; configured: boolean; env: string; key_env: string[]; live_call?: boolean; source?: string; source_label?: string; key_warnings?: string[] };
 type Row = { date: string; value: number; open?: number | null; high?: number | null; low?: number | null };
 
 const PERIOD_OPTS: ["7" | "30" | "90", string][] = [["7", "최근 7일"], ["30", "최근 30일"], ["90", "최근 90일"]];
@@ -38,6 +38,12 @@ function download(name: string, blob: Blob) {
 
 export function MacroPanel() {
   const cat = useApi<any>("/api/ops/macro/catalog");
+  // 데이터 공급처 연결에서 키를 저장·삭제하면 같은 설정으로 목록을 다시 읽는다
+  useEffect(() => {
+    const h = () => cat.reload();
+    window.addEventListener("stockapp:providers", h);
+    return () => window.removeEventListener("stockapp:providers", h);
+  }, [cat.reload]);
   const [sel, setSel] = useState<Record<string, boolean> | null>(null);
   const [period, setPeriod] = useState<"7" | "30" | "90">("30");
   const [busy, setBusy] = useState(false);
@@ -97,6 +103,7 @@ export function MacroPanel() {
             <div key={p.id} className="macro-prov">
               <div className="macro-prov-h">
                 <b>{p.name}</b> <Pill s={p.configured ? "설정됨" : "키 미설정"} title={`환경변수: ${p.key_env.join(", ")}`} />
+                {p.configured && p.source_label && <span className="muted small"> {p.source_label}</span>}
                 {p.configured && p.env !== "-" && <span className="muted small"> {p.env} 서버</span>}
                 {p.id === "kiwoom" && p.configured && <span className="muted small"> · 직접 호출 {p.live_call ? "켜짐" : "꺼짐(수집기 저장 자료 사용)"}</span>}
                 <span className="macro-all">
@@ -104,7 +111,8 @@ export function MacroPanel() {
                   <button className="ghost xs" onClick={() => setMany((i) => i.provider === p.id, false)}>해제</button>
                 </span>
               </div>
-              {!p.configured && <div className="muted small">키 미설정: {p.key_env.join(", ")} 를 서버 환경에 넣으면 조회할 수 있습니다. 다른 공급처 조회에는 영향이 없습니다.</div>}
+              {!p.configured && <div className="muted small">키 미설정: 위 <a href="#ops-providers">데이터 공급처 연결</a>에서 등록하거나 서버 환경변수 {p.key_env.join(", ")} 를 넣으면 조회할 수 있습니다. 다른 공급처 조회에는 영향이 없습니다.</div>}
+              {p.key_warnings?.map((w) => <div key={w} className="warn-text small">◆ {w}</div>)}
               <div className="macro-inds">
                 {inds.filter((i) => i.provider === p.id).map((i) => (
                   <label key={i.id} className={`macro-ind ${i.ready ? "" : "todo"}`} title={i.ready ? i.basis : i.note}>

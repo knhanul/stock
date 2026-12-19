@@ -4,6 +4,7 @@ import { useSel } from "../ctx";
 import { useApi, useMe } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 import { MacroPanel } from "./Macro";
+import { ProvidersPanel } from "./Providers";
 
 const AI_MODES: [string, string][] = [
   ["echo", "정상(근거 숫자 그대로)"], ["change_number", "숫자 바꿈"], ["add_cause", "원인 단정 추가"], ["slow", "시간 초과"],
@@ -69,6 +70,7 @@ function OpsAdmin() {
       <nav className="ops-nav" aria-label="운영·설정 구역">
         <a href="#ops-general">일반 설정</a>
         <a href="#ops-diag">진단</a>
+        <a href="#ops-providers">데이터 공급처 연결</a>
         <a href="#ops-macro">매크로 데이터 연결·추출</a>
         <a href="#ops-backup">백업·복원</a>
         {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
@@ -117,6 +119,11 @@ function OpsAdmin() {
             </Card>
           </div>
         </div>
+      </section>
+
+      <section id="ops-providers" aria-labelledby="ops-providers-h">
+        <h2 id="ops-providers-h" className="ops-h">데이터 공급처 연결 <span className="muted small">한국투자증권·키움증권·한국은행 ECOS·공공데이터포털 API 키 등록과 연결 확인</span></h2>
+        <ProvidersPanel />
       </section>
 
       <section id="ops-macro" aria-labelledby="ops-macro-h">

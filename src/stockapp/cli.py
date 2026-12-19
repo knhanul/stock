@@ -215,13 +215,25 @@ def cmd_collect(a) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     db = open_db(s)
     _repo(s, db).init_live()
-    src = LiveSource.from_env(s)
+    # 공급처 키: 운영·설정 화면 등록값(암호화) 우선, 없으면 기존 환경변수. 시작할 때 한 번 읽는다(바꾸면 이 워커를 다시 시작해야 반영).
+    from .provider_keys import store_or_none
+
+    ks = store_or_none(db)
+    src = LiveSource.from_env(s, ks.environ() if ks else None)
+    cred = ks.revisions() if ks else {}
+    if ks:
+        for pid in ("kiwoom", "kis"):
+            r = ks.resolve(pid)
+            for w in r.warnings:
+                logging.getLogger("stockapp.live").warning("공급처 키(%s): %s", pid, w)
     st = src.status()
     if not st.kiwoom_configured:
         print("[중단] 키움 인증정보 미설정(KIWOOM_APP_KEY·KIWOOM_SECRET_KEY)")
         return 2
-    print(f"수집 시작: 키움({st.kiwoom_env}) 주력, 한투 보조={'사용' if st.kis_configured else '미설정'}, 구독 상위 {s.live_universe_top_n}종목")
-    r = Collector(s, db, src, stop=install_signal_stop()).run(once=a.once)
+    srcs = {k: {"screen": "화면 등록", "env": "환경변수", "none": "미설정"}[v["source"]] for k, v in cred.items()}
+    print(f"수집 시작: 키움({st.kiwoom_env}, {srcs.get('kiwoom', '환경변수')}) 주력, "
+          f"한투 보조={'사용' if st.kis_configured else '미설정'}({srcs.get('kis', '환경변수')}), 구독 상위 {s.live_universe_top_n}종목")
+    r = Collector(s, db, src, stop=install_signal_stop(), cred_info=cred).run(once=a.once)
     _p(r)
     return 0
 
@@ -332,7 +344,9 @@ def cmd_check_bar_label(a) -> int:
     db = open_db(s)
     from .timeutil import today_kst
 
-    _p(labelcheck.check(db, LiveSource.from_env(s), a.date or today_kst(), symbols=a.symbols))
+    from .provider_keys import effective_environ
+
+    _p(labelcheck.check(db, LiveSource.from_env(s, effective_environ(db)), a.date or today_kst(), symbols=a.symbols))
     return 0
 
 
@@ -556,6 +570,33 @@ def cmd_jobs(a) -> int:
     return 0
 
 
+def cmd_provider_keys(a) -> int:
+    """공급처 키 관리(운영자용). 키 원문은 출력하지 않는다. gen-key 만 새 서버 측 암호화 키를 출력한다."""
+    from .provider_keys import KEY_ENV, KeyBox, ProviderKeyStore
+
+    if a.action == "gen-key":
+        print(KeyBox.generate())
+        print(f"# 위 값을 서버 .env 의 {KEY_ENV}= 에 넣고(웹·수집기 모두), DB 백업과 다른 곳에 따로 보관하세요.", file=sys.stderr)
+        return 0
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    ks = ProviderKeyStore(db)
+    if a.action == "status":
+        out = ks.status_all()
+        for p in out["providers"]:
+            p.pop("guide", None)
+        _p(out)
+        return 0
+    if a.action == "reencrypt":
+        if not ks.box.ready:
+            _p({"ok": False, "error": ks.box.reason})
+            return 2
+        _p({"ok": True, "reencrypted": ks.reencrypt(), "note": f"이제 {KEY_ENV} 에서 옛 키를 빼고 웹·수집기를 다시 시작하세요"})
+        return 0
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stockapp", description="이야기가 있는 스톡 서비스(STOCKAPP_MODE=synthetic|live)")
     p.add_argument("--version", action="version", version=__version__)
@@ -645,6 +686,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("check-toss-label", cmd_check_toss_label, "토스 분봉 시각 표기(봉 끝/시작) 확인: 키움 WebSocket 봉과 대조(live, 장중)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)
+    sp = add("provider-keys", cmd_provider_keys, "데이터 공급처 키: status(설정 상태, 원문 없음)·gen-key(서버 측 암호화 키 만들기)·reencrypt(키 교체)")
+    sp.add_argument("action", choices=["status", "gen-key", "reencrypt"])
     sp = add("jobs", cmd_jobs, "최근 배치 실행 이력")
     sp.add_argument("--limit", type=int, default=20)
     return p
