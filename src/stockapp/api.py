@@ -23,10 +23,10 @@ from typing import Any
 import hmac
 
 from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, auth, batch, discovery, experiment, lab, monitor, ops, replay, story
+from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, replay, story
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -817,6 +817,36 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             r = ops.backup(st.db.path, os.path.join(st.settings.data_dir, "backups"))
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "backup", r["backup"]))
         return _ok(st, None, r)
+
+    # ------------------------------------------------------------ 운영 > 매크로 데이터 연결·추출(조회 버튼을 누를 때만 외부 호출)
+    macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db))
+
+    @app.get("/api/ops/macro/catalog")
+    def macro_catalog() -> dict[str, Any]:
+        return _ok(st, None, macro_svc.catalog())
+
+    @app.post("/api/ops/macro/run")
+    def macro_run(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        ids, days = body.get("ids") or [], body.get("days")
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids) or not isinstance(days, int):
+            raise HTTPException(400, "ids(문자열 목록)와 days(7·30·90)가 필요합니다")
+        try:
+            return _ok(st, None, macro_svc.run(ids, days))  # st.lock 을 잡지 않는다(시장 화면을 막지 않음)
+        except macro.Busy as e:
+            raise HTTPException(429, str(e)) from e
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/ops/macro/csv")
+    def macro_csv(body: dict[str, Any] = Body(...)) -> Response:
+        """화면에 있는 조회 결과를 CSV(UTF-8 BOM)로 바꾼다. 외부 호출 없음."""
+        if not isinstance(body.get("indicators"), list):
+            raise HTTPException(400, "조회 결과(indicators)가 필요합니다")
+        name = time.strftime("macro-%Y%m%d-%H%M%S.csv", time.localtime(body.get("requested_at") or time.time()))
+        return Response(macro.to_csv(body), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useMe } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
+import { MacroPanel } from "./Macro";
 
 const AI_MODES: [string, string][] = [
   ["echo", "정상(근거 숫자 그대로)"], ["change_number", "숫자 바꿈"], ["add_cause", "원인 단정 추가"], ["slow", "시간 초과"],
@@ -68,6 +69,7 @@ function OpsAdmin() {
       <nav className="ops-nav" aria-label="운영·설정 구역">
         <a href="#ops-general">일반 설정</a>
         <a href="#ops-diag">진단</a>
+        <a href="#ops-macro">매크로 데이터 연결·추출</a>
         <a href="#ops-backup">백업·복원</a>
         {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
       </nav>
@@ -115,6 +117,11 @@ function OpsAdmin() {
             </Card>
           </div>
         </div>
+      </section>
+
+      <section id="ops-macro" aria-labelledby="ops-macro-h">
+        <h2 id="ops-macro-h" className="ops-h">매크로 데이터 연결·추출 <span className="muted small">해외 증시·원자재·환율·금리·국내 지수 공급처 연결 확인과 최근 일별 자료(저장 안 함)</span></h2>
+        <MacroPanel />
       </section>
 
       <section id="ops-backup" aria-labelledby="ops-backup-h">

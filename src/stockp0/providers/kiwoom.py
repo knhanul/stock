@@ -51,6 +51,7 @@ TR = {
     # stockapp 실시세 적재에서 추가로 쓰는 조회 TR(같은 명세 K2에서 확인). 0차 측정 경로는 쓰지 않는다.
     "stock_list": ("ka10099", "/api/dostk/stkinfo"),
     "index_minute_chart": ("ka20005", "/api/dostk/chart"),
+    "index_daily_chart": ("ka20006", "/api/dostk/chart"),  # 업종일봉(매크로 진단 페이지, 기본 꺼짐)
 }
 WS_PATH = "/api/dostk/websocket"
 

@@ -68,6 +68,7 @@ class Settings:
     kiwoom_bar_label: str = "end"          # 키움 ka10080 cntr_tm 이 봉의 끝(end) 시각인지 시작(start) 시각인지(미검증, 실측 후 확정)
     kis_bar_label: str = "end"             # 한투 FHKST03010200 stck_cntg_hour 해석(미검증)
     kis_fallback: bool = True              # 키움 분봉 실패·누락 시 한투(읽기 전용) 당일 분봉으로 보완
+    macro_kiwoom_live: bool = False        # 운영·설정 > 매크로 데이터: 키움 ka20006 직접 호출(새 토큰이 수집기에 주는 영향 미확인이라 기본 끔)
     archive_batch_rows: int = 1000         # NAS UPSERT 한 번에 보내는 행 수
     archive_extra: bool = True             # 토스 분봉·체결강도·추세 기록도 NAS에 쌓기(archive-nas 작업에서 함께)
     archive_extra_batch_rows: int = 4000   # 확장 표 UPSERT 한 번에 보내는 행 수(NAS max_allowed_packet 1MB 안: 약 0.3MB)

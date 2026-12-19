@@ -361,3 +361,16 @@ select { max-width: 100%; text-overflow: ellipsis; }
 
 .fold-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
 .fold-ctl input[type=search] { max-width: 200px; }
+
+/* 운영·설정 > 매크로 데이터 연결·추출 */
+.macro-provs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.macro-prov { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--surface-2); min-width: 0; }
+.macro-prov-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.macro-all { margin-left: auto; display: flex; gap: 4px; }
+.macro-inds { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.macro-ind { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); min-height: 28px; }
+.macro-ind.todo span:first-of-type { color: var(--text2); }
+.macro-run { align-items: center; }
+.macro-dl { display: flex; gap: 6px; }
+@media (max-width: 640px) { .macro-provs { grid-template-columns: 1fr; } .macro-all { margin-left: 0; } }
+.macro .tbl { min-width: 680px; } .macro .tbl td { overflow-wrap: anywhere; }

@@ -24,6 +24,7 @@ const PILL: Record<string, string> = {
   끊김: "bad", 무효: "bad", "논리 충돌(실행 차단)": "bad", "미지원 연산(실행 차단)": "bad", "형식 오류": "bad", "단위 불일치": "bad", 차단: "bad", 허용: "ok", 주의: "warn",
   "데이터 없음": "muted", "데이터 부족": "muted", "필요 데이터 없음": "muted", "판단 불가": "muted", 잠잠: "muted", 소멸: "muted", 종료: "muted", 대기: "muted",
   무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", "분봉 늦음": "warn", 미측정: "muted",
+  성공: "ok", 실패: "bad", "인증 실패": "bad", "구현 확인 필요": "warn", "키 미설정": "muted", 설정됨: "ok",
 };
 
 export function Pill({ s, title }: { s: string | null | undefined; title?: string }) {

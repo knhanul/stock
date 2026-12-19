@@ -156,6 +156,7 @@ def test_health_open_api_401_page_redirect(locked):
     assert r.status_code == 401 and r.json()["login_url"] == "/auth/nuni/login"
     assert locked.post("/api/watchlist", json={}).status_code == 401
     assert locked.get("/openapi.json").status_code == 401
+    assert locked.get("/api/ops/macro/catalog").status_code == 401 and locked.post("/api/ops/macro/run", json={"ids": ["us_dji"], "days": 7}).status_code == 401
     r = locked.get("/watch?date=2026-12-17")
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/nuni/login?next=")
     assert urllib.parse.parse_qs(r.headers["location"].split("?", 1)[1])["next"] == ["/watch?date=2026-12-17"]
@@ -290,7 +291,7 @@ def test_public_read_guest_can_view(public):
 
 def test_public_read_guest_blocked_from_writes_and_admin(public):
     public.cookies.clear()
-    for u in ("/api/settings", "/api/ops/status", "/api/ops/quality", "/api/ai/logs", "/openapi.json", "/docs"):
+    for u in ("/api/settings", "/api/ops/status", "/api/ops/quality", "/api/ops/macro/catalog", "/api/ai/logs", "/openapi.json", "/docs"):
         r = public.get(u)
         assert r.status_code == 403 and r.json()["error"] == "읽기 전용", u
     for m, u in (("post", "/api/watch"), ("delete", "/api/watch/1"), ("post", "/api/strategy"), ("post", "/api/ops/backup"),
@@ -310,6 +311,7 @@ def test_public_read_logged_in_user_unchanged(public):
     r = login(public, public.fake)
     assert r.status_code == 303
     assert public.get("/api/settings").status_code == 200
+    assert public.get("/api/ops/macro/catalog").status_code == 200   # 매크로 진단은 로그인 사용자만
     assert public.post("/api/watch", json={}).status_code not in (401, 403)
     assert public.get("/api/auth/me").json()["guest"] is False
     public.cookies.clear()
