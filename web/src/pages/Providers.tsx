@@ -1,5 +1,5 @@
 // 운영·설정 > 데이터 공급처 연결. 키는 입력할 때만 브라우저에 있고, 저장된 원문은 서버가 돌려주지 않는다(상태만 표시).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, Loading, Pill } from "../ui";
@@ -45,12 +45,22 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
   const [confirmDel, setConfirmDel] = useState(false);
   const [confirmKw, setConfirmKw] = useState(false);
   const [result, setResult] = useState<Check | null>(null);
+  const [confirmDirty, setConfirmDirty] = useState(false);
+  const [checkErr, setCheckErr] = useState<Error | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {  // 연결 확인 중 경과 초
+    if (busy !== "check") return;
+    setElapsed(0);
+    const t0 = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => window.clearInterval(id);
+  }, [busy]);
   const curServer = server || p.screen_server || p.server || p.env_server || "mock";
   const dirty = Object.values(vals).some((v) => v.trim()) || (!!p.server_env && !!server && server !== (p.screen_server || ""));
   const first = !p.has_screen;
   const check = result || p.last_check;
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setBusy("save"); setErr(null); setMsg(null);
     const values: Record<string, string> = {};
     for (const f of p.fields) if ((vals[f.name] || "").trim()) values[f.name] = vals[f.name];
@@ -61,7 +71,8 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
       setMsg(`저장했습니다(바뀐 항목: ${d.saved.changed.map((n: string) => p.fields.find((f) => f.name === n)?.label || (n === "server" ? "서버 선택" : n)).join(", ")}).`
         + (d.saved.notes?.length ? ` ${d.saved.notes.join(" ")}` : ""));
       onData(d);
-    } catch (e: any) { setErr(e); } finally { setBusy(null); }
+      return true;
+    } catch (e: any) { setErr(e); return false; } finally { setBusy(null); }
   }
   async function del() {
     setBusy("del"); setErr(null); setMsg(null);
@@ -73,12 +84,28 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
     } catch (e: any) { setErr(e); } finally { setBusy(null); }
   }
   async function runCheck() {
-    setBusy("check"); setErr(null); setMsg(null); setConfirmKw(false);
+    setBusy("check"); setErr(null); setMsg(null); setConfirmKw(false); setConfirmDirty(false); setCheckErr(null); setResult(null);
     try {
       const d = (await api<any>(`/api/ops/providers/${p.id}/check`, { method: "POST" })).data;
       setResult({ ...d.result, stale: false });
       onData(d.status);
-    } catch (e: any) { setErr(e); } finally { setBusy(null); }
+    } catch (e: any) { setCheckErr(e); } finally { setBusy(null); }
+  }
+  const needKwConfirm = () => p.id === "kiwoom" && p.source !== "none";
+  // 연결 확인 버튼: 저장 안 된 새 값이 있으면 먼저 안내(저장 후 확인 / 저장된 설정으로 확인 / 취소)
+  function startCheck() {
+    setMsg(null); setCheckErr(null);
+    if (dirty) { setConfirmKw(false); setConfirmDirty(true); return; }
+    if (needKwConfirm()) setConfirmKw(true); else runCheck();
+  }
+  async function saveThenCheck() {
+    setConfirmDirty(false);
+    if (!(await save())) return;
+    if (p.id === "kiwoom") setConfirmKw(true); else runCheck();
+  }
+  function checkSaved() {
+    setConfirmDirty(false);
+    if (needKwConfirm()) setConfirmKw(true); else runCheck();
   }
 
   return (
@@ -111,14 +138,49 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
         <div className="pk-actions">
           <button type="submit" disabled={!crypto.ready || !dirty || !!busy}>{busy === "save" ? "저장 중…" : "저장"}</button>
           <button type="button" className="ghost" disabled={!!busy || !callAllowed}
-            onClick={() => (p.id === "kiwoom" && p.source !== "none" ? setConfirmKw(true) : runCheck())}
-            title={callAllowed ? "저장된 설정으로 조회 API 1건을 호출합니다" : blockedReason}>{busy === "check" ? "확인 중…" : "연결 확인"}</button>
+            onClick={startCheck} aria-busy={busy === "check"}
+            title={callAllowed ? "저장된 설정으로 조회 API 1건을 호출합니다" : blockedReason}>{busy === "check" ? <><span className="pk-spin" aria-hidden /> 확인 중…</> : "연결 확인"}</button>
           {p.has_screen && <button type="button" className="ghost pk-del" disabled={!!busy} onClick={() => setConfirmDel(true)}>설정 삭제</button>}
         </div>
         {!crypto.ready && <div className="muted small">화면 등록은 서버 측 암호화 키가 설정된 뒤에 쓸 수 있습니다.</div>}
         {first && crypto.ready && <div className="muted small">처음 등록할 때는 모든 항목을 입력하세요. 이후에는 바꿀 항목만 입력하면 나머지는 그대로 유지됩니다.</div>}
-        {dirty && <div className="muted small">연결 확인은 저장된 설정으로 합니다. 새 값을 확인하려면 먼저 저장하세요.</div>}
+        {!callAllowed && <div className="muted small">연결 확인 불가: {blockedReason}</div>}
+        {dirty && !confirmDirty && (
+          <div className="pk-unsaved small" role="status">◆ <b>저장 안 된 새 값이 있습니다.</b> 연결 확인은 <b>저장된 설정</b>으로 합니다. 새 값을 확인하려면 먼저 <b>저장</b>하세요.</div>
+        )}
       </form>
+
+      {confirmDirty && (
+        <div className="note pk-confirm pk-unsaved" role="alertdialog" aria-label="저장 안 된 새 값 안내">
+          <b>◆ 입력한 새 값이 아직 저장되지 않았습니다</b>
+          <div className="small">연결 확인은 서버에 <b>저장된 설정</b>으로만 합니다. 지금 확인하면 입력 중인 새 값이 아니라 기존 설정(또는 서버 환경변수)으로 확인됩니다.</div>
+          <div className="pk-actions">
+            <button onClick={saveThenCheck} disabled={!crypto.ready || !!busy}>저장하고 연결 확인</button>
+            {p.source !== "none" && <button className="ghost" onClick={checkSaved} disabled={!!busy}>기존 저장 설정으로 확인</button>}
+            <button className="ghost" onClick={() => setConfirmDirty(false)}>취소</button>
+          </div>
+          {!crypto.ready && <div className="muted small">서버 측 암호화 키가 없어 지금은 저장할 수 없습니다.</div>}
+        </div>
+      )}
+      {busy === "check" && (
+        <div className="note pk-progress small" role="status" aria-live="polite">
+          <span className="pk-spin" aria-hidden /> <b>{p.name} 연결 확인 중…</b> 저장된 설정으로 조회 API 1건을 호출하고 있습니다({elapsed}초). 결과가 오면 바로 여기에 표시합니다.
+        </div>
+      )}
+      {busy !== "check" && (result || checkErr) && (
+        <div className={`note pk-result small pk-result-${checkErr ? "bad" : OUT_CLS[result!.outcome] || "info"}`} role="status" aria-live="polite">
+          {checkErr ? (
+            <><b>연결 확인 실패</b> — 확인 요청을 처리하지 못했습니다: {checkErr.message}</>
+          ) : (
+            <>
+              <b>방금 확인한 결과</b> <span className={`pill pill-${OUT_CLS[result!.outcome] || "info"}`}>{result!.outcome_label}</span> {tkst(result!.checked_at)}
+              <div>인증: {result!.auth} · 자료 수신: {result!.data}</div>
+              {result!.message && <div className="muted">{result!.message}</div>}
+              {result!.hint && <div className="muted">{result!.hint}</div>}
+            </>
+          )}
+        </div>
+      )}
 
       {confirmKw && (
         <div className="note pk-confirm" role="alertdialog" aria-label="키움 연결 확인 안내">

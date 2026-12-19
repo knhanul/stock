@@ -178,7 +178,7 @@ export function TopBar() {
           )}
         </div>
         <span className="feedbox">
-          {sel.mode === "live" ? "수신" : "그 시점 자료"} <Pill s={fs?.state} title={fs?.reason} />
+          <span className="feed-lbl">{sel.mode === "live" ? "수신" : "그 시점 자료"}</span> <Pill s={fs?.state} title={fs?.reason} />
           {fs?.last_data_kst && <span className="muted small feed-more"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
         </span>
         <span className={`small ${c?.scope === "full" ? "muted scope-note" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
@@ -295,13 +295,32 @@ export function stepT(t: string, d: number): string {
   return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
 }
 
-/** 현재 묶음의 하위 화면 탭(같은 맥락 유지) + 돌아가기 */
+/** 현재 묶음의 하위 화면 탭(같은 맥락 유지) + 돌아가기. 스크롤해도 상단 공통 패널 바로 아래에 붙어 있다. */
 export function SectionTabs() {
-  const { link, returnTo, goBack } = useSel();
+  const { link, returnTo, goBack, isLive } = useSel();
   const loc = useLocation();
   const g = groupOf(loc.pathname);
+  const barRef = useRef<HTMLDivElement>(null);
+  // 상단 공통 패널 높이(--tb-h)와 탭 줄까지 합친 높이(--sticky-top)를 재서 CSS 변수로 둔다.
+  // 탭 줄은 --tb-h 아래에 붙고, 테마 목록·앵커 이동(#ops-…)은 --sticky-top 아래로 맞춘다.
+  useEffect(() => {
+    const head = document.querySelector<HTMLElement>("header.topbar");
+    const bar = barRef.current;
+    const root = document.documentElement;
+    const measure = () => {
+      const tb = head ? Math.round(head.getBoundingClientRect().height) : 0;
+      const bh = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+      root.style.setProperty("--tb-h", `${tb}px`);
+      root.style.setProperty("--sticky-top", `${tb + bh + 12}px`);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (ro) { if (head) ro.observe(head); if (bar) ro.observe(bar); }
+    window.addEventListener("resize", measure);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [loc.pathname]);
   return (
-    <div className="section-bar">
+    <div className="section-bar" ref={barRef}>
       {g && g.tabs.length > 1 && (
         <nav className="subtabs" aria-label={`${g.label} 하위 화면`}>
           {g.tabs.map(([p, l]) => (
@@ -311,6 +330,16 @@ export function SectionTabs() {
       )}
       {g && g.tabs.length === 1 && <h1 className="section-title">{g.tabs[0][1]}</h1>}
       {loc.pathname === "/ops" && <h1 className="section-title">운영·설정</h1>}
+      {loc.pathname === "/ops" && (
+        <nav className="ops-nav" aria-label="운영·설정 구역">
+          <a href="#ops-general">일반 설정</a>
+          <a href="#ops-diag">진단</a>
+          <a href="#ops-providers">데이터 공급처 연결</a>
+          <a href="#ops-macro">매크로 데이터 연결·추출</a>
+          <a href="#ops-backup">백업·복원</a>
+          {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
+        </nav>
+      )}
       {returnTo && <button className="ghost back" onClick={goBack}>← {returnTo.label}(으)로 돌아가기</button>}
     </div>
   );

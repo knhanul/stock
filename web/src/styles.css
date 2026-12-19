@@ -94,7 +94,12 @@ h3 { margin: 0; font-size: var(--fs-h); } h4 { margin: 12px 0 6px; font-size: va
 
 /* ---------- 본문 ---------- */
 .page { padding: 12px 20px 48px; max-width: 1480px; margin: 0 auto; outline: none; }
-.section-bar { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; flex-wrap: wrap; min-height: 40px; }
+/* 하위 화면 탭·구역 바로가기 줄: 스크롤해도 상단 공통 패널(--tb-h, TopBar 높이를 재서 넣음) 바로 아래에 붙어 있다 */
+.section-bar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 40px;
+  position: sticky; top: var(--tb-h, 0px); z-index: 15; background: var(--bg);
+  margin: -12px -20px 14px; padding: 8px 20px 6px; border-bottom: 1px solid var(--line-2); }
+.section-bar .ops-nav { flex: 1 1 auto; min-width: 0; }
+html { scroll-padding-top: var(--sticky-top, 150px); }
 .section-title { font-size: 20px; margin: 0; }
 .subtabs { display: inline-flex; gap: 4px; background: var(--muted-bg); padding: 4px; border-radius: var(--r); }
 .subtabs a { padding: 6px 16px; border-radius: 8px; color: var(--text2); font-weight: 700; white-space: nowrap; }
@@ -278,7 +283,6 @@ ol.summary { padding-left: 18px; font-size: var(--fs-sm); }
 .muted-stat .stat-v { font-size: var(--fs-md, 18px); color: var(--text2); } .moments { padding-left: 18px; } .moments li { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin: 4px 0; } .report section { margin-bottom: 10px; } .report h4 { margin: 8px 0 6px; } figure.eq { margin: 8px 0; }
 
 /* ---------- UX-07 모바일·접근성 ---------- */
-html { scroll-padding-top: 120px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .chart-table { margin-top: 4px; font-size: var(--fs-sm); }
 .chart-table summary { cursor: pointer; color: var(--text2); }
@@ -307,6 +311,13 @@ td { overflow-wrap: break-word; word-break: keep-all; }
   .tb-tools .logout-btn { display: inline-flex; }
   .badge-syn { font-size: 11px; padding: 1px 6px; }
   .page { padding: 10px 10px 40px; }
+  .section-bar { margin: -10px -10px 10px; padding: 6px 10px; min-height: 0; }
+  .subtabs, .section-bar .ops-nav { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .subtabs a { padding: 6px 12px; }
+  .section-bar .ops-nav a { white-space: nowrap; flex: none; }
+  .section-bar:has(.ops-nav) .section-title { display: none; }
+  .section-title { font-size: 17px; }
+  .crumbs.muted { display: none; }
   .card { padding: 12px; }
   .crumbs { margin-left: 0; flex: 1 1 100%; }
   .crumb { max-width: 48vw; }
@@ -321,8 +332,17 @@ td { overflow-wrap: break-word; word-break: keep-all; }
   .tb-ctx { gap: 4px 10px; }
   .feedbox .feed-more, .scope-note { display: none; }
   .asof-d:not(.past) { display: none; }
+  /* 공통 패널을 짧게: 시각 모드·기준 시각은 한 줄, 수신 상태·선택은 다음 줄에 함께 */
+  .tb-main { min-height: 46px; }
+  .tb-ctx { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
+  .timebox { gap: 6px; }
+  .seg button { padding: 2px 9px; min-height: 28px; }
+  .asof-t { font-size: 16px; }
+  .asof .pill { font-size: 11px; padding: 0 6px; }
+  .feedbox .feed-lbl { display: none; }
+  .crumbs { flex: 1 1 0; min-width: 0; }
+  .crumb { max-width: 100%; }
   .logo { font-size: 16px; }
-  html { scroll-padding-top: 150px; }
 }
 
 /* UX-07 운영·설정 구역 */
@@ -392,4 +412,14 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .pk-check { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); display: grid; gap: 2px; }
 .pk-use { margin-top: 6px; } .pk-use ul { margin: 4px 0 0; padding-left: 18px; }
 .pk-guide { overflow-wrap: anywhere; }
+.pk-unsaved { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); border-radius: var(--r-sm); padding: 6px 10px; }
+.pk-unsaved .muted { color: var(--text2); }
+.pk-progress { border: 1px solid var(--accent); background: var(--accent-bg); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pk-result { display: grid; gap: 2px; border: 1px solid var(--line); }
+.pk-result-ok { border-color: var(--ok); background: var(--ok-bg); }
+.pk-result-warn { border-color: var(--warn); background: var(--warn-bg); }
+.pk-result-bad { border-color: var(--bad); background: var(--bad-bg); }
+.pk-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: pk-spin .8s linear infinite; vertical-align: -2px; }
+@keyframes pk-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pk-spin { animation-duration: 2.4s; } }
 @media (max-width: 640px) { .pk-grid { grid-template-columns: 1fr; } }

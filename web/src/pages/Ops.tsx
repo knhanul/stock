@@ -67,14 +67,7 @@ function OpsAdmin() {
   }
   return (
     <div className="ops">
-      <nav className="ops-nav" aria-label="운영·설정 구역">
-        <a href="#ops-general">일반 설정</a>
-        <a href="#ops-diag">진단</a>
-        <a href="#ops-providers">데이터 공급처 연결</a>
-        <a href="#ops-macro">매크로 데이터 연결·추출</a>
-        <a href="#ops-backup">백업·복원</a>
-        {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
-      </nav>
+      {/* 구역 바로가기는 상단 탭 줄(SectionTabs)에 붙어 스크롤해도 보인다 */}
 
       <section id="ops-general" aria-labelledby="ops-general-h">
         <h2 id="ops-general-h" className="ops-h">일반 설정 <span className="muted small">실제 기능 차단 상태와 임시 한도</span></h2>
