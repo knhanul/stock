@@ -463,8 +463,10 @@ def run_job(name: str, settings, *, triggered_by: str = "cli", db: Database | No
             else:
                 if source is None:
                     from .live.source import LiveSource
+                    from .provider_keys import effective_environ
 
-                    source = LiveSource.from_env(settings)
+                    # 화면 등록 키(있으면) → 환경변수. 작업 시작 때 한 번 읽어 작업 도중 키가 바뀌어도 이번 실행은 같은 키로 끝낸다
+                    source = LiveSource.from_env(settings, effective_environ(db))
                 fn = {"sync-master": sync_master, "reconcile": reconcile, "backfill": backfill}[name]
                 res = fn(settings, db, source, now=now, **kw)
         except Exception as e:  # noqa: BLE001

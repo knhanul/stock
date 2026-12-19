@@ -374,3 +374,22 @@ select { max-width: 100%; text-overflow: ellipsis; }
 .macro-dl { display: flex; gap: 6px; }
 @media (max-width: 640px) { .macro-provs { grid-template-columns: 1fr; } .macro-all { margin-left: 0; } }
 .macro .tbl { min-width: 680px; } .macro .tbl td { overflow-wrap: anywhere; }
+/* 운영·설정 > 데이터 공급처 연결 */
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-top: 10px; }
+.pk-status { display: grid; gap: 2px; margin-bottom: 8px; color: var(--text2); }
+.pk-form { display: grid; gap: 8px; }
+.pk-field { display: grid; gap: 3px; }
+.pk-field label { font-size: var(--fs-sm); font-weight: 700; }
+.pk-input { display: flex; gap: 6px; align-items: center; }
+.pk-input input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pk-server { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 10px 6px; display: flex; flex-direction: row; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: flex-start; margin: 0; }
+.pk-server label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.pk-server legend { font-size: var(--fs-sm); font-weight: 700; padding: 0 4px; }
+.pk-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pk-del, .pk-del-ok { color: var(--bad); border-color: var(--bad); }
+button.pk-del-ok { background: var(--bad); color: #fff; }
+.pk-confirm { border: 1px solid var(--warn); display: grid; gap: 6px; }
+.pk-check { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); display: grid; gap: 2px; }
+.pk-use { margin-top: 6px; } .pk-use ul { margin: 4px 0 0; padding-left: 18px; }
+.pk-guide { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .pk-grid { grid-template-columns: 1fr; } }

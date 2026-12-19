@@ -38,6 +38,7 @@
 | `STOCKAPP_HOLIDAYS_FILE` | 권장 | 휴장일 목록(`YYYY-MM-DD` 줄). 없으면 평일을 거래일로 보고 결과에 "공휴일 미확인" 표시 |
 | `KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY`, `KIWOOM_ENV=real` | ○ | 키움 REST·WebSocket |
 | `KIS_APP_KEY`, `KIS_APP_SECRET`, `KIS_ENV=real` | 선택 | 한투 읽기 전용 보조(없으면 보완 없이 동작) |
+| `STOCKAPP_SECRETS_KEY` | 선택 | 운영·설정 > 데이터 공급처 연결에서 등록한 키를 DB에 암호화해 둘 서버 측 키(`stockapp provider-keys gen-key`). 웹·수집기 둘 다. 화면 등록 키가 위 증권사 환경변수보다 우선. 백업과 따로 보관 — `docs/ops/provider-keys.md` |
 | `NAS_STOCK_DB_HOST/PORT/USER/PASSWORD/NAME` | ○(archive) | NAS MySQL. `NAME=nuni_stock` |
 | `STOCKAPP_LIVE_UNIVERSE_TOP_N` | 선택 | 실시간 구독 종목 수(기본 100, 키움 세션당 200 한도 안. 관찰 목록 종목은 추가) |
 | `STOCKAPP_KIWOOM_BAR_LABEL`, `STOCKAPP_KIS_BAR_LABEL` | 선택 | 분봉 시각 해석 `end`(기본)·`start` — 첫 실측일에 6절로 확정 |

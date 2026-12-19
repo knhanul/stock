@@ -136,8 +136,9 @@ class MinuteAggregator:
 class Collector:
     def __init__(self, settings, db: Database, source: LiveSource, *, clock: Clock | None = None,
                  holidays: set[str] | None = None, stop: Callable[[], bool] | None = None,
-                 session_factory: Callable[..., RealtimeSession] | None = None) -> None:
+                 session_factory: Callable[..., RealtimeSession] | None = None, cred_info: dict[str, Any] | None = None) -> None:
         self.s = settings
+        self.cred_info = cred_info or {}  # 시작할 때 읽은 공급처 키 출처·개정 번호(값 없음). 화면이 재시작 필요를 판단한다
         self.db = db
         self.store = HotStore(db)
         self.src = source
@@ -153,6 +154,7 @@ class Collector:
         self.ws_state = "idle"
         self.errors: list[str] = []
         self._last_heartbeat = 0.0
+        self.started_at = int(time.time())
         self.date: str | None = None
         self.agg: MinuteAggregator | None = None
         self.planner = UniversePlanner(settings, WS_SYMBOL_LIMIT)
@@ -188,7 +190,8 @@ class Collector:
                               last_event_ts=int(agg.last_event_wall) if agg and agg.last_event_wall else None,
                               refetch_pending=sum(len(v) for v in self.refetch.values()), source=self.src.status().to_dict(),
                               source_stats=self.src.stats, recent_errors=self.errors[-5:], heartbeat_s=self.s.live_heartbeat_s,
-                              universe_detail={**self.uni_info, "composition": self.planner.composition(self.universe)}, **extra)
+                              universe_detail={**self.uni_info, "composition": self.planner.composition(self.universe)},
+                              cred=self.cred_info, started_at=self.started_at, **extra)
 
     # ---------------------------------------------------------------- 상시 실행
     def run(self, *, once: bool = False) -> dict[str, Any]:

@@ -11,6 +11,7 @@ API: `GET /api/ops/macro/catalog`(외부 호출 없음), `POST /api/ops/macro/ru
 | 한국은행 ECOS | BOK_ECOS_API_KEY | StatisticSearch 731Y001/0000001 원/미국달러(매매기준율, 원). 공개 시험키(sample)로 경로·코드 확인 | 키 설정 시 |
 | 공공데이터포털 | DATA_GO_KR_SERVICE_KEY(디코딩 키) | 금융위원회_지수시세정보 GetMarketIndexInfoService_V3/getStockMarketIndex_V3(포털 Swagger) | 키 설정 시. idxNm '코스피'·'코스닥' 일치 미검증 |
 
+- 키는 서버 환경변수 또는 운영·설정 > 데이터 공급처 연결(`/ops#ops-providers`, 화면 등록 키 우선)에서 넣는다. 상세 `docs/ops/provider-keys.md`.
 - 인증 성공과 데이터 수신 성공은 따로 표시. 한 지표가 실패해도 나머지는 계속. 동시 조회 1개.
 - 한투 토큰은 웹 프로세스 안에서 재사용(만료 응답 EGW00123/EGW00121이면 한 번 재발급).
 - 비밀값은 응답·CSV·로그 사유에서 가린다(REDACTOR).
