@@ -4,6 +4,7 @@ import { useSel } from "../ctx";
 import { useApi, useMe } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 import { MacroPanel } from "./Macro";
+import { DbPanel } from "./DbView";
 import { ProvidersPanel } from "./Providers";
 
 const AI_MODES: [string, string][] = [
@@ -122,6 +123,11 @@ function OpsAdmin() {
       <section id="ops-macro" aria-labelledby="ops-macro-h">
         <h2 id="ops-macro-h" className="ops-h">매크로 데이터 연결·추출 <span className="muted small">해외 증시·원자재·환율·금리·국내 지수 공급처 연결 확인과 최근 일별 자료(저장 안 함)</span></h2>
         <MacroPanel />
+      </section>
+
+      <section id="ops-db" aria-labelledby="ops-db-h">
+        <h2 id="ops-db-h" className="ops-h">DB 보기 <span className="muted small">이 앱의 SQLite 파일(앱 DB·시세·토스 분봉·백필) 테이블 구조와 저장 내용, 읽기 전용</span></h2>
+        <DbPanel />
       </section>
 
       <section id="ops-backup" aria-labelledby="ops-backup-h">

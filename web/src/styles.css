@@ -428,3 +428,28 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 @media (max-width: 640px) { .pk-grid { grid-template-columns: 1fr; } }
 /* 아주 좁은 화면(≤360px): 손님 '읽기 전용' 표시까지 넣으면 상단 줄이 화면보다 넓어져 페이지가 가로로 밀리고 고정 줄이 화면 밖으로 나간다 */
 @media (max-width: 360px) { .tb-user .pill { display: none; } }
+/* 운영·설정 > DB 보기 */
+.dbv { display: grid; gap: 10px; }
+.dbv-srcs { display: flex; flex-wrap: wrap; gap: 6px; }
+.dbv-srcs button { display: inline-flex; gap: 6px; align-items: baseline; text-align: left; }
+.dbv-srcs button.on { border-color: var(--accent); background: var(--accent-bg); }
+.dbv-main { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 12px; align-items: start; }
+.dbv-q { width: 100%; margin-bottom: 6px; }
+.dbv-tlist { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow-y: auto; }
+.dbv-tlist button { width: 100%; display: flex; justify-content: space-between; gap: 8px; background: none; border: none; border-radius: 6px; padding: 5px 8px; color: var(--text); text-align: left; min-height: 30px; }
+.dbv-tlist button:hover:not(:disabled) { background: var(--accent-bg); }
+.dbv-tlist button.on { background: var(--accent-bg); color: var(--accent); font-weight: 700; }
+.dbv-tn { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.dbv-right { min-width: 0; display: grid; gap: 8px; }
+.dbv-struct { margin-bottom: 8px; }
+.dbv-filters { display: grid; gap: 6px; margin-bottom: 8px; }
+.dbv-f, .dbv-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dbv-f input { min-width: 0; flex: 1 1 140px; }
+.dbv-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.dbv-pager { margin-left: auto; display: inline-flex; gap: 4px; }
+.dbv-grid { max-height: 70vh; overflow: auto; }
+.dbv-grid th { position: sticky; top: 0; z-index: 1; }
+.dbv-grid td { white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.dbv-th { background: none; border: none; padding: 0; color: inherit; font-weight: 700; min-height: 0; white-space: nowrap; }
+.dbv-th:hover:not(:disabled) { background: none; color: var(--accent); }
+@media (max-width: 860px) { .dbv-main { grid-template-columns: 1fr; } .dbv-tlist { max-height: 220px; } }

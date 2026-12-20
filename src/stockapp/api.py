@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story
+from . import __version__, ai, auth, batch, dbview, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -940,6 +940,65 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         except macro.Busy as e:
             raise HTTPException(429, str(e)) from None
         return JSONResponse(_ok(st, None, {"result": r, "status": _keys_status()}), headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 운영 > DB 보기(읽기 전용, 임의 SQL 없음)
+    db_viewer = dbview.DbViewer(st.settings, st.db.path)
+    app.state.dbview = db_viewer
+
+    def _db_actor(request: Request) -> None:
+        """DB 보기 권한: 로그인 켜진 서버는 로그인 회원(STOCKAPP_OPS_ADMIN_SUBS 가 있으면 그 회원만). 손님·비로그인은 미들웨어가 먼저 막는다.
+        로그인 없는 서버는 합성(시험) 모드에서만 연다 — 실시세 자료가 로그인 없이 보이지 않게."""
+        cfg = app.state.auth
+        if auth.enabled(cfg):
+            u = auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg)
+            if not u:
+                raise HTTPException(401, "로그인 필요")
+            admins = {x.strip().lower() for x in str(keys_env.get(provider_keys.ADMIN_ENV, "") or "").replace(" ", ",").split(",") if x.strip()}
+            if admins and u["sub"] not in admins:
+                raise HTTPException(403, "DB 보기 권한이 없는 계정입니다(STOCKAPP_OPS_ADMIN_SUBS)")
+            return
+        if st.settings.mode == "live":
+            raise HTTPException(403, "로그인(STOCKAPP_AUTH_MODE=nuni_id)이 켜진 서버에서만 실시세 DB를 볼 수 있습니다")
+
+    def _db_call(fn):
+        try:
+            return fn()
+        except dbview.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        except dbview.TooSlow as e:
+            raise HTTPException(408, str(e)) from None
+        except dbview.BadRequest as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/ops/db")
+    def db_sources(request: Request) -> JSONResponse:
+        _db_actor(request)
+        return JSONResponse(_ok(st, None, {"sources": db_viewer.sources(), "limits": {"max_limit": dbview.MAX_LIMIT, "max_offset": dbview.MAX_OFFSET,
+                                                                                         "time_limit_s": db_viewer.time_limit_s}}),
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/ops/db/{sid}/tables")
+    def db_tables(sid: str, request: Request) -> JSONResponse:
+        _db_actor(request)
+        return JSONResponse(_ok(st, None, _db_call(lambda: db_viewer.tables(sid))), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/ops/db/{sid}/rows")
+    def db_rows(sid: str, request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        """조회 조건이 길어 POST 로 받지만 읽기만 한다."""
+        _db_actor(request)
+        table = body.get("table")
+        filters = body.get("filters") or []
+        if not isinstance(table, str) or not isinstance(filters, list) or not all(isinstance(f, dict) for f in filters):
+            raise HTTPException(400, "table(문자열)과 filters(목록)가 필요합니다")
+        try:
+            limit, offset = int(body.get("limit", 50)), int(body.get("offset", 0))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "limit·offset 은 정수") from None
+        order = body.get("order") or None
+        if order is not None and not isinstance(order, str):
+            raise HTTPException(400, "order 는 컬럼 이름")
+        r = _db_call(lambda: db_viewer.rows(sid, table, limit=limit, offset=offset, order=order, desc=bool(body.get("desc", True)), filters=filters))
+        return JSONResponse(_ok(st, None, r), headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ 운영 > 매크로 데이터 연결·추출(조회 버튼을 누를 때만 외부 호출)
     macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db), keys=key_store, environ=provider_env)
