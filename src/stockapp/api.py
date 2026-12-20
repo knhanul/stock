@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story
+from . import __version__, ai, auth, batch, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story, yahoo
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -971,6 +971,32 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         name = time.strftime("macro-%Y%m%d-%H%M%S.csv", time.localtime(body.get("requested_at") or time.time()))
         return Response(macro.to_csv(body), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 운영 > 야후 파이낸스 원자재(조회·DB 저장·저장 자료 읽기)
+    # 저장은 화면 DB와 분리한 <data_dir>/yahoo.db. 야후 호출은 버튼을 눌렀을 때(POST sync)만 한다.
+    yahoo_svc = yahoo.YahooService(st.settings.data_dir, wall=wall)
+    app.state.yahoo = yahoo_svc
+
+    @app.get("/api/ops/yahoo/catalog")
+    def yahoo_catalog() -> dict[str, Any]:
+        return _ok(st, None, yahoo_svc.catalog())
+
+    @app.get("/api/ops/yahoo/stored")
+    def yahoo_stored(symbols: str | None = None, period: str = "1y") -> dict[str, Any]:
+        try:
+            syms = [x for x in symbols.split(",") if x] if symbols else None
+            return _ok(st, None, yahoo_svc.stored(syms, period))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/ops/yahoo/sync")
+    def yahoo_sync(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+        try:
+            return _ok(st, None, yahoo_svc.sync(body.get("symbols"), str(body.get("period") or "1y")))
+        except yahoo.Busy as e:
+            raise HTTPException(429, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

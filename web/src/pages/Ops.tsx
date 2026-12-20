@@ -5,6 +5,7 @@ import { useApi, useMe } from "../hooks";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 import { MacroPanel } from "./Macro";
 import { ProvidersPanel } from "./Providers";
+import { YahooPanel } from "./Yahoo";
 
 const AI_MODES: [string, string][] = [
   ["echo", "정상(근거 숫자 그대로)"], ["change_number", "숫자 바꿈"], ["add_cause", "원인 단정 추가"], ["slow", "시간 초과"],
@@ -122,6 +123,11 @@ function OpsAdmin() {
       <section id="ops-macro" aria-labelledby="ops-macro-h">
         <h2 id="ops-macro-h" className="ops-h">매크로 데이터 연결·추출 <span className="muted small">해외 증시·원자재·환율·금리·국내 지수 공급처 연결 확인과 최근 일별 자료(저장 안 함)</span></h2>
         <MacroPanel />
+      </section>
+
+      <section id="ops-yahoo" aria-labelledby="ops-yahoo-h">
+        <h2 id="ops-yahoo-h" className="ops-h">야후 파이낸스 원자재 <span className="muted small">WTI·브렌트유·천연가스·금·은·구리·옥수수·대두·밀 일별 시세 조회와 DB 저장</span></h2>
+        <YahooPanel />
       </section>
 
       <section id="ops-backup" aria-labelledby="ops-backup-h">
