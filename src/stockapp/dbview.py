@@ -31,6 +31,7 @@ LABELS = {
     "quotes": "실시간 시세·추세(quotes)",
     "toss": "토스 분봉(toss)",
     "toss_deep": "3년 백필 작업 파일(toss_deep)",
+    "yahoo": "야후 파이낸스 원자재 일별 시세(yahoo)",
 }
 MASK = "••••(가림)"
 SECRET_COL = re.compile(r"(secret|token|passw|pwd|api_?key|app_?key|private|credential|cookie|session_?(id|token|key)|cipher|salt|nonce|authorization)", re.I)
