@@ -19,6 +19,7 @@ import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
 import { Stories } from "./pages/Stories";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
+import { DataSystem } from "./pages/DataSystem";
 
 export function App() {
   return (
@@ -45,6 +46,7 @@ export function App() {
           <Route path="/data/providers" element={<DataGate><DataProviders /></DataGate>} />
           <Route path="/data/collect" element={<DataGate><DataCollect /></DataGate>} />
           <Route path="/data/browse" element={<DataGate><DataBrowse /></DataGate>} />
+          <Route path="/data/system" element={<DataGate><DataSystem /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

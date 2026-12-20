@@ -39,6 +39,12 @@ flowchart LR
 - 완료 기준: 7개 공급처 상태가 한 화면, 키 원문 비노출.
 - 위험: 토스 토큰 재발급 충돌 → 웹에서 토스 토큰 발급 금지.
 
+### STOCK-03A 운영환경 사전 점검 및 중간 배포 준비 (STOCK-03 과 STOCK-04 사이)
+- 상태: **개발 완료(합성 검증)** 2026-12-20. 결과·시험: [stages/STOCK-03A.md](stages/STOCK-03A.md). STOCK-04~15 번호는 그대로.
+- 구현: 데이터 관리 > 시스템 관리 > 시스템 진단(`/data/system`, `sysdiag.py`, 조회 전용·외부 호출 없음·NAS 는 버튼으로만), 진단 결과 Markdown/JSON 내려받기(허용 목록), 호스트 읽기 전용 점검 `deploy/diag/host-precheck.sh`.
+- 문서: [operations/PRECHECK](operations/PRECHECK.md), [DEPLOY-STOCK-03](operations/DEPLOY-STOCK-03.md), [ROLLBACK](operations/ROLLBACK.md), [PROVIDER-VERIFY](operations/PROVIDER-VERIFY.md).
+- 실제 배포·main 병합·운영 DB/환경변수 변경은 별도 지시 후. STOCK-04 착수 전 진단 화면·스크립트 결과로 U1·U14·U18·U19 확인.
+
 ### STOCK-04 금융데이터 통합 DB 구축
 - 목적: 신규 금융데이터 **PostgreSQL**(D-022)과 표준 지표 마스터·매핑·일별 관측·경제통계 발표판·국가별 달력(거래일·휴장일·시간대·서머타임)·수집 작업·품질·동기화 상태·보관·사전·이용 범위 표.
 - 선행: U1(운영 Hot DB 종류 → 별도 컨테이너 또는 같은 인스턴스의 별도 DB), U14(OVH 메모리·디스크·컨테이너 사용량), U18(운영 이미지의 `psycopg`). 미확인이어도 설계·마이그레이션·합성 시험은 진행하고, 운영 설치만 확인 후.

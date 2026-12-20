@@ -104,6 +104,7 @@ export const MENU: MenuItem[] = [
   P({ id: "data-sync", area: "data", group: "quality", label: "데이터 동기화", icon: "sync", path: "/data/sync", order: 80, status: "planned", access: "admin", desc: "NAS 장기 보관 동기화와 대조" }),
   P({ id: "data-retention", area: "data", group: "quality", label: "데이터 보관정책", icon: "box", path: "/data/retention", order: 90, status: "planned", access: "admin", desc: "보관 기간과 정리 규칙" }),
   P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "planned", access: "admin", desc: "AI 작업 대기열과 기록" }),
+  P({ id: "data-system", area: "data", group: "system", label: "시스템 진단", icon: "gauge", path: "/data/system", order: 105, status: "ready", access: "admin", desc: "앱·서버 자원·DB·기존 데이터·수집기·PostgreSQL·NAS 준비 상태(조회 전용, 진단 결과 내려받기)" }),
   P({ id: "ops", area: "data", group: "system", label: "시스템 관리", icon: "settings", path: "/ops", order: 110, status: "existing", access: "member", legacy: "운영·설정(/ops)", desc: "기존 운영·설정 전체(일반 설정·진단·공급처·매크로·야후·DB 보기·백업)" }),
 ];
 

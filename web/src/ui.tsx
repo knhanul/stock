@@ -25,6 +25,7 @@ const PILL: Record<string, string> = {
   "데이터 없음": "muted", "데이터 부족": "muted", "필요 데이터 없음": "muted", "판단 불가": "muted", 잠잠: "muted", 소멸: "muted", 종료: "muted", 대기: "muted",
   무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", "분봉 늦음": "warn", 미측정: "muted",
   등록됨: "info", 미등록: "muted", 미설정: "muted", 미확인: "muted", "연결 실패": "bad", "구현 예정": "muted", "키 필요 없음": "info", "이용 가능": "ok", "기존 화면 재사용": "info",
+  미구현: "muted", 미설치: "muted", 설치됨: "ok", 켜짐: "info", 꺼짐: "muted", 사용: "ok", 적용됨: "ok", "적용 전": "warn", 없음: "muted", "기록 있음": "info", "실제 조회": "ok", 추정: "warn", "계산 생략": "muted",
   성공: "ok", 실패: "bad", "인증 실패": "bad", "구현 확인 필요": "warn", "키 미설정": "muted", 설정됨: "ok",
   // STOCK-03 공급처 상태(설정·인증·수신·이용조건·제공 근거를 따로 표시)
   "환경변수 사용": "info", "일부 설정": "warn", "인증키 불필요": "info", "워커 관리": "info", "인증 성공": "ok", 만료: "warn", "해당 없음": "muted",

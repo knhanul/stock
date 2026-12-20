@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_hub, provider_keys, provider_registry, replay, story, yahoo
+from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_hub, provider_keys, provider_registry, replay, story, sysdiag, yahoo
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -1217,6 +1217,57 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             raise HTTPException(400, str(e)) from None
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "provider-terms", f"{pid} 이용조건 변경"))
         return _nocache({"terms": t})
+
+    # ------------------------------------------------------------ 데이터 관리 > 시스템 관리 > 시스템 진단(STOCK-03A). 관리자만·조회 전용
+    # 외부 공급처 호출 없음. NAS 접속은 POST nas-check(관리자 버튼)로만, 설정된 NAS 한 곳에만. 임의 명령·파일 탐색·Docker 소켓 없음.
+    sysd = sysdiag.SystemDiagnostics(
+        settings=st.settings, db=st.db, policy=policy, started=st.started, static_dir=STATIC_DIR, env=keys_env,
+        collector=st.collector, collector_raw=lambda: _HotStore(st.db).get_status() if st.live else None,
+        toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None,
+        provider_rows=hub.rows, provider_summary=hub.summary,
+        keys_ready=lambda: bool(key_store.status_all().get("crypto", {}).get("ready")),
+        nas_configured=nas_cfg.configured,
+        nas_connect=lambda: _archive.connect_mysql(nas_cfg, connect_timeout=5, read_timeout=10),
+        route_paths=lambda: [getattr(r, "path", "") for r in app.routes], auth_enabled=lambda: auth.enabled(app.state.auth))
+    app.state.sysdiag = sysd
+
+    def _sysdiag_report(request: Request) -> dict[str, Any]:
+        _require_admin(request)
+        _, why, _ = policy.check(request.cookies.get(auth.SESSION_COOKIE))
+        try:
+            return sysd.report(viewer_reason=why)
+        except sysdiag.Busy as e:
+            raise HTTPException(429, str(e)) from None
+
+    @app.get("/api/data/system")
+    def data_system(request: Request) -> JSONResponse:
+        return _nocache(_sysdiag_report(request))
+
+    @app.get("/api/data/system/export")
+    def data_system_export(request: Request, format: str = Query("json", pattern="^(json|md)$")) -> Response:
+        """진단 결과 내려받기. 허용 목록(sysdiag.EXPORT_SPEC) 필드만 담는다."""
+        e = sysdiag.export_json(_sysdiag_report(request))
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        if format == "md":
+            body, mt, ext = sysdiag.export_markdown(e), "text/markdown; charset=utf-8", "md"
+        else:
+            import json as _json
+
+            body, mt, ext = _json.dumps(e, ensure_ascii=False, indent=2), "application/json; charset=utf-8", "json"
+        return Response(body, media_type=mt, headers={"Content-Disposition": f'attachment; filename="stockapp-sysdiag-{stamp}.{ext}"',
+                                                      "Cache-Control": "no-store"})
+
+    @app.post("/api/data/system/nas-check")
+    def data_system_nas_check(request: Request) -> JSONResponse:
+        """관리자가 버튼을 눌렀을 때만 설정된 NAS MySQL 에 짧게 접속(SELECT VERSION()). 주소·포트를 받지 않는다."""
+        _require_admin(request)
+        try:
+            r = sysd.check_nas()
+        except sysdiag.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
+                      (int(time.time()), "sysdiag-nas", "NAS 연결 확인 " + ("성공" if r.get("ok") else f"실패 {r.get('error_type')}")))
+        return _nocache({"result": r})
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
