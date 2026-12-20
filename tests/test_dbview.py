@@ -225,3 +225,147 @@ def test_no_secret_in_responses(live):
     for t in json.loads(out[1])["data"]["tables"]:
         out.append(rows(c, "stockapp", t["name"], limit=200).text)
     assert all(SECRET not in x for x in out)
+
+
+# ---------------------------------------------------------------- NAS MySQL
+TROWS = [("toss_bars_1m", "BASE TABLE", 146_674_485, 12_000 << 20, 900 << 20, "partitioned"), ("symbols", "BASE TABLE", 3614, 1 << 20, 0, ""),
+         ("v1", "VIEW", None, 0, 0, "")]
+CROWS = [("toss_bars_1m", n, ty, nl) for n, ty, nl in [("date", "date", "NO"), ("symbol", "varchar(12)", "NO"), ("t", "smallint(6)", "NO"),
+                                                       ("c", "decimal(12,2)", "YES"), ("session", "varchar(8)", "YES")]] \
+    + [("symbols", "symbol", "varchar(12)", "NO"), ("symbols", "name", "varchar(64)", "YES"), ("symbols", "api_token", "varchar(64)", "YES")]
+IROWS = [("toss_bars_1m", "PRIMARY", 0, 1, "date"), ("toss_bars_1m", "PRIMARY", 0, 3, "t"), ("toss_bars_1m", "PRIMARY", 0, 2, "symbol"),
+         ("toss_bars_1m", "idx_toss1m_symbol", 1, 1, "symbol"), ("toss_bars_1m", "idx_toss1m_symbol", 1, 2, "date"), ("symbols", "PRIMARY", 0, 1, "symbol")]
+
+
+def test_nas_schema_and_sql_rules():
+    sch = dbview.nas_schema(TROWS, CROWS, IROWS)
+    big, small = sch["toss_bars_1m"], sch["symbols"]
+    assert big["big"] and big["partitioned"] and big["rows_how"].startswith("어림") and big["indexed"] == ["date", "symbol"]
+    assert [c["pk"] for c in big["columns"]] == [1, 2, 3, 0, 0] and sch["v1"]["kind"] == "view" and not small["big"]
+    # 기본: 기본키 전체 내림차순, LIMIT+1
+    sql, args, od = dbview.nas_rows_sql(big, limit=50, offset=0, order=None, desc=True, filters=[])
+    assert sql.startswith("SELECT `date`, `symbol`") and "ORDER BY `date` DESC, `symbol` DESC, `t` DESC LIMIT 51 OFFSET 0" in sql and od == "date"
+    # 큰 표: 인덱스 없는 컬럼 정렬·인덱스 조건 없는 필터·먼 건너뛰기 거절
+    with pytest.raises(dbview.BadRequest, match="정렬"):
+        dbview.nas_rows_sql(big, limit=50, offset=0, order="c", desc=True, filters=[])
+    with pytest.raises(dbview.BadRequest, match="파티션"):
+        dbview.nas_rows_sql(big, limit=50, offset=0, order=None, desc=True, filters=[{"col": "c", "op": "=", "value": "1"}])
+    with pytest.raises(dbview.BadRequest, match="파티션"):     # 종목만으로는 모든 파티션을 읽어 느림(실측 5초 넘김)
+        dbview.nas_rows_sql(big, limit=50, offset=0, order=None, desc=True, filters=[{"col": "symbol", "op": "=", "value": "005930"}])
+    nonpart = {**big, "partitioned": False}
+    with pytest.raises(dbview.BadRequest, match="인덱스 컬럼"):
+        dbview.nas_rows_sql(nonpart, limit=50, offset=0, order=None, desc=True, filters=[{"col": "symbol", "op": "contains", "value": "59"}])
+    # 정렬: '=' 조건 뒤 다음 인덱스 컬럼까지 허용(날짜·종목 고정이면 t 정렬 가능)
+    assert dbview.sortable(big, []) == ["date", "symbol"]
+    eqs = [{"col": "date", "op": "=", "value": "2026-12-18"}, {"col": "symbol", "op": "=", "value": "005930"}]
+    assert "t" in dbview.sortable(big, eqs)
+    sql, _, _ = dbview.nas_rows_sql(big, limit=50, offset=0, order="t", desc=False, filters=eqs)
+    assert sql.endswith("ORDER BY `t` ASC LIMIT 51 OFFSET 0")
+    with pytest.raises(dbview.BadRequest, match="정렬"):
+        dbview.nas_rows_sql(big, limit=50, offset=0, order="t", desc=False, filters=eqs[:1])
+    with pytest.raises(dbview.BadRequest, match="1,000"):
+        dbview.nas_rows_sql(big, limit=50, offset=1001, order=None, desc=True, filters=[])
+    sql, args, _ = dbview.nas_rows_sql(big, limit=10, offset=0, order="symbol", desc=False,
+                                       filters=[{"col": "date", "op": "=", "value": "2026-12-18"}, {"col": "c", "op": ">=", "value": "100.5"},
+                                                {"col": "symbol", "op": "prefix", "value": "00_5%"}])
+    assert "WHERE `date` = %s AND `c` >= %s AND `symbol` LIKE %s ORDER BY `symbol` ASC LIMIT 11" in sql
+    assert args == ["2026-12-18", 100.5, "00\\_5\\%%"]
+    # 작은 표는 아무 컬럼이나, 가린 컬럼은 값 비교 불가, 이름 검증
+    dbview.nas_rows_sql(small, limit=10, offset=5000, order="name", desc=True, filters=[{"col": "name", "op": "contains", "value": "삼성"}])
+    with pytest.raises(dbview.BadRequest, match="가린"):
+        dbview.nas_rows_sql(small, limit=10, offset=0, order=None, desc=True, filters=[{"col": "api_token", "op": "prefix", "value": "a"}])
+    with pytest.raises(dbview.BadRequest, match="없는 컬럼"):
+        dbview.nas_rows_sql(small, limit=10, offset=0, order="name`; DROP TABLE symbols; --", desc=True, filters=[])
+
+
+class FakeMy:
+    """PyMySQL 흉내: 실행 문장 기록, 'SLOW' 가 든 조회는 KILL QUERY 가 올 때까지 멈춘다."""
+
+    def __init__(self):
+        import threading
+        self.log: list[str] = []
+        self.killed = threading.Event()
+        self.conns = 0
+
+    def connect(self):
+        self.conns += 1
+        fm = self
+
+        class Cur:
+            def __init__(self):
+                self.res = []
+
+            def execute(self, sql, args=None):
+                fm.log.append(sql)
+                if sql.startswith("KILL QUERY"):
+                    fm.killed.set(); return
+                if "SLOW" in sql:
+                    if fm.killed.wait(5):
+                        raise RuntimeError("(1317, 'Query execution was interrupted')")
+                if sql == "SELECT CONNECTION_ID()":
+                    self.res = [(42,)]
+                elif "information_schema.TABLES" in sql:
+                    self.res = [r for r in TROWS if not args or r[0] == args[0]]
+                elif "information_schema.COLUMNS" in sql:
+                    self.res = [r for r in CROWS if not args or r[0] == args[0]]
+                elif "information_schema.STATISTICS" in sql:
+                    self.res = [r for r in IROWS if not args or r[0] == args[0]]
+                elif sql.startswith("SELECT `symbol`"):
+                    from decimal import Decimal
+                    self.res = [("005930", "삼성전자", "tok-secret-1")]
+                else:
+                    self.res = [(__import__("datetime").date(2026, 12, 18), "005930", 1200, __import__("decimal").Decimal("177700.00"), "nxt")]
+
+            def fetchone(self):
+                return self.res[0]
+
+            def fetchall(self):
+                return self.res
+
+        class Con:
+            def cursor(self):
+                return Cur()
+
+            def rollback(self):
+                fm.log.append("ROLLBACK")
+
+            def close(self):
+                pass
+
+        return Con()
+
+
+def test_nas_viewer_read_only_and_kill(live):
+    s, db, tmp = live
+    fm = FakeMy()
+    v = dbview.DbViewer(s, str(tmp / "stockapp.db"), nas_configured=True, nas_connect=fm.connect, nas_time_limit_s=0.2)
+    src = [x for x in v.sources() if x["id"] == "nas"][0]
+    assert src["kind"] == "mysql" and src["size"] is None and fm.conns == 0      # 목록만 볼 때는 접속하지 않음
+    t = {x["name"]: x for x in v.tables("nas")["tables"]}
+    assert t["toss_bars_1m"]["rows"] == 146_674_485 and t["symbols"]["masked"] == ["api_token"]
+    assert fm.log[:2] == ["SET SESSION TRANSACTION READ ONLY", "START TRANSACTION READ ONLY"] and "ROLLBACK" in fm.log
+    r = v.rows("nas", "toss_bars_1m", limit=5)
+    assert r["rows"][0] == ["2026-12-18", "005930", 1200, 177700, "nxt"] and r["max_offset"] == dbview.NAS_BIG_MAX_OFFSET and r["big"]
+    assert v.rows("nas", "symbols")["rows"][0] == ["005930", "삼성전자", dbview.MASK]
+    with pytest.raises(dbview.BadRequest):
+        v.rows("nas", "toss_bars_1m", order="c")
+    writes = [q for q in fm.log if not q.startswith(("SELECT", "SET SESSION TRANSACTION READ ONLY", "START TRANSACTION READ ONLY", "ROLLBACK", "KILL QUERY"))]
+    assert writes == []
+    # 시간 제한: 두 번째 연결로 KILL QUERY <자기 연결 ID>
+    with pytest.raises(dbview.TooSlow):
+        dbview._nas_exec(v, [("SELECT 1 /* SLOW */", [])])
+    assert "KILL QUERY 42" in fm.log
+    with pytest.raises(AssertionError):
+        dbview._nas_exec(v, [("DELETE FROM symbols", [])])
+
+
+def test_nas_unconfigured_and_access(live):
+    s, db, _ = live
+    c, _ = logged_in(s, db)
+    src = [x for x in c.get("/api/ops/db").json()["data"]["sources"] if x["id"] == "nas"][0]
+    assert src["configured"] is False
+    r = c.get("/api/ops/db/nas/tables")
+    assert r.status_code == 400 and "NAS_STOCK_DB" in r.json()["detail"]
+    c2, _ = client(s, db, auth_env=nuni_env(STOCKAPP_PUBLIC_READ="1"))
+    assert c2.get("/api/ops/db/nas/tables").status_code == 403
+    assert rows(c2, "nas", "toss_bars_1m").status_code == 403

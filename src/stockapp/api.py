@@ -942,7 +942,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return JSONResponse(_ok(st, None, {"result": r, "status": _keys_status()}), headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ 운영 > DB 보기(읽기 전용, 임의 SQL 없음)
-    db_viewer = dbview.DbViewer(st.settings, st.db.path)
+    from . import archive as _archive
+    nas_cfg = _archive.nas_config(keys_env)   # 기존 이관용 NAS_STOCK_DB_* 재사용(값은 응답에 싣지 않음)
+    db_viewer = dbview.DbViewer(st.settings, st.db.path, nas_configured=nas_cfg.configured,
+                                nas_connect=lambda: _archive.connect_mysql(nas_cfg, connect_timeout=5, read_timeout=int(dbview.NAS_TIME_LIMIT_S) + 10))
     app.state.dbview = db_viewer
 
     def _db_actor(request: Request) -> None:
@@ -974,7 +977,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def db_sources(request: Request) -> JSONResponse:
         _db_actor(request)
         return JSONResponse(_ok(st, None, {"sources": db_viewer.sources(), "limits": {"max_limit": dbview.MAX_LIMIT, "max_offset": dbview.MAX_OFFSET,
-                                                                                         "time_limit_s": db_viewer.time_limit_s}}),
+                                                                                         "time_limit_s": db_viewer.time_limit_s,
+                                                                                         "nas_time_limit_s": db_viewer.nas_time_limit_s,
+                                                                                         "nas_big_rows": dbview.NAS_BIG_ROWS, "nas_big_max_offset": dbview.NAS_BIG_MAX_OFFSET}}),
                             headers={"Cache-Control": "no-store"})
 
     @app.get("/api/ops/db/{sid}/tables")

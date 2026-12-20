@@ -5,16 +5,16 @@ import { api } from "../api";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, Loading } from "../ui";
 
-type Src = { id: string; label: string; file: string; size: number; big: boolean };
+type Src = { id: string; label: string; file: string; size: number | null; big: boolean; kind?: string; configured?: boolean };
 type Col = { name: string; type: string; pk: number; notnull: boolean };
 type Tbl = { name: string; kind: string; columns: Col[]; without_rowid: boolean; rowid: boolean; indexed: string[]; indexes: { name: string; unique: boolean; columns: string[] }[];
-  rows: number | null; rows_how: string; masked: string[] };
+  rows: number | null; rows_how: string; masked: string[]; big?: boolean; partitioned?: boolean; size?: number };
 type Flt = { col: string; op: string; value: string };
-type Rows = { columns: Col[]; indexed: string[]; masked: string[]; rows: any[][]; offset: number; limit: number; more: boolean; order: string | null; desc: boolean; elapsed_ms: number; big: boolean };
+type Rows = { columns: Col[]; indexed: string[]; masked: string[]; rows: any[][]; offset: number; limit: number; more: boolean; order: string | null; desc: boolean; elapsed_ms: number; big: boolean; max_offset?: number; sortable?: string[] };
 
 const OPS: [string, string][] = [["=", "="], ["!=", "≠"], [">", ">"], [">=", "≥"], ["<", "<"], ["<=", "≤"], ["contains", "포함"], ["prefix", "시작"], ["is_null", "비어 있음"], ["not_null", "값 있음"]];
 const NOVAL = new Set(["is_null", "not_null"]);
-const size = (b: number) => (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(2)} GB` : b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
+const size = (b: number | null | undefined) => b == null ? "원격" : (b >= 1 << 30 ? `${(b / (1 << 30)).toFixed(2)} GB` : b >= 1 << 20 ? `${(b / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
 const nf = (n: number) => n.toLocaleString("ko-KR");
 
 export function DbPanel() {
@@ -37,6 +37,9 @@ export function DbPanel() {
   const sources: Src[] = D.sources;
   const lim = D.limits;
   const t = tables?.find((x) => x.name === tname) || null;
+  const isNas = sid === "nas";
+  const strict = isNas && !!t?.big;   // NAS 큰 표: ⚡ 인덱스 컬럼으로만 정렬·거르기
+  const maxOff = res?.max_offset ?? lim.max_offset;
 
   async function pickDb(id: string) {
     setSid(id); setTables(null); setTname(null); setRes(null); setErr(null); setBusy(true);
@@ -72,12 +75,20 @@ export function DbPanel() {
 
       <div className="dbv-srcs" role="group" aria-label="DB 파일">
         {sources.map((s) => (
-          <button key={s.id} className={`ghost ${sid === s.id ? "on" : ""}`} aria-pressed={sid === s.id} onClick={() => pickDb(s.id)} disabled={busy}>
-            <b>{s.file}</b> <span className="muted small">{s.label} · {size(s.size)}{s.big ? " · 큰 파일" : ""}</span>
+          <button key={s.id} className={`ghost ${sid === s.id ? "on" : ""}`} aria-pressed={sid === s.id} onClick={() => pickDb(s.id)} disabled={busy || s.configured === false}>
+            <b>{s.file}</b> <span className="muted small">{s.label} · {size(s.size)}{s.big && s.kind !== "mysql" ? " · 큰 파일" : ""}</span>
           </button>
         ))}
       </div>
 
+      {isNas && (
+        <div className="note small">
+          NAS MySQL: 기존 이관용 접속 설정으로 <b>SELECT 만</b>(읽기 전용 트랜잭션) 합니다. 행 수는 information_schema 어림값입니다.
+          조회마다 {lim.nas_time_limit_s}초를 넘으면 서버에서 중단합니다. 약 {nf(lim.nas_big_rows)}행 이상 큰 표는 인덱스 순서대로 읽을 수 있는 컬럼으로만 정렬하고
+          (예: date·symbol 을 = 로 고정하면 t 정렬 가능), 필터에는 ⚡ 컬럼 조건(=·비교·시작)이 하나 이상, 파티션 표(토스 1분봉)는 date 조건이 함께 있어야 하며,
+          앞에서 {nf(lim.nas_big_max_offset)}행까지만 넘길 수 있습니다.
+        </div>
+      )}
       {sid && (
         <div className="dbv-main">
           <Card className="dbv-tables" title="테이블" sub={tables ? `${tables.length}개` : undefined}>
@@ -102,7 +113,7 @@ export function DbPanel() {
           <div className="dbv-right">
             <ErrorBox error={err} what="DB 조회" />
             {t && (
-              <Card title={<>{t.name} <span className="muted small">{t.without_rowid ? "WITHOUT ROWID" : ""} {t.rows == null ? "" : `· ${t.rows_how} ${nf(t.rows)}행`}</span></>}>
+              <Card title={<>{t.name} <span className="muted small">{t.without_rowid ? "WITHOUT ROWID" : ""}{t.partitioned ? "파티션 " : ""}{t.size ? `${size(t.size)} ` : ""}{t.rows == null ? "" : `· ${t.rows_how} ${nf(t.rows)}행`}{strict ? " · 큰 표: ⚡ 컬럼으로만 정렬·거르기" : ""}</span></>}>
                 <details className="dbv-struct small">
                   <summary>컬럼 구조 {t.columns.length}개 · 인덱스 {t.indexes.length}개</summary>
                   <div className="tablewrap">
@@ -143,14 +154,14 @@ export function DbPanel() {
                       {res.order && ` · 정렬 ${res.order} ${res.desc ? "내림차순" : "오름차순"}`} · {res.elapsed_ms}ms
                       <span className="dbv-pager">
                         <button className="ghost xs" disabled={busy || res.offset === 0} onClick={() => load(t.name, order, Math.max(0, res.offset - res.limit))}>← 이전</button>
-                        <button className="ghost xs" disabled={busy || !res.more || res.offset + res.limit > lim.max_offset} onClick={() => load(t.name, order, res.offset + res.limit)}>다음 →</button>
+                        <button className="ghost xs" disabled={busy || !res.more || res.offset + res.limit > maxOff} onClick={() => load(t.name, order, res.offset + res.limit)}>다음 →</button>
                       </span>
                     </div>
                     <div className="tablewrap dbv-grid">
                       <table className="tbl">
                         <thead><tr>{res.columns.map((c) => (
                           <th key={c.name} aria-sort={res.order === c.name ? (res.desc ? "descending" : "ascending") : undefined}>
-                            <button className="dbv-th" onClick={() => sortBy(c.name)} disabled={busy} title={`${c.type || ""}${res.indexed.includes(c.name) ? " · 인덱스(빠름)" : res.big ? " · 인덱스 없음: 큰 표는 시간 제한에 걸릴 수 있음" : ""}`}>
+                            <button className="dbv-th" onClick={() => sortBy(c.name)} disabled={busy || (strict && !(res.sortable || res.indexed).includes(c.name))} title={`${c.type || ""}${res.indexed.includes(c.name) ? " · 인덱스(빠름)" : res.big ? " · 인덱스 없음: 큰 표는 시간 제한에 걸릴 수 있음" : ""}`}>
                               {res.indexed.includes(c.name) ? "⚡" : ""}{res.masked.includes(c.name) ? "🔒" : ""}{c.name}{res.order === c.name ? (res.desc ? " ▼" : " ▲") : ""}
                             </button>
                           </th>
