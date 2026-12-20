@@ -25,16 +25,9 @@ flowchart LR
 - 완료 기준: 분석 5·설계 10·공통 문서·HANDOFF 작성, 소스·DB 무변경. 상태: [PROGRESS.md](PROGRESS.md).
 
 ### STOCK-02 통합 메뉴 및 공통 UI/UX 구축
-- 목적: `[시장 이야기][투자 분석][데이터 관리]` 상위 구조, 공통 UI/UX 기반, 관리자 권한 틀. 신규 상세 기능은 넣지 않는다(D-031).
-- 선행: STOCK-01. 사용자 결정 반영: 관리자 D-021, 경로 D-027, 초기 화면 D-028.
-- 재사용: `TopBar.tsx` `GROUPS`/`SectionTabs`, `ui.tsx`, `styles.css`, `auth.py`, `_keys_actor`/`_db_actor`.
-- 신규: 영역 탭, `/stories` 빈 화면(준비 중 안내), `/data` 하위 화면 틀(기존 `/ops` 구역 컴포넌트를 그대로 끼움: Providers·Macro·Yahoo·DbView), `require_admin()` 공통 의존성(관리자 미설정 시 신규 데이터 관리 기본 차단 + "설정 필요" 안내), `/api/auth/me` 에 `admin`·`admin_configured` 표시(ID 원문 없음), 기존 운영 기능 권한 전환 절차([design/01](design/01-MENU-DESIGN.md) 5.1절), `/api/data/*` 손님 차단, 데이터 관리에서 기준 시각 모드 비활성. `/` 는 오늘의 시장 그대로.
-- 예상 변경: `web/src/TopBar.tsx`, `App.tsx`, `pages/Data*.tsx`(신규), `pages/Ops.tsx`(분리만), `src/stockapp/api.py`(권한 함수 정리), `auth.py`(`GUEST_BLOCK_GET`), `web/e2e/*.mjs`, 빌드 산출물 `src/stockapp/web/static`.
-- DB 변경: 없음.
-- 테스트: 기존 pytest 전체, 권한 시험(손님·비관리자 403, **관리자 미설정 시 데이터 관리 403 + `admin_not_configured`**, 기존 `/api/ops/*` 동작 불변), e2e 메뉴 이동·기존 URL 접근·`/ops#ops-*` 이동, 모바일 폭.
-- 완료 기준: 기존 모든 URL 동작, 관리자만 데이터 관리 보임·API 통과, 기존 테스트 통과.
-- 위험: 상단 바 회귀(모바일 넘침 이력 있음), e2e 선택자 변경.
-- 배포·복구: 프런트 빌드 교체만 → 이전 이미지로 복구.
+- 상태: **개발 완료(합성 검증)** 2026-12-20. 결과·시험: [stages/STOCK-02.md](stages/STOCK-02.md).
+- 구현: 상단 대분류 3개, 좌측 접이식 메뉴(`menu.ts` 중앙 정의, D-034), 기존 경로 11개 유지·재배치(D-035), `/stories` 안내, `/data` 대시보드·공급처·수집·조회(기존 운영·설정 구역 재사용), 관리자 공통 판정(`admin.py`, D-037)과 `/api/data/overview`, 데이터 관리 운영 시각 줄(D-036), 반응형 오버레이 메뉴.
+- 남긴 것: 운영 서버 반영·실제 관리자 로그인 확인(운영 환경 확인 필요), 엄격 모드 적용 여부(사용자 결정).
 
 ### STOCK-03 데이터 공급처 및 인증정보 통합 관리
 - 목적: 공급처 레지스트리와 인증정보·연결 테스트 일원화.
@@ -63,6 +56,7 @@ flowchart LR
 - 위험: 한도 위반 → 호출 상한·간격.
 
 ### STOCK-06 과거 데이터 일괄 수집 및 기존 데이터 이전
+- 선행: **U8a 시세 장기 저장 이용조건 확인**(D-033, 키움·한투·토스), U15(야후). 확인 전에는 대량 수집 대상에 넣지 않는다.
 - 6a 야후 이전([design/04](design/04-DATABASE-DESIGN.md) 6절, `yahoo.db` → PostgreSQL 복사, 원본 무변경, U2·U15 사용자 판단 후), 6b 1차 백필(2000~, backfill lane, 장중 정지).
 - 신규: backfill 작업, 진행률·일시 중지·재개.
 - 테스트: 전후 건수·해시 비교, 재실행 중복 0.
@@ -94,7 +88,7 @@ flowchart LR
 - 테스트: 선정에 미래 자료 미사용 검증, 결정성.
 
 ### STOCK-12 경제사건 수집 및 AI 분석
-- 선행: D-025(Pull 대기열 확정), U17(맥북 쪽 처리 방법), U8(시세 외부 AI 전송 조건).
+- 선행: D-025(Pull 대기열 확정), U17(맥북 쪽 처리 방법), U8b(시세 외부 AI 전송 조건, 실제 전송 구현 전).
 - 재사용: `ai.py` 검증.
 - 신규: 사건 표·입력 화면, OVH AI 작업 대기열(`ai_task`·임대·재시도·이력·프롬프트 버전), 맥북용 작은 Pull 클라이언트, 결과 검증·저장. 야후 원본은 AI 입력에서 제외.
 

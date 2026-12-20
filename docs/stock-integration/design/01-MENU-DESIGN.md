@@ -1,7 +1,18 @@
 # 01. 통합 메뉴 및 UI/UX 설계
 
-- 상태: 설계 제안 + 사용자 확정 항목 반영(2026-12-20: `/stories/*`·`/story` 유지 D-027, 초기 화면 `/` 유지 D-028, 관리자 규칙 D-021). 이번 단계에서 화면 코드는 바꾸지 않는다.
+- 상태: STOCK-02 에서 **구현(합성 검증)** 2026-12-20. 아래 0절이 실제 구현이며, 1절 이후의 초안과 다른 부분은 0절이 우선한다. 사용자 확정: `/stories/*`·`/story` 유지 D-027, 초기 화면 `/` 유지 D-028, 관리자 규칙 D-021.
 - 기준: 기존 디자인 시스템(`web/src/styles.css`, `ui.tsx`, `Chart.tsx`)과 상단 바 구조(`TopBar.tsx`)를 그대로 쓴다.
+
+## 0. STOCK-02 구현 결과(실제 소스 기준, 2026-12-20)
+
+- 메뉴 정의: `web/src/menu.ts`(`AREAS`, `MENU`) 한 곳. 초안의 "`TopBar.tsx` `GROUPS` 확장" 대신 별도 파일로 둠(D-034). 항목: ID·대분류·묶음·이름·아이콘·경로·하위 탭·권한(all/member/admin)·정렬·구현 상태(ready/existing/planned)·표시 여부·기존 위치·설명.
+- 화면 틀: 상단 헤더(대분류 가운데) + 상태 줄 + 좌측 메뉴(`SideNav.tsx`, 펼침 200px/접힘 56px, 860px 이하 오버레이) + 콘텐츠. 기존 하위 탭(`SectionTabs`)은 메뉴 안의 여러 화면(기법 연구소 3개, 시뮬레이션 2개)에 그대로 씀.
+- 투자 분석 매핑(D-035, 아래 2절 표를 대체): 오늘의 시장 `/` · 종목 발굴 `/symbol` · 주도주 및 테마 `/theme` · 실시간 관찰 `/watch` · (수급 분석 예정) · 기법 연구소 `/lab`·`/story`·`/trend-lab` · 시뮬레이션 `/experiment`·`/batch` · (성과 분석 예정) · 시장 다시보기 `/replay`. 초안의 신규 경로 `/flows`·`/performance` 는 정의만 있고 "준비 중" 안내.
+- 데이터 관리: `/data`(대시보드), `/data/browse`(DB 보기), `/data/providers`(공급처), `/data/collect`(매크로·야후), 시스템 관리=`/ops`. 나머지(`dictionary`·`schedules`·`quality`·`sync`·`retention`·`ai`)는 구현 예정. 초안의 `/ops#ops-x → /data/...` 리다이렉트는 하지 않았다(`/ops` 는 그대로 쓰고 같은 구역을 `/data/*` 에서도 import 해 보여 줌). 리다이렉트는 데이터 관리 화면이 기존 구역을 완전히 대체할 때(STOCK-03 이후) 다시 판단.
+- 기준 시각(4절 수정): `/data/*` 에서는 모드 선택을 "비활성"으로 두는 대신 상단 상태 줄을 "운영 시각" 줄로 바꾸고, 투자 분석의 재생·시각 고정 상태가 주소에 남아 있음을 안내한다. 기존 `/ops` 는 기존 줄 유지(D-036). `/api/data/*` 는 `mode/date/t` 를 400 으로 거부.
+- 권한(5절 구현): 서버 `admin.AdminPolicy`, `/api/auth/me` 의 `admin`·`admin_configured`·`admin_reason`·`admin_strict`·`data_area`, `GUEST_BLOCK_GET` 에 `/api/data/`, 엄격 모드 `STOCKAPP_OPS_ADMIN_STRICT`(기본 꺼짐), 영역 끄기 `STOCKAPP_DATA_AREA=0`(D-037). 비관리자 회원은 기존처럼 상단 "운영·설정" 버튼으로 `/ops`.
+- 대시보드(6.2절의 축소판): 공급처 6곳 인증정보·연결 상태(D-038 규칙)·마지막 확인 시각, 기존 DB 종류·파일명·크기, 신규 금융데이터 DB "구현 예정", NAS "미확인", 화면 키 암호화, 실시세 수집기, 권한 상태, 메뉴 표. 표별 건수·NAS·디스크 진단은 STOCK-09(진단 엔진)로.
+- 마지막 사용 메뉴: 영역별 `localStorage`(`stockapp.lastMenu`), 메뉴 안 마지막 탭 `sessionStorage`(`stockapp.lastTab`). 대분류 버튼만 기억을 쓰고, 직접 입력한 주소가 늘 우선.
 
 ## 1. 최상위 구조
 

@@ -1,3 +1,4 @@
+import type React from "react";
 import { Route, Routes } from "react-router-dom";
 import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
@@ -12,14 +13,20 @@ import { Symbol } from "./pages/Symbol";
 import { Theme } from "./pages/Theme";
 import { Watch } from "./pages/Watch";
 import { SectionTabs, TopBar } from "./TopBar";
+import { Link, useLocation } from "react-router-dom";
+import { AREAS, areaOf, itemOf } from "./menu";
+import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
+import { Stories } from "./pages/Stories";
+import { DataBrowse, DataCollect, DataGate, DataHome, DataProviders } from "./pages/Data";
 
 export function App() {
   return (
     <SelProvider>
-      <a className="skip" href="#main">본문으로 건너뛰기</a>
-      <TopBar />
-      <main className="page" id="main" tabIndex={-1}>
-        <SectionTabs />
+      <LayoutProvider>
+        <a className="skip" href="#main">본문으로 건너뛰기</a>
+        <TopBar />
+        <Shell>
+          <SectionTabs />
         <Routes>
           <Route path="/" element={<Market />} />
           <Route path="/theme" element={<Theme />} />
@@ -32,12 +39,44 @@ export function App() {
           <Route path="/replay" element={<Replay />} />
           <Route path="/batch" element={<Batch />} />
           <Route path="/ops" element={<Ops />} />
-          <Route path="*" element={<div className="empty">없는 화면입니다</div>} />
+          <Route path="/stories/*" element={<Stories />} />
+          <Route path="/data" element={<DataGate><DataHome /></DataGate>} />
+          <Route path="/data/providers" element={<DataGate><DataProviders /></DataGate>} />
+          <Route path="/data/collect" element={<DataGate><DataCollect /></DataGate>} />
+          <Route path="/data/browse" element={<DataGate><DataBrowse /></DataGate>} />
+          <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
-      </main>
-      <AppFooter />
+        </Shell>
+        <AppFooter />
+      </LayoutProvider>
     </SelProvider>
   );
+}
+
+/** 공통 화면 틀: 좌측 영역별 메뉴 + 중앙 콘텐츠. 사이드바를 접으면 콘텐츠가 그만큼 넓어진다. */
+function Shell({ children }: { children: React.ReactNode }) {
+  const { collapsed } = useLayout();
+  const loc = useLocation();
+  const v = useViewer();
+  return (
+    <div className={`shell ${collapsed ? "side-collapsed" : ""} area-${areaOf(loc.pathname, v)}`}>
+      <SideNav />
+      <main className="page" id="main" tabIndex={-1}>{children}</main>
+    </div>
+  );
+}
+
+/** 없는 주소. 준비 중인 메뉴 주소면 '준비 중'이라고 알리고 영역 첫 화면으로 안내한다(빈 준비 중 페이지를 따로 만들지 않음). */
+function NotFound() {
+  const loc = useLocation();
+  const { link } = useSel();
+  const m = itemOf(loc.pathname);
+  if (m && m.status === "planned") {
+    const a = AREAS.find((x) => x.key === m.area)!;
+    return <div className="empty"><b>{m.label}</b>은(는) 아직 준비 중인 메뉴입니다. {m.desc}.<div className="act"><Link to={link(a.home)}>{a.label} 첫 화면으로</Link></div></div>;
+  }
+  return <div className="empty">없는 화면입니다<div className="act"><Link to={link("/")}>오늘의 시장으로</Link></div></div>;
 }
 
 function AppFooter() {

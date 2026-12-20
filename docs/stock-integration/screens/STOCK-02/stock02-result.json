@@ -1,0 +1,227 @@
+{
+ "when": "2026-12-20T12:55:55.603Z",
+ "passed": 44,
+ "total": 44,
+ "results": [
+  {
+   "name": "상단 대분류 3개(시험용 관리자)",
+   "ok": true,
+   "detail": "시장 이야기/투자 분석/데이터 관리"
+  },
+  {
+   "name": "초기 화면 / 는 오늘의 시장 유지(투자 분석 활성)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "기존 11개 주소 직접 진입·새로고침: 같은 주소·선택 유지·메뉴 활성",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "기존 /story 는 이야기 차트 그대로",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "기법 연구소 하위 탭 3개 유지",
+   "ok": true,
+   "detail": "기법 편집/이야기 차트/추세 백테스트"
+  },
+  {
+   "name": "시장 이야기 안내: 목적·예정 기능·관련 기능·오늘의 시장 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "시장 이야기: 가상 시세·변동률 숫자 없음, 내부 단계 번호 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "시장 이야기 사이드바: 구현된 메뉴만 링크, 예정 메뉴는 '준비 중' 묶음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "준비 중 주소(/stories/world): 같은 안내 화면에서 준비 중 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "투자 분석 준비 중 주소(/flows): 준비 중 안내",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "데이터 대시보드: 공급처 표·상태 구분 표시",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "데이터 관리: 상단은 운영 시각 줄(시장 기준 시각 미적용)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "데이터 관리 화면에서 /api/context 반복 호출 없음(4초)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "/data/providers: 기존 운영·설정 구역 재사용(데이터 공급처)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "/data/collect: 기존 운영·설정 구역 재사용(야후 파이낸스 원자재)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "/data/browse: 기존 운영·설정 구역 재사용(DB 보기)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "기존 운영·설정(/ops) 전체 구역 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "대분류 전환 후 돌아오면 마지막 메뉴(/watch)·시각 고정·선택 유지",
+   "ok": true,
+   "detail": "/watch?mode=fixed&date=2026-12-17&t=10%3A05&theme=T04&symbol=900402"
+  },
+  {
+   "name": "명시적 주소가 마지막 메뉴보다 우선",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "뒤로가기·앞으로가기: 대분류·메뉴 활성 따라감",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "사이드바 접기: 48~60px, 차트가 넓어진 폭으로 다시 그려짐",
+   "ok": true,
+   "detail": "사이드바 56px, 차트 786→930px"
+  },
+  {
+   "name": "접힌 상태 툴팁",
+   "ok": true,
+   "detail": "종목 발굴"
+  },
+  {
+   "name": "접힘 상태가 새로고침 후에도 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "사이드바 펼침 폭 180~220px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "키보드 ↓ 로 다음 메뉴로 이동",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1920×1080: 9개 화면 가로 넘침 없음·메뉴 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1440×900: 9개 화면 가로 넘침 없음·메뉴 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1366×768: 9개 화면 가로 넘침 없음·메뉴 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1024×768: 9개 화면 가로 넘침 없음·메뉴 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "390×844: 9개 화면 가로 넘침 없음·메뉴 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "모바일 메뉴: 포커스 이동·Esc 닫기·대분류 이동 후 자동 닫힘",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "관리자: 데이터 관리 메뉴 표시·대시보드 접근",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "관리자 화면에 회원 ID 원문 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "일반 회원: 데이터 관리 메뉴 숨김, 기존 운영·설정 버튼 유지",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "일반 회원: /data 직접 접근 차단(내용 그리지 않음)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "일반 회원: 관리자 API 403(not_admin)",
+   "ok": true,
+   "detail": "403 not_admin"
+  },
+  {
+   "name": "일반 회원: 기존 운영·설정은 기존 판정 그대로 접근(엄격 모드 꺼짐)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "비로그인: 화면은 로그인으로 보내고 원래 주소를 next 로 보존",
+   "ok": true,
+   "detail": "303 /auth/nuni/login?next=/data/providers?symbol=900402"
+  },
+  {
+   "name": "비로그인: 관리자 API 401",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "손님: 데이터 관리 메뉴 숨김·운영 버튼 없음",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "손님: /data 안내만, 관리자 API 403",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "관리자 미설정: 데이터 관리 기본 차단·설정 안내·메뉴 숨김",
+   "ok": true,
+   "detail": "403 admin_not_configured"
+  },
+  {
+   "name": "관리자 미설정: 기존 운영·설정은 지금처럼 접근(갑자기 막히지 않음)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "브라우저 콘솔 오류 없음",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

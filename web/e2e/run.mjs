@@ -50,9 +50,9 @@ async function main() {
     page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("409")) errors.push(m.text()); });
     const shot = (n) => page.screenshot({ path: path.join(SHOTS, `${n}.jpg`), fullPage: true, type: "jpeg", quality: 82 });
     const url = () => new URL(page.url());
-    // 새 메뉴: 상단 묶음 → 하위 탭
+    // 메뉴(STOCK-02): 좌측 영역별 메뉴 → 하위 탭
     const navTo = async (group, tab) => {
-      await page.locator("nav.nav a", { hasText: group }).click();
+      await page.locator("nav.snav a", { hasText: group }).click();
       if (tab) await page.locator("nav.subtabs a", { hasText: tab }).click();
     };
 
@@ -163,8 +163,9 @@ async function main() {
     await page.getByText("비교: 사후 선택 편향").waitFor();
     await shot("09-batch");
 
-    // 10. 운영
-    await page.locator(".btn-settings").click();
+    // 10. 운영(STOCK-02: 관리자는 데이터 관리 > 시스템 관리, 그 밖의 회원은 상단 운영·설정 버튼)
+    await page.locator("nav.areas a", { hasText: "데이터 관리" }).click();
+    await page.locator("nav.snav a", { hasText: "시스템 관리" }).click();
     await page.getByText("차단된 실제 기능").waitFor();
     await page.getByText("실제 증권사 연결").waitFor();
     await page.getByRole("button", { name: "대조 실행" }).click();

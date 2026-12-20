@@ -16,7 +16,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
     await page.waitForLoadState("networkidle");
     const u = url();
     const keep = p === "/replay" ? u.searchParams.get("sid") === "builtin:orb5" : u.search.includes("symbol=900402") && u.search.includes("sid=builtin");
-    const active = await page.locator("nav.nav a.on, .btn-settings.on").count();
+    const active = await page.locator("nav.snav a.on, .btn-settings.on").count();
     check(`직접 진입·새로고침 ${p}`, u.pathname === p && keep && active === 1 && (await page.locator(".errorbox").count()) === 0, u.pathname + u.search);
   }
   // 선택 요약: 이름으로 표시, 코드는 상세에서
@@ -35,14 +35,14 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   await page.goto(BASE + `/watch?theme=T04&symbol=900402&sid=${encodeURIComponent(long.data.strategy_id)}&v=1`);
   await page.locator(".crumbs .crumb").nth(2).waitFor();
   const box = async (sel) => page.locator(sel).first().boundingBox();
-  const [tb, cr, nav, seg] = [await box(".timebox"), await box(".crumbs"), await box("nav.nav"), await box(".seg")];
-  const navVisible = await page.locator("nav.nav a", { hasText: "시뮬레이션" }).isVisible();
+  const [tb, cr, nav, seg] = [await box(".timebox"), await box(".crumbs"), await box("nav.areas"), await box(".seg")];
+  const navVisible = await page.locator("nav.snav a", { hasText: "시뮬레이션" }).isVisible();
   check("긴 전략명이 모드·시각·메뉴를 가리지 않음", !overlap(tb, cr) && !overlap(nav, cr) && seg && navVisible && (await page.locator(".asof-t").isVisible()), JSON.stringify({ tb, cr }));
   await shot("ux01-long-name", false);
   // 자동 재생 20회 후 뒤로 가기 한 번 → 직전 화면
   await page.goto(BASE + "/experiment?sid=builtin%3Aorb5");
-  await page.locator("nav.nav a", { hasText: "시뮬레이션" }).waitFor();
-  await page.locator("nav.subtabs a", { hasText: "시장 재생" }).click();
+  await page.locator("nav.snav a", { hasText: "시뮬레이션" }).waitFor();
+  await page.locator("nav.snav a", { hasText: "시장 다시보기" }).click();  // STOCK-02: 시장 재생은 투자 분석 > 시장 다시보기
   await page.waitForURL(/\/replay/);
   await page.waitForFunction(() => new URL(location.href).searchParams.get("t"));
   const t0 = url().searchParams.get("t");
@@ -147,7 +147,7 @@ S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.locator(".chips .chip", { hasText: "상승 확산" }).click();
   await page.waitForTimeout(200);
   const nRows1 = await page.locator("table.tbl tbody tr").first().locator("..").locator("tr").count();
-  await page.locator("nav.nav a", { hasText: "실시간 관찰" }).click();
+  await page.locator("nav.snav a", { hasText: "실시간 관찰" }).click();
   await page.waitForURL(/\/watch/);
   await page.goBack();
   await page.getByRole("button", { name: /관찰 등록 ·/ }).waitFor();
@@ -634,7 +634,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
       }));
       topMax = Math.max(topMax, m.top);
       if (m.sw > m.iw + 1) bad.push(`${p}(${m.sw}) ${m.wide.join(" ")}`);
-      const navOk = w <= 860 ? await page.locator(".menu-btn").isVisible() : await page.locator("nav.nav").isVisible();
+      const navOk = w <= 860 ? await page.locator(".menu-btn").isVisible() : (await page.locator("nav.areas").isVisible()) && (await page.locator("nav.snav").isVisible());
       if (!navOk) bad.push(`${p}:메뉴`);
     }
     const vh = w < 800 ? 780 : 900;
@@ -657,19 +657,19 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.setViewportSize({ width: 390, height: 780 });
   await page.goto(BASE + "/" + q);
   await page.locator(".menu-btn").click();
-  await page.locator("nav.nav.open").waitFor();
-  const f1 = await page.evaluate(() => document.activeElement?.closest("nav.nav") !== null);
+  await page.locator("nav.snav.drawer").waitFor();
+  const f1 = await page.evaluate(() => document.activeElement?.closest("nav.snav") !== null);
   await shot("ux07-390-drawer", false);
   await page.keyboard.press("Escape");
   await page.waitForTimeout(150);
-  const closed = (await page.locator("nav.nav.open").count()) === 0;
+  const closed = (await page.locator("nav.snav.drawer").count()) === 0;
   const back = await page.evaluate(() => document.activeElement?.classList.contains("menu-btn"));
   check("모바일 메뉴: 열면 메뉴 안으로 포커스, Esc로 닫고 메뉴 버튼으로 복귀", f1 && closed && back, JSON.stringify({ f1, closed, back }));
   await page.locator(".menu-btn").click();
-  await page.locator("nav.nav.open a", { hasText: "실시간 관찰" }).click();
+  await page.locator("nav.snav.drawer a", { hasText: "실시간 관찰" }).click();
   await page.waitForURL(/\/watch/);
   await page.waitForTimeout(200);
-  check("모바일 메뉴: 이동하면 자동으로 닫힘", (await page.locator("nav.nav.open").count()) === 0);
+  check("모바일 메뉴: 이동하면 자동으로 닫힘", (await page.locator("nav.snav.drawer").count()) === 0);
 
   // 4. 모바일 관찰 목록: 상태·다음 조건 먼저, 상세는 별도 패널(시트)
   await page.locator("ul.wlist button").first().waitFor();
@@ -739,7 +739,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.waitForURL(/symbol=900402/);
   await page.getByRole("button", { name: /관찰 등록 ·/ }).click();
   await page.getByText(/관찰 등록:|이미 관찰 중입니다/).first().waitFor();
-  await page.locator("nav.nav a", { hasText: "실시간 관찰" }).click();
+  await page.locator("nav.snav a", { hasText: "실시간 관찰" }).click();
   await page.waitForURL(/\/watch/);
   const flow = ["시장", "테마", "종목", "관찰"];
   await page.goto(BASE + "/story" + url().search.replace(/sid=[^&]*/, "sid=builtin%3Aorb_story"));
@@ -784,7 +784,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.getByLabel("비교할 버전").selectOption("1");
   await page.locator(".compare").waitFor({ timeout: 120000 });
   flow.push("일괄 비교");
-  await page.locator("nav.nav a", { hasText: "시장" }).first().click();
+  await page.locator("nav.snav a", { hasText: "오늘의 시장" }).first().click();
   await page.waitForURL((u) => u.pathname === "/");
   await page.goBack();
   await page.waitForURL(/\/batch/);

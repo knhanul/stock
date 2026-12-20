@@ -92,4 +92,4 @@ POST /api/internal/ai/tasks/{id}/fail      ← {claim_token, error_kind, message
 | 야후 | **외부 AI 전송 제외**(사용자 확정 D-029) | yfinance 고지(개인 용도), 사용자 결정 |
 | 공공데이터포털·ECOS | 공공누리 1유형(출처 표시) / ECOS 확인 필요 | 공식 페이지 |
 
-AI 서버가 사용자 본인 소유 맥북이고 외부 LLM 공급자에게 다시 전송하는지 여부에 따라 판단이 달라진다 → 사용자 확인 필요([10](10-OPEN-ISSUES.md) U17, U8).
+AI 서버가 사용자 본인 소유 맥북이고 외부 LLM 공급자에게 다시 전송하는지 여부에 따라 판단이 달라진다 → 사용자 확인 필요([10](10-OPEN-ISSUES.md) U17, U8b).

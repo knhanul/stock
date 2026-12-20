@@ -35,7 +35,8 @@ export class ApiError extends Error {
   status: number;
   body: Json;
   constructor(status: number, body: Json) {
-    super(body?.reason || body?.detail || body?.error || `HTTP ${status}`);
+    const detail = body?.detail && typeof body.detail === "object" ? body.detail.reason || body.detail.error : body?.detail;
+    super(body?.reason || detail || body?.error || `HTTP ${status}`);
     this.status = status;
     this.body = body;
   }

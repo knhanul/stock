@@ -22,7 +22,7 @@
 | DB 보기 | `dbview.py` | 데이터 조회의 "원본 표 보기" |
 | 시점 원칙 | `repo.Ctx`, `avail`, `replay.TruncatedRepo` | 매크로 자료의 이용 가능 시각 |
 | 공통 UI | `web/src/ui.tsx`(Card, Table, Stat, Pill, ErrorBox, Empty, Loading, Tabs, StaleBar), `Chart.tsx`(LineChart), `styles.css` | 데이터 관리·시장 이야기 화면 |
-| 상단 바·하위 탭 구조 | `TopBar.tsx` `GROUPS`, `SectionTabs` | 3대 영역 메뉴(배열 확장) |
+| 상단 바·하위 탭 구조 | `TopBar.tsx` `GROUPS`, `SectionTabs` | 3대 영역 메뉴(STOCK-02 에서 `web/src/menu.ts` 로 옮김, `SectionTabs` 재사용) |
 | 인증 | `auth.py`, `_keys_actor`/`_db_actor` | 관리자 권한 확인(공통 함수로 정리) |
 
 ## 2. 수정이 필요한 기존 기능 (STOCK-02 이후, 영향 분석 포함)

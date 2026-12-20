@@ -35,7 +35,7 @@ SESSION_DAYS = 7
 # 로그인 없이 열어 두는 경로
 INTERNAL_PREFIX = "/api/internal/"
 # 로그인 없이 보기(STOCKAPP_PUBLIC_READ=1): 로그인 안 한 사람도 화면·조회 API(GET)를 쓴다. 쓰기는 막고 아래만 허용.
-GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/ai/logs", "/docs", "/redoc", "/openapi.json")
+GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/data/", "/api/ai/logs", "/docs", "/redoc", "/openapi.json")
 GUEST_POST_ALLOW = {"/api/lab/check", "/api/lab/diff", "/api/lab/trend-bt"}  # 저장하지 않는 검사·추세 백테스트(동시 1개·쿨다운)
 GUEST_POST_ALLOW_PREFIX = ("/api/story/",)  # 저장하지 않는 초안 미리보기(GET 이야기 차트와 같은 계산)
 GUEST_TBT_COOLDOWN_S = 20
@@ -294,8 +294,10 @@ def message_page(code: str, sub: str | None = None) -> str:
             "<a class=\"btn\" href=\"/auth/nuni/login\">카카오로 로그인 (nuni-id)</a></body></html>")
 
 
-def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tuple[int, dict]] | None = None) -> dict[str, Any]:
-    """FastAPI 앱에 로그인 라우트와 접근 제어를 붙인다. STOCKAPP_AUTH_MODE=none 이면 /api/auth/me 만 추가."""
+def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tuple[int, dict]] | None = None,
+            me_extra: Callable[[Any], dict[str, Any]] | None = None) -> dict[str, Any]:
+    """FastAPI 앱에 로그인 라우트와 접근 제어를 붙인다. STOCKAPP_AUTH_MODE=none 이면 /api/auth/me 만 추가.
+    me_extra(request): /api/auth/me 응답에 덧붙일 필드(예: 데이터 관리 관리자 여부, 원문 ID 없음)."""
     from fastapi import Request
     from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
@@ -319,11 +321,12 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
 
     @app.get("/api/auth/me")
     def auth_me(request: Request) -> Any:
+        extra = me_extra(request) if me_extra else {}
         if not on:
-            return {"mode": "none", "authenticated": False, "user": None}
+            return {"mode": "none", "authenticated": False, "user": None, **extra}
         u = session_user(request.cookies.get(SESSION_COOKIE), cfg)
         body = {"mode": "nuni_id", "configured": ready, "authenticated": bool(u), "user": u, "login_url": "/auth/nuni/login",
-                "guest": bool(public and not u)}
+                "guest": bool(public and not u), **extra}
         return JSONResponse(body, status_code=200 if (u or public) else 401, headers={"Cache-Control": "no-store"})
 
     if not on:

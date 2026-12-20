@@ -1,0 +1,185 @@
+// 공통 메뉴 정의(STOCK-02). 상단 대분류·좌측 하위 메뉴·하위 탭·화면 제목·권한·구현 상태를 이 파일 한 곳에서 관리한다.
+// 새 메뉴를 추가할 때는 MENU 에 한 줄을 넣고(필요하면 App.tsx 에 화면 경로) 끝낸다. 여러 컴포넌트에 조건문을 흩어 두지 않는다.
+//
+// 규칙
+// - 기존 경로(/, /theme, /symbol, /watch, /lab, /story, /trend-lab, /experiment, /replay, /batch, /ops)는 바꾸지 않는다.
+// - 신규 영역만 새 접두사를 쓴다: 시장 이야기 /stories/*(기존 /story 는 이야기 차트로 유지), 데이터 관리 /data/*.
+// - status "planned"(구현 예정)는 정의에만 두고 기본 사이드바에는 링크로 내보내지 않는다(각 영역 안내 화면에서 간결히 안내).
+// - access 는 화면 표시용이다. 실제 권한은 서버가 판정한다(/api/data/* 관리자 검사).
+
+export type AreaKey = "stories" | "invest" | "data";
+export type Access = "all" | "member" | "admin";
+export type MenuStatus = "ready" | "existing" | "planned";
+export type IconName =
+  | "book" | "chart" | "db" | "globe" | "gauge" | "calendar" | "flow" | "tag" | "building" | "archive" | "bookmark"
+  | "market" | "search" | "flame" | "eye" | "swap" | "flask" | "play" | "trophy" | "rewind"
+  | "dashboard" | "table" | "dictionary" | "plug" | "download" | "clock" | "check" | "sync" | "box" | "ai" | "settings" | "info";
+
+export interface Area {
+  key: AreaKey;
+  label: string;
+  icon: IconName;
+  /** 대분류 첫 화면 */
+  home: string;
+  access: Access;
+  groups?: { key: string; label: string }[];
+}
+
+export interface MenuItem {
+  id: string;
+  area: AreaKey;
+  group?: string;
+  label: string;
+  icon: IconName;
+  /** 대표 경로(사이드바 링크 기본값) */
+  path: string;
+  /** 같은 메뉴에 속한 화면들(하위 탭). 없으면 [path] 하나 */
+  tabs?: [string, string][];
+  access: Access;
+  order: number;
+  status: MenuStatus;
+  /** 기본 사이드바 표시 여부(구현 예정은 false) */
+  show: boolean;
+  /** 이 메뉴가 이어받은 기존 화면·경로(문서·안내용) */
+  legacy?: string;
+  desc: string;
+}
+
+export const AREAS: Area[] = [
+  { key: "stories", label: "시장 이야기", icon: "book", home: "/stories", access: "all" },
+  { key: "invest", label: "투자 분석", icon: "chart", home: "/", access: "all" },
+  {
+    key: "data", label: "데이터 관리", icon: "db", home: "/data", access: "admin",
+    groups: [
+      { key: "status", label: "데이터 현황" },
+      { key: "collect", label: "수집 관리" },
+      { key: "quality", label: "품질 관리" },
+      { key: "system", label: "시스템 관리" },
+    ],
+  },
+];
+
+const P = (x: Omit<MenuItem, "show" | "access"> & { access?: Access; show?: boolean }): MenuItem => ({
+  access: "all", show: x.status !== "planned", ...x,
+});
+
+export const MENU: MenuItem[] = [
+  // ---------------- 시장 이야기(/stories/*) — 안내 화면만 구현, 나머지는 해당 단계에서
+  P({ id: "stories-home", area: "stories", label: "시장 이야기 안내", icon: "info", path: "/stories", order: 0, status: "ready", desc: "시장 이야기 서비스의 목적과 앞으로 제공될 기능" }),
+  P({ id: "stories-today", area: "stories", label: "오늘의 이야기", icon: "book", path: "/stories/today", order: 10, status: "planned", desc: "간밤 해외 시장과 오늘 국내 시장을 쉬운 문장으로" }),
+  P({ id: "stories-world", area: "stories", label: "세계시장 이야기", icon: "globe", path: "/stories/world", order: 20, status: "planned", desc: "미국·아시아·유럽 증시, 환율·원자재 흐름" }),
+  P({ id: "stories-economy", area: "stories", label: "경제지표 이야기", icon: "gauge", path: "/stories/economy", order: 30, status: "planned", desc: "금리·물가·고용 등 경제지표 발표와 의미(발표 당시 값 기준)" }),
+  P({ id: "stories-on-this-day", area: "stories", label: "과거의 오늘", icon: "calendar", path: "/stories/on-this-day", order: 40, status: "planned", desc: "같은 날짜의 과거 시장" }),
+  P({ id: "stories-flow", area: "stories", label: "시장의 흐름", icon: "flow", path: "/stories/flow", order: 50, status: "planned", desc: "기간별 시장 흐름과 과거 비슷했던 시기" }),
+  P({ id: "stories-themes", area: "stories", label: "테마 이야기", icon: "tag", path: "/stories/themes", order: 60, status: "planned", desc: "테마별 흐름과 배경" }),
+  P({ id: "stories-symbols", area: "stories", label: "종목 이야기", icon: "building", path: "/stories/symbols", order: 70, status: "planned", desc: "종목별 주요 사건과 흐름" }),
+  P({ id: "stories-events", area: "stories", label: "경제사건 기록관", icon: "archive", path: "/stories/events", order: 80, status: "planned", desc: "과거 주요 경제사건과 그때 시장" }),
+  P({ id: "stories-archive", area: "stories", label: "이야기 보관함", icon: "bookmark", path: "/stories/archive", order: 90, status: "planned", desc: "저장한 이야기 다시 보기" }),
+
+  // ---------------- 투자 분석(기존 경로 그대로)
+  P({ id: "market", area: "invest", label: "오늘의 시장", icon: "market", path: "/", order: 10, status: "existing", legacy: "오늘의 시장(/)", desc: "시장 종합, 주도 테마, 시장 한 줄 요약" }),
+  P({ id: "symbol", area: "invest", label: "종목 발굴", icon: "search", path: "/symbol", order: 20, status: "existing", legacy: "종목 발굴 > 종목(/symbol)", desc: "종목 상세·조건 평가·관심 종목 등록" }),
+  P({ id: "theme", area: "invest", label: "주도주 및 테마", icon: "flame", path: "/theme", order: 30, status: "existing", legacy: "종목 발굴 > 테마 탐색(/theme)", desc: "테마 순위와 구성 종목" }),
+  P({ id: "watch", area: "invest", label: "실시간 관찰", icon: "eye", path: "/watch", order: 40, status: "existing", legacy: "실시간 관찰 > 관찰 목록(/watch)", desc: "관찰 목록과 조건 충족 흐름" }),
+  P({ id: "flows", area: "invest", label: "수급 분석", icon: "swap", path: "/flows", order: 50, status: "planned", desc: "투자자별 매매 동향(데이터 확보 후)" }),
+  P({
+    id: "lab", area: "invest", label: "기법 연구소", icon: "flask", path: "/lab", order: 60, status: "existing", legacy: "기법 연구소(/lab·/story·/trend-lab)",
+    tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"], ["/trend-lab", "추세 백테스트"]], desc: "투자기법 편집·이야기 차트·추세 백테스트",
+  }),
+  P({
+    id: "sim", area: "invest", label: "시뮬레이션", icon: "play", path: "/experiment", order: 70, status: "existing", legacy: "시뮬레이션 > 종목 실험·일괄 검증(/experiment·/batch)",
+    tabs: [["/experiment", "종목 실험"], ["/batch", "일괄 검증"]], desc: "가상 실험과 여러 기법 일괄 비교(실제 주문 없음)",
+  }),
+  P({ id: "perf", area: "invest", label: "성과 분석", icon: "trophy", path: "/performance", order: 80, status: "planned", desc: "기법별 누적 성과" }),
+  P({ id: "replay", area: "invest", label: "시장 다시보기", icon: "rewind", path: "/replay", order: 90, status: "existing", legacy: "시뮬레이션 > 시장 재생(/replay)", desc: "과거 하루를 분 단위로 재생" }),
+
+  // ---------------- 데이터 관리(/data/*, 관리자) — 기존 운영·설정 화면을 그대로 끼워 재사용
+  P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기" }),
+  P({ id: "data-browse", area: "data", group: "status", label: "데이터 조회", icon: "table", path: "/data/browse", order: 20, status: "existing", access: "admin", legacy: "운영·설정 > DB 보기(/ops#ops-db)", desc: "저장된 DB 표 구조와 내용(읽기 전용)" }),
+  P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/dictionary", order: 30, status: "planned", access: "admin", desc: "지표 정의·단위·출처" }),
+  P({ id: "data-providers", area: "data", group: "collect", label: "데이터 공급처", icon: "plug", path: "/data/providers", order: 40, status: "existing", access: "admin", legacy: "운영·설정 > 데이터 공급처 연결(/ops#ops-providers)", desc: "API 키 등록과 연결 확인" }),
+  P({ id: "data-collect", area: "data", group: "collect", label: "데이터 수집", icon: "download", path: "/data/collect", order: 50, status: "existing", access: "admin", legacy: "운영·설정 > 매크로 데이터·야후 파이낸스(/ops#ops-macro·#ops-yahoo)", desc: "매크로 데이터 추출 시험, 야후 원자재 조회·저장" }),
+  P({ id: "data-schedules", area: "data", group: "collect", label: "자동 수집 관리", icon: "clock", path: "/data/schedules", order: 60, status: "planned", access: "admin", desc: "수집 일정과 실행 기록" }),
+  P({ id: "data-quality", area: "data", group: "quality", label: "데이터 검증", icon: "check", path: "/data/quality", order: 70, status: "planned", access: "admin", desc: "누락·중복·이상치 검사(지금은 운영·설정 > 진단의 품질 대조)" }),
+  P({ id: "data-sync", area: "data", group: "quality", label: "데이터 동기화", icon: "sync", path: "/data/sync", order: 80, status: "planned", access: "admin", desc: "NAS 장기 보관 동기화와 대조" }),
+  P({ id: "data-retention", area: "data", group: "quality", label: "데이터 보관정책", icon: "box", path: "/data/retention", order: 90, status: "planned", access: "admin", desc: "보관 기간과 정리 규칙" }),
+  P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "planned", access: "admin", desc: "AI 작업 대기열과 기록" }),
+  P({ id: "ops", area: "data", group: "system", label: "시스템 관리", icon: "settings", path: "/ops", order: 110, status: "existing", access: "member", legacy: "운영·설정(/ops)", desc: "기존 운영·설정 전체(일반 설정·진단·공급처·매크로·야후·DB 보기·백업)" }),
+];
+
+export function menuTabs(m: MenuItem): [string, string][] {
+  return m.tabs || [[m.path, m.label]];
+}
+
+export interface Viewer {
+  member: boolean;
+  admin: boolean;
+}
+
+export function canSee(access: Access, v: Viewer): boolean {
+  return access === "all" || (access === "member" && v.member) || (access === "admin" && v.admin);
+}
+
+/** 이 경로를 담당하는 메뉴(구현 예정 포함). 없으면 null */
+export function itemOf(path: string): MenuItem | null {
+  return MENU.find((m) => menuTabs(m).some(([p]) => p === path)) || MENU.find((m) => m.path === path) || null;
+}
+
+/** 현재 경로의 대분류. /ops 는 관리자에게는 데이터 관리 > 시스템 관리, 그 밖에는 투자 분석 옆의 공통 설정으로 본다. */
+export function areaOf(path: string, v?: Viewer): AreaKey {
+  if (path === "/stories" || path.startsWith("/stories/")) return "stories";
+  if (path === "/data" || path.startsWith("/data/")) return "data";
+  if (path === "/ops") return v?.admin ? "data" : "invest";
+  return "invest";
+}
+
+export function areaItems(area: AreaKey): MenuItem[] {
+  return MENU.filter((m) => m.area === area).sort((a, b) => a.order - b.order);
+}
+
+export function screenTitle(path: string): string {
+  const m = itemOf(path);
+  if (!m) return "";
+  return menuTabs(m).find(([p]) => p === path)?.[1] || m.label;
+}
+
+// ---------------- 마지막 사용 메뉴(영역별)·메뉴 안 마지막 탭
+const LAST_MENU = "stockapp.lastMenu";
+const LAST_TAB = "stockapp.lastTab";
+
+function readJson(store: Storage, k: string): Record<string, string> {
+  try {
+    return JSON.parse(store.getItem(k) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberPath(path: string, v: Viewer) {
+  const m = itemOf(path);
+  if (!m || m.status === "planned") return;
+  try {
+    const a = readJson(localStorage, LAST_MENU);
+    a[areaOf(path, v)] = path;
+    localStorage.setItem(LAST_MENU, JSON.stringify(a));
+    const t = readJson(sessionStorage, LAST_TAB);
+    t[m.id] = path;
+    sessionStorage.setItem(LAST_TAB, JSON.stringify(t));
+  } catch {
+    /* 저장 불가(사생활 모드 등): 무시 */
+  }
+}
+
+/** 대분류 버튼이 갈 경로: 그 영역에서 마지막으로 쓴 화면(볼 수 있을 때), 없으면 영역 첫 화면 */
+export function areaTarget(area: Area, v: Viewer): string {
+  const last = readJson(localStorage, LAST_MENU)[area.key];
+  const m = last ? itemOf(last) : null;
+  if (last && m && m.status !== "planned" && canSee(m.access, v) && areaOf(last, v) === area.key) return last;
+  return area.home;
+}
+
+/** 메뉴 링크가 갈 경로: 그 메뉴 안에서 마지막으로 본 탭 */
+export function itemTarget(m: MenuItem): string {
+  const t = readJson(sessionStorage, LAST_TAB)[m.id];
+  return t && menuTabs(m).some(([p]) => p === t) ? t : m.path;
+}

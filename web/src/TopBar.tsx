@@ -2,36 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, logout, qs } from "./api";
 import { themeSwitch, useSel } from "./ctx";
-import { useApi, useMe, useMeta } from "./hooks";
+import { useApi, useMeta } from "./hooks";
+import { Icon } from "./icons";
+import { MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
+import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
 
-/** 상단 메뉴 묶음. 하위 기능은 각 화면의 탭으로 제공한다. 기존 10개 주소는 그대로 쓴다. */
-export const GROUPS: { key: string; label: string; tabs: [string, string][] }[] = [
-  { key: "market", label: "오늘의 시장", tabs: [["/", "오늘의 시장"]] },
-  { key: "discover", label: "종목 발굴", tabs: [["/theme", "테마 탐색"], ["/symbol", "종목"]] },
-  { key: "watch", label: "실시간 관찰", tabs: [["/watch", "관찰 목록"]] },
-  { key: "lab", label: "기법 연구소", tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"], ["/trend-lab", "추세 백테스트"]] },
-  { key: "sim", label: "시뮬레이션", tabs: [["/experiment", "종목 실험"], ["/replay", "시장 재생"], ["/batch", "일괄 검증"]] },
-];
-
-/** 이전 버전 호환: 직접 주소 목록 */
-export const NAV: [string, string][] = [...GROUPS.flatMap((g) => g.tabs), ["/ops", "운영·설정"]];
-
-export function groupOf(path: string) {
-  return GROUPS.find((g) => g.tabs.some(([p]) => p === path)) || null;
-}
-
-const LAST_TAB = "stockapp.lastTab";
-
-function lastTab(g: (typeof GROUPS)[number]): string {
-  try {
-    const m = JSON.parse(sessionStorage.getItem(LAST_TAB) || "{}");
-    if (m[g.key] && g.tabs.some(([p]) => p === m[g.key])) return m[g.key];
-  } catch {
-    /* 무시 */
-  }
-  return g.tabs[0][0];
-}
+/** 이전 버전 호환: 직접 주소 목록(화면 이름). 메뉴 정의는 menu.ts 한 곳에서 관리한다. */
+export const NAV: [string, string][] = MENU.filter((m) => m.status !== "planned").flatMap((m) => menuTabs(m));
 
 const FEED_HELP: Record<string, { cls: string; text: (f: any) => string; action?: "reload" | "now" }> = {
   지연: { cls: "warn", text: (f) => `자료가 ${f.age_s ?? "?"}초 늦게 들어오고 있습니다(허용 ${f.stale_after_s ?? 90}초). 이 동안 판단은 '알 수 없음'으로 두고 새 충족 알림을 보류합니다.`, action: "reload" },
@@ -43,33 +21,24 @@ const FEED_HELP: Record<string, { cls: string; text: (f: any) => string; action?
 export function TopBar() {
   const { sel, set, go, link, timeParams, origin, isLive } = useSel();
   const loc = useLocation();
-  const ctxQ = useApi<any>(`/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
+  const v = useViewer();
+  const me = v.me;
+  const area = areaOf(loc.pathname, v);
+  // 신규 데이터 관리 화면(/data/*)만 운영 시각 줄을 쓴다. 기존 운영·설정(/ops)은 시험용 장애 설정·AI 모의가 시장 기준 시각과 상단 수신 상태를 쓰므로 기존 줄을 그대로 둔다.
+  const dataArea = area === "data" && loc.pathname !== "/ops";
+  // 데이터 관리 화면은 시장 기준 시각을 쓰지 않으므로 /api/context 를 부르지 않는다(불필요한 반복 호출 방지)
+  const ctxQ = useApi<any>(dataArea ? null : `/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
   const d = ctxQ.data;
-  // 로그인 사용자(누니 ID). 로그인 없음(mode none)이면 아무것도 표시하지 않는다.
-  const { me } = useMe();
+  const { drawer, setDrawer } = useLayout();
+  useRememberPath();
   // 브라우저 탭 제목: 화면 이름 · 서비스 이름, 합성 자료일 때만 (합성)
   useEffect(() => {
-    const screen = NAV.find(([p]) => p === loc.pathname)?.[1] || (loc.pathname === "/" ? "오늘의 시장" : "");
-    const syn = c?.origin === "synthetic" ? " (합성)" : "";
+    const screen = screenTitle(loc.pathname) || (loc.pathname.startsWith("/stories") ? "시장 이야기" : loc.pathname.startsWith("/data") ? "데이터 관리" : "");
+    const syn = origin === "synthetic" ? " (합성)" : "";
     document.title = `${screen ? screen + " · " : ""}이야기가 있는 스톡${syn}`;
-  }, [loc.pathname, c?.origin]);
+  }, [loc.pathname, origin]);
   const [dev, setDev] = useState(() => localStorage.getItem("stockapp.dev") === "1");
-  const [menu, setMenu] = useState(false);
-  const menuBtn = useRef<HTMLButtonElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const closeMenu = (focusBack: boolean) => {
-    setMenu(false);
-    if (focusBack) menuBtn.current?.focus();
-  };
-  // 메뉴 드로어: 열리면 첫 메뉴로 포커스, Esc로 닫고 메뉴 버튼으로 포커스 복귀
-  useEffect(() => {
-    if (!menu) return;
-    (navRef.current?.querySelector("a") as HTMLElement | null)?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(true); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu]);
   // 펼친 상세(선택 상세 등)는 Esc로 닫고 요약으로 포커스 복귀
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -81,27 +50,12 @@ export function TopBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => {
-    setMenu(false);
-    const g = groupOf(loc.pathname);
-    if (!g) return;
-    try {
-      const m = JSON.parse(sessionStorage.getItem(LAST_TAB) || "{}");
-      m[g.key] = loc.pathname;
-      sessionStorage.setItem(LAST_TAB, JSON.stringify(m));
-    } catch {
-      /* 무시 */
-    }
-    setMenu(false);
-  }, [loc.pathname]);
-
   function toggleDev() {
     localStorage.setItem("stockapp.dev", dev ? "0" : "1");
     setDev(!dev);
   }
 
   const hhmm = c?.as_of_kst?.slice(11, 16) || "09:30";
-  const cur = groupOf(loc.pathname);
   const fs = c?.feed;
   const help = fs ? FEED_HELP[fs.state] : null;
   return (
@@ -116,15 +70,10 @@ export function TopBar() {
             <span className="badge-live" title="키움 주력·한투 보조 실시세(조회 전용)">실시세</span>
           )}
         </div>
-        <button ref={menuBtn} className="ghost menu-btn" aria-expanded={menu} aria-controls="main-nav" onClick={() => setMenu(!menu)}>{menu ? "닫기" : "메뉴"}</button>
-        {menu && <div className="drawer-scrim menu-scrim" aria-hidden onClick={() => closeMenu(true)} />}
-        <nav ref={navRef} id="main-nav" className={`nav ${menu ? "open" : ""}`} aria-label="주 메뉴">
-          {GROUPS.map((g) => (
-            <NavLink key={g.key} to={link(lastTab(g))} onClick={() => setMenu(false)} className={cur?.key === g.key ? "on" : ""} aria-current={cur?.key === g.key ? "page" : undefined}>
-              {g.label}
-            </NavLink>
-          ))}
-        </nav>
+        <AreaTabs className="areas" />
+        <button id="menu-btn" className="ghost menu-btn" aria-expanded={drawer} aria-controls="side-nav" onClick={() => setDrawer(!drawer)}>
+          <Icon name={drawer ? "close" : "menu"} size={16} /> {drawer ? "닫기" : "메뉴"}
+        </button>
         <div className="tb-tools">
           {origin === "synthetic" && (
             <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
@@ -142,10 +91,10 @@ export function TopBar() {
               <a className="ghost small-btn" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent(loc.pathname + loc.search)}`}>로그인</a>
             </span>
           )}
-          {!me?.guest && <NavLink to={link("/ops")} aria-label="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}>⚙<span className="lbl"> 운영·설정</span></NavLink>}
+          {v.member && !v.admin && <NavLink to={link("/ops")} aria-label="운영·설정" title="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}><Icon name="settings" size={16} /><span className="lbl"> 운영·설정</span></NavLink>}
         </div>
       </div>
-      <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
+      {dataArea ? <OpsTimeRow /> : <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
         <div className="timebox">
           <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
             {([["live", "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
@@ -183,7 +132,7 @@ export function TopBar() {
         </span>
         <span className={`small ${c?.scope === "full" ? "muted scope-note" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
         <Breadcrumb />
-      </div>
+      </div>}
       {ctxQ.error && (
         <div className="notice notice-bad" role="alert">
           서버에 연결할 수 없습니다({ctxQ.error.message}). 서버가 켜져 있는지 확인하세요. <button className="ghost" onClick={ctxQ.reload}>다시 시도</button>
@@ -198,6 +147,26 @@ export function TopBar() {
       )}
       {origin === "synthetic" && dev && <DevTools d={d} c={c} reload={ctxQ.reload} />}
     </header>
+  );
+}
+
+/** 데이터 관리 영역의 상태 줄: 시장 기준 시각 대신 실제 현재 시각(운영 시각). 투자 분석의 재생·시각 고정 상태는 주소에 그대로 남아 돌아가면 이어진다. */
+function OpsTimeRow() {
+  const { sel } = useSel();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+  const k = new Date(now + 9 * 3600e3).toISOString();
+  return (
+    <div className="tb-row tb-ctx tb-ops" aria-label="운영 시각">
+      <span className="asof"><span className="feed-lbl">운영 시각</span> <span className="asof-d">{k.slice(0, 10)}</span> <b className="asof-t">{k.slice(11, 16)}</b> <span className="muted small">KST · 브라우저 시계</span></span>
+      <span className="small muted">데이터 관리는 실제 현재 시각 기준입니다. 시장 재생·시각 고정을 적용하지 않습니다.</span>
+      {sel.mode !== "live" && (
+        <span className="pill pill-info" title="투자 분석으로 돌아가면 이어집니다">투자 분석 {sel.mode === "replay" ? "재생" : "시각 고정"} {sel.date || ""} {sel.t || ""} 유지 중</span>
+      )}
+    </div>
   );
 }
 
@@ -299,7 +268,8 @@ export function stepT(t: string, d: number): string {
 export function SectionTabs() {
   const { link, returnTo, goBack, isLive } = useSel();
   const loc = useLocation();
-  const g = groupOf(loc.pathname);
+  const m = itemOf(loc.pathname);
+  const tabs = m && m.status !== "planned" ? menuTabs(m) : [];
   const barRef = useRef<HTMLDivElement>(null);
   // 상단 공통 패널 높이(--tb-h)와 탭 줄까지 합친 높이(--sticky-top)를 재서 CSS 변수로 둔다.
   // 탭 줄은 --tb-h 아래에 붙고, 테마 목록·앵커 이동(#ops-…)은 --sticky-top 아래로 맞춘다.
@@ -321,14 +291,17 @@ export function SectionTabs() {
   }, [loc.pathname]);
   return (
     <div className="section-bar" ref={barRef}>
-      {g && g.tabs.length > 1 && (
-        <nav className="subtabs" aria-label={`${g.label} 하위 화면`}>
-          {g.tabs.map(([p, l]) => (
+      {m && tabs.length > 1 && (
+        <nav className="subtabs" aria-label={`${m.label} 하위 화면`}>
+          {tabs.map(([p, l]) => (
             <NavLink key={p} to={link(p)} end className={({ isActive }) => (isActive ? "on" : "")}>{l}</NavLink>
           ))}
         </nav>
       )}
-      {g && g.tabs.length === 1 && <h1 className="section-title">{g.tabs[0][1]}</h1>}
+      {m && tabs.length === 1 && m.id !== "ops" && <h1 className="section-title">{tabs[0][1]}</h1>}
+      {(!m || m.status === "planned") && /^\/(stories|data)(\/|$)/.test(loc.pathname) && (
+        <h1 className="section-title">{m ? m.label : loc.pathname.startsWith("/data") ? "데이터 대시보드" : "시장 이야기 안내"}</h1>
+      )}
       {loc.pathname === "/ops" && <h1 className="section-title">운영·설정</h1>}
       {loc.pathname === "/ops" && (
         <nav className="ops-nav" aria-label="운영·설정 구역">

@@ -159,7 +159,11 @@ export function useNarrow(px = 860): boolean {
 }
 
 /** 로그인 상태(/api/auth/me). 한 번만 불러 여러 화면이 같이 쓴다. guest=true 면 로그인 없이 보기(읽기 전용). */
-export interface Me { mode: string; authenticated?: boolean; user: { sub: string; nickname: string } | null; guest?: boolean; login_url?: string }
+export interface Me {
+  mode: string; authenticated?: boolean; user: { sub: string; nickname: string } | null; guest?: boolean; login_url?: string;
+  /** 데이터 관리 관리자 여부(서버 판정, STOCK-02). 관리자 ID 원문은 오지 않는다 */
+  admin?: boolean; admin_configured?: boolean; admin_reason?: string; admin_strict?: boolean; data_area?: boolean;
+}
 let meP: Promise<Me | null> | null = null;
 export function loadMe(): Promise<Me | null> {
   if (!meP) meP = fetch("/api/auth/me").then((r) => r.json()).catch(() => null);

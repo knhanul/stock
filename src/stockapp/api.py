@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, ai, auth, batch, dbview, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story, yahoo
+from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story, yahoo
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -232,6 +232,12 @@ class HealthProbe:
         return out
 
 
+class _AdminDenied(Exception):
+    def __init__(self, status: int, body: dict[str, Any]) -> None:
+        super().__init__(body.get("code"))
+        self.status, self.body = status, body
+
+
 def create_app(settings: Settings | None = None, *, db: Database | None = None, wall=time.time,
                auth_env: dict[str, str] | None = None, auth_fetch=None, provider_env: dict[str, str] | None = None) -> FastAPI:
     settings = settings or Settings()
@@ -239,7 +245,24 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     app = FastAPI(title="이야기가 있는 스톡" + ("(실시세)" if settings.is_live else "(합성)"), version=__version__)
     app.state.st = st
     # 누니 ID(카카오) 로그인 — STOCKAPP_AUTH_MODE=nuni_id 일 때만 잠금. 화면 catch-all 보다 먼저 등록해야 한다.
-    app.state.auth = auth.install(app, env=auth_env, fetch=auth_fetch)
+    # 데이터 관리 관리자 판정(STOCK-02, D-021). 공급처 키와 같은 환경(auth_env + provider_env)에서 STOCKAPP_OPS_ADMIN_SUBS 를 읽는다.
+    keys_env = {**(os.environ if auth_env is None else auth_env), **(provider_env or {})}
+    _acfg = auth.config(auth_env)
+    policy = admin.AdminPolicy(keys_env, _acfg, settings.mode)
+    app.state.admin = policy
+    app.state.auth = auth.install(app, env=auth_env, fetch=auth_fetch,
+                                  me_extra=lambda request: policy.me_fields(request.cookies.get(auth.SESSION_COOKIE)))
+    policy.auth_cfg = app.state.auth
+
+    if policy.strict:
+        # 엄격 모드(기본 꺼짐): 기존 운영 API 에도 같은 관리자 판정. 로그인 미들웨어보다 바깥에서 돈다.
+        @app.middleware("http")
+        async def _ops_admin_strict(request: Request, call_next: Any) -> Any:
+            if request.url.path.startswith(admin.STRICT_PREFIXES):
+                code, why, _ = policy.check(request.cookies.get(auth.SESSION_COOKIE))
+                if code != 200:
+                    return JSONResponse(policy.error_body(why), status_code=code, headers={"Cache-Control": "no-store"})
+            return await call_next(request)
 
     @app.exception_handler(lab.Blocked)
     async def _blocked(_: Request, e: lab.Blocked) -> JSONResponse:
@@ -823,7 +846,6 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     # ------------------------------------------------------------ 운영 > 데이터 공급처 연결(키 등록·연결 확인)
     # provider_env: 공급처 키·서버 측 암호화 키를 읽을 환경(기본 os.environ, 시험에서 주입)
-    keys_env = {**(os.environ if auth_env is None else auth_env), **(provider_env or {})}
     key_store = provider_keys.ProviderKeyStore(st.db, os.environ if provider_env is None else provider_env)
 
     def _keys_actor(request: Request) -> str:
@@ -1061,6 +1083,33 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             raise HTTPException(429, str(e)) from e
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
+
+    # ------------------------------------------------------------ 데이터 관리(STOCK-02): 관리자만, 저장된 상태만 읽음
+    def _require_admin(request: Request) -> None:
+        """신규 /api/data/* 공통 권한 검사. 관리자 설정이 없으면 기본 차단(D-021). 시장 기준 시각은 받지 않음(D-011)."""
+        if not policy.area_on:
+            raise HTTPException(404, "데이터 관리 영역이 꺼져 있습니다(STOCKAPP_DATA_AREA=0)")
+        code, why, _ = policy.check(request.cookies.get(auth.SESSION_COOKIE))
+        if code != 200:
+            raise _AdminDenied(code, policy.error_body(why))
+        bad = [k for k in dataarea.TIME_PARAMS if k in request.query_params]
+        if bad:
+            raise HTTPException(400, "데이터 관리는 실제 현재 시각 기준입니다. 시장 기준 시각(" + ", ".join(bad) + ")을 받지 않습니다")
+
+    @app.exception_handler(_AdminDenied)
+    async def _admin_denied(_: Request, e: _AdminDenied) -> JSONResponse:
+        return JSONResponse(status_code=e.status, content=e.body, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/data/overview")
+    def data_overview(request: Request) -> JSONResponse:
+        _require_admin(request)
+        d = dataarea.overview(mode=st.settings.mode, version=__version__, started=st.started, now=time.time,
+                              db_backend=st.db.backend, db_path=st.db.path, keys_status=key_store.status_all(),
+                              yahoo_commodities=yahoo_svc.store.status(), collector=st.collector(), env=keys_env,
+                              policy={"admin_configured": policy.configured, "strict": policy.strict,
+                                      "ops_policy": "기존 운영·설정 API 에도 관리자 판정 적용(엄격 모드)" if policy.strict else
+                                      "기존 운영·설정 API 는 기존 판정 유지(공급처 키·DB 보기는 관리자 설정이 있으면 관리자만, 그 밖의 운영 기능은 로그인 회원)"})
+        return JSONResponse(_ok(st, None, d), headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
