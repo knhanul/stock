@@ -17,7 +17,8 @@ import { Link, useLocation } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
 import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
 import { Stories } from "./pages/Stories";
-import { DataBrowse, DataCollect, DataGate, DataHome, DataProviders } from "./pages/Data";
+import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
+import { DataProviders } from "./pages/DataProviders";
 
 export function App() {
   return (

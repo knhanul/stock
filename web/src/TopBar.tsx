@@ -25,7 +25,7 @@ export function TopBar() {
   const me = v.me;
   const area = areaOf(loc.pathname, v);
   // 신규 데이터 관리 화면(/data/*)만 운영 시각 줄을 쓴다. 기존 운영·설정(/ops)은 시험용 장애 설정·AI 모의가 시장 기준 시각과 상단 수신 상태를 쓰므로 기존 줄을 그대로 둔다.
-  const dataArea = area === "data" && loc.pathname !== "/ops";
+  const dataArea = (area === "data" && loc.pathname !== "/ops") || loc.pathname === "/data" || loc.pathname.startsWith("/data/");
   // 데이터 관리 화면은 시장 기준 시각을 쓰지 않으므로 /api/context 를 부르지 않는다(불필요한 반복 호출 방지)
   const ctxQ = useApi<any>(dataArea ? null : `/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
@@ -151,17 +151,42 @@ export function TopBar() {
 }
 
 /** 데이터 관리 영역의 상태 줄: 시장 기준 시각 대신 실제 현재 시각(운영 시각). 투자 분석의 재생·시각 고정 상태는 주소에 그대로 남아 돌아가면 이어진다. */
+/** 운영 시각: 서버 시각을 처음과 5분마다 한 번 받아(관리자만) 그 사이는 브라우저에서 흘려 보낸다(매초 서버 요청 안 함).
+ *  서버 시각을 받지 못하면 브라우저 시계로 표시하고 그렇다고 밝힌다. */
+const CLOCK_SYNC_MS = 5 * 60 * 1000;
 function OpsTimeRow() {
   const { sel } = useSel();
+  const v = useViewer();
   const [now, setNow] = useState(() => Date.now());
+  const [off, setOff] = useState<{ ms: number; at: number } | null>(null);
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(id);
   }, []);
-  const k = new Date(now + 9 * 3600e3).toISOString();
+  useEffect(() => {
+    if (!v.admin) return;
+    let alive = true;
+    const sync = () => {
+      const t0 = Date.now();
+      api<any>("/api/data/clock").then((r) => {
+        if (!alive) return;
+        const t1 = Date.now();
+        setOff({ ms: r.data.now_ms - (t0 + t1) / 2, at: t1 });
+        setNow(t1);
+      }).catch(() => { if (alive) setOff(null); });
+    };
+    sync();
+    const id = window.setInterval(sync, CLOCK_SYNC_MS);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [v.admin]);
+  const t = now + (off?.ms || 0);
+  const k = new Date(t + 9 * 3600e3).toISOString();
+  const drift = off ? Math.round(off.ms / 1000) : null;
   return (
     <div className="tb-row tb-ctx tb-ops" aria-label="운영 시각">
-      <span className="asof"><span className="feed-lbl">운영 시각</span> <span className="asof-d">{k.slice(0, 10)}</span> <b className="asof-t">{k.slice(11, 16)}</b> <span className="muted small">KST · 브라우저 시계</span></span>
+      <span className="asof"><span className="feed-lbl">운영 시각</span> <span className="asof-d">{k.slice(0, 10)}</span> <b className="asof-t">{k.slice(11, 16)}</b>{" "}
+        <span className="muted small" title={off ? `브라우저 시계와 차이 ${drift}초 · 5분마다 서버 시각에 맞춤` : "서버 시각을 받지 못해 브라우저 시계로 표시"}>
+          KST · {off ? `서버 시각${drift && Math.abs(drift) >= 5 ? `(브라우저와 ${drift > 0 ? "+" : ""}${drift}초)` : ""}` : "브라우저 시계"}</span></span>
       <span className="small muted">데이터 관리는 실제 현재 시각 기준입니다. 시장 재생·시각 고정을 적용하지 않습니다.</span>
       {sel.mode !== "live" && (
         <span className="pill pill-info" title="투자 분석으로 돌아가면 이어집니다">투자 분석 {sel.mode === "replay" ? "재생" : "시각 고정"} {sel.date || ""} {sel.t || ""} 유지 중</span>

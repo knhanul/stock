@@ -11,7 +11,6 @@ import { useViewer } from "../SideNav";
 import { Card, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 import { DbPanel } from "./DbView";
 import { MacroPanel } from "./Macro";
-import { ProvidersPanel } from "./Providers";
 import { YahooPanel } from "./Yahoo";
 
 /** 관리자만 내용을 그린다. 그 밖의 경우는 이유와 다음 행동만 보여 준다(관리자 ID 원문은 표시하지 않음). */
@@ -73,7 +72,7 @@ export function DataHome() {
   const unknown = !here && loc.pathname !== "/data";
   const groups = AREAS.find((a) => a.key === "data")!.groups!;
   const items = areaItems("data");
-  const order = ["정상", "등록됨", "미확인", "연결 실패", "미등록", "미설정"];
+  const plink = (id: string) => { const b = link("/data/providers"); return `${b}${b.includes("?") ? "&" : "?"}p=${id}&tab=info`; };
   return (
     <div className="data-home">
       {pending && <div className="notice notice-muted area-note" role="status"><b>{pending.label}</b> 화면은 아직 준비 중입니다. 지금 쓸 수 있는 기능은 아래 메뉴 표에서 확인하세요.</div>}
@@ -83,21 +82,25 @@ export function DataHome() {
       {d && (
         <>
           <div className="dstats" aria-label="공급처 연결 상태 요약">
-            <span className="dstat"><span className="muted">공급처</span> <b>{d.providers.length}</b></span>
-            {order.filter((k) => d.provider_counts[k]).map((k) => (
-              <span key={k} className="dstat"><Pill s={k} /> <b>{d.provider_counts[k]}</b></span>
-            ))}
-            <span className="dstat muted small">기준: 저장된 마지막 연결 확인 결과 · 화면을 열 때 외부 공급처에 연결하지 않음 · 조회 {d.op_time.now_kst.slice(0, 16)} KST</span>
+            <span className="dstat"><span className="muted">공급처</span> <b>{d.provider_summary.total}</b></span>
+            <span className="dstat" title={d.provider_summary.rules.registered}><span className="muted">인증정보 등록</span> <b>{d.provider_summary.registered}</b></span>
+            <span className="dstat" title={d.provider_summary.rules.needs_setup}><span className="muted">추가 설정 필요</span> <b>{d.provider_summary.needs_setup}</b></span>
+            <span className="dstat" title={d.provider_summary.rules.recent_ok}><Pill s="최근 연결 성공" /> <b>{d.provider_summary.recent_ok}</b></span>
+            <span className="dstat" title={d.provider_summary.rules.recent_fail}><Pill s="최근 연결 실패" /> <b>{d.provider_summary.recent_fail}</b></span>
+            <span className="dstat" title={d.provider_summary.rules.unknown}><Pill s="미확인" /> <b>{d.provider_summary.unknown}</b></span>
+            <span className="dstat muted small">기준: 저장된 마지막 확인 결과 · 화면을 열 때 외부 공급처에 연결하지 않음 · 조회 {d.op_time.now_kst.slice(0, 16)} KST(서버 시각)</span>
             <button className="ghost small-btn" onClick={q.reload}>새로고침</button>
           </div>
-          <Card title="데이터 공급처 상태" sub="키가 등록돼 있어도 연결을 확인하기 전에는 '미확인'입니다"
+          <Card title="데이터 공급처 상태" sub="공급처 화면과 같은 상태 계산. 등록돼 있어도 확인 전에는 '미확인', 오래된 성공은 현재 정상으로 보지 않음"
             right={<Link className="small" to={link("/data/providers")}>공급처 관리·연결 확인 →</Link>}>
             <Table caption="데이터 공급처 상태 표" rows={d.providers} cols={[
-              { k: "name", h: "공급처" },
-              { k: "credential", h: "인증정보", r: (r: any) => <><Pill s={r.credential} /> <span className="muted xs">{r.credential_source}</span></> },
-              { k: "connection", h: "연결 상태", r: (r: any) => <Pill s={r.connection} /> },
-              { k: "checked_kst", h: "마지막 확인(KST)", r: (r: any) => r.checked_kst ? r.checked_kst.slice(0, 16) : "—" },
-              { k: "connection_note", h: "설명", r: (r: any) => <span className="small">{r.connection_note}{r.stored_rows !== undefined ? ` · 저장 ${r.stored_rows.toLocaleString("ko-KR")}행(${r.symbols_stored}/${r.symbols}종목)` : ""}</span> },
+              { k: "name", h: "공급처", r: (r: any) => <Link to={plink(r.id)} aria-label={`${r.name} 상세`}>{r.name}</Link> },
+              { k: "cred_state", h: "인증정보", r: (r: any) => <Pill s={r.cred_state} title={r.cred_detail} /> },
+              { k: "auth", h: "인증", r: (r: any) => <Pill s={r.auth} /> },
+              { k: "data", h: "수신", r: (r: any) => <Pill s={r.data} /> },
+              { k: "verdict", h: "현재 판정", r: (r: any) => <Pill s={r.verdict_label} /> },
+              { k: "checked_kst", h: "마지막 확인(KST)", r: (r: any) => r.checked_kst ? <span className="nowrap">{r.checked_kst.slice(5, 16)} <span className="muted xs">({r.age_label})</span></span> : "—" },
+              { k: "note", h: "설명", r: (r: any) => <span className="small">{r.error_type ? <b className="bad-text">{r.error_type} </b> : null}{r.note}</span> },
             ]} />
           </Card>
           <div className="grid g2">
@@ -156,16 +159,6 @@ function Section({ id, title, sub, children }: { id: string; title: string; sub:
       <h2 id={`${id}-h`} className="ops-h">{title} <span className="muted small">{sub}</span></h2>
       {children}
     </section>
-  );
-}
-
-export function DataProviders() {
-  return (
-    <div className="ops">
-      <Section id="data-providers" title="데이터 공급처" sub="한국투자증권·키움증권·한국은행 ECOS·공공데이터포털 API 키 등록과 연결 확인(운영·설정의 같은 기능)">
-        <ProvidersPanel />
-      </Section>
-    </div>
   );
 }
 

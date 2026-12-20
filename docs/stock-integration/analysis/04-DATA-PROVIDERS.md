@@ -10,14 +10,14 @@
 |---|---|---|---|---|
 | 키움증권 REST·WS | 장중 체결(0B)·분봉·지수 분봉·종목 마스터·테마·거래대금 순위 | 앱키+시크릿 → `au10001` 토큰 | 서버 환경변수 또는 Hot DB 암호문(화면 등록) | 기존 소스 구현 확인. 운영 수집 중이라는 기재 있음(`docs/live/*`, 커밋 `2026-12-18 실측`) |
 | 한국투자증권 KIS | 당일 분봉 보조(FHKST03010200), 해외지수·환율·국채 일별(FHKST03030100, 버튼 조회) | 앱키+시크릿 → `/oauth2/tokenP` | 환경변수 또는 Hot DB 암호문 | 기존 소스 구현 확인. 실서버 연결 확인 결과는 문서상 미검증 |
-| 토스증권 Open API | 전 종목 1분봉·일봉, 현재가, KOSPI·KOSDAQ 지수 분봉, 3년 백필 | client_credentials → `/oauth2/token` | **환경변수만**(`TOSS_CLIENT_ID/SECRET`) | 실제 수신 확인(문서: 2026-12-18 실측 기재). 개발자 API 접근 권한 있음으로 판단(운영 수집 기재) |
+| 토스증권 Open API | 전 종목 1분봉·일봉, 현재가, KOSPI·KOSDAQ 지수 분봉, 3년 백필 | client_credentials → `/oauth2/token` | **환경변수만**(`TOSS_CLIENT_ID/SECRET`). STOCK-03: 웹은 토스 워커 기록 `toss.db` `toss_meta.toss_status` 를 읽기 전용으로 읽어 상태만 표시 | 실제 수신 확인(문서: 2026-12-18 실측 기재). 개발자 API 접근 권한 있음으로 판단(운영 수집 기재) |
 | 한국은행 ECOS | 원/달러 매매기준율(731Y001/0000001) 버튼 조회 | URL 경로의 인증키 | 환경변수 또는 Hot DB 암호문 | 기존 소스 구현 확인. 공개 시험키(sample)로 경로 확인 기재 |
 | 공공데이터포털 | 금융위원회_지수시세정보 코스피·코스닥 버튼 조회 | 쿼리 `serviceKey`(디코딩 키) | 환경변수 또는 Hot DB 암호문 | 기존 소스 구현 확인. 활용 신청 승인·idxNm 일치 미검증 |
 | Yahoo Finance | 원자재 9종 일봉 → `yahoo.db` | 없음(공개 chart 엔드포인트, 브라우저형 User-Agent) | 해당 없음 | 기존 소스 구현 확인. 사용자 화면에서 저장 확인(약 57,699건, 사용자 확인). 공식 API 아님 |
 | NAS MySQL | 장기 보관(공급처는 아니지만 외부 연결) | 사용자/암호 | 환경변수 `NAS_STOCK_DB_*` | 기존 소스 구현 확인 |
 | 누니 ID(OIDC) | 로그인 | 클라이언트 시크릿 | 환경변수 | 기존 소스 구현 확인 |
 | OpenClaw(AI) | 해설 다듬기 | 미정 | `ai_endpoint` 설정(기본 빈 값) | **연결 안 됨**(BlockedTransport, `openclaw.invalid`) |
-| FRED | — | — | — | **미구현**(소스에 없음) |
+| FRED | 미 국채 10년·2년·연방기금 실효금리 연결 확인(DGS10→DGS2→DFF 최근 5개, STOCK-03). 수집·ALFRED 는 STOCK-05/10 | API Key → 주소 인자 `api_key`(API v1) | 환경변수 `FRED_API_KEY` 또는 Hot DB 암호문(다른 공급처와 같은 저장소) | **구현만 완료(연결 확인, 합성 검증)** STOCK-03 `src/stockapp/fred.py`. 실제 키 연결 미검증(U12·U13) |
 | Open DART | — | — | — | **미구현**(소스에 없음, 검색 결과 0건) |
 | KRX 정보데이터시스템 | — | — | — | 미구현, 유료 구매 계획 없음 |
 
@@ -115,3 +115,10 @@
 | 한투 해외 원자재·2년물 | 시장 구분 코드·제공 여부(국내 PC 에서 포털 확인 또는 소량 시험 호출) | 2차 |
 | 키움·한투 약관 | 시세 장기 보관·재배포 조항(기존 evidence 에서도 미확인) | 운영 전 |
 | Open DART | 3차(공시) 착수 시 무료 키 발급 검토 | 3차 |
+
+
+## STOCK-03 갱신(2026-12-20)
+
+- 공급처 정의·제공 데이터·이용조건 기본값의 단일 출처: `src/stockapp/provider_registry.py`. 상태 계산: `src/stockapp/provider_hub.py`. 자세한 내용 [stages/STOCK-03](../stages/STOCK-03.md).
+- 키움 연결 확인은 웹 토큰 발급을 멈추고 수집기 기록으로 판정(CLAUDE.md 토큰 규칙). 야후는 화면을 열거나 확인해도 외부 요청 없음.
+- FRED 공식 문서 재확인(2026-12-20): series/observations 인자(api_key·series_id·file_type·sort_order·limit), 오류 형식 `error_code`·`error_message`(400/404/423/429/500), 분당 120회. 결측 표기는 문서에서 확인 못 함 → 숫자가 아닌 값은 결측으로 처리(0 으로 바꾸지 않음). API v2 인증 방식 미확인 → v1 사용.

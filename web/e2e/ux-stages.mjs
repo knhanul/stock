@@ -384,7 +384,7 @@ S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.goto(BASE + "/");
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   const expertText = async () => {
-    await page.getByRole("tab", { name: "전문가(JSON)" }).click();
+    await page.getByRole("tab", { name: "직접 입력(JSON)" }).click();   // c08dc13 에서 '전문가(JSON)' → '직접 입력(JSON)'으로 이름 변경
     return JSON.parse(await page.getByLabel("전략 JSON").inputValue());
   };
   // 기법 안내
@@ -450,7 +450,7 @@ S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
   const focusIn = await page.evaluate(() => document.activeElement?.closest("[id^=cond-]")?.id || `${document.activeElement?.tagName}:${document.activeElement?.textContent?.slice(0, 20)}`);
   const runDisabled = await page.getByRole("button", { name: "가상 실험", exact: true }).isDisabled();
   check("논리 모순: 위치 안내·이동·실행 차단", it.includes("논리 모순") && focusIn === "cond-a" && runDisabled, `${focusIn} ${it.replace(/\n/g, " ")} ids=${await page.evaluate(() => [...document.querySelectorAll("[id^=cond-]")].map((e) => e.id).join(","))}`);
-  await page.locator("select", { has: page.locator("option", { hasText: "고르기…" }) }).selectOption({ label: "자료 없음: 체결강도" });
+  await page.locator("select", { has: page.locator("option", { hasText: "고르기…" }) }).selectOption({ label: "체결강도(실시세만) ∧ 거래 2배" });   // acd0252 에서 예시 이름 변경(합성 모드에는 체결강도 자료 없음)
   await page.locator(".issues", { hasText: "데이터 부족" }).waitFor();
   const it2 = await page.locator(".issues").innerText();
   check("데이터 부족은 논리 모순과 구분해 표시", it2.includes("데이터 부족") && !it2.includes("논리 모순"), it2.replace(/\n/g, " ").slice(0, 100));
@@ -841,7 +841,12 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   const hs = await page.locator("h2.ops-h").allInnerTexts();
   const faultTxt = await page.locator("#ops-fault").innerText();
   const genTxt = await page.locator("#ops-general").innerText();
-  check("운영·설정: 일반 설정·진단·백업·복원·시험용 장애 설정 구역 분리", hs.length === 4 && hs[3].startsWith("시험용 장애 설정") && faultTxt.includes("숫자 바꿈") && !genTxt.includes("피드 장면"), hs.map((h) => h.split(" ")[0]).join(" / "));
+  // 이후 단계에서 데이터 공급처·매크로·야후·DB 보기 구역이 추가됐다(구역 수 4 고정 대신 필수 구역이 각각 따로 있고 시험용 장애가 맨 끝인지 본다)
+  const ids = await page.locator("section[id^='ops-'] > h2.ops-h").evaluateAll((els) => els.map((e) => e.parentElement.id));
+  const need = ["ops-general", "ops-diag", "ops-backup", "ops-fault"];
+  check("운영·설정: 일반 설정·진단·백업·복원·시험용 장애 설정 구역 분리",
+    need.every((x) => ids.filter((i) => i === x).length === 1) && ids[ids.length - 1] === "ops-fault" && hs[hs.length - 1].startsWith("시험용 장애 설정")
+      && ids.indexOf("ops-general") < ids.indexOf("ops-diag") && faultTxt.includes("숫자 바꿈") && !genTxt.includes("피드 장면"), ids.join(" / "));
   await page.getByLabel("시험용 피드 장면").selectOption("delayed");
   await page.waitForFunction(() => /지연/.test(document.querySelector(".feedbox .pill")?.textContent || ""), null, { timeout: 15000 });
   await page.getByLabel("시험용 피드 장면").selectOption("normal");

@@ -30,6 +30,7 @@ flowchart LR
 - 남긴 것: 운영 서버 반영·실제 관리자 로그인 확인(운영 환경 확인 필요), 엄격 모드 적용 여부(사용자 결정).
 
 ### STOCK-03 데이터 공급처 및 인증정보 통합 관리
+- 상태: **개발 완료(합성 검증)** 2026-12-20. 결과·시험: [stages/STOCK-03.md](stages/STOCK-03.md). 구현: 공통 등록부 `provider_registry.py`·상태 계산 `provider_hub.py`·FRED 연결 확인 `fred.py`, 표 `provider_check_log`·`provider_terms`(이용조건은 Hot DB 에 먼저, STOCK-04 `md_usage_policy` 로 이전). 미룬 것: `ProviderAdapter` 인터페이스·조회 경로 허용 목록은 STOCK-05 추출 계층에서(D-046).
 - 목적: 공급처 레지스트리와 인증정보·연결 테스트 일원화.
 - 재사용: `provider_keys.py`(암호화·우선순위·개정), `macro.MacroService.check`, `Providers.tsx`.
 - 신규: `ProviderAdapter` 인터페이스·레지스트리(`src/stockapp/data/providers/`), 공급처별 데이터 이용 범위 메타데이터(`md_usage_policy`, D-029 — 표는 STOCK-04 PG 에 만들고 STOCK-03 에서는 코드 상수·화면 표시로 시작), 관리자 진단 화면 틀(공급처 항목, [design/01](design/01-MENU-DESIGN.md) 8절), 토스·FRED·야후 상태 추가(토스 키는 환경변수 유지 + 상태만 표시 or 화면 등록 — 토큰 소유 프로세스 문제 검토), 조회 경로 허용 목록(주문 경로 차단), 공급처 상태 화면.

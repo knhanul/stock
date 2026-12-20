@@ -97,7 +97,7 @@ export const MENU: MenuItem[] = [
   P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기" }),
   P({ id: "data-browse", area: "data", group: "status", label: "데이터 조회", icon: "table", path: "/data/browse", order: 20, status: "existing", access: "admin", legacy: "운영·설정 > DB 보기(/ops#ops-db)", desc: "저장된 DB 표 구조와 내용(읽기 전용)" }),
   P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/dictionary", order: 30, status: "planned", access: "admin", desc: "지표 정의·단위·출처" }),
-  P({ id: "data-providers", area: "data", group: "collect", label: "데이터 공급처", icon: "plug", path: "/data/providers", order: 40, status: "existing", access: "admin", legacy: "운영·설정 > 데이터 공급처 연결(/ops#ops-providers)", desc: "API 키 등록과 연결 확인" }),
+  P({ id: "data-providers", area: "data", group: "collect", label: "데이터 공급처", icon: "plug", path: "/data/providers", order: 40, status: "ready", access: "admin", legacy: "운영·설정 > 데이터 공급처 연결(/ops#ops-providers, 같은 인증정보 저장소)", desc: "공급처 7곳 상태·인증정보 등록·연결 확인·제공 데이터·이용조건" }),
   P({ id: "data-collect", area: "data", group: "collect", label: "데이터 수집", icon: "download", path: "/data/collect", order: 50, status: "existing", access: "admin", legacy: "운영·설정 > 매크로 데이터·야후 파이낸스(/ops#ops-macro·#ops-yahoo)", desc: "매크로 데이터 추출 시험, 야후 원자재 조회·저장" }),
   P({ id: "data-schedules", area: "data", group: "collect", label: "자동 수집 관리", icon: "clock", path: "/data/schedules", order: 60, status: "planned", access: "admin", desc: "수집 일정과 실행 기록" }),
   P({ id: "data-quality", area: "data", group: "quality", label: "데이터 검증", icon: "check", path: "/data/quality", order: 70, status: "planned", access: "admin", desc: "누락·중복·이상치 검사(지금은 운영·설정 > 진단의 품질 대조)" }),
@@ -114,6 +114,8 @@ export function menuTabs(m: MenuItem): [string, string][] {
 export interface Viewer {
   member: boolean;
   admin: boolean;
+  /** 서버 판정을 받았는지(받기 전에는 데이터 관리 주소를 데이터 관리 영역으로 둔다) */
+  ready?: boolean;
 }
 
 export function canSee(access: Access, v: Viewer): boolean {
@@ -128,7 +130,8 @@ export function itemOf(path: string): MenuItem | null {
 /** 현재 경로의 대분류. /ops 는 관리자에게는 데이터 관리 > 시스템 관리, 그 밖에는 투자 분석 옆의 공통 설정으로 본다. */
 export function areaOf(path: string, v?: Viewer): AreaKey {
   if (path === "/stories" || path.startsWith("/stories/")) return "stories";
-  if (path === "/data" || path.startsWith("/data/")) return "data";
+  // 관리자가 아닌 사람이 /data/* 를 직접 열면 데이터 관리 메뉴를 보여 주지 않고 투자 분석 메뉴를 둔다(STOCK-02 알려진 문제 수정)
+  if (path === "/data" || path.startsWith("/data/")) return v && v.ready !== false && !v.admin ? "invest" : "data";
   if (path === "/ops") return v?.admin ? "data" : "invest";
   return "invest";
 }
@@ -157,7 +160,7 @@ function readJson(store: Storage, k: string): Record<string, string> {
 
 export function rememberPath(path: string, v: Viewer) {
   const m = itemOf(path);
-  if (!m || m.status === "planned") return;
+  if (!m || m.status === "planned" || !canSee(m.access, v)) return;   // 볼 수 없는 메뉴 주소는 기억하지 않음
   try {
     const a = readJson(localStorage, LAST_MENU);
     a[areaOf(path, v)] = path;

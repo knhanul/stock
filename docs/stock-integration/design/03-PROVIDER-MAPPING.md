@@ -85,3 +85,11 @@ class ProviderAdapter(Protocol):
 - **같은 키를 쓰는 프로세스는 하나로 모은다.** 토스는 이미 워커 하나(`story-stock-toss`)가 토큰 소유 → 신규 토스 수집(지수 일봉·달력·환율)은 **토스 워커 안 작업으로 추가**하거나 워커에 요청을 위임한다. 웹이 새 토큰을 발급하지 않게 한다.
 - 한투 토큰 발급 1분 1회: 수집 워커에서 토큰 공유(웹의 `MacroService` 와 같은 키를 쓰면 발급 충돌 가능) → 신규 한투 수집도 한 프로세스로.
 - 일일 한도(data.go.kr 등)는 수집 작업 정의에 `daily_budget` 로 두고 대시보드에 남은 양 표시.
+
+
+## STOCK-03 반영(2026-12-20)
+
+- 공급처·제공 데이터 정의는 코드 `src/stockapp/provider_registry.py`(`PROVIDERS`·`DATASETS`) 한 곳으로 옮겼다. 기존 매크로 카탈로그(`macro.CATALOG`)를 재사용하고, 이 문서의 표준 ID 를 `std_id` 로 채웠다(이 문서에 있는 것만). 공급처 추가(예: Open DART)는 `PROVIDERS` 한 항목 + 필요하면 `provider_keys.PROVIDERS` 한 항목.
+- FRED: 연결 확인 구현(`src/stockapp/fred.py`, API v1 `fred/series/observations`, DGS10→DGS2→DFF 최근 5개). 수집 어댑터(위 `RATE.US.UST2Y`·`UST10Y`·`VIX` 의 "FRED 어댑터")는 STOCK-05. 상태: 구현만 완료(합성 검증), 실제 키 미검증(U12).
+- 공공데이터포털은 서비스별(지수시세·주식시세·증권상품시세)로 나눠 표시. 연결 확인은 지수시세만(나머지 호출 경로 확인 필요).
+- 이용조건 9항목(자동 수집·원본 저장·장기 보관·개인 조회·외부 공개·재배포·외부 AI 전송·상업 이용·출처 표시)은 Hot DB `provider_terms`(추가만 하는 이력)에 저장. 기본값은 모두 미확인, 야후 외부 AI 전송·외부 공개·재배포는 "운영 정책상 금지"(D-029).

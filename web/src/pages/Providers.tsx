@@ -18,7 +18,7 @@ const tkst = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString("ko-K
 const SRC_PILL: Record<string, string> = { screen: "화면에서 등록됨", env: "서버 환경변수 사용 중", none: "키 미설정" };
 const OUT_CLS: Record<string, string> = { ok: "ok", no_data: "warn", auth_failed: "bad", permission: "bad", rate_limited: "warn", network: "warn", provider_error: "bad", no_key: "muted", blocked: "muted", wait: "muted" };
 
-function SecretInput({ id, label, value, onChange, placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SecretInput({ id, label, value, onChange, placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
   const [show0, setShow] = useState(false);
   const show = show0 && !!value;  // 입력을 비우면(저장 후 포함) 다시 가림
   return (
@@ -91,7 +91,8 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
       onData(d.status);
     } catch (e: any) { setCheckErr(e); } finally { setBusy(null); }
   }
-  const needKwConfirm = () => p.id === "kiwoom" && p.source !== "none";
+  // STOCK-03: 키움 연결 확인은 수집기 기록만 읽으므로(웹 토큰 발급 없음) 별도 확인 창이 필요 없다
+  const needKwConfirm = () => false;
   // 연결 확인 버튼: 저장 안 된 새 값이 있으면 먼저 안내(저장 후 확인 / 저장된 설정으로 확인 / 취소)
   function startCheck() {
     setMsg(null); setCheckErr(null);
@@ -101,7 +102,7 @@ function ProviderCard({ p, crypto, onData, callAllowed, blockedReason, kiwoomNot
   async function saveThenCheck() {
     setConfirmDirty(false);
     if (!(await save())) return;
-    if (p.id === "kiwoom") setConfirmKw(true); else runCheck();
+    runCheck();
   }
   function checkSaved() {
     setConfirmDirty(false);
@@ -231,6 +232,7 @@ export function ProvidersPanel() {
   const onData = (d: any) => { setData(d); window.dispatchEvent(new Event("stockapp:providers")); };
   return (
     <div className="pk">
+      {D.unified_note && <div className="note small">◆ {D.unified_note} <a href="/data/providers">데이터 관리 &gt; 데이터 공급처</a>(관리자)에서 상태·제공 데이터·이용조건까지 볼 수 있습니다.</div>}
       <div className="note small">
         우선순위: <b>① 이 화면에서 등록한 키</b> → <b>② 서버 환경변수</b>. 저장된 키 원문은 다시 보여 주지 않습니다(입력란의 ‘보기’는 지금 입력 중인 값만).
         서버 환경변수 파일은 이 화면에서 바꾸지 않습니다.

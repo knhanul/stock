@@ -130,7 +130,11 @@ async function main() {
     check("데이터 관리: 상단은 운영 시각 줄(시장 기준 시각 미적용)", (await page.locator(".tb-ops").innerText()).includes("운영 시각") && (await page.locator(".seg").count()) === 0);
     check("데이터 관리 화면에서 /api/context 반복 호출 없음(4초)", ctxCalls === 0, String(ctxCalls));
     await shot(page, "03-data-home-1440", true);
-    for (const [p, t] of [["/data/providers", "데이터 공급처"], ["/data/collect", "야후 파이낸스 원자재"], ["/data/browse", "DB 보기"]]) {
+    // STOCK-03: /data/providers 는 공급처 통합 관리 화면(같은 인증정보 저장소)으로 확장됐다. 나머지 둘은 기존 구역 재사용 그대로
+    await page.goto(A.base + "/data/providers");
+    await page.locator(".pv-table tbody tr").first().waitFor();
+    check("/data/providers: 공급처 통합 관리 화면(STOCK-03)", (await page.locator("nav.snav a.on").count()) === 1 && (await page.locator(".pv-table tbody tr").count()) === 7);
+    for (const [p, t] of [["/data/collect", "야후 파이낸스 원자재"], ["/data/browse", "DB 보기"]]) {
       await page.goto(A.base + p);
       await page.locator("h2.ops-h", { hasText: t }).first().waitFor();
       check(`${p}: 기존 운영·설정 구역 재사용(${t})`, (await page.locator("nav.snav a.on").count()) === 1);
@@ -142,7 +146,7 @@ async function main() {
 
     // 대분류 전환 시 상태 유지(시각 고정·선택), 마지막 메뉴 기억, 명시적 주소 우선
     await page.goto(A.base + "/data/providers");   // 데이터 관리의 마지막 메뉴
-    await page.locator("h2.ops-h").first().waitFor();
+    await page.locator(".pv-table tbody tr").first().waitFor();   // STOCK-03 공급처 화면
     await page.goto(A.base + "/watch?mode=fixed&date=" + (await (await fetch(A.base + "/api/context")).json()).context.date + "&t=10:05&theme=T04&symbol=900402");
     await page.locator("nav.snav a.on", { hasText: "실시간 관찰" }).waitFor();
     await page.locator("nav.areas a", { hasText: "데이터 관리" }).click();
@@ -252,7 +256,7 @@ async function main() {
     check("일반 회원: 데이터 관리 메뉴 숨김, 기존 운영·설정 버튼 유지", (await pm.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0 && (await pm.locator(".btn-settings").count()) === 1);
     await pm.goto(B.base + "/data/providers");
     await pm.getByText("데이터 관리는 관리자만 쓸 수 있습니다").waitFor();
-    check("일반 회원: /data 직접 접근 차단(내용 그리지 않음)", (await pm.locator("h2.ops-h").count()) === 0);
+    check("일반 회원: /data 직접 접근 차단(내용 그리지 않음)", (await pm.locator("h2.ops-h").count()) === 0 && (await pm.locator(".pv-table").count()) === 0);
     const api = await pm.evaluate(async () => { const r = await fetch("/api/data/overview"); return [r.status, (await r.json()).code]; });
     check("일반 회원: 관리자 API 403(not_admin)", api[0] === 403 && api[1] === "not_admin", api.join(" "));
     await shot(pm, "11-member-data-denied");

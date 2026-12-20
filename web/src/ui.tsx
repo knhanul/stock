@@ -26,6 +26,11 @@ const PILL: Record<string, string> = {
   무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", "분봉 늦음": "warn", 미측정: "muted",
   등록됨: "info", 미등록: "muted", 미설정: "muted", 미확인: "muted", "연결 실패": "bad", "구현 예정": "muted", "키 필요 없음": "info", "이용 가능": "ok", "기존 화면 재사용": "info",
   성공: "ok", 실패: "bad", "인증 실패": "bad", "구현 확인 필요": "warn", "키 미설정": "muted", 설정됨: "ok",
+  // STOCK-03 공급처 상태(설정·인증·수신·이용조건·제공 근거를 따로 표시)
+  "환경변수 사용": "info", "일부 설정": "warn", "인증키 불필요": "info", "워커 관리": "info", "인증 성공": "ok", 만료: "warn", "해당 없음": "muted",
+  "수신 성공": "ok", "수신 실패": "bad", "수신 데이터 없음": "warn", "최근 연결 성공": "ok", "최근 연결 실패": "bad",
+  "허용 확인": "ok", "제한 조건 있음": "warn", "금지 확인": "bad", "운영 정책상 금지": "bad", "일부 확인": "warn", 확인됨: "ok",
+  "실제 수신 확인": "ok", "기존 구현 확인": "info", "공식 문서 확인": "info", "제공 여부 확인 필요": "muted", "이용조건 확인 필요": "warn",
 };
 
 export function Pill({ s, title }: { s: string | null | undefined; title?: string }) {

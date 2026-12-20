@@ -247,6 +247,13 @@ def test_access_control(live):
     assert c.post("/api/ops/providers/ecos", json={"values": {"api_key": NEW["ecos"]}}).status_code == 401
     cfg = auth.config(ae)
     c.cookies.set(auth.SESSION_COOKIE, auth.new_session(SUB, "운영자", cfg))
+    # STOCK-03: 관리자 설정(STOCKAPP_OPS_ADMIN_SUBS)이 없으면 로그인 회원이라도 막는다(데이터 관리와 같은 판정)
+    r = c.get("/api/ops/providers")
+    assert r.status_code == 403 and r.json()["code"] == "admin_not_configured" and "providers" not in r.json()
+    assert c.post("/api/ops/providers/ecos", json={"values": {"api_key": NEW["ecos"]}}).status_code == 403
+    assert c.post("/api/ops/providers/ecos/check").status_code == 403
+    c, _, _ = client(s, db, {**e, provider_keys.ADMIN_ENV: SUB}, auth_env=ae)
+    c.cookies.set(auth.SESSION_COOKIE, auth.new_session(SUB, "운영자", cfg))
     assert c.get("/api/ops/providers").status_code == 200
     assert c.post("/api/ops/providers/ecos", json={"values": {"api_key": NEW["ecos"]}}).status_code == 200
     assert db.scalar("SELECT updated_by FROM provider_state WHERE provider='ecos'") == SUB
@@ -464,9 +471,9 @@ def test_check_error_classification(live):
     app.state.macro._kis = None
     assert chk("kis")["outcome"] == "network"
     fake.network_down = False
-    # 키움(직접 호출 설정과 별개로 버튼 누를 때만)
+    # 키움: STOCK-03 부터 웹 서버는 키움 토큰을 발급하지 않고 수집기 기록으로만 판단(CLAUDE.md, 지시 4.2)
     r = chk("kiwoom")
-    assert r["outcome"] == "ok" and fake.kw_tokens == 1
+    assert r["outcome"] == "worker_unknown" and fake.kw_tokens == 0 and "수집기" in r["message"]
     # 마지막 확인 시각·결과가 남음
     lc = prov(c.get("/api/ops/providers").json()["data"], "ecos")["last_check"]
     assert lc["outcome"] == "network" and lc["checked_at"] and lc["stale"] is False

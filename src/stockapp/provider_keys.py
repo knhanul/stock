@@ -58,6 +58,9 @@ PROVIDERS: dict[str, Provider] = {
                        guide=("공공데이터포털(data.go.kr) 마이페이지의 일반 인증키. 이 서비스는 요청 주소를 만들 때 키를 한 번 인코딩하므로 "
                               "'디코딩' 키를 넣으세요. 인코딩 키(%2B·%2F·%3D 처럼 % 가 들어간 값)를 넣으면 저장할 때 디코딩 키로 바꿔 저장합니다. "
                               "키가 유효해도 '금융위원회_지수시세정보' 활용 신청이 승인돼야 조회됩니다.")),
+    # STOCK-03 신규. 같은 저장소·같은 우선순위(화면 등록 → 환경변수)
+    "fred": Provider("fred", "FRED", (Field("api_key", "API Key", "FRED_API_KEY"),),
+                     guide="FRED(fred.stlouisfed.org) 계정의 API Keys 메뉴에서 발급한 32자 키(영문 소문자·숫자)."),
 }
 # 각 공급처 키를 쓰는 곳(재시작 안내용)
 USERS = {
@@ -67,6 +70,7 @@ USERS = {
                ("collector", "수집기(story-stock-collector): 실시간 WebSocket·분봉 수집(주력)")],
     "ecos": [("web", "웹 서버(story-stock): 매크로 데이터·연결 확인")],
     "datago": [("web", "웹 서버(story-stock): 매크로 데이터·연결 확인")],
+    "fred": [("web", "웹 서버(story-stock): 연결 확인(STOCK-03). 수집은 후속 단계")],
 }
 
 
@@ -271,7 +275,8 @@ class ProviderKeyStore:
             except ValueError:
                 check = None
         if check is not None:
-            check["stale"] = int(check.get("revision", -1)) != int(st.get("revision") or 0) or check.get("source") != r.source
+            check["stale"] = (int(check.get("revision", -1)) != int(st.get("revision") or 0) or check.get("source") != r.source
+                              or ("server" in check and check.get("server") != r.server))   # 실전·모의 서버가 바뀌어도 이전 결과로 보지 않음
         if env_on:
             del_effect = f"삭제하면 서버 환경변수({', '.join(f.env for f in p.secrets)}) 설정으로 돌아갑니다."
         else:
@@ -374,10 +379,13 @@ class ProviderKeyStore:
     def record_check(self, pid: str, result: Mapping[str, Any]) -> None:
         """마지막 연결 확인 결과(비밀값 없음 — 사유 문구는 REDACTOR 를 거친다)."""
         r = self.resolve(pid)
-        body = {k: result.get(k) for k in ("checked_at", "outcome", "outcome_label", "auth", "data", "message", "hint", "detail")}
+        body = {k: result.get(k) for k in ("checked_at", "outcome", "outcome_label", "auth", "data", "message", "hint", "detail",
+                                            "error_type", "duration_ms", "service")}
+        body = {k: v for k, v in body.items() if v is not None or k in ("checked_at", "outcome", "message")}
         body["message"] = REDACTOR.text(str(body.get("message") or ""))[:300]
         body["source"] = r.source
         body["revision"] = r.revision
+        body["server"] = r.server
         txt = json.dumps(body, ensure_ascii=False)
         if self._state(pid):
             self.db.execute("UPDATE provider_state SET check_at=?, check_json=? WHERE provider=?", (body["checked_at"], txt, pid))

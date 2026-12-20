@@ -116,8 +116,11 @@ def test_admin_not_configured_blocks_everyone(live):
         assert "STOCKAPP_OPS_ADMIN_SUBS" in r.json()["reason"]
         # 기존 운영 기능은 기존 판정 그대로(설정이 없으면 허용 회원 전체) — 갑자기 막히지 않음
         assert c.get("/api/ops/status").status_code == 200
-        assert c.get("/api/ops/providers").status_code == 200
         assert c.get("/api/ops/db").status_code == 200
+        # 예외(STOCK-03 지시 11절): 인증정보를 다루는 기존 공급처 키 API 는 신규 공급처 관리와 같은 보호 수준 → 관리자 미설정이면 차단
+        r = c.get("/api/ops/providers")
+        assert r.status_code == 403 and r.json()["code"] == "admin_not_configured"
+        assert c.get("/api/data/providers").status_code == 403
 
 
 def test_no_auth_server(syn, live):
@@ -183,11 +186,16 @@ def test_overview_states_and_no_secrets(live, monkeypatch):
 
 
 def test_provider_rows_classification():
+    """STOCK-02 대시보드 연결 상태 이름(D-038)이 STOCK-03 공통 상태 계산(provider_hub)에서 같게 나오는지."""
     from stockapp import dataarea
-    rows = dataarea.provider_rows({"providers": [
-        {"id": "a", "name": "A", "source": "env", "source_label": "서버 환경변수 사용 중", "last_check": {"outcome": "ok", "outcome_label": "성공", "checked_at": 1}},
-        {"id": "b", "name": "B", "source": "screen", "last_check": {"outcome": "auth_failed", "outcome_label": "인증 실패", "checked_at": 1}},
-        {"id": "c", "name": "C", "source": "screen", "last_check": {"outcome": "ok", "checked_at": 1, "stale": True}},
-        {"id": "d", "name": "D", "source": "env", "last_check": {"outcome": "blocked", "checked_at": 1}},
-    ]})
-    assert [r["connection"] for r in rows] == ["정상", "연결 실패", "미확인", "미확인"]
+    rows = [
+        {"cred_state": "환경변수 사용", "registered": True, "verdict": "ok", "outcome": "ok", "note": "인증·자료 수신 성공"},
+        {"cred_state": "등록됨", "registered": True, "verdict": "fail", "outcome": "auth_failed"},
+        {"cred_state": "등록됨", "registered": True, "verdict": "unknown", "outcome": "ok", "stale": True},
+        {"cred_state": "환경변수 사용", "registered": True, "verdict": "unknown", "outcome": "blocked"},
+        {"cred_state": "미등록", "registered": False, "verdict": "unknown", "outcome": None},
+        {"cred_state": "인증키 불필요", "registered": None, "verdict": "unknown", "outcome": None},
+    ]
+    out = [dataarea.legacy_fields(r) for r in rows]
+    assert [r["connection"] for r in out] == ["정상", "연결 실패", "미확인", "미확인", "미설정", "미확인"]
+    assert [r["credential"] for r in out] == ["등록됨", "등록됨", "등록됨", "등록됨", "미등록", "키 필요 없음"]

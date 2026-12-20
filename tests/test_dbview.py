@@ -162,7 +162,7 @@ def test_input_validation(live):
 
 def test_secrets_masked(live):
     s, db, _ = live
-    c, _ = logged_in(s, db)
+    c, _ = logged_in(s, db, env={provider_keys.ADMIN_ENV: SUB})   # STOCK-03: 공급처 키 등록은 관리자 설정이 있어야 함(시험 준비 단계)
     assert c.post("/api/ops/providers/ecos", json={"values": {"api_key": SECRET}}).status_code == 200
     r = rows(c, "stockapp", "provider_credentials")
     body = r.text

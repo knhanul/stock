@@ -117,7 +117,7 @@ function OpsAdmin() {
       </section>
 
       <section id="ops-providers" aria-labelledby="ops-providers-h">
-        <h2 id="ops-providers-h" className="ops-h">데이터 공급처 연결 <span className="muted small">한국투자증권·키움증권·한국은행 ECOS·공공데이터포털 API 키 등록과 연결 확인</span></h2>
+        <h2 id="ops-providers-h" className="ops-h">데이터 공급처 연결 <span className="muted small">한국투자증권·키움증권·한국은행 ECOS·공공데이터포털·FRED API 키 등록과 연결 확인(데이터 관리 &gt; 데이터 공급처와 같은 저장소)</span></h2>
         <ProvidersPanel />
       </section>
 

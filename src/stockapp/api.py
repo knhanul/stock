@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_keys, replay, story, yahoo
+from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_hub, provider_keys, provider_registry, replay, story, yahoo
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -849,17 +849,15 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     key_store = provider_keys.ProviderKeyStore(st.db, os.environ if provider_env is None else provider_env)
 
     def _keys_actor(request: Request) -> str:
-        """공급처 키 API 권한: 로그인(누니 ID) 켜진 서버의 허용 회원(STOCKAPP_OPS_ADMIN_SUBS 가 있으면 그 회원만).
-        로그인 없는 서버(STOCKAPP_AUTH_MODE=none)는 STOCKAPP_PROVIDER_KEYS_ALLOW_NO_AUTH=1 일 때만(로컬 개발용)."""
+        """공급처 키 API(/api/ops/providers*) 권한. STOCK-03: 로그인 켜진 서버는 데이터 관리와 같은 관리자 판정(AdminPolicy).
+        관리자 설정(STOCKAPP_OPS_ADMIN_SUBS)이 없으면 막는다(이전: 설정이 없으면 허용 회원 전체 허용).
+        로그인 없는 서버(STOCKAPP_AUTH_MODE=none)는 기존대로 STOCKAPP_PROVIDER_KEYS_ALLOW_NO_AUTH=1 일 때만(로컬 개발용)."""
         cfg = app.state.auth
         if auth.enabled(cfg):
-            u = auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg)
-            if not u:
-                raise HTTPException(401, "로그인 필요")
-            admins = {x.strip().lower() for x in str(keys_env.get(provider_keys.ADMIN_ENV, "") or "").replace(" ", ",").split(",") if x.strip()}
-            if admins and u["sub"] not in admins:
-                raise HTTPException(403, "공급처 키 관리 권한이 없는 계정입니다(STOCKAPP_OPS_ADMIN_SUBS)")
-            return u["sub"]
+            code, why, sub = policy.check(request.cookies.get(auth.SESSION_COOKIE))
+            if code != 200:
+                raise _AdminDenied(code, policy.error_body(why))
+            return sub or "admin"
         if str(keys_env.get(provider_keys.NO_AUTH_ENV, "") or "").lower() in ("1", "true", "yes", "on"):
             return "local(no-auth)"
         raise HTTPException(403, "로그인(STOCKAPP_AUTH_MODE=nuni_id)이 켜진 서버에서만 공급처 키를 보고 바꿀 수 있습니다. "
@@ -904,8 +902,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         d = key_store.status_all()
         d["mode"] = st.settings.mode
         d["call_allowed"], d["call_blocked_reason"] = macro_svc.allowed()
-        d["kiwoom_check_note"] = ("키움 연결 확인은 웹 서버에서 새 토큰을 발급할 수 있습니다(이미 받은 토큰이 있으면 재사용). "
-                                  "같은 키로 수집기가 실행 중일 때 새 토큰이 수집기 토큰·실시간 세션에 주는 영향은 공식 문서로 확인되지 않았습니다(미검증).")
+        d["kiwoom_check_note"] = ("키움 연결 확인은 웹 서버에서 토큰을 발급하지 않고 수집기(story-stock-collector)가 남긴 상태 기록으로 판단합니다(STOCK-03). "
+                                  "외부 호출이 없어 수집기 토큰·실시간 세션에 영향을 주지 않습니다.")
+        d["unified_note"] = "데이터 관리 > 데이터 공급처(/data/providers)와 같은 인증정보 저장소를 씁니다. 어느 화면에서 바꿔도 같은 값입니다."
         return _reflect(d)
 
     @app.get("/api/ops/providers")
@@ -954,12 +953,12 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/ops/providers/{pid}/check")
     def providers_check(pid: str, request: Request) -> JSONResponse:
-        _keys_actor(request)
+        who = _keys_actor(request)
         if pid not in provider_keys.PROVIDERS:
             raise HTTPException(404, "없는 공급처")
         try:
-            r = macro_svc.check(pid)  # st.lock 을 잡지 않는다(시장 화면을 막지 않음)
-        except macro.Busy as e:
+            r = hub.check(pid, by=who)  # 데이터 관리 화면과 같은 연결 확인(키움은 수집기 기록, 토큰 발급 없음). st.lock 을 잡지 않는다
+        except provider_hub.Busy as e:
             raise HTTPException(429, str(e)) from None
         return JSONResponse(_ok(st, None, {"result": r, "status": _keys_status()}), headers={"Cache-Control": "no-store"})
 
@@ -1084,6 +1083,16 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
 
+    # ------------------------------------------------------------ 데이터 공급처 통합 관리(STOCK-03): 상태 계산 한 곳
+    from .live.store import HotStore as _HotStore
+    from .live.tossfeed import toss_db_path as _toss_db_path
+
+    hub = provider_hub.ProviderHub(
+        st.db, key_store, macro_svc, env=keys_env, yahoo_status=lambda: yahoo_svc.store.status(), collector=st.collector,
+        collector_raw=lambda: _HotStore(st.db).get_status() if st.live else None,
+        toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None, wall=time.time)
+    app.state.hub = hub
+
     # ------------------------------------------------------------ 데이터 관리(STOCK-02): 관리자만, 저장된 상태만 읽음
     def _require_admin(request: Request) -> None:
         """신규 /api/data/* 공통 권한 검사. 관리자 설정이 없으면 기본 차단(D-021). 시장 기준 시각은 받지 않음(D-011)."""
@@ -1105,11 +1114,109 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         _require_admin(request)
         d = dataarea.overview(mode=st.settings.mode, version=__version__, started=st.started, now=time.time,
                               db_backend=st.db.backend, db_path=st.db.path, keys_status=key_store.status_all(),
-                              yahoo_commodities=yahoo_svc.store.status(), collector=st.collector(), env=keys_env,
+                              provider_rows=(rows := hub.rows()), provider_summary=hub.summary(rows), collector=st.collector(),
                               policy={"admin_configured": policy.configured, "strict": policy.strict,
                                       "ops_policy": "기존 운영·설정 API 에도 관리자 판정 적용(엄격 모드)" if policy.strict else
                                       "기존 운영·설정 API 는 기존 판정 유지(공급처 키·DB 보기는 관리자 설정이 있으면 관리자만, 그 밖의 운영 기능은 로그인 회원)"})
         return JSONResponse(_ok(st, None, d), headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 데이터 관리 > 데이터 공급처(STOCK-03). 모두 관리자만(_require_admin)
+    def _nocache(d: Any) -> JSONResponse:
+        return JSONResponse(_ok(st, None, d), headers={"Cache-Control": "no-store"})
+
+    def _admin_sub(request: Request) -> str:
+        _require_admin(request)
+        _, _, sub = policy.check(request.cookies.get(auth.SESSION_COOKIE))
+        return sub or "local(no-auth)"
+
+    def _pdef(pid: str) -> provider_registry.ProviderDef:
+        d = provider_registry.BY_ID.get(pid)
+        if d is None:
+            raise HTTPException(404, "없는 공급처")
+        return d
+
+    @app.get("/api/data/clock")
+    def data_clock(request: Request) -> JSONResponse:
+        """운영 시각 줄용 서버 시각(화면은 처음과 5분마다만 부르고 그 사이는 브라우저에서 흐르게 한다)."""
+        _require_admin(request)
+        t = time.time()
+        return _nocache({"now_ms": int(t * 1000), "now_kst": kst(int(t)), "tz": "Asia/Seoul"})
+
+    @app.get("/api/data/providers")
+    def data_providers(request: Request) -> JSONResponse:
+        _require_admin(request)
+        return _nocache(hub.overview())
+
+    @app.get("/api/data/providers/{pid}")
+    def data_provider(pid: str, request: Request) -> JSONResponse:
+        _require_admin(request)
+        _pdef(pid)
+        return _nocache(hub.detail(pid))
+
+    @app.get("/api/data/providers/{pid}/history")
+    def data_provider_history(pid: str, request: Request, service: str | None = None, limit: int = Query(50, ge=1, le=200)) -> JSONResponse:
+        _require_admin(request)
+        _pdef(pid)
+        return _nocache({"history": hub.history(pid, limit, service)})
+
+    @app.post("/api/data/providers/{pid}/credentials")
+    def data_provider_save(pid: str, request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        who = _admin_sub(request)
+        d = _pdef(pid)
+        if d.cred_mode != "keys":
+            raise HTTPException(400, "이 공급처는 화면에서 인증정보를 등록하지 않습니다(" + ("워커 환경변수" if d.cred_mode == "worker_env" else "인증키 불필요") + ")")
+        try:
+            r = key_store.save(pid, body.get("values") or {}, by=who)
+        except provider_keys.KeysUnavailable as e:
+            raise HTTPException(409, str(e)) from None
+        except provider_keys.InvalidInput as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
+                      (int(time.time()), "provider-keys", f"{pid} 저장(데이터 관리): {', '.join(r['changed'])}"))  # 항목 이름만
+        out = hub.detail(pid)
+        out["saved"] = {"provider": pid, "changed": r["changed"], "notes": r["notes"]}
+        return _nocache(out)
+
+    @app.delete("/api/data/providers/{pid}/credentials")
+    def data_provider_delete(pid: str, request: Request, confirm: str = Query("")) -> JSONResponse:
+        who = _admin_sub(request)
+        d = _pdef(pid)
+        if d.cred_mode != "keys":
+            raise HTTPException(400, "이 공급처는 화면 등록값이 없습니다")
+        if confirm != pid:
+            raise HTTPException(400, "삭제 확인이 필요합니다(confirm=<공급처 id>)")
+        try:
+            key_store.delete(pid, by=who)
+        except provider_keys.InvalidInput as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "provider-keys", f"{pid} 화면 등록값 삭제(데이터 관리)"))
+        out = hub.detail(pid)
+        out["deleted"] = pid
+        return _nocache(out)
+
+    @app.post("/api/data/providers/{pid}/check")
+    def data_provider_check(pid: str, request: Request, body: dict[str, Any] = Body(default={})) -> JSONResponse:
+        who = _admin_sub(request)
+        _pdef(pid)
+        svc = body.get("service") if isinstance(body, dict) else None
+        try:
+            r = hub.check(pid, service=svc or None, by=who, external_ok=auth.enabled(app.state.auth))
+        except provider_hub.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return _nocache({"result": r, "detail": hub.detail(pid)})
+
+    @app.put("/api/data/providers/{pid}/terms")
+    def data_provider_terms(pid: str, request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        who = _admin_sub(request)
+        _pdef(pid)
+        try:
+            t = hub.set_terms(pid, body.get("changes"), by=who)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "provider-terms", f"{pid} 이용조건 변경"))
+        return _nocache({"terms": t})
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
