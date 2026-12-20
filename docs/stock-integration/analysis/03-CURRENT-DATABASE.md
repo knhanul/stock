@@ -106,7 +106,9 @@ CREATE TABLE yahoo_sync (symbol TEXT PRIMARY KEY, name TEXT, yahoo_name TEXT, cu
 | D8 | 상장폐지 종목 이력·수정주가·기업행위 없음 | 생존 편향(기존 문서도 명시) | 3차 데이터(`07-COLLECTION-PLAN`) |
 | D9 | 공급처 키 화면 등록 대상 4곳 고정(토스 제외) | 공급처 추가 시 코드 수정 | 공급처 레지스트리 일반화(`03-PROVIDER-MAPPING`) |
 
-## 6. PostgreSQL 도입 여부 검토 (결정 아님, 권장안)
+## 6. PostgreSQL 도입 여부 검토
+
+> **결정됨(사용자 확정 D-022, 2026-12-20): 안 B 채택** — 신규 금융데이터는 처음부터 PostgreSQL(OVH 컨테이너). 기존 DB 는 유지하고 전체 이전(안 C)은 하지 않는다. 아래의 "A + SQLite `market_data.db`" 권장안은 **기각**됐으며 검토 이력으로만 남긴다. 현재 설계는 [design/04](../design/04-DATABASE-DESIGN.md) 1절.
 
 | 안 | 내용 | 장점 | 단점 |
 |---|---|---|---|
@@ -114,7 +116,7 @@ CREATE TABLE yahoo_sync (symbol TEXT PRIMARY KEY, name TEXT, yahoo_name TEXT, cu
 | B. 신규 금융데이터만 PostgreSQL(OVH Docker) | 기존 Hot DB 유지, 신규 데이터 관리 모듈만 PG | 동시 쓰기·인덱스·파티션·JSONB, 이미 `db.py`·마이그레이션 PG 방언 존재 | 컨테이너·백업 체계 추가, 운영 메모리 사용 |
 | C. Hot DB 전체를 PostgreSQL 로 전환 | `STOCKAPP_DB_BACKEND=postgres` | 코드상 이미 지원(서비스 시험 통과) | 기존 운영 데이터 이전 필요, `ops.backup` 이 PG 미지원, 위험 큼 |
 
-**권장: A 로 시작하되 신규 금융데이터는 별도 SQLite 파일 `market_data.db`(가칭)에 공통 시계열 구조로 두고, 저장소 계층을 `db.Database` 어댑터로 감싸 B 로 옮길 수 있게 만든다.**
+**(기각된 당시 권장안)** A 로 시작하되 신규 금융데이터는 별도 SQLite 파일 `market_data.db`(가칭)에 공통 시계열 구조로 두고, 저장소 계층을 `db.Database` 어댑터로 감싸 B 로 옮길 수 있게 만든다.
 근거: 1차 핵심 15개 지표 + 2차 지표의 일별 자료는 연 수만 행 수준(`06-DATA-POLICY` 계산)이라 SQLite 로 충분하다. 쓰기 프로세스를 하나(수집 워커)로 두면 경합도 없다. 분봉·틱 규모 확장(3·4차) 때 PG 전환을 다시 판단한다. 최종 결정은 사용자([10-OPEN-ISSUES](../design/10-OPEN-ISSUES.md) Q3).
 
-PG 로 옮길 때의 이전 방법: 같은 마이그레이션의 PG 방언 적용 → 표별 `SELECT` → `COPY`/배치 INSERT → 표별 건수·키 집합 해시·값 합 비교 → 앱 설정 전환 → 일정 기간 SQLite 읽기 전용 보존.
+(참고, 기각안 기준) PG 로 옮길 때의 이전 방법: 같은 마이그레이션의 PG 방언 적용 → 표별 `SELECT` → `COPY`/배치 INSERT → 표별 건수·키 집합 해시·값 합 비교 → 앱 설정 전환 → 일정 기간 SQLite 읽기 전용 보존.

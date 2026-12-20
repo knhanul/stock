@@ -8,13 +8,13 @@
 |---|---|
 | 시장 일별 값 | `obs_date`(거래소 현지 거래일), `avail_at`(시스템이 알 수 있게 된 시각) |
 | 장중 값 | 기존 분봉 `avail` |
-| 경제통계 | `period_start`(기준기간), `vintage_date`/`release_at`(발표), `fetched_at`(수신) |
+| 경제통계 | `period_start`(기준기간), `release_date`/`release_at`(발표), `valid_from`/`valid_to`(적용 가능 기간), `fetched_at`(수신) — [04](04-DATABASE-DESIGN.md) 3.4절(D-030) |
 | 계산값 | 입력 `avail_at` 최댓값 = 계산값의 `avail_at`, `computed_at` 별도 |
 | 화면 | 응답 맥락의 기준 시각(기존 `_ok` 맥락) |
 
 ### 1.1 "기준 시각 T 에 쓸 수 있는 값" 함수
 
-`value_asof(series_id, T)` = `avail_at ≤ T` 인 관측 중 `obs_date` 가 가장 늦은 값. 경제통계는 `vintage_date ≤ T` 중 최신 발표판의 값.
+`value_asof(series_id, T)` = `avail_at ≤ T` 인 관측 중 `obs_date` 가 가장 늦은 값. 경제통계는 `valid_from ≤ T < valid_to` 이고 발표 시각이 T 이전인 발표판의 값(미국 ALFRED). 국내처럼 발표판이 없는 기간은 "재현 한계: 최신값 사용"을 결과에 표시한다(D-030).
 
 ### 1.2 한국·미국 시간 관계
 
