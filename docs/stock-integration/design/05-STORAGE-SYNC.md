@@ -1,6 +1,6 @@
 # 05. OVHCloud 및 NAS 저장과 동기화 설계
 
-- 상태: 설계 제안. 기존 `archive-nas`(키움·토스 분봉 이관)는 그대로 두고, 신규 금융데이터(`market_data.db`)에 같은 원리를 적용한다.
+- 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: 신규 금융데이터 PostgreSQL D-022, NAS 확인은 운영 중 D-024). 기존 `archive-nas`(키움·토스 분봉 이관)는 그대로 두고, 신규 금융데이터(OVH PostgreSQL)에 같은 원리를 적용한다.
 
 ## 1. 현재 구현 [소스·문서]
 
@@ -15,7 +15,7 @@
 | 데이터 | 원본(Source of truth) | 사본 | 근거 |
 |---|---|---|---|
 | 키움·토스 분봉, 체결 집계, 추세 기록 | NAS(기존 문서 정의) | OVH 최근 30거래일 | `docs/live/toss.md` |
-| 신규 일별 지표·경제통계·달력 | **OVH `market_data.db`**(수집이 일어나는 곳) | NAS 전체 사본 | 규모가 작아 OVH 에 전체 보관 가능, 화면·분석이 OVH 만 읽도록 |
+| 신규 일별 지표·경제통계·달력 | **OVH 신규 금융데이터 PostgreSQL**(수집이 일어나는 곳) | NAS 전체 사본 | 규모가 작아 OVH 에 전체 보관 가능, 화면·분석이 OVH 만 읽도록 |
 | 수집 이력·품질 결과 | OVH | NAS(선택) | 운영 정보 |
 | 경제사건·AI 이야기 | OVH | NAS 사본 | 사람이 검증한 기록이므로 양쪽 보관 |
 | 공급처 인증정보 | OVH Hot(암호문) | **NAS 로 보내지 않음** | 기존 규칙 유지 |
@@ -25,7 +25,7 @@
 ```mermaid
 sequenceDiagram
   participant W as 수집 워커(OVH)
-  participant M as market_data.db
+  participant M as 신규 PostgreSQL(OVH)
   participant Q as md_sync_state
   participant J as sync 작업(n8n 또는 워커 일정)
   participant N as NAS MySQL
@@ -47,7 +47,7 @@ sequenceDiagram
 
 | 요구 | 방법 |
 |---|---|
-| 트랜잭션 기반 전송 대기열 | 관측값 쓰기와 `md_sync_state`(series_id, ym) dirty 표시를 **같은 SQLite 트랜잭션**에서 |
+| 트랜잭션 기반 전송 대기열 | 관측값 쓰기와 `md_sync_state`(series_id, ym) dirty 표시를 **같은 PostgreSQL 트랜잭션**에서(`INSERT … ON CONFLICT … DO UPDATE` 로 dirty 표시) |
 | 실패 시 재시도·장애 시 보존 | dirty 가 남아 있으면 다음 실행이 다시 보냄. OVH 는 원본이라 지우지 않음 |
 | 연결 복구 후 자동 재전송 | 실행마다 dirty 전부 대상(시간 한도 `max_s` 넘으면 다음 실행에 이어서) |
 | 중복 저장 방지 | NAS 도 같은 PK, `INSERT … ON DUPLICATE KEY UPDATE` |
@@ -67,7 +67,7 @@ sequenceDiagram
 | 구분 | 목적 | 방법 |
 |---|---|---|
 | 동기화 | 장기 보관·조회 분산 | 위 3절 |
-| OVH 백업 | OVH 디스크·실수 복구 | 기존 `backup` 작업을 `market_data.db` 에도 적용(온라인 백업 + 체크섬, N개 유지) |
+| OVH 백업 | OVH 디스크·실수 복구 | 신규 PostgreSQL 은 `pg_dump -Fc`(사용자 지정 형식) + SHA-256 체크섬, N개 유지. 기존 `backup` 작업은 SQLite 온라인 백업만 지원하므로(실제 소스 확인: `ops.backup`) PG 백업 작업을 별도로 추가(STOCK-08). 복원 시험은 별도 임시 DB 에 `pg_restore` 후 표별 건수 대조 |
 | NAS 백업 | NAS 장애 복구 | **현재 설계·구현 없음 [미확인]** — NAS 자체 스냅샷/외부 백업 여부 사용자 확인 필요 |
 | 오프사이트 | 두 곳 동시 손실 | 선택(예: OVH 백업 파일 주기적 외부 복사). 결정 필요 |
 
@@ -82,7 +82,12 @@ sequenceDiagram
 | NAS 버전 차이 | 첫 `nas-migrate` 때 서버 버전 출력(기존 기능), 5.6 호환 정적 검사 |
 | 동기화 중 프로세스 종료 | 묶음 트랜잭션 단위라 부분 반영 없음, dirty 유지 |
 
-## 6. 확인 필요
+## 6. NAS 용량·버전 확인 전 운영 원칙 (D-024)
+
+- NAS 남은 용량·MySQL 실제 버전·NAS 자체 백업은 운영 중 확인한다(U9). 확인 전에는 보관·삭제 정책을 숫자로 확정하지 않고, 자동 삭제는 꺼 둔다.
+- 신규 일별 지표·경제통계는 규모가 작아(수백 MB 이하, [06](06-DATA-POLICY.md)) NAS 용량 확인 전에도 동기화를 시작할 수 있다. 분봉 저장 범위 확대는 U9 확인과 시나리오 선택([06](06-DATA-POLICY.md) 1.4절) 후.
+
+## 7. 확인 필요
 
 - NAS MySQL 실제 버전(문서상 5.6.30), 남은 디스크, `max_allowed_packet`(기존 설정값 1MB 가정 기재), NAS 자체 백업 여부.
 - WireGuard 연결 상태 감시 방법(현재 앱은 NAS 접속 시도 결과로만 판단).

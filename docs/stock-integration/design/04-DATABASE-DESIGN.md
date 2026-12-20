@@ -1,19 +1,27 @@
 # 04. 통합 데이터베이스 및 데이터 모델 설계
 
-- 상태: 설계 제안. **이번 단계에서 DB 를 바꾸지 않는다.** 실제 DDL 은 STOCK-04 에서 마이그레이션으로 작성한다.
+- 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: PostgreSQL D-022, 발표판 D-030, 이용 범위 D-029). **이번 단계에서 DB 를 바꾸지 않는다.** 실제 DDL 은 STOCK-04 에서 마이그레이션으로 작성한다.
 - 기존 표와 기존 DB 파일은 그대로 둔다. 기존 표와 같은 역할의 신규 표는 만들지 않는다(아래 1절 재사용 표).
 
-## 1. 저장 위치 결정(제안)
+## 1. 저장 위치와 DB 역할 (사용자 확정 D-022, 2026-12-20)
 
-| 데이터 | 위치 | 이유 |
+| 저장소 | 역할 | 비고 |
 |---|---|---|
-| 분봉·체결·토스 분봉/일봉·추세(기존) | 기존 그대로(Hot `stockapp.db`, `toss.db`, `quotes.db`, NAS) | 이미 운영 중, 바꾸지 않음 |
-| 공급처 인증정보 | 기존 Hot `provider_credentials`, `provider_state` 재사용 | 암호화·우선순위·개정 번호 구조가 이미 있음 |
-| **신규 금융데이터(일별 지표·경제통계·달력·파생·수집 이력·품질·사건·AI 이야기)** | 신규 SQLite 파일 `<data_dir>/market_data.db` (가칭) | 화면 DB 와 분리(기존 `yahoo.db`·`toss.db` 와 같은 방식), 독립 백업·복구, 단계별 되돌리기 쉬움 |
-| 장기 보관 사본 | NAS `nuni_stock` 에 같은 이름의 표(`md_*`) | 기존 이관 방식 재사용 |
+| 기존 DB(Hot `stockapp.db`, `toss.db`, `quotes.db`, `toss_deep.db`) | **기존 기능** 그대로 | 바꾸지 않음. 전체 이전 없음 |
+| **신규 금융데이터 PostgreSQL**(OVHCloud PostgreSQL 컨테이너) | **신규 금융데이터 운영·분석**: 일별 지표·경제통계(발표판)·달력·파생·수집 작업·품질·동기화 상태·보관정책·사전·사건·AI 이야기·AI 작업 대기열 | 처음부터 PostgreSQL. 설치·DB 생성은 STOCK-04 |
+| NAS MySQL 5.6 `nuni_stock` | **장기 보관**(기존 분봉 원본 + 신규 `md_*` 사본) | 기존 이관 방식 재사용 |
+| `yahoo.db` | 이전 완료까지 **원본 보존**(읽기 전용) | 삭제·수정 금지(D-014) |
+| 공급처 인증정보 | 기존 Hot `provider_credentials`, `provider_state` 재사용 | 신규 PG 로 옮기지 않음, NAS 로 보내지 않음 |
 
-`db.Database` 어댑터로 열어 SQLite/PostgreSQL 방언을 함께 쓴다 → 나중에 PostgreSQL 로 옮겨도 코드 변경이 작다([analysis/03](../analysis/03-CURRENT-DATABASE.md) 6절).
-쓰기 프로세스는 **수집 워커 하나**(STOCK-07 에서 결정: 토스 워커 확장 또는 새 `story-stock-data` 컨테이너)로 한정하고, 웹은 읽기 + 작업 요청 기록만 한다.
+- 이전 제안(신규 SQLite 파일 `market_data.db`, D-007)은 **기각**됐다. 신규 금융데이터용 SQLite 파일과 SQLite 방언 마이그레이션은 만들지 않는다.
+- 배치(STOCK-04 에서 U1·U14 확인 후 결정): (가) 운영 Hot DB 가 SQLite 이면 → 신규 PostgreSQL 컨테이너(`story-stock-pg`, 가칭) + DB `story_market`(가칭). (나) 운영 Hot DB 가 이미 PostgreSQL 이면 → 같은 인스턴스에 **별도 DB**(권장, 백업·권한 분리 쉬움) 또는 별도 스키마 `md` 를 검토. 어느 쪽이든 앱 접속 계정은 신규 DB 에만 권한.
+- 연결: 기존 `db.Database("postgres", dsn=...)` 어댑터 재사용(실제 소스 확인: `src/stockapp/db.py` 가 `psycopg` 로 PG 를 지원, `?`→`%s` 변환). 신규 설정 `STOCKAPP_MD_PG_DSN`(가칭, 서버 환경변수, 원문 출력 금지). 기존 `STOCKAPP_DB_BACKEND`·`STOCKAPP_PG_DSN` 과는 별개 설정이라 기존 Hot DB 선택에 영향 없음.
+- 드라이버: `psycopg` 는 현재 `pyproject.toml` 의 `pg` 선택 묶음에만 있고 운영 `ops` 묶음에는 없다(실제 소스 확인). 운영 이미지 포함 여부 확인(U18) 후 묶음 추가는 사용자 승인 대상.
+- 마이그레이션: `src/stockapp/migrations/market_data/postgres/NNN_*.sql`(운영) + `src/stockapp/migrations/market_data/mysql/NNN_*.sql`(NAS 사본, 5.6 호환). 기록 표는 신규 DB 안의 `schema_migrations`.
+- 쓰기 주체: **데이터 수집 워커**(D-023)와 토스 워커(토스 작업 결과만). 웹은 읽기 + 작업 요청 행 기록만. AI 결과는 내부 API 를 거쳐 웹이 검증 후 기록.
+- 시험: 기존 `tests/test_stockapp_service.py::test_postgres_migrations_and_same_results` 방식(임시 PostgreSQL 바이너리로 격리 서버를 띄우고, 바이너리가 없으면 이유를 적고 건너뜀)을 따른다. 순수 계산 로직(표준화·품질·시점 규칙)은 DB 없이 시험한다. 운영 DB 로 시험하지 않는다.
+- PG 기능 사용 원칙: NAS 5.6 사본과 같은 논리 구조를 유지하려고 핵심 표에는 PG 전용 형식을 최소화한다(시각은 `BIGINT` epoch UTC, 값 `DOUBLE PRECISION`, 날짜 `DATE`). 운영 전용 표(작업 대기열·원본 응답)는 `JSONB`·부분 인덱스·`FOR UPDATE SKIP LOCKED` 를 쓸 수 있다(NAS 로 보내지 않음).
+- 용량 관리: 큰 표(`md_obs_daily`, 향후 분봉 확장 시)는 연도 단위 선언적 파티션을 검토(STOCK-04 에서 행 수 추정 후 결정, [06](06-DATA-POLICY.md)).
 
 ## 2. 논리 데이터 모델
 
@@ -69,22 +77,30 @@ erDiagram
 시계열마다 표를 만들지 않는다. 일별 지표 전부가 이 한 표에 들어간다(연 수만 행 규모, [06](06-DATA-POLICY.md) 계산).
 인덱스: `(series_id, obs_date)`, `(obs_date)`, `(run_id)`.
 
-### 3.4 경제통계 관측 `md_econ_obs` (발표판 관리)
+### 3.4 경제통계 관측 `md_econ_obs` (발표판 관리, 사용자 확정 D-030)
 | 열 | 뜻 |
 |---|---|
-| `series_id`, `period_start`(기준기간 시작일), `vintage_date`(이 값이 공표된 날, ALFRED `realtime_start` 와 같은 뜻) | **PK** |
-| `value`, `release_at`(공식 발표 시각, 확인된 경우), `fetched_at`, `is_first_release` | |
-| `source_vintage`(`alfred`/`snapshot`) | 공급처가 준 발표판인지, 우리가 수집 시점에 찍은 스냅샷인지 |
+| `series_id`, `provider`, `period_start`(기준기간 시작일), `vintage_seq`(같은 기준기간의 발표 순번: 1=최초 발표) | **PK** |
+| `period_end`, `period_label`(예: `2026-11`, `2026Q3`) | 기준기간 |
+| `value`, `is_first_release`(최초 발표값 여부), `revision_of`(이전 발표판 순번) | 최초 발표값·수정 발표값 |
+| `release_date`(공식 발표일), `release_at`(확인 가능한 발표 시각, epoch UTC — 공식 일정으로 확인된 경우만, 없으면 NULL), `release_time_basis`(`official`/`date_only`/`unknown`) | 발표 시점 |
+| `valid_from`, `valid_to` | **적용 가능 기간**: 이 값이 "그 시점의 최신 발표값"이던 기간. ALFRED `realtime_start`/`realtime_end` 와 같은 뜻. 다음 발표판이 나오면 `valid_to` 가 채워짐 |
+| `fetched_at`(수집 시각), `run_id`, `row_hash` | 수집 추적 |
+| `source_vintage`(`alfred`/`snapshot`/`provider_revision`) | 공급처가 준 발표판인지, 수집 시점 스냅샷인지 |
 
-- "그 시점에 알 수 있던 값" = `vintage_date ≤ 기준일` 중 최신. ALFRED 가 없는 국내 통계는 **수집을 시작한 날부터** 스냅샷으로만 쌓인다(과거 재현 한계 표시).
-
+- "T 시점에 알 수 있던 값" = `valid_from ≤ T < valid_to`(또는 `valid_to IS NULL`) 이면서 `release_at`(없으면 `release_date` 의 장 마감 이후 보수적 시각) `≤ T` 인 행.
+- 미국: ALFRED 발표판 사용. 국내(ECOS 등): 발표판 API 가 확인되지 않아 **수집 시작일부터 스냅샷**으로만 쌓는다 → 수집 시작 이전 시점의 분석에는 "최신값 사용(발표판 없음) — 재현 한계" 표시.
+- 표는 STOCK-04 에서 만들고, 수집·사용은 STOCK-10 에서 한다.
 ### 3.5 값 변경 이력 `md_obs_revision`
 `md_obs_daily` 값이 다시 받은 값과 다를 때 이전 값을 남긴다: `(series_id, obs_date, provider, changed_at)` PK, `old_*`, `new_*`, `run_id`. 덮어쓰기로 이전 값을 잃지 않게(기존 `yahoo_daily` 문제 D6 해결).
 
 ### 3.6 시장 달력 `md_calendar_def`, `md_calendar_day`
 - `md_calendar_def`: `calendar_id`(KRX/NYSE/CME…), `tz`, `regular_open`, `regular_close`, `source`.
 - `md_calendar_day`: `(calendar_id, date)` PK, `is_open`, `open_at`, `close_at`(UTC epoch, 서머타임·조기 폐장 반영), `reason`, `source`, `known_at`.
+- 시간대·서머타임: `md_calendar_def.tz` 에 IANA 시간대 이름(`Asia/Seoul`, `America/New_York`, `America/Chicago`)을 두고 `open_at/close_at` 은 날짜별로 계산해 UTC epoch 로 저장한다. 서머타임 전환일·조기 폐장은 표에 들어간 값으로만 판단하고 코드에 하드코딩하지 않는다.
+- 달력 출처는 확인된 것만 쓴다(토스 market-calendar KR/US 는 U5 확인 후, 거래소 공식 휴장일 공지). 출처가 없는 날은 `is_open` NULL(판단 보류).
 - 기존 Hot `trading_days` 는 그대로 두고 KRX 달력과 매일 대조(불일치 경고).
+- STOCK-04 범위(D-031): 표 구조 + KRX·NYSE·CME 정의 + 확인된 범위의 날짜 적재.
 
 ### 3.7 수집 작업 `md_job`, `md_run`, `md_run_item`, `md_raw_response`
 - `md_job`: 작업 정의 — `job_id`, `kind`(backfill/incremental/gap_fill/check), `series_filter`, `provider`, `schedule`(cron 문자열, 실행은 n8n 또는 워커), `daily_budget`, `enabled`.
@@ -92,6 +108,10 @@ erDiagram
 - `md_run_item`: 지표 단위 진행 — `(run_id, series_id, provider)` PK, `cursor`(다음 시작일), `rows_new`, `rows_changed`, `rows_same`, `state`, `error_kind`(인증/권한/한도/통신/응답/자료 없음).
   - **이어받기**: 같은 작업 재실행 시 `state != done` 인 항목만 `cursor` 부터. 저장은 멱등 UPSERT 라 재실행해도 중복 없음.
 - `md_raw_response`: 원본 응답(gzip, 비밀값 가린 요청 정보) — 짧은 보관([06](06-DATA-POLICY.md)).
+- 우선순위·동시 실행(D-023): `md_run.priority`(0=실시간 보정 … 9=장기 백필), `md_run.lane`(`incremental`/`backfill`/`sync`/`check`), 워커 설정 `lane 별 최대 동시 실행 수`(예: backfill 1). 장중에는 backfill lane 을 멈춘다(달력 기준).
+- 중복 실행 방지: 워커가 `SELECT … FOR UPDATE SKIP LOCKED` 로 실행 하나를 가져가고 `lease_until`(임대 만료 시각)을 둔다. 만료되면 다른 워커가 이어받는다(`cursor` 부터).
+- `md_worker_heartbeat`: `worker_id`, `kind`(data/toss), `started_at`, `last_seen_at`, `version`, `current_run_id` — 진단 화면의 "워커 응답 없음" 판정용.
+- 일정 주체 하나: `md_job.scheduler`(`worker`/`n8n`) 열로 작업마다 일정 주체를 하나만 지정. 다른 주체가 같은 작업을 요청하면 기록만 하고 실행하지 않는다.
 - 기존 `job_runs`(Hot)는 그대로. 대시보드는 두 곳을 함께 읽는다.
 
 ### 3.8 품질 `md_quality_result`, `md_gap`
@@ -110,8 +130,20 @@ erDiagram
 - 별도 표를 만들지 않고 `md_obs_daily` 에 `series_id='DRV.…'`, `provider='calc:<버전>'` 로 넣는다. `avail_at` = 입력값들의 `avail_at` 최댓값(미래 참조 방지).
 - 장기간 다수 지표 × 여러 기간 변화율은 행이 많아지므로 **조회 시 계산 + 캐시**를 기본으로 하고, 유사 시장 검색용 특징 행렬만 저장([08](08-MACRO-ANALYSIS.md)).
 
-### 3.12 사건·AI 이야기
-`md_event`, `md_event_link`, `md_story`, `md_story_evidence` — [09-AI-STORY.md](09-AI-STORY.md).
+### 3.12 사건·AI 이야기·AI 작업 대기열
+`md_event`, `md_event_link`, `md_story`, `md_story_evidence`, `ai_task`, `ai_task_attempt`, `ai_prompt_version` — [09-AI-STORY.md](09-AI-STORY.md).
+
+### 3.13 공급처별 데이터 이용 범위 `md_usage_policy` (사용자 확정 D-029)
+| 열 | 뜻 |
+|---|---|
+| `provider`, `scope_key`(공급처 전체=`*` 또는 지표·코드) | **PK** |
+| `internal_view`, `internal_analysis` | 개인 내부 조회·분석 허용(1/0/NULL=미확인) |
+| `auto_collect`, `raw_store`, `long_term_keep` | 자동 수집·원본 저장·장기 보관 허용(미확인이면 NULL) |
+| `external_publish`, `external_ai` | 외부 공개·외부 AI 전송 허용. **야후는 0 고정** |
+| `attribution`(출처 표시 문구), `basis`(근거 문서·확인일), `decided_by`(`user`/`terms`), `updated_at` | |
+
+- 판정: 값이 1 인 경우만 허용, NULL(미확인)은 **허용하지 않음**으로 처리한다. 수집 작업·AI 작업 생성·내보내기(CSV/JSON) 전에 이 표를 확인한다.
+- 초기값(STOCK-03 시드 제안): 야후 — 내부 조회·분석 1, 자동 수집·원본 저장·장기 보관 NULL(U15), 외부 공개·외부 AI 0. 기존 `yahoo.db` 데이터는 이 값과 관계없이 삭제하지 않는다.
 
 ## 4. 기존 표와의 관계
 
@@ -123,7 +155,7 @@ erDiagram
 | NAS `toss_bars_1d` | 종목 일봉은 기존 표 유지(3차에서 종목 일봉 표를 새로 만들지 않음) |
 | Hot `job_runs` | 유지. 신규 수집은 `md_run` |
 | Hot `provider_credentials/state` | 재사용, 공급처 목록만 확장 |
-| `yahoo.db` | 읽기 전용 보존, 데이터는 `md_obs_daily` 로 복사(6절) |
+| `yahoo.db` | 읽기 전용 보존, 데이터는 PostgreSQL `md_obs_daily` 로 복사(6절) |
 | Hot `ai_logs` | 유지. AI 이야기 결과·근거는 `md_story` 로 |
 
 ## 5. MySQL 5.6(NAS) 호환 규칙
@@ -134,10 +166,11 @@ JSON 열 대신 TEXT, CHECK·CTE·윈도우 함수 금지, 인덱스 키 767바�
 
 | 단계 | 내용 | 검증 |
 |---|---|---|
+| 전제 | 야후 원본 저장·장기 보관에 대한 사용자 판단 기록(U15, `md_usage_policy`). 판단 전에는 이전을 실행하지 않는다 | 판단 기록 있음 |
 | 0 | 운영 `yahoo.db` 사본 + SHA-256, 원본은 손대지 않음 | 사본 해시 = 원본 해시 |
 | 1 | 심볼별 건수·최초/최종일·NULL·통화·단위 집계(읽기 전용) | 사용자 확인값(약 57,699건, 대부분 2000~, 브렌트 2007~)과 대조 |
 | 2 | `md_series` 9개 행 + `md_series_source(provider='yahoo', provider_code='CL=F'…)` | 매핑 9건 |
-| 3 | `yahoo_daily` → `md_obs_daily(provider='yahoo')` 복사. `obs_date=trade_date`(거래소 현지일), `avail_at` = 거래소 마감 시각 기준 규칙값, `fetched_at` = 원본 `fetched_at`, `run_id` = 이전 실행 ID, `row_hash` 계산 | `INSERT … ON CONFLICT DO NOTHING` |
+| 3 | `yahoo.db` 사본을 SQLite 읽기 전용으로 열어 `yahoo_daily` → PostgreSQL `md_obs_daily(provider='yahoo')` 로 복사. `obs_date=trade_date`(거래소 현지일), `avail_at` = 거래소 마감 시각 기준 규칙값, `fetched_at` = 원본 `fetched_at`, `run_id` = 이전 실행 ID, `row_hash` 계산 | PostgreSQL `INSERT … ON CONFLICT DO NOTHING`(묶음 단위 트랜잭션) |
 | 4 | 전후 비교: 심볼별 건수, 최초·최종일, `SUM(close)`, 키 집합 해시, 무작위 100행 값 비교 | 모두 일치해야 완료 |
 | 5 | 품질 검사: OHLC 정합성, 음수(WTI 2020-04) 표시, 휴장일 외 누락, 중복 0 | 결과를 `md_quality_result` 에 |
 | 6 | 병행: 기존 야후 화면은 `yahoo.db` 를 계속 읽음. 신규 조회 화면과 일정 기간 값 비교 | 차이 0 |

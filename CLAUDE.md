@@ -13,8 +13,8 @@
 
 - 백엔드: Python ≥3.11, FastAPI(`src/stockapp/api.py`), ORM 없음(`db.Database` 어댑터 + 원시 SQL, `?` 자리표시자), 마이그레이션 `src/stockapp/migrations/<방언>/NNN_*.sql`.
 - 프런트: React 18 + TypeScript + Vite(`web/`), 빌드 결과 `src/stockapp/web/static` 커밋. 공통 UI `web/src/ui.tsx`, 차트 `web/src/Chart.tsx`, 스타일 `web/src/styles.css`. 외부 UI 라이브러리 추가하지 않는다.
-- 저장: OVH SQLite(WAL)·선택 PostgreSQL, NAS MySQL 5.6(JSON·CTE·윈도우 함수·CHECK 금지, 인덱스 키 767바이트).
-- 프로세스: `stockapp serve`(웹), `collect`(키움), `toss-collect`(토스). 배치는 n8n → `/api/internal/jobs/<job>`.
+- 저장: 기존 기능은 OVH SQLite(WAL)·선택 PostgreSQL 그대로. **신규 금융데이터는 OVH PostgreSQL**(신규 SQLite 파일 금지). 장기 보관은 NAS MySQL 5.6(JSON·CTE·윈도우 함수·CHECK 금지, 인덱스 키 767바이트). `yahoo.db` 는 읽기 전용 보존.
+- 프로세스: `stockapp serve`(웹), `collect`(키움), `toss-collect`(토스, 토스 호출·토큰 발급 유일), 신규 데이터 수집 워커(수집·검증·저장·재처리). 배치는 n8n → `/api/internal/jobs/<job>`. 같은 작업의 일정 주체는 하나.
 - 패키지·프레임워크 변경은 사용자 승인 후.
 
 ## 기존 기능 보존
@@ -28,6 +28,8 @@
 
 - 키·시크릿·토큰·암호는 서버 환경변수 또는 Fernet 암호문(`provider_keys.py`)으로만. Git·문서·로그·응답·화면에 원문 금지(`stockp0.secrets.REDACTOR`).
 - 주문·계좌 API 코드를 두지 않는다. 외부 API 호출은 조회 경로만.
+- 데이터 관리 기능은 `STOCKAPP_OPS_ADMIN_SUBS` 관리자만. 설정이 없으면 신규 데이터 관리 기능은 차단하고 "설정 필요"를 안내한다.
+- 공급처별 데이터 이용 범위(자동 수집·원본 저장·외부 공개·외부 AI 전송)를 확인한 뒤 사용한다. 야후 원본은 외부 공개·외부 AI 전송 금지.
 - 토스 키는 토스 워커 한 프로세스만 토큰을 발급한다. 웹에서 토스·키움 토큰을 임의로 발급하지 않는다.
 
 ## 데이터 무결성
