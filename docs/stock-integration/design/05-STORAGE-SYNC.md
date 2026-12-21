@@ -1,6 +1,8 @@
 # 05. OVHCloud 및 NAS 저장과 동기화 설계
 
 - 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: 신규 금융데이터 PostgreSQL D-022, NAS 확인은 운영 중 D-024). 기존 `archive-nas`(키움·토스 분봉 이관)는 그대로 두고, 신규 금융데이터(OVH PostgreSQL)에 같은 원리를 적용한다.
+- **STOCK-04 변경(2026-12-21, 사용자 확정 D-054)**: 신규 PostgreSQL 보류. 금융데이터 통합·장기 원본은 NAS MySQL `nuni_stock` 의 `md_` 표, OVH SQLite 는 실시간·임시·캐시. 이 문서의 PostgreSQL·`md_obs_daily`·`md_job`·`md_run`·`pg_dump` 언급은 이전 설계로 읽고, 현재 구현은 [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md)를 따른다.
+- **STOCK-04 이후 동기화**: 신규 자료는 처음부터 NAS 원본이라 OVH→NAS 동기화 대기열(`md_sync_state`)은 만들지 않는다. 실시간 분봉은 기존 archive-nas 대조·롤링 삭제 그대로(STOCK-08 에서 보관 기간 조정 검토). 백업은 D-055(재수집 복구).
 
 ## 1. 현재 구현 [소스·문서]
 

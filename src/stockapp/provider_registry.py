@@ -48,7 +48,7 @@ class Dataset:
     name: str                    # 한글명
     category: str
     code: str | None             # 공급처 코드(확인된 것만)
-    std_id: str | None = None    # 표준 데이터 ID(design/03 에 있는 것만, 나머지는 STOCK-04 데이터 사전)
+    std_id: str | None = None    # 표준 데이터 ID(STOCK-04 데이터 사전 mdcatalog.SERIES 에 있는 값만)
     freq: str | None = None      # 일별·분봉·월별 등(확인된 것만)
     unit: str | None = None
     support: str = SUP_UNKNOWN
@@ -99,10 +99,15 @@ class ProviderDef:
 
 # ------------------------------------------------------------------ 제공 데이터: 기존 매크로 카탈로그 재사용(같은 목록을 다시 적지 않음)
 _GROUP_CAT = {"미국 증시": "해외 지수", "주요국 증시": "해외 지수", "원자재": "원자재", "환율": "환율", "금리": "금리", "국내 지수": "국내 지수"}
+# 표준 데이터 ID(STOCK-04 데이터 사전 mdcatalog.SERIES 와 같은 값이어야 한다 — 시험 test_stock04_md 가 대조).
+# ECOS 매매기준율은 시장 환율 종가와 산출 기준이 달라 별도 ID(FX.USDKRW.BOK_BASE, STOCK-04 D-058).
 _STD = {"us_dji": "IDX.US.DJI", "us_spx": "IDX.US.SPX", "us_comp": "IDX.US.COMP", "us_sox": "IDX.US.SOX", "us_vix": "IDX.US.VIX",
         "ust_10y": "RATE.US.UST10Y", "ust_2y": "RATE.US.UST2Y", "kw_kospi": "IDX.KR.KOSPI", "dg_kospi": "IDX.KR.KOSPI",
-        "kw_kosdaq": "IDX.KR.KOSDAQ", "dg_kosdaq": "IDX.KR.KOSDAQ", "ecos_usdkrw": "FX.USDKRW", "fx_usdkrw": "FX.USDKRW",
-        "cm_wti": "CMD.WTI", "cm_gold": "CMD.GOLD", "cm_copper": "CMD.COPPER"}
+        "kw_kosdaq": "IDX.KR.KOSDAQ", "dg_kosdaq": "IDX.KR.KOSDAQ", "ecos_usdkrw": "FX.USDKRW.BOK_BASE", "fx_usdkrw": "FX.USDKRW",
+        "cm_wti": "CMD.WTI", "cm_gold": "CMD.GOLD", "cm_copper": "CMD.COPPER",
+        "us_ndx": "IDX.US.NDX", "jp_n225": "IDX.JP.N225", "cn_shcomp": "IDX.CN.SHCOMP", "hk_hsi": "IDX.HK.HSI", "tw_taiex": "IDX.TW.TAIEX",
+        "de_dax": "IDX.DE.DAX", "gb_ftse": "IDX.GB.FTSE", "fx_usdjpy": "FX.USDJPY", "fx_usdcny": "FX.USDCNY", "ust_30y": "RATE.US.UST30Y",
+        "cm_brent": "CMD.BRENT", "cm_silver": "CMD.SILVER", "cm_natgas": "CMD.NATGAS"}
 # 연결 확인(macro.MacroService._check_*)이 실제로 조회하는 항목
 _PROBE = {"us_spx", "kw_kospi", "ecos_usdkrw", "dg_kospi"}
 
@@ -122,8 +127,9 @@ def _from_macro(pid: str) -> list[Dataset]:
     return out
 
 
-YAHOO_SYMBOLS = [("CL=F", "WTI 원유", "CMD.WTI"), ("BZ=F", "브렌트유", None), ("NG=F", "천연가스", None), ("GC=F", "금", "CMD.GOLD"),
-                 ("SI=F", "은", None), ("HG=F", "구리", "CMD.COPPER"), ("ZC=F", "옥수수", None), ("ZS=F", "대두", None), ("ZW=F", "밀", None)]
+YAHOO_SYMBOLS = [("CL=F", "WTI 원유", "CMD.WTI"), ("BZ=F", "브렌트유", "CMD.BRENT"), ("NG=F", "천연가스", "CMD.NATGAS"), ("GC=F", "금", "CMD.GOLD"),
+                 ("SI=F", "은", "CMD.SILVER"), ("HG=F", "구리", "CMD.COPPER"), ("ZC=F", "옥수수", "CMD.CORN"), ("ZS=F", "대두", "CMD.SOYBEAN"),
+                 ("ZW=F", "밀", "CMD.WHEAT")]
 
 _FRED_API = "https://fred.stlouisfed.org/docs/api/fred/"
 _DATAGO_IDX_PAGE = "https://www.data.go.kr/data/15094807/openapi.do"
@@ -153,7 +159,7 @@ DATASETS: dict[str, list[Dataset]] = {
                 "1962-01-02~(공식, design/03)", probe=True, basis="design/03 · FRED series/observations 공식 문서"),
         Dataset("DGS2", "미국 국채 2년물 금리", "금리", "DGS2", "RATE.US.UST2Y", "일별", "퍼센트", SUP_OFFICIAL, "연결 확인용(최근 관측값 소량)",
                 "1976-06-01~(공식, analysis/04)", probe=True, basis="https://fred.stlouisfed.org/series/DGS2(2026-12-19 확인)"),
-        Dataset("DFF", "미국 실효 연방기금금리", "금리", "DFF", None, None, None, SUP_UNKNOWN, "연결 확인용(최근 관측값 소량)",
+        Dataset("DFF", "미국 실효 연방기금금리", "금리", "DFF", "RATE.US.EFFR", None, None, SUP_UNKNOWN, "연결 확인용(최근 관측값 소량)",
                 probe=True, note="시리즈 페이지를 이 작업에서 직접 확인하지 못함(사용자 제시 후보). 연결 확인으로 받으면 실제 수신 확인으로 표시"),
         Dataset("VIXCLS", "VIX(CBOE 변동성 지수)", "해외 지수", "VIXCLS", "IDX.US.VIX", "일별", None, SUP_OFFICIAL, history="1990-01-02~(공식)",
                 basis="https://fred.stlouisfed.org/series/VIXCLS", note="CBOE 저작권 표시 필요"),

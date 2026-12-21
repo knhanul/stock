@@ -1218,6 +1218,123 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)", (int(time.time()), "provider-terms", f"{pid} 이용조건 변경"))
         return _nocache({"terms": t})
 
+    # ------------------------------------------------------------ 데이터 관리 > 시스템 관리 > 저장공간 관리(STOCK-04). 관리자만·조회 전용
+    # NAS 는 관리자 버튼(POST nas-check)으로만 읽기 전용 확인. 웹은 NAS 에 쓰지 않는다(스키마 적용·기준정보 등록은 CLI stockapp nas-md).
+    from . import mdcatalog, mdnas
+    from . import storage as _storage
+    _s = st.settings
+    md_svc = mdnas.MdNasService(
+        enabled=_s.md_nas_enabled, configured=nas_cfg.configured, db=st.db, query_limit_s=_s.md_nas_query_timeout_s,
+        connect=(lambda: _archive.connect_mysql(nas_cfg, connect_timeout=_s.md_nas_connect_timeout_s,
+                                                read_timeout=int(_s.md_nas_query_timeout_s) + 5)) if nas_cfg.configured else None,
+        gate=mdnas.NasGate(cooldown_s=_s.md_nas_cooldown_s))
+    app.state.mdnas = md_svc
+
+    def _storage_report() -> dict[str, Any]:
+        paths = sysdiag.file_paths(_s, st.db.path if st.db.backend == "sqlite" else None)
+        saved = md_svc.saved()
+        snap = saved["last_ok"]
+        local = _storage.local_report(paths=paths, data_dir=_s.data_dir, levels=_s.storage_levels, toss_keep_days=_s.toss_keep_1m_days,
+                                      hot_keep_days=_s.hot_retention_days, nas_snapshot=snap, temp_max_mb=_s.md_temp_max_mb)
+        yb = sysdiag.yahoo_baseline(paths["yahoo"]) if paths.get("yahoo") else {}
+        ycounts = {i["symbol"]: i for i in (yb.get("items") or []) if i.get("rows")}
+        return {"generated_kst": sysdiag.kst(int(time.time())), "read_only": True,
+                "settings": {"md_nas_enabled": _s.md_nas_enabled, "nas_configured": nas_cfg.configured, "storage_levels": _s.storage_levels,
+                             "md_temp_max_mb": _s.md_temp_max_mb, "md_nas_cooldown_s": _s.md_nas_cooldown_s,
+                             "md_nas_query_timeout_s": _s.md_nas_query_timeout_s, "toss_keep_1m_days": _s.toss_keep_1m_days,
+                             "hot_retention_days": _s.hot_retention_days, "toss_disk_max_pct": _s.toss_disk_max_pct,
+                             "toss_deep_disk_max_pct": _s.toss_deep_disk_max_pct},
+                "local": local, "nas": saved,
+                "stores": _storage_stores(local, saved),
+                "holdings": _storage.holdings_table(snap, ycounts),
+                "catalog": _storage_catalog(local, snap),
+                "retention": [{**r.__dict__, "current_setting": {"kr.stock.toss_bars_1m.recent": f"toss_keep_1m_days={_s.toss_keep_1m_days}",
+                                                                 "kr.stock.bars_1m.kiwoom": f"hot_retention_days={_s.hot_retention_days}",
+                                                                 "kr.index.minute": f"hot_retention_days={_s.hot_retention_days}"}.get(r.dataset_key)}
+                              for r in mdcatalog.RETENTION],
+                "dependencies": list(mdcatalog.LOCAL_DEPENDENCIES),
+                "markets": [m.__dict__ for m in mdcatalog.MARKETS],
+                "series_count": len(mdcatalog.SERIES), "core15": mdcatalog.CORE15}
+
+    def _storage_stores(local: dict[str, Any], saved: dict[str, Any]) -> list[dict[str, Any]]:
+        files = local["files"]
+        ok = saved.get("last_ok") or {}
+        last = saved.get("last") or {}
+        nas_bytes = sum((t.get("data_bytes") or 0) + (t.get("index_bytes") or 0) for t in (ok.get("tables_existing") or []) + (ok.get("tables_md") or [])
+                        if t.get("exists")) if ok else None
+        nas_rows = sum(t.get("rows") or 0 for t in (ok.get("tables_existing") or []) + (ok.get("tables_md") or []) if t.get("exists")) if ok else None
+        tl = [x for x in (ok.get("archive_tables") or []) if x.get("tbl") == "toss_bars_1m"]
+        return [
+            {"name": "OVH SQLite", "role": "실시간·임시 저장, 사용자 데이터, 최근 분석 캐시", "db_type": "SQLite(WAL)", "conn": "정상" if files[0].get("exists") else "확인 필요",
+             "bytes": local["stock_total_bytes"], "rows": None, "rows_note": "큰 파일은 세지 않음(파일별 표 참고)",
+             "first": local["candidates"]["toss_bars_1m"]["first"], "last": local["candidates"]["toss_bars_1m"]["last"],
+             "checked_kst": sysdiag.kst(int(time.time())), "caution": "디스크는 다른 웹서비스와 함께 씀 — 스톡 몫 " + (f"{local['stock_share_pct']}%" if local.get("stock_share_pct") is not None else "미확인")},
+            {"name": "OVH 메모리 캐시", "role": "화면 계산 결과·최근 조회 캐시(재시작하면 비워짐)", "db_type": "프로세스 메모리", "conn": "해당 없음", "bytes": None, "rows": None,
+             "rows_note": "측정하지 않음", "first": None, "last": None, "checked_kst": None, "caution": "보관 용도 아님"},
+            {"name": "NAS MySQL(nuni_stock)", "role": "금융데이터 통합·장기 원본", "db_type": f"MySQL {ok.get('version') or '미확인'}",
+             "conn": ("정상" if last.get("ok") else ("미설정" if last.get("error_kind") in ("not_configured", "disabled") else "실패")) if last else (
+                 "미설정" if not saved.get("configured") else "확인 안 함"),
+             "bytes": nas_bytes, "rows": nas_rows, "rows_note": "information_schema 추정치 합(중복 저장분 포함, 합산 비교 금지)" if ok else "확인 전",
+             "first": None, "last": (tl[0]["last_date"] if tl else ok.get("archive_last_date")), "checked_kst": sysdiag.kst(int(ok["checked_at"])) if ok.get("checked_at") else None,
+             "caution": "마지막 성공 확인 기준(지금 상태와 다를 수 있음). 재수집 가능한 자료는 별도 대규모 백업 없음(D-055)"},
+        ]
+
+    def _storage_catalog(local: dict[str, Any], snap: dict[str, Any] | None) -> list[dict[str, Any]]:
+        fu = {f["name"]: f for f in local["files"]}
+        nt = {t["table"]: t for t in ((snap or {}).get("tables_existing") or []) + ((snap or {}).get("tables_md") or [])}
+        out = []
+        for x in mdcatalog.STORAGE:
+            m: dict[str, Any] = {"bytes": None, "rows": None, "count_method": "미측정", "exists": None}
+            if x.store_kind == "ovh_sqlite" and x.file:
+                f = fu.get(x.file) or {}
+                m = {"bytes": f.get("total_bytes"), "rows": None, "count_method": "파일 단위 용량(표별 행 수는 시스템 진단)", "exists": f.get("exists")}
+            elif x.store_kind == "nas_mysql" and x.table:
+                t = nt.get(x.table)
+                if t is not None:
+                    m = {"bytes": ((t.get("data_bytes") or 0) + (t.get("index_bytes") or 0)) if t.get("exists") else None, "rows": t.get("rows"),
+                         "count_method": "information_schema 추정" if t.get("exists") else "표 없음", "exists": t.get("exists")}
+            out.append({"dataset_key": x.dataset_key, "store": mdcatalog.STORE_KINDS[x.store_kind], "location": x.location, "category": x.category,
+                        "description": x.description, "origin": x.origin, "temp": x.temp, "cache": x.cache,
+                        "recollectable": mdcatalog.RECOLLECT.get(x.recollectable, x.recollectable), "used_by": x.used_by, "note": x.note, **m})
+        return out
+
+    def storage_summary() -> dict[str, Any]:
+        """시스템 진단·내려받기에 넣는 요약(허용 목록 sysdiag.EXPORT_SPEC['storage'])."""
+        paths = sysdiag.file_paths(_s, st.db.path if st.db.backend == "sqlite" else None)
+        saved = md_svc.saved()
+        ok, last = saved.get("last_ok") or {}, saved.get("last") or {}
+        loc = _storage.local_report(paths=paths, data_dir=_s.data_dir, levels=_s.storage_levels, toss_keep_days=_s.toss_keep_1m_days,
+                                    hot_keep_days=_s.hot_retention_days, nas_snapshot=ok or None, temp_max_mb=_s.md_temp_max_mb)
+        return {"enabled": _s.md_nas_enabled, "nas_configured": nas_cfg.configured,
+                "schema_version": ok.get("schema_version"), "schema_latest": mdnas.SCHEMA_VERSION_LATEST,
+                "nas_last_check_kst": sysdiag.kst(int(last["checked_at"])) if last.get("checked_at") else None,
+                "nas_last_ok_kst": sysdiag.kst(int(ok["checked_at"])) if ok.get("checked_at") else None,
+                "nas_last_error_kind": last.get("error_kind"), "nas_version": ok.get("version"), "nas_charset_server": ok.get("charset_server"),
+                "md_tables_present": sum(1 for t in ok.get("tables_md") or [] if t.get("exists")) if ok else None,
+                "existing_tables_present": sum(1 for t in ok.get("tables_existing") or [] if t.get("exists")) if ok else None,
+                "disk_level": loc["level"], "stock_total_bytes": loc["stock_total_bytes"], "stock_share_pct": loc["stock_share_pct"],
+                "sqlite_reusable_bytes": loc["reclaim"]["sqlite_reusable_bytes"], "wal_bytes": loc["reclaim"]["wal_bytes"],
+                "toss_held_days": loc["candidates"]["toss_bars_1m"]["held_days"], "toss_keep_days": _s.toss_keep_1m_days, "auto_delete": False,
+                "files": [{k: f.get(k) for k in ("name", "main_bytes", "wal_bytes", "shm_bytes", "reusable_bytes")} for f in loc["files"] if f.get("exists")]}
+
+    @app.get("/api/data/storage")
+    def data_storage(request: Request) -> JSONResponse:
+        """통합 저장 현황·보유 현황·보관정책·OVH 저장공간·NAS 연결 상태(저장된 결과). 외부·NAS 호출 없음."""
+        _require_admin(request)
+        return _nocache(_storage_report())
+
+    @app.post("/api/data/storage/nas-check")
+    def data_storage_nas_check(request: Request) -> JSONResponse:
+        """관리자 버튼: 설정된 NAS 에 읽기 전용으로 접속해 버전·스키마·표 현황·md 보유 현황 확인(제한시간·쉬는 시간 적용). 결과는 운영 DB meta 에 저장."""
+        _require_admin(request)
+        try:
+            r = md_svc.check()
+        except mdnas.NasUnavailable as e:
+            raise HTTPException(429, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
+                      (int(time.time()), "md-nas-check", "NAS 금융데이터 상태 확인 " + ("성공" if r.get("ok") else f"실패 {r.get('error_kind')}")))
+        return _nocache({"result": {k: v for k, v in r.items() if k not in ("archive_recent_toss",)}})
+
     # ------------------------------------------------------------ 데이터 관리 > 시스템 관리 > 시스템 진단(STOCK-03A). 관리자만·조회 전용
     # 외부 공급처 호출 없음. NAS 접속은 POST nas-check(관리자 버튼)로만, 설정된 NAS 한 곳에만. 임의 명령·파일 탐색·Docker 소켓 없음.
     sysd = sysdiag.SystemDiagnostics(
@@ -1228,7 +1345,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         keys_ready=lambda: bool(key_store.status_all().get("crypto", {}).get("ready")),
         nas_configured=nas_cfg.configured,
         nas_connect=lambda: _archive.connect_mysql(nas_cfg, connect_timeout=5, read_timeout=10),
-        route_paths=lambda: [getattr(r, "path", "") for r in app.routes], auth_enabled=lambda: auth.enabled(app.state.auth))
+        route_paths=lambda: [getattr(r, "path", "") for r in app.routes], auth_enabled=lambda: auth.enabled(app.state.auth),
+        storage_summary=storage_summary)
     app.state.sysdiag = sysd
 
     def _sysdiag_report(request: Request) -> dict[str, Any]:

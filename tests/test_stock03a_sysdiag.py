@@ -154,8 +154,9 @@ def test_postgres_driver_missing(live, monkeypatch):
     d = a.get("/api/data/system").json()["data"]
     pg = d["postgres"]
     assert pg["driver_installed"] is False and pg["psycopg_version"] is None and pg["uses_postgres_now"] is False
-    assert pg["migrations_parity"] is True and pg["new_financial_db"]["state"] == "구현 예정"
-    assert any(t["item"] == "PostgreSQL 드라이버" for t in d["todo"])
+    # STOCK-04(D-054): 신규 PostgreSQL 보류 → 운영 DB 가 SQLite 이면 드라이버 미설치는 확인 필요 항목이 아니다
+    assert pg["migrations_parity"] is True and pg["new_financial_db"]["state"] == "보류"
+    assert not any(t["item"] == "PostgreSQL 드라이버" for t in d["todo"])
 
 
 def test_nas_not_configured_and_explicit_check_only(live):
@@ -295,7 +296,7 @@ def test_export_download_allowlist_and_no_secrets(live, monkeypatch):
     assert j["app"]["commit"] == "072dfd08fa20" and "generated_kst" in j and j["todo"]
     rm = a.get("/api/data/system/export?format=md")
     assert rm.headers["content-type"].startswith("text/markdown") and rm.text.startswith("# 이야기가 있는 스톡 시스템 진단")
-    for part in ("## 1. 애플리케이션", "## 3. 운영 DB", "## 5. 야후", "## 6. 수집기", "## 7. 공급처", "## 8. PostgreSQL", "## 9. NAS", "## 11. 확인 필요"):
+    for part in ("## 1. 애플리케이션", "## 3. 운영 DB", "## 5. 야후", "## 6. 수집기", "## 7. 공급처", "## 8. PostgreSQL", "## 9. NAS", "## 12. 확인 필요"):
         assert part in rm.text
     blob = rj.text + rm.text + a.get("/api/data/system").text
     for bad in (SKEY, ADMIN, MEMBER, ECOS_ENV, "abcdef0123456789abcdef0123456789", str(root), "test-client-secret-not-real"):

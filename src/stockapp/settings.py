@@ -101,6 +101,14 @@ class Settings:
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
     toss_trend: bool = True                # 전 종목 장중 추세(현재가 바퀴마다, quotes.db 의 trend_* 표) — 분봉 최대 10분 지연
     toss_quotes_path: str = ""               # 빈 값이면 <data_dir>/quotes.db
+    # ---- NAS 통합 금융데이터·저장공간 관리(STOCK-04). NAS 접속 정보는 기존 NAS_STOCK_DB_* 를 그대로 쓴다(다시 입력받지 않음)
+    md_nas_enabled: bool = True            # 0 이면 신규 NAS 금융데이터 기능(상태 확인·통합 조회) 끔. 기존 archive-nas·백필과 무관
+    md_nas_connect_timeout_s: int = 5      # NAS 연결 제한시간(초)
+    md_nas_query_timeout_s: float = 10.0   # NAS 조회 제한시간(초, 넘으면 두 번째 연결로 KILL QUERY — 5.6 은 문장 시간 제한 없음)
+    md_nas_cooldown_s: int = 300           # 연속 실패(2회) 뒤 이 시간 동안 NAS 호출을 바로 거절(웹 응답 지연 방지)
+    md_nas_retries: int = 1                # 연결 실패·끊김 재시도 횟수(멱등 작업만)
+    md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
+    storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 
     @property
     def is_live(self) -> bool:
@@ -173,6 +181,12 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
             raise ValueError("toss_deep_quiet·toss_deep_nas_quiet 은 HH:MM-HH:MM")
     if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
+    from .storage import parse_levels
+
+    parse_levels(s.storage_levels)
+    if not 1 <= s.md_nas_connect_timeout_s <= 60 or not 1 <= s.md_nas_query_timeout_s <= 600 or s.md_nas_cooldown_s < 0 \
+            or not 0 <= s.md_nas_retries <= 5 or s.md_temp_max_mb < 16:
+        raise ValueError("md_nas_* 설정 범위 오류(connect_timeout 1~60, query_timeout 1~600, cooldown≥0, retries 0~5, temp_max_mb≥16)")
     if s.hot_retention_days < 1 or s.backup_keep < 1:
         raise ValueError("hot_retention_days·backup_keep 은 1 이상")
     if s.db_backend not in ("sqlite", "postgres"):

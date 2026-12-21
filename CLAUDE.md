@@ -13,9 +13,17 @@
 
 - 백엔드: Python ≥3.11, FastAPI(`src/stockapp/api.py`), ORM 없음(`db.Database` 어댑터 + 원시 SQL, `?` 자리표시자), 마이그레이션 `src/stockapp/migrations/<방언>/NNN_*.sql`.
 - 프런트: React 18 + TypeScript + Vite(`web/`), 빌드 결과 `src/stockapp/web/static` 커밋. 공통 UI `web/src/ui.tsx`, 차트 `web/src/Chart.tsx`, 스타일 `web/src/styles.css`. 외부 UI 라이브러리 추가하지 않는다.
-- 저장: 기존 기능은 OVH SQLite(WAL)·선택 PostgreSQL 그대로. **신규 금융데이터는 OVH PostgreSQL**(신규 SQLite 파일 금지). 장기 보관은 NAS MySQL 5.6(JSON·CTE·윈도우 함수·CHECK 금지, 인덱스 키 767바이트). `yahoo.db` 는 읽기 전용 보존.
-- 프로세스: `stockapp serve`(웹), `collect`(키움), `toss-collect`(토스, 토스 호출·토큰 발급 유일), 신규 데이터 수집 워커(수집·검증·저장·재처리). 배치는 n8n → `/api/internal/jobs/<job>`. 같은 작업의 일정 주체는 하나.
+- 저장(D-054, 2026-12-21): **금융데이터 통합·장기 원본은 NAS MySQL 5.6 `nuni_stock`**(`md_` 접두 표, `migrations/nas_md/`, `stockapp nas-md apply --yes` 로만 적용). OVH SQLite(WAL)는 실시간·임시·캐시와 기존 기능. 신규 PostgreSQL 은 보류(기존 선택 PG 기능은 유지). 신규 SQLite 파일 금지. `yahoo.db` 는 읽기 전용 보존.
+- NAS MySQL 5.6 규칙: JSON 열·CTE·윈도우 함수·CHECK 금지, 인덱스 키 767바이트(utf8mb4 VARCHAR ≤191), 표마다 utf8mb4 명시, 쓰기 연결은 세션 엄격 sql_mode, 문장 제한시간은 `mdnas.timed_query`. 접근은 `mdnas` 공통 모듈로(행 단위 쓰기·전체 COUNT 금지).
+- 프로세스: `stockapp serve`(웹), `collect`(키움), `toss-collect`(토스, 토스 호출·토큰 발급 유일), 신규 데이터 수집 워커(수집·검증·NAS 저장·재처리, STOCK-07). 배치는 n8n → `/api/internal/jobs/<job>`. 같은 작업의 일정 주체는 하나.
 - 패키지·프레임워크 변경은 사용자 승인 후.
+
+## 저장 구조 원칙(사용자 확정 2026-12-21)
+
+- OVH 디스크 사용은 최소화. 실시간이 아닌 금융데이터는 NAS 에 바로 적재, 실시간 데이터는 NAS 이관·대조 후 로컬 정리.
+- OVH 에는 요약·캐시·분석에 필요한 최근 구간만. 재수집·재계산 가능한 자료는 별도 대규모 백업 없이 재수집으로 복구(D-055).
+- 웹은 NAS 없이도 동작해야 한다(화면을 열 때 NAS 접속 금지, 마지막 확인 결과 표시). 자동 삭제·자동 VACUUM 금지, 정리 후보만 표시.
+- 구조는 단순하게: 같은 정의는 한 곳(지표 사전 = `provider_registry` std_id → `mdcatalog`).
 
 ## 기존 기능 보존
 
@@ -49,6 +57,7 @@
 
 - 기본은 합성 모드(`STOCKAPP_MODE=synthetic`)와 모의 공급처. 실제 인증정보로 대량 호출하지 않는다.
 - 변경 후 `pytest`(관련 시험 → 전체), 화면 변경 시 `npm run typecheck`·`npm run build`·`web/e2e`.
+- NAS MySQL 5.6 시험: `docker run -d -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=… mysql:5.6.51` 후 `STOCKAPP_TEST_MYSQL56=127.0.0.1:33306:root:…` 로 pytest·`web/e2e/stock04.mjs`. 운영 NAS 주소를 시험에 넣지 않는다.
 - 실패한 시험을 건너뛰거나 지우지 않는다.
 
 ## 상태 표기

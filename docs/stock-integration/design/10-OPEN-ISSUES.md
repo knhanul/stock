@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | Q1 | STOCK-01 문서 Git 커밋 | **결정됨**: 작업 브랜치 커밋·푸시 유지, main 병합·배포 없음 | D-020 | 문서 |
 | Q2 | 데이터 관리 관리자 | **결정됨**: `STOCKAPP_OPS_ADMIN_SUBS` 의 본인 누니 ID 만. 미설정 시 신규 데이터 관리 기능 기본 차단 + "설정 필요" 안내. 기존 운영 기능은 전환 절차로 사전 점검 | D-021, [01](01-MENU-DESIGN.md) 5절 | STOCK-02 |
-| Q3 | 신규 금융데이터 DB | **결정됨**: 처음부터 PostgreSQL(OVH 컨테이너). SQLite `market_data.db` 안 **기각**. 기존 DB 유지, 전체 이전 없음. 설치는 STOCK-04 | D-022(D-007 대체), [04](04-DATABASE-DESIGN.md) 1절 | STOCK-04 |
+| Q3 | 신규 금융데이터 DB | **결정됨 → 2026-12-21 변경**: PostgreSQL 보류, NAS MySQL `nuni_stock` 이 금융데이터 원본(D-054). (이전: 처음부터 PostgreSQL, SQLite `market_data.db` 기각) | D-022 → D-054(D-007 대체), [04](04-DATABASE-DESIGN.md) 1절 | STOCK-04 |
 | Q4 | 수집 실행 주체 | **결정됨**: 전용 데이터 수집 워커 컨테이너, 토스 호출은 토스 워커 위임, 같은 작업의 일정 주체는 하나, 우선순위·동시 실행 관리 | D-023, [07](07-COLLECTION-PLAN.md) 4절 | STOCK-05/07 |
 | Q5 | NAS 용량·백업 | **결정됨**: 운영 중 확인(U9). 확인 전에는 정책을 숫자로 확정하지 않음. 분봉 저장 범위 3가지 시나리오 비교, 설정으로 조정 | D-024, [06](06-DATA-POLICY.md) 1.4절 | STOCK-08 |
 | Q6 | AI 연결 | **결정됨**: OVH Pull 방식 AI 작업 대기열, 맥북이 가져가 처리·결과 등록. OpenClaw 특정 API 가정 없음 | D-025, [09](09-AI-STORY.md) 2절 | STOCK-12 |
@@ -68,3 +68,19 @@
 | 문서와 구현 불일치 | 다음 세션 혼란 | HANDOFF·PROGRESS 를 단계마다 갱신(CLAUDE.md 규칙) |
 | 운영 진단 기능이 민감정보를 내보냄 | 외부 AI 검토 시 유출 | 허용 목록 내보내기(D-050)·REDACTOR·시험(비밀값·회원 ID·경로 미포함), 공유 전 사용자 눈 확인 |
 | 단계 이름 충돌 | 기존 문서의 "STOCK-01B-12" 등과 혼동 | 이 통합 프로젝트 단계는 `docs/stock-integration/` 아래에서만 STOCK-01~15 로 부름(DECISIONS D-005) |
+
+## STOCK-04 갱신(2026-12-21)
+
+운영 실사 보고서 2종(사용자 제공, 2026-12-21)과 STOCK-04 결과로 갱신한다. 위 표의 원래 행은 지우지 않는다.
+
+| ID | 갱신 상태 | 근거 |
+|---|---|---|
+| U1 | **확인됨**: 운영 Hot DB 는 SQLite(`/data/live/stockapp.db` 31 MiB) | 운영 실측 |
+| U9 | 일부 확인: NAS 1.9 TiB 중 899 GiB 여유, MySQL 5.6.30·utf8·버퍼 풀 128 MiB·SSL 꺼짐. **NAS 자체 백업은 미확인** | 운영 실측 |
+| U14 | 확인됨: 4 vCPU·RAM 7.6 GiB(가용 5.1)·디스크 72 GiB 중 55%·스왑 88.9% → PG 보류 판단 근거(D-054) | 운영 실측 |
+| U18 | 확인됨: 운영 이미지에 psycopg 없음, PyMySQL 1.2.4 있음 → PG 보류로 해당 없음 | 운영 실측 |
+| U19 | **해소**: 운영 compose 는 세 컨테이너 모두 `./data:/data` 공유(예시 파일만 다름) | 운영 실측 |
+| U20 | 미확인 유지: STOCK-02~03A 운영 배포 여부(웹 이미지 `072dfd0` = STOCK-03) | 운영 실측(이미지 태그) |
+| **U21(신규)** | 운영 NAS 5.6.30 에서 `stockapp nas-md plan`·`verify` 결과(시험은 5.6.51) | 운영 적용 시 [NAS-MIGRATION](../operations/NAS-MIGRATION.md) |
+| **U22(신규)** | 운영 NAS 의 `sql_mode`(비엄격이면 조용한 잘림 → 앱이 세션 엄격 모드로 막음) | `nas-md status` |
+| **U23(신규)** | 권장 로컬 보관 기간(토스 21·키움 20거래일) 적용 여부 | 사용자 결정(STOCK-08) |

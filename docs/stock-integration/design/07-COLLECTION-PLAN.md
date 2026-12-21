@@ -1,6 +1,8 @@
 # 07. 단계별 수집 대상 및 자동화 설계
 
 - 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: 수집 워커 D-023, 야후 이용 범위 D-029, DXY D-026). 이번 단계에서 수집을 실행하지 않는다.
+- **STOCK-04 변경(2026-12-21, 사용자 확정 D-054)**: 신규 PostgreSQL 보류. 금융데이터 통합·장기 원본은 NAS MySQL `nuni_stock` 의 `md_` 표, OVH SQLite 는 실시간·임시·캐시. 이 문서의 PostgreSQL·`md_obs_daily`·`md_job`·`md_run`·`pg_dump` 언급은 이전 설계로 읽고, 현재 구현은 [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md)를 따른다.
+- **STOCK-04 반영**: 수집 워커는 NAS 에 `mdnas` 로 직접 적재하고(`md_collection` 실행 기록·이어받기, `md_gap` 누락), 디스크 단계(`storage.allow_bulk`)·임시 상한(`STOCKAPP_MD_TEMP_MAX_MB`)을 지킨다. 토스 작업 요청은 PostgreSQL 대신 운영 Hot DB 의 작은 대기열 표(STOCK-07 에서 추가)로. 03:00 백업에 PG `pg_dump` 는 추가하지 않는다.
 - 대상 목록: [02-DATA-CATALOG](02-DATA-CATALOG.md), 공급처: [03-PROVIDER-MAPPING](03-PROVIDER-MAPPING.md).
 
 ## 1. 단계별 수집 범위

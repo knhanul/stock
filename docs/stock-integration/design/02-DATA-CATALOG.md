@@ -1,6 +1,8 @@
 # 02. 금융데이터 전체 수집 대상 목록 (데이터 카탈로그)
 
 - 상태: 설계 제안. 표준 데이터 ID 는 이 프로젝트가 정하는 내부 식별자이며 공급처 코드와 다르다.
+- **STOCK-04 변경(2026-12-21, 사용자 확정 D-054)**: 신규 PostgreSQL 보류. 금융데이터 통합·장기 원본은 NAS MySQL `nuni_stock` 의 `md_` 표, OVH SQLite 는 실시간·임시·캐시. 이 문서의 PostgreSQL·`md_obs_daily`·`md_job`·`md_run`·`pg_dump` 언급은 이전 설계로 읽고, 현재 구현은 [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md)를 따른다.
+- **STOCK-04 구현**: 이 목록 중 34개 지표가 코드 사전(`src/stockapp/mdcatalog.py` `SERIES`, 핵심 15개 우선순위 1)과 NAS `md_series` 에 등록됐다(기준정보만, 수집 아님). 원/달러 매매기준율 `FX.USDKRW.BOK_BASE`·실효 연방기금금리 `RATE.US.EFFR`·야후 원자재 6종(`CMD.BRENT` 등)을 추가했다(D-058). 나머지 항목은 해당 단계에서 추가한다.
 - 공급처·API·코드·조회 기간은 [03-PROVIDER-MAPPING.md](03-PROVIDER-MAPPING.md) 에서 관리한다(이 문서는 "무엇을"만).
 - 우선순위: 1 = 1차 핵심 15개 + 시장 달력, 2·3·4 = 단계, E = 이미 수집 중(우선순위와 무관하게 유지).
 

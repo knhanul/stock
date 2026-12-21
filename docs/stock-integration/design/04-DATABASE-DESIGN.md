@@ -1,9 +1,21 @@
 # 04. 통합 데이터베이스 및 데이터 모델 설계
 
-- 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: PostgreSQL D-022, 발표판 D-030, 이용 범위 D-029). **이번 단계에서 DB 를 바꾸지 않는다.** 실제 DDL 은 STOCK-04 에서 마이그레이션으로 작성한다.
+- 상태: STOCK-04 에서 0절로 갱신(2026-12-21, NAS 중심, D-054). 1절 이후는 이전 설계 기록. 원래 상태: 설계 제안 + 사용자 확정 반영(2026-12-20: PostgreSQL D-022, 발표판 D-030, 이용 범위 D-029). **이번 단계에서 DB 를 바꾸지 않는다.** 실제 DDL 은 STOCK-04 에서 마이그레이션으로 작성한다.
 - 기존 표와 기존 DB 파일은 그대로 둔다. 기존 표와 같은 역할의 신규 표는 만들지 않는다(아래 1절 재사용 표).
 
-## 1. 저장 위치와 DB 역할 (사용자 확정 D-022, 2026-12-20)
+## 0. STOCK-04 실제 구현(2026-12-21, D-054 — 아래 1절 이후의 PostgreSQL 설계를 대체)
+
+| 저장소 | 역할 |
+|---|---|
+| NAS MySQL 5.6.30 `nuni_stock` | **금융데이터 통합·장기 원본**. 기존 20개 표 유지 + 신규 `md_` 12개 표(`migrations/nas_md/001_md_core.sql`) |
+| OVH SQLite(기존 5개 파일) | 실시간·임시·캐시 + 사용자·운영 데이터. 신규 SQLite 파일 없음 |
+| 신규 PostgreSQL | 보류. 기존 `db.Database("postgres")` 선택 기능은 유지 |
+| `yahoo.db` | 읽기 전용 원본 보존(이관은 STOCK-06 검토) |
+| 인증정보 | Hot DB 그대로. NAS 로 보내지 않음 |
+
+이 문서 3절의 표 이름은 다음처럼 바뀌었다: `md_series`(유지), `md_series_source`(유지, 유효 기간 PK), `md_obs_daily` → **`md_daily`**(OHLCV) + **`md_observation`**(단일 값), `md_econ_obs` → **`md_economic`**(ALFRED 방식 realtime_start/end), `md_calendar_def/day` → **`md_market_calendar`**(시장 정의는 코드 `mdcatalog.MARKETS`), 수정 이력 → **`md_value_revision`**, `md_run`·`md_job` → **`md_collection`**(실행 기록·이어받기, 대기열은 STOCK-07), 품질 누락 → **`md_gap`**, 보관 → **`md_retention`**, 저장 위치 → **`md_storage_catalog`**. `md_usage_policy` 는 만들지 않고 Hot DB `provider_terms` 를 원본으로 유지(NAS 에는 `md_provider.terms_ref` 참조 이름만). 상세·ERD: [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md).
+
+## 1. 저장 위치와 DB 역할 (사용자 확정 D-022, 2026-12-20 — **대체됨: D-054**, 기록 보존)
 
 | 저장소 | 역할 | 비고 |
 |---|---|---|

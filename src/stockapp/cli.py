@@ -16,7 +16,8 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp sync-master  거래일·종목·테마 마스터·전일종가 갱신(장 전)
   stockapp reconcile    당일 분봉 누락 보정 + 품질 대조(장 마감 후)
   stockapp archive-nas  미이관 거래일 NAS MySQL UPSERT + 대조 + OVH 보관 기간 초과분 정리
-  stockapp nas-migrate  NAS MySQL 스키마만 적용(접속 확인용)
+  stockapp nas-migrate  NAS MySQL 스키마만 적용(접속 확인용, 기존 이관 표만)
+  stockapp nas-md       NAS 통합 금융데이터(md_*) status·plan·apply·seed·verify (STOCK-04, 쓰기는 --yes 일 때만)
   stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
   stockapp jobs         최근 배치 실행 이력
 """
@@ -252,6 +253,56 @@ def cmd_nas_migrate(a) -> int:
     finally:
         nas.close()
     return 0
+
+
+def cmd_nas_md(a) -> int:
+    """NAS 통합 금융데이터(md_*) 관리. 쓰기(apply·seed)는 --yes 가 있을 때만, 없으면 실행 예정 내용만 보여 준다."""
+    from . import mdnas
+    from .archive import NasStore, connect_mysql, nas_config
+
+    s = _settings(a)
+    if not s.md_nas_enabled:
+        _p({"ok": False, "error": "STOCKAPP_MD_NAS_ENABLED=0(기능 꺼짐)"})
+        return 2
+    cfg = nas_config()
+    if not cfg.configured:
+        _p({"ok": False, "error": "NAS 접속 정보 미설정(NAS_STOCK_DB_*)", "env": cfg.describe()})
+        return 2
+
+    def conn():
+        return connect_mysql(cfg, connect_timeout=s.md_nas_connect_timeout_s, read_timeout=int(s.md_nas_query_timeout_s) + 600)
+
+    try:
+        nas = NasStore(mdnas.with_retry(conn, retries=s.md_nas_retries))
+    except Exception as e:  # noqa: BLE001
+        _p({"ok": False, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, cfg.host)})
+        return 3
+    try:
+        if a.action == "status":
+            r = mdnas.status(nas, killer=conn, limit_s=s.md_nas_query_timeout_s)
+        elif a.action == "plan":
+            r = mdnas.plan(nas)
+            if not a.show_sql:
+                for x in r["pending"]:
+                    x["sql"] = f"({len(x['sql'])}자, --show-sql 로 전체 보기)"
+        elif a.action == "apply":
+            if not a.yes:
+                r = {"dry_run": True, "plan": mdnas._brief(mdnas.plan(nas)), "note": "적용하려면 --yes"}
+            else:
+                r = mdnas.apply(nas, progress=lambda m: print(m, flush=True))
+        elif a.action == "seed":
+            r = mdnas.seed(nas, dry_run=not a.yes)
+            if not a.yes:
+                r["note"] = "실행 예정 개수만(쓰기 없음). 적용하려면 --yes"
+        else:
+            r = mdnas.verify(nas)
+        _p({"ok": bool(r.get("ok", True)), "action": a.action, "result": r})
+        return 0 if r.get("ok", True) else 1
+    except Exception as e:  # noqa: BLE001
+        _p({"ok": False, "action": a.action, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, cfg.host)})
+        return 3
+    finally:
+        nas.close()
 
 
 def _nas_or_none(read_timeout: int = 600):
@@ -650,6 +701,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-pages", type=int, default=10, help="종목당 연속조회 최대 페이지 수(기본 10)")
     add("archive-nas", _job("archive-nas"), "NAS MySQL 이관 + 대조 + OVH 정리(live)")
     add("nas-migrate", cmd_nas_migrate, "NAS MySQL 스키마 적용")
+    sp = add("nas-md", cmd_nas_md, "NAS 통합 금융데이터(md_*): status·plan·apply·seed·verify (쓰기는 --yes)")
+    sp.add_argument("action", choices=["status", "plan", "apply", "seed", "verify"])
+    sp.add_argument("--yes", action="store_true", help="apply·seed 를 실제로 실행(없으면 실행 예정 내용만)")
+    sp.add_argument("--show-sql", action="store_true", help="plan 에서 적용 예정 SQL 전체 출력")
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)

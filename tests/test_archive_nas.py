@@ -10,6 +10,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, timedelta
 
+import os
+
 import pytest
 
 from stockapp import archive
@@ -160,9 +162,14 @@ def test_nas_config_never_exposes_password():
 # ---------------------------------------------------------------- 실제 MySQL 호환 서버(있을 때만)
 @pytest.fixture(scope="module")
 def mysql():
-    from mysqltemp import TempMySQL, find_server
+    from mysqltemp import ExternalMySQL, TempMySQL, find_server
 
     pytest.importorskip("pymysql")
+    if os.environ.get("STOCKAPP_TEST_MYSQL56"):  # 실제 MySQL 5.6 시험 서버(STOCK-04)
+        srv = ExternalMySQL(os.environ["STOCKAPP_TEST_MYSQL56"]).start()
+        yield srv
+        srv.stop()
+        return
     if not find_server():
         pytest.skip("mysqld/mariadbd 없음")
     srv = TempMySQL().start()
@@ -181,7 +188,7 @@ def test_archive_against_real_mysql_server(hot, mysql):
     r2 = archive_to_nas(db, nas, today=TODAY, retention_days=30)  # 멱등
     assert r2["ok"] and not r2["purged"] and all(d["action"].startswith("이미") for d in r2["days"])
     # 표 정의: 문자셋·엔진·키
-    rows = nas.query("SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA='nuni_stock'")
+    rows = nas.query("SELECT TABLE_NAME, ENGINE, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")
     assert {x[0] for x in rows} >= {"bars_1m", "index_1m", "prev_close", "feed_gaps", "trading_days", "symbols", "themes",
                                     "theme_membership", "archive_log", "schema_migrations"}
     assert all(x[1] == "InnoDB" and x[2].startswith("utf8mb4") for x in rows)

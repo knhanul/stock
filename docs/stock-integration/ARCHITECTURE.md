@@ -27,24 +27,24 @@ flowchart TB
   subgraph Store["저장"]
     HOT[("stockapp.db (기존)")]
     TD[("toss.db / quotes.db (기존)")]
-    MD[("신규 금융데이터 PostgreSQL (OVH 컨테이너)")]
     YH[("yahoo.db (읽기 전용 보존)")]
-    NAS[("NAS MySQL")]
+    NAS[("NAS MySQL nuni_stock: 금융데이터 장기 원본 (기존 20표 + md_ 12표)")]
   end
   UI --> API
-  API -->|읽기| HOT & TD & MD
-  API -->|작업 요청 기록| MD
+  API -->|읽기| HOT & TD
+  API -->|상태 확인·과거 조회(버튼·제한시간)| NAS
+  API -->|작업 요청 기록| HOT
   DATA -->|어댑터| EXT["FRED · ECOS · 한투 · data.go.kr · 야후"]
   TOSS --> TOSSAPI["토스 Open API"]
-  DATA --> MD
-  DATA -->|토스 작업 요청| MD
-  MD -->|토스 작업 가져감| TOSS
-  TOSS --> TD & MD
+  DATA -->|과거·비실시간 직접 적재| NAS
+  DATA -->|토스 작업 요청| HOT
+  HOT -->|토스 작업 가져감| TOSS
+  TOSS --> TD
+  TOSS -.3년 백필 직접 적재(기존).-> NAS
   COL --> HOT
-  DATA -->|동기화| NAS
   COL -.archive-nas(기존).-> NAS
   MAC["사용자 Ubuntu 맥북 (AI 처리)"] -->|Pull: 작업 가져가기·결과 등록| API
-  API -->|AI 작업 대기열| MD
+  API -->|AI 작업 대기열| HOT
 ```
 
 ## 3. 모듈 경계 (요구사항 12절의 17개 역할 배치)
@@ -73,22 +73,23 @@ flowchart TB
 
 ## 4. 데이터 흐름
 
-1. 수집: 데이터 수집 워커가 `md_job` 일정/요청(lane·우선순위) → 어댑터 → 원본 응답(가림) → 표준화 → 품질 검사 → PostgreSQL `md_obs_daily` UPSERT(+수정 이력) + 동기화 dirty 표시(같은 트랜잭션). 토스 자료는 워커가 요청 행만 쓰고 토스 워커가 호출·저장.
-2. 조회: 화면은 신규 금융데이터 PostgreSQL 과 기존 DB 만 읽음(외부 호출 없음). "수신 테스트"만 외부 호출(관리자).
+1. 수집(STOCK-04 변경): 비실시간 자료는 데이터 수집 워커가 어댑터 → 표준화 → 품질 검사 → **NAS `md_daily`·`md_observation`·`md_economic` 직접 UPSERT**(`mdnas`, 수정 이력 `md_value_revision`, 실행 기록 `md_collection`). 실시간 자료는 로컬 SQLite → 기존 archive-nas 로 NAS 이관·대조 → 로컬 정리. 토스 자료는 토스 워커가 호출·저장.
+2. 조회: 실시간은 로컬 SQLite, 과거는 NAS(`mdquery` 가 합쳐 중복 제거, NAS 장애 시 로컬 범위 + 빠진 구간 표시). 화면은 외부 공급처를 호출하지 않음("수신 테스트"만, 관리자).
 3. 분석: 파생지표·유사 시장은 `value_asof(series, T)` 로만 입력을 읽음.
-4. 동기화: dirty 묶음 → NAS UPSERT → 대조값 비교 → 일치 시 완료.
+4. 이관: 실시간 분봉은 기존 archive-nas(날짜·표 단위 건수 대조 일치 후 로컬 삭제). 신규 자료는 처음부터 NAS 원본이라 별도 동기화 없음.
 5. AI: 분석 결과 + 근거 → OVH AI 작업 대기열(`ai_task`) → 맥북이 가져가 처리(Pull) → 결과 등록 → 서버 검증 → `md_story`([design/09](design/09-AI-STORY.md) 2절).
 
-## 5. DB 역할 (사용자 확정 D-022)
+## 5. DB 역할 (사용자 확정 D-054, 2026-12-21 — D-022 대체)
 
 | 저장소 | 역할 |
 |---|---|
 | 기존 DB(`stockapp.db`·`toss.db`·`quotes.db`·`toss_deep.db`) | 기존 기능. 유지, 전체 이전 없음 |
-| 신규 금융데이터 PostgreSQL(OVH 컨테이너) | 신규 금융데이터 운영·분석, 수집 작업·품질·동기화 상태, AI 작업 대기열 |
-| NAS MySQL 5.6 | 장기 보관(기존 분봉 원본 + 신규 데이터 사본) |
+| 기존 DB 의 역할(STOCK-04 이후) | OVH SQLite = 실시간·임시·캐시 + 사용자 데이터·운영 메타·작업 대기열(소량) |
+| NAS MySQL 5.6.30 `nuni_stock` | **금융데이터 통합·장기 원본**: 기존 20개 표(분봉·일봉·지수·추세) + 신규 `md_` 12개 표(사전·일별·관측·발표판·달력·수집·누락·저장 위치·보관정책). [operations/NAS-MARKET-DB](operations/NAS-MARKET-DB.md) |
+| 신규 PostgreSQL | **보류**(설치·컨테이너·드라이버 없음). 기존 `db.Database("postgres")` 선택 기능은 유지 |
 | `yahoo.db` | 이전 완료까지 원본 보존(읽기 전용) |
 
-운영 Hot DB 가 이미 PostgreSQL 이면 같은 인스턴스의 별도 DB·스키마를 검토한다(U1). 이전의 SQLite `market_data.db` 안은 기각됐다. 상세는 [design/04](design/04-DATABASE-DESIGN.md) 1절, 검토 이력은 [analysis/03](analysis/03-CURRENT-DATABASE.md) 6절.
+재수집·재계산 가능한 자료는 별도 대규모 백업 없이 재수집으로 복구(D-055). 웹은 NAS 없이도 동작(화면을 열 때 NAS 접속 없음, D-059). 상세는 [design/04](design/04-DATABASE-DESIGN.md) 0절, 보관정책 [operations/STORAGE-POLICY](operations/STORAGE-POLICY.md). 이전 안(PostgreSQL D-022, SQLite `market_data.db` D-007)은 기록만 남김.
 
 ## 5.1 프로세스(컨테이너) 역할 (D-023)
 
@@ -97,8 +98,8 @@ flowchart TB
 | story-stock(웹) | 화면·조회 API·작업 요청 기록·AI 결과 검증 | 기존 |
 | story-stock-collector(키움) | 키움 실시세 | 기존 |
 | story-stock-toss(토스 워커) | 토스 호출 전부, 토큰 발급 유일 프로세스 | 기존 + 토스 지표·달력 작업 종류 |
-| story-stock-data(데이터 수집 워커, 가칭) | 수집·표준화·검증·저장·재처리·NAS 동기화, lane 별 우선순위·동시 실행 상한 | 신규(STOCK-05/07) |
-| PostgreSQL(가칭 story-stock-pg) | 신규 금융데이터 DB | 신규(STOCK-04), 자원 확인 U14 후 |
+| story-stock-data(데이터 수집 워커, 가칭) | 수집·표준화·검증·NAS 저장·재처리, lane 별 우선순위·동시 실행 상한, 디스크 단계(`storage.allow_bulk`)·임시 상한 준수 | 신규(STOCK-07) |
+| ~~PostgreSQL(story-stock-pg)~~ | 보류(D-054) | — |
 | n8n | 기존 4개 배치 일정. 같은 작업의 일정 주체는 하나 | 기존 |
 
 ## 6. 시간 관리
@@ -108,3 +109,21 @@ flowchart TB
 ## 7. 보안
 
 요구사항 21절은 기존 구현과 대부분 일치한다(비밀값 서버 보관·암호화·가림, 주문 API 없음, NAS VPN). 추가: 관리자 공통 권한 함수(관리자 미설정 시 신규 데이터 관리 기본 차단, D-021), 어댑터 조회 경로 허용 목록, 데이터 관리 API 손님 차단, 원본 응답 저장 전 비밀값 가림.
+
+## 8. 저장 흐름(STOCK-04, D-054)
+
+```mermaid
+flowchart LR
+  RT["실시간 수신(키움·토스 장중)"] --> L[("OVH SQLite: 최근 창(토스 30·키움 30거래일, 권장 21·20)")]
+  L -->|archive-nas: 날짜·표 단위 대조 일치| N[("NAS nuni_stock")]
+  L -.대조 일치 후 오래된 날 삭제(기존 로직).-> L
+  HB["과거·비실시간(일별·관측·경제통계·3년 백필)"] -->|직접 적재 mdnas / tossdeep| N
+  N -->|과거 조회(mdquery, 제한시간)| W["웹 화면·분석"]
+  L -->|실시간 조회| W
+  N -.요약·캐시만.-> C[("OVH 캐시(필요 범위)")]
+  C --> W
+```
+
+- 장애: NAS 가 안 되면 웹은 로컬 범위만 보여 주고 빠진 구간을 표시한다. 신규 수집은 임시 상한(`STOCKAPP_MD_TEMP_MAX_MB`) 안에서만 로컬에 쌓는다(STOCK-07).
+- 디스크: 단계 60/70/75/80%(`STOCKAPP_STORAGE_LEVELS`), 기존 토스 80%/70% 보호 유지. 자동 삭제·VACUUM 없음([operations/STORAGE-POLICY](operations/STORAGE-POLICY.md)).
+- 관리 화면: 데이터 관리 > 시스템 관리 > 저장공간 관리(`/data/storage`).

@@ -526,10 +526,9 @@ def postgres_readiness(backend: str, pg_dsn_set: bool) -> dict[str, Any]:
         "driver_note": None if drv else "psycopg 미설치(운영 이미지 .[ops] 묶음에 포함되지 않음). STOCK-04 에서 이미지에 추가할지 결정",
         "pg_settings_present": pg_dsn_set, "pg_settings_note": "STOCKAPP_PG_DSN 설정 여부만(값은 표시하지 않음)",
         "migrations_postgres": pg, "migrations_sqlite": sq, "migrations_parity": pg == sq,
-        "new_financial_db": {"state": "구현 예정", "note": "신규 금융데이터용 PostgreSQL 은 STOCK-04 에서 설치·생성(D-022). 이 단계에서는 만들지 않음"},
-        "to_check": ["호스트 남은 메모리·디스크(host-precheck.sh)", "PostgreSQL 컨테이너 존재 여부(host-precheck.sh)",
-                     "PostgreSQL 버전·볼륨 위치·백업 방식(U1·U14·U18)", "웹·수집 워커에서 PostgreSQL 접속 경로(같은 Docker 네트워크)",
-                     "운영 이미지에 psycopg 추가 여부(패키지 변경은 사용자 승인)"],
+        "new_financial_db": {"state": "보류", "note": "신규 PostgreSQL 구축 보류(사용자 결정 D-054, STOCK-04). 신규 금융데이터 장기 원본은 NAS MySQL nuni_stock(md_* 표). "
+                                                      "기존 선택적 PostgreSQL 운영 DB 기능(STOCKAPP_DB_BACKEND=postgres)은 그대로"},
+        "to_check": ["기존 선택 기능으로 PostgreSQL 운영 DB 를 쓸 때만 psycopg 필요(현재 운영은 SQLite)"],
     }
 
 
@@ -634,12 +633,14 @@ class SystemDiagnostics:
                  toss_status: Callable[[], dict[str, Any] | None], provider_rows: Callable[[], list[dict[str, Any]]],
                  provider_summary: Callable[[list[dict[str, Any]]], dict[str, Any]], keys_ready: Callable[[], bool],
                  nas_configured: bool, nas_connect: Callable[[], Any] | None, route_paths: Callable[[], list[str]],
-                 auth_enabled: Callable[[], bool], wall: Callable[[], float] = time.time, cpu_sample_s: float = 0.25) -> None:
+                 auth_enabled: Callable[[], bool], wall: Callable[[], float] = time.time, cpu_sample_s: float = 0.25,
+                 storage_summary: Callable[[], dict[str, Any]] | None = None) -> None:
         self.s, self.db, self.policy, self.started, self.static_dir, self.env = settings, db, policy, started, static_dir, env
         self.collector, self.collector_raw, self.toss_status = collector, collector_raw, toss_status
         self.provider_rows, self.provider_summary, self.keys_ready = provider_rows, provider_summary, keys_ready
         self.nas_configured, self.nas_connect, self.route_paths, self.auth_enabled = nas_configured, nas_connect, route_paths, auth_enabled
         self.wall, self.cpu_sample_s = wall, cpu_sample_s
+        self.storage_summary = storage_summary
         self.last_nas: dict[str, Any] | None = None
         self._lock = threading.Lock()
 
@@ -741,6 +742,11 @@ class SystemDiagnostics:
             "nas": nas_readiness(self.nas_configured, self.last_nas, archive_job),
             "strict": strict_impact(self.route_paths(), pol.strict, pol.configured, is_admin),
         }
+        if self.storage_summary is not None:
+            try:
+                report["storage"] = self.storage_summary()
+            except Exception as e:  # noqa: BLE001 — 저장공간 요약 실패가 진단 전체를 막지 않게
+                report["storage"] = {"error": _err_text(e)}
         report["todo"] = todo(report)
         report["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
         return report
@@ -775,9 +781,17 @@ def todo(r: dict[str, Any]) -> list[dict[str, str]]:
         add("NAS MySQL", "연결 미확인" if r["nas"]["state"] == UNKNOWN else "연결 실패", "진단 화면 'NAS 연결 확인' 버튼(관리자)")
     if r["yahoo"].get("state") != OK:
         add("yahoo.db", r["yahoo"].get("note") or "확인 필요", "운영 볼륨에 yahoo.db 가 있는지 확인(STOCK-06 이전 기준값)")
-    if not r["postgres"]["driver_installed"]:
-        add("PostgreSQL 드라이버", "psycopg 미설치", "STOCK-04 에서 이미지 패키지 추가(사용자 승인)")
-    add("PostgreSQL 운영 위치", "미확인(U1·U14·U18)", "STOCK-04 착수 전 결정")
+    if r["postgres"]["uses_postgres_now"] and not r["postgres"]["driver_installed"]:
+        add("PostgreSQL 드라이버", "운영 DB 가 PostgreSQL 인데 psycopg 미설치", "이미지에 pg 묶음 포함(사용자 승인)")
+    md = r.get("storage") or {}
+    if md and md.get("enabled") and md.get("nas_configured"):
+        if md.get("schema_version") is None:
+            add("NAS 금융데이터 스키마", "아직 확인 안 함", "데이터 관리 > 저장공간 관리 > NAS 연결 상태 '지금 확인'")
+        elif md.get("schema_version", 0) < md.get("schema_latest", 1):
+            add("NAS 금융데이터 스키마", f"md_* 표 적용 전(버전 {md.get('schema_version')} / {md.get('schema_latest')})",
+                "operations/NAS-MIGRATION.md 절차(stockapp nas-md plan → apply --yes → seed --yes → verify)")
+    if md and (md.get("disk_level") or {}).get("level") not in (None, 0):
+        add("디스크 사용률", f"{(md.get('disk_level') or {}).get('label')} ({(md.get('disk_level') or {}).get('used_pct')}%)", "저장공간 관리 화면의 정리 후보·권장 조치 확인")
     if r["providers"]["summary"].get("unknown"):
         add("공급처 연결", f"미확인 {r['providers']['summary']['unknown']}곳", "배포 후 PROVIDER-VERIFY.md 순서로 1회씩 연결 확인")
     return out
@@ -824,6 +838,11 @@ EXPORT_SPEC: dict[str, Any] = {
                "affected_route_count": True, "env": True,
                "groups": [{"feature": True, "prefix": True, "routes": True, "when_strict": True, "default": True}],
                "unaffected": [{"feature": True, "effect": True}]},
+    "storage": {"enabled": True, "nas_configured": True, "schema_version": True, "schema_latest": True, "nas_last_check_kst": True, "nas_last_ok_kst": True,
+                "nas_last_error_kind": True, "nas_version": True, "nas_charset_server": True, "md_tables_present": True, "existing_tables_present": True,
+                "disk_level": {"level": True, "label": True, "used_pct": True, "action": True}, "stock_total_bytes": True, "stock_share_pct": True,
+                "sqlite_reusable_bytes": True, "wal_bytes": True, "toss_held_days": True, "toss_keep_days": True, "auto_delete": True,
+                "files": [{"name": True, "main_bytes": True, "wal_bytes": True, "shm_bytes": True, "reusable_bytes": True}], "error": True},
     "todo": [{"item": True, "why": True, "how": True}],
 }
 _SCALAR = (str, int, float, bool, type(None))
@@ -951,5 +970,18 @@ def export_markdown(e: dict[str, Any]) -> str:
     L += ["## 10. 관리자 엄격 모드", "", f"- 현재: {'켜짐' if s.get('strict_on') else '꺼짐'} · 켜기 안전: {_v(s.get('safe_to_enable'))}", f"- {s.get('safe_note')}", ""]
     L += _tbl(["기능", "경로", "API 수", "기본", "엄격 모드"], [[g.get("feature"), g.get("prefix"), g.get("routes"), g.get("default"), g.get("when_strict")] for g in s.get("groups", [])])
     L += _tbl(["영향 없는 기능", "설명"], [[u.get("feature"), u.get("effect")] for u in s.get("unaffected", [])])
-    L += ["## 11. 확인 필요 항목", ""] + _tbl(["항목", "이유", "방법"], [[t.get("item"), t.get("why"), t.get("how")] for t in e.get("todo", [])])
+    sg = e.get("storage") or {}
+    if sg:
+        dl = sg.get("disk_level") or {}
+        L += ["## 11. 저장공간·NAS 금융데이터(STOCK-04)", ""] + _tbl(["항목", "값"], [
+            ["NAS 금융데이터 기능", sg.get("enabled")], ["NAS 접속 설정", sg.get("nas_configured")],
+            ["md 스키마 버전", f"{_v(sg.get('schema_version'))} / {_v(sg.get('schema_latest'))}"], ["md 표 수", sg.get("md_tables_present")],
+            ["기존 표 수", sg.get("existing_tables_present")], ["NAS 마지막 확인", sg.get("nas_last_check_kst")], ["NAS 마지막 성공", sg.get("nas_last_ok_kst")],
+            ["NAS 최근 오류", sg.get("nas_last_error_kind")], ["NAS MySQL 버전", sg.get("nas_version")], ["NAS 서버 문자셋", sg.get("nas_charset_server")],
+            ["디스크 단계", f"{_v(dl.get('label'))} ({_v(dl.get('used_pct'))}%)"], ["스톡 SQLite 합계", _b(sg.get("stock_total_bytes"))],
+            ["SQLite 내부 재사용 가능", _b(sg.get("sqlite_reusable_bytes"))], ["WAL 합계", _b(sg.get("wal_bytes"))],
+            ["토스 1분봉 로컬 보유 거래일", f"{_v(sg.get('toss_held_days'))} (설정 {_v(sg.get('toss_keep_days'))})"], ["신규 자동 삭제", sg.get("auto_delete")]])
+        L += _tbl(["파일", "본 파일", "WAL", "SHM", "내부 재사용"], [[f.get("name"), _b(f.get("main_bytes")), _b(f.get("wal_bytes")), _b(f.get("shm_bytes")),
+                                                               _b(f.get("reusable_bytes"))] for f in sg.get("files") or []])
+    L += ["## 12. 확인 필요 항목", ""] + _tbl(["항목", "이유", "방법"], [[t.get("item"), t.get("why"), t.get("how")] for t in e.get("todo", [])])
     return "\n".join(L) + "\n"

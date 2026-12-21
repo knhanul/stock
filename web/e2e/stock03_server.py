@@ -41,6 +41,8 @@ def main() -> None:
                 "STOCKAPP_ALLOWED_NUNI_SUBS": f"{ADMIN},{MEMBER}", "STOCKAPP_COOKIE_SECURE": "0"}
     provider_env = {**auth_env, "STOCKAPP_SECRETS_KEY": Fernet.generate_key().decode(), "STOCKAPP_OPS_ADMIN_SUBS": ADMIN,
                     "BOK_ECOS_API_KEY": "E2EFAKEECOSKEY", "DATA_GO_KR_SERVICE_KEY": "E2Efake+key/abc=", "KIS_APP_KEY": "E2E-FAKE-KIS-KEY"}
+    # STOCK-04: 시험용 NAS(docker mysql:5.6 임시 DB 등) 접속값을 환경변수로 넘기면 그대로 쓴다(운영 NAS 주소를 넣지 않는다)
+    provider_env.update({k: v for k, v in os.environ.items() if k.startswith("NAS_STOCK_DB_")})
     s = Settings(mode="live", data_dir=data_dir, port=port)
     db = Database("sqlite", path=os.path.join(data_dir, "stockapp.db"))
     Repo(db, origin="live").init_live()

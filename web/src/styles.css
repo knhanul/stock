@@ -537,3 +537,8 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 }
 /* 로그인한 휴대폰 화면: 닉네임까지 넣으면 상단 줄이 가로로 넘친다(STOCK-03 화면 시험에서 발견) → 좁은 폭에서는 로그아웃 버튼만(닉네임은 title) */
 @media (max-width: 480px) { .tb-user > .lbl:not(.muted) { display: none; } }
+
+/* STOCK-04 저장공간 관리 */
+.storage .big-num { font-size: 22px; font-weight: 700; display: flex; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.storage .tabs { margin: 4px 0; }
+.storage-sum .card p { margin: 4px 0 0; }

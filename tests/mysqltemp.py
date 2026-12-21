@@ -74,6 +74,43 @@ class TempMySQL:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
+class ExternalMySQL:
+    """STOCKAPP_TEST_MYSQL56="host:port:user:password" 로 지정한 시험 서버(예: docker mysql:5.6.51)에 임시 DB 를 만들고 끝나면 지운다.
+    운영 NAS 주소를 넣지 않는다(시험이 표를 만들고 지움)."""
+
+    def __init__(self, spec: str) -> None:
+        self.host, port, self.user, self.password = spec.split(":", 3)
+        self.port = int(port)
+        self.db = "arch_t_" + os.urandom(5).hex()
+
+    def start(self) -> "ExternalMySQL":
+        import pymysql
+
+        c = pymysql.connect(host=self.host, port=self.port, user=self.user, password=self.password)
+        c.cursor().execute(f"CREATE DATABASE {self.db} DEFAULT CHARACTER SET utf8")
+        c.close()
+        return self
+
+    def env(self) -> dict[str, str]:
+        return {"NAS_STOCK_DB_HOST": self.host, "NAS_STOCK_DB_PORT": str(self.port), "NAS_STOCK_DB_USER": self.user,
+                "NAS_STOCK_DB_PASSWORD": self.password, "NAS_STOCK_DB_NAME": self.db}
+
+    def stop(self) -> None:
+        import pymysql
+
+        c = pymysql.connect(host=self.host, port=self.port, user=self.user, password=self.password)
+        cur = c.cursor()
+        # 시험이 닫지 않은 연결이 메타데이터 잠금을 잡고 있으면 DROP 이 멈춘다 → 이 시험 DB 연결만 끊는다.
+        cur.execute("SELECT ID FROM information_schema.PROCESSLIST WHERE DB=%s AND ID<>CONNECTION_ID()", (self.db,))
+        for (pid,) in cur.fetchall():
+            try:
+                cur.execute(f"KILL {int(pid)}")
+            except Exception:  # noqa: BLE001
+                pass
+        cur.execute(f"DROP DATABASE IF EXISTS {self.db}")
+        c.close()
+
+
 def _free_port() -> int:
     s = socket.socket()
     s.bind(("127.0.0.1", 0))

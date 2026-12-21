@@ -164,7 +164,7 @@ function Body({ d, nas, onNas }: { d: any; nas: { busy: boolean; err: ApiError |
       </Card>
 
       <div className="grid g2">
-        <Card title="PostgreSQL 도입 준비(STOCK-04)" sub="이 단계에서는 설치·생성하지 않음">
+        <Card title="PostgreSQL 도입 준비" sub="신규 금융데이터 PostgreSQL 은 보류(D-054, NAS MySQL 이 원본). 기존 선택 기능 상태만 표시">
           <KV items={[
             ["현재 운영 DB", pg.current_backend],
             ["PostgreSQL 사용 중", yn(pg.uses_postgres_now)],
@@ -173,6 +173,7 @@ function Body({ d, nas, onNas }: { d: any; nas: { busy: boolean; err: ApiError |
             ["마이그레이션 지원", `PostgreSQL ${pg.migrations_postgres.length}개 · SQLite 와 ${pg.migrations_parity ? "일치" : "불일치"}`],
             ["신규 금융데이터 DB", <><Pill s={pg.new_financial_db.state} /> <span className="muted xs">{pg.new_financial_db.note}</span></>],
           ]} />
+          <p className="small"><a href="/data/storage">저장공간 관리</a>에서 NAS 금융데이터 상태를 봅니다.</p>
           <ul className="plain small">{pg.to_check.map((t: string) => <li key={t}>· {t}</li>)}</ul>
         </Card>
         <Card title="NAS 연동 준비" sub="연결 확인은 버튼을 누를 때만, 서버 설정의 NAS 한 곳에만"

@@ -1,6 +1,8 @@
 # 03. 데이터별 공급처 및 API 매핑
 
 - 작성: STOCK-01 (2026-12-20). 상태 표기는 [analysis/04](../analysis/04-DATA-PROVIDERS.md) 와 같다.
+- **STOCK-04 변경(2026-12-21, 사용자 확정 D-054)**: 신규 PostgreSQL 보류. 금융데이터 통합·장기 원본은 NAS MySQL `nuni_stock` 의 `md_` 표, OVH SQLite 는 실시간·임시·캐시. 이 문서의 PostgreSQL·`md_obs_daily`·`md_job`·`md_run`·`pg_dump` 언급은 이전 설계로 읽고, 현재 구현은 [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md)를 따른다.
+- **STOCK-04 구현**: 지표↔공급처 매핑은 `provider_registry.DATASETS` 의 `std_id` 에서 자동 생성(`mdcatalog.series_sources()`)해 NAS `md_series_source` 에 넣는다. 코드가 확인되지 않은 매핑은 `verify_status='코드 미확인'`, 기존 구현으로 확인된 것은 '기존 구현 확인(값 수신 미검증)'. 실제 수신 확인은 STOCK-05.
 - **확인하지 못한 API 주소·TR·코드·한도·조회 기간은 쓰지 않고 "확인 필요"로 둔다.** 이번 단계에서 실제 인증정보로 호출하지 않았다.
 - 출처 표기: [소스] 기존 코드, [공식] 공식 문서(확인일 2026-12-20, 링크는 analysis/04 7절), [문서] 기존 저장소 문서의 실측 기재.
 - 사용자 확정 반영(2026-12-20): 토스 API 호출은 토스 워커만(D-023). 야후는 개인 내부 조회·분석용이며 자동 수집·원본 저장·장기 보관은 이용조건 확인(U15) 전까지 보류, 외부 공개·외부 AI 전송 제외(D-029). 아래 표에서 야후가 주 공급처인 원자재(WTI·금·구리)는 **기존 저장분 이전과 수동 조회만** 진행하고, 자동 수집 주 공급처는 U15·U6 확인 후 정한다. 공급처별 이용 범위는 `md_usage_policy`([04](04-DATABASE-DESIGN.md) 3.13절)로 관리한다.

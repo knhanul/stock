@@ -20,6 +20,7 @@ import { Stories } from "./pages/Stories";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
 import { DataSystem } from "./pages/DataSystem";
+import { DataStorage } from "./pages/DataStorage";
 
 export function App() {
   return (
@@ -47,6 +48,8 @@ export function App() {
           <Route path="/data/collect" element={<DataGate><DataCollect /></DataGate>} />
           <Route path="/data/browse" element={<DataGate><DataBrowse /></DataGate>} />
           <Route path="/data/system" element={<DataGate><DataSystem /></DataGate>} />
+          <Route path="/data/storage" element={<DataGate><DataStorage /></DataGate>} />
+          <Route path="/data/retention" element={<DataGate><DataStorage initial="retention" /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

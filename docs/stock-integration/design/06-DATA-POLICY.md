@@ -2,6 +2,8 @@
 
 - 상태: **권장 정책(제안)**. 사용자가 확정하기 전에는 어떤 데이터도 새로 삭제하지 않는다.
 - 사용자 확정(2026-12-20): 신규 금융데이터는 PostgreSQL(D-022). NAS 용량·버전·백업은 운영 중 확인하고, 확인 전에는 저장·삭제 정책을 숫자로 확정하지 않는다(D-024). 아래 숫자는 모두 **가정에 따른 추정**이며 정책 근거가 아니다.
+- **STOCK-04 변경(2026-12-21, 사용자 확정 D-054)**: 신규 PostgreSQL 보류. 금융데이터 통합·장기 원본은 NAS MySQL `nuni_stock` 의 `md_` 표, OVH SQLite 는 실시간·임시·캐시. 이 문서의 PostgreSQL·`md_obs_daily`·`md_job`·`md_run`·`pg_dump` 언급은 이전 설계로 읽고, 현재 구현은 [operations/NAS-MARKET-DB](../operations/NAS-MARKET-DB.md)를 따른다.
+- **STOCK-04 보관정책**: 데이터별 현재·권장 정책과 로컬 5거래일 축소 영향은 [operations/STORAGE-POLICY](../operations/STORAGE-POLICY.md), 용량 실측·절감 추정은 [operations/STORAGE-CAPACITY](../operations/STORAGE-CAPACITY.md). 아래 R_pg·pg_dump 기반 용량 계산은 이전 설계 기록이다(NAS InnoDB 실측 ~109 B/행).
 - 기존에 이미 동작 중인 삭제(키움 분봉·토스 1분봉의 OVH 30거래일 롤링, NAS 대조 일치 시)는 기존 결정으로 유지한다.
 
 ## 1. 저장 용량 추정
