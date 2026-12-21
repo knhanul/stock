@@ -60,6 +60,15 @@ RULES: tuple[Rule, ...] = (
          ("해외 지수", "환율", "금리"), ("FHKST03030100",), "한투 해외지수 마스터 frgn_code.mst 코드(영문·숫자·#·@·.)",
          max_range_days=400, max_rows_per_call=None, min_interval_s=0.6, max_calls_per_run=60,
          basis="공식 GitHub examples_llm/overseas_stock/inquire_daily_chartprice(f098dc7)"),
+    # STOCK-05A: 국내 업종(지수) 일별 — 공식 GitHub examples_llm/domestic_stock/inquire_daily_indexchartprice(2026-12-21 확인)
+    Rule("kis", "GET", _KIS, "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice", "국내 업종(지수) 일별 시세(조회 전용, 코스피 0001 등)",
+         ("국내 지수",), ("FHKUP03500100",), "업종코드 4자리 숫자(0001 코스피 종합 — 공식 예제. 그 밖 코드는 업종코드 마스터로 확인)",
+         max_range_days=400, min_interval_s=0.6, max_calls_per_run=60,
+         basis="공식 GitHub koreainvestment/open-trading-api examples_llm/domestic_stock/inquire_daily_indexchartprice(2026-12-21 확인)"),
+    # STOCK-05A: 시장별 투자자매매동향(일별) — 공식 GitHub examples_llm/domestic_stock/inquire_investor_daily_by_market(2026-12-21 확인)
+    Rule("kis", "GET", _KIS, "/uapi/domestic-stock/v1/quotations/inquire-investor-daily-by-market", "시장별 투자자 매매동향(일별, 조회 전용)",
+         ("투자자 수급",), ("FHPTJ04040000",), "업종코드 4자리 + 시장 KSP(코스피)·KSQ(코스닥)", max_range_days=400, min_interval_s=0.6,
+         max_calls_per_run=20, basis="공식 GitHub koreainvestment/open-trading-api examples_llm/domestic_stock/inquire_investor_daily_by_market(2026-12-21 확인)"),
     Rule("kiwoom", "POST", _KW, "/oauth2/token", "접근토큰 발급 — 웹 추출 검증은 쓰지 않음(수집기가 토큰 관리). 기존 매크로 직접 호출이 켜졌을 때만", ("인증",), ("au10001",),
          basis="공식 명세 Kiwoom-REST-API(9234fda)", min_interval_s=60, max_calls_per_run=0, enabled_note="STOCKAPP_MACRO_KIWOOM_LIVE=1 일 때 기존 매크로 화면만"),
     Rule("kiwoom", "POST", _KW, "/api/dostk/chart", "업종 일봉 — 웹 추출 검증은 쓰지 않음(워커 연동 필요). 기존 매크로 직접 호출이 켜졌을 때만", ("국내 지수",), ("ka20006",),
@@ -77,10 +86,14 @@ RULES: tuple[Rule, ...] = (
          basis="포털 Swagger(기존 macro.py, 2026-12-19)"),
     Rule("datago", "GET", ("apis.data.go.kr",), _DG + "GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3", "금융위원회 주식시세(종목 일별)",
          ("국내 종목",), code_format="단축코드 6자리(srtnCd)", max_range_days=400, max_rows_per_call=1000, min_interval_s=1.0, max_calls_per_run=20,
-         basis="서비스 주소 GetStockSecuritiesInfoService_V3 공식 페이지 확인(2026-12-21). 오퍼레이션 이름은 V2 명명(…_V2)에서 추정", confirmed=False),
+         basis="서비스 주소 공식 페이지 확인 + 운영 실측 수신(STOCK-05 운영 보고서 2026-12-21, 005930 7건 OHLCV)"),
     Rule("datago", "GET", ("apis.data.go.kr",), _DG + "GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3", "금융위원회 증권상품시세(ETF 일별)",
          ("국내 종목",), code_format="단축코드 6자리(srtnCd)", max_range_days=400, max_rows_per_call=1000, min_interval_s=1.0, max_calls_per_run=20,
-         basis="서비스 주소 GetSecuritiesProductInfoService_V3 공식 페이지 확인(2026-12-21). 오퍼레이션 이름은 V2 getETFPriceInfo_V2 에서 추정", confirmed=False),
+         basis="운영 실측(STOCK-05 운영 보고서 2026-12-21): 오퍼레이션 응답 SERVICE_KEY_IS_NOT_REGISTERED_ERROR — 이름은 유효, 서비스 활용 신청 필요"),
+    Rule("datago", "GET", ("apis.data.go.kr",), _DG + "GetKrxListedInfoService/getItemInfo", "금융위원회 KRX 상장종목정보(기준일 상장 종목 수 표본)",
+         ("국내 종목", "상장 이력"), code_format="기준일(basDt)만 — 종목 코드 입력 없음", max_range_days=1, max_rows_per_call=1, min_interval_s=1.0,
+         max_calls_per_run=12, basis="서비스 공식 페이지 data.go.kr/data/15094775(2026-12-21 확인: 오퍼레이션 1개, 기준일자·ISIN 조회). "
+         "오퍼레이션 이름 getItemInfo 는 페이지 본문에 없어 추정 — 운영 첫 호출로 확인", confirmed=False),
     Rule("fred", "GET", ("api.stlouisfed.org",), "/fred/series/observations", "시리즈 관측값(ALFRED 발표판은 realtime_start·realtime_end)",
          ("금리", "환율", "해외 지수", "경제통계", "역사적 발표판"), code_format="시리즈 ID 영문 대문자·숫자 1~30자", max_range_days=None,
          max_rows_per_call=100000, min_interval_s=0.6, max_calls_per_run=60, basis="FRED API v1 series_observations(2026-12-20 확인), 분당 120회"),
@@ -94,16 +107,21 @@ CODE_RE = {
     "kis": re.compile(r"^[A-Z0-9#@.]{2,16}$"),
     "kiwoom": re.compile(r"^\d{3}$"),
     "ecos_table": re.compile(r"^[0-9A-Z]{3,10}$"),
-    "ecos_item": re.compile(r"^[0-9A-Z]{1,20}$"),
+    # ECOS 항목 코드: 영문 대문자·숫자. 공식 항목 중 맨 앞에 '*' 하나가 붙는 코드가 있다(생산자물가지수 404Y014 총지수 '*AA',
+    # 운영 STOCK-05 항목 검색 결과). '*' 는 맨 앞 한 글자만 허용하고 다른 특수문자·경로 구분자는 허용하지 않는다.
+    "ecos_item": re.compile(r"^(?:\*[0-9A-Z]{1,19}|[0-9A-Z]{1,20})$"),
     "ecos_cycle": re.compile(r"^(D|M|Q|A|SM)$"),
     "datago_idx": re.compile(r"^[0-9A-Za-z가-힣 ]{1,30}$"),
     "datago_srtn": re.compile(r"^[0-9A-Z]{6}$"),
     "fred": re.compile(r"^[A-Z0-9]{1,30}$"),
+    "kis_upjong": re.compile(r"^\d{4}$"),
+    "kis_market": re.compile(r"^(KSP|KSQ)$"),
+    "kis_investor_field": re.compile(r"^[a-z_]{4,30}$"),
 }
 
 
 def check_code(kind: str, code: str) -> str:
-    if not isinstance(code, str) or not CODE_RE[kind].match(code):
+    if not isinstance(code, str) or not CODE_RE[kind].fullmatch(code):
         raise NotAllowed(f"코드 형식 오류({kind}): 허용된 형식이 아닙니다")
     return code
 

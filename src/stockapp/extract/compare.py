@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import units
+
 # 같은 시계열로 비교하지 않는 표준 ID 쌍(서로 다른 지표, D-026·D-058)
 NEVER_SAME = [
     ({"FX.USDKRW"}, {"FX.USDKRW.BOK_BASE"}, "원·달러 시장 환율과 한국은행 매매기준율은 산출 기준이 다름"),
@@ -34,6 +36,14 @@ def pair(series_id: str, a: dict[str, Any], b: dict[str, Any], *, other_series: 
     diffs = [k for k, ka, kb in (("상품", ba.get("instrument"), bb.get("instrument")), ("가격 기준", ba.get("price_basis"), bb.get("price_basis")),
                                  ("단위", ba.get("unit"), bb.get("unit")), ("수정 방식", ba.get("adjust"), bb.get("adjust")),
                                  ("통계 정의", ba.get("definition"), bb.get("definition"))) if ka != kb]
+    # 정의 차이(시장환율·매매기준율, 현물·선물, 국채 가격·수익률, 수익률 산출 방식, 실효·목표 금리) — STOCK-05A units.definition_conflict
+    for d in units.definition_conflict(series_id, ba, other_series or series_id, bb):
+        if d not in diffs:
+            diffs.append(d)
+    if ba.get("unit") and bb.get("unit") and "단위" in diffs:
+        verdict_u, _ = units.compare(ba.get("unit"), bb.get("unit"), context=units.unit_context(series_id))
+        if verdict_u == units.SAME:
+            diffs.remove("단위")
     unknown = [p for p, bx in ((a["provider_id"], ba), (b["provider_id"], bb)) if bx.get("unconfirmed")]
     ra = {r["date"]: r.get("value") for r in a.get("rows") or [] if r.get("date") and r.get("value") is not None}
     rb = {r["date"]: r.get("value") for r in b.get("rows") or [] if r.get("date") and r.get("value") is not None}
@@ -90,6 +100,9 @@ def compare_results(results: list[dict[str, Any]], rows_of) -> list[dict[str, An
 NOT_SAME_SERIES = [
     {"a": "FX.USDKRW(원·달러 시장 환율)", "b": "FX.USDKRW.BOK_BASE(한국은행 매매기준율)", "why": "산출 기준이 다름(D-058)"},
     {"a": "FX.DXY(ICE 달러인덱스)", "b": "FX.USD_BROAD(FRED 광의 달러지수)", "why": "다른 지수(D-026) — 대체하지 않음"},
-    {"a": "미국 국채 가격", "b": "미국 국채 수익률", "why": "가격·수익률 구분 전 같은 지표로 저장하지 않음(한투 Y0201·Y0202 는 미확인)"},
+    {"a": "미국 국채 가격", "b": "미국 국채 수익률", "why": "가격·수익률은 다른 지표"},
+    {"a": "한투 Y0202·Y0201(시장 수익률, 운영 관측 %)", "b": "FRED DGS10·DGS30(만기 고정 수익률 CMT)",
+     "why": "둘 다 수익률이지만 산출 방식이 달라 같은 시계열로 병합하지 않음 — 교차검증(차이 확인)만"},
+    {"a": "RATE.US.EFFR(실효 연방기금금리 DFF)", "b": "RATE.US.FFR_TARGET_UPPER·LOWER(정책 목표 범위)", "why": "시장 결과와 정책 목표는 다른 지표"},
     {"a": "CMD.WTI(근월물 선물)", "b": "WTI 현물(Cushing)", "why": "선물·현물은 다른 지표"},
 ]

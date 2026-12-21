@@ -113,7 +113,7 @@ async function main() {
       check("NAS 연결 상태: 연결 성공·MySQL 5.6", /연결 성공\(MySQL 5\.6/.test(text));
       check("NAS 연결 상태: 금융데이터 스키마 1/1 적용됨", /적용됨\s*1\/1/.test(text), text.match(/금융데이터 스키마[^\n]*\n?[^\n]*/)?.[0]);
       check("NAS 연결 상태: 기존 표·신규 md_ 표 목록", text.includes("toss_bars_1m") && text.includes("md_daily") && text.includes("신규 md_"));
-      check("NAS 연결 상태: 기준정보 34개 지표 등록", /지표 34개/.test(text));
+      check("NAS 연결 상태: 기준정보 62개 지표 등록(STOCK-05A 확장)", /지표 62개/.test(text), text.match(/지표 \d+개/)?.[0]);
       await shot(page, "05-nas-connected", true);
       await tabBtn(page, "통합 저장 현황").click();
       await page.locator(".card", { hasText: "저장소별 현황" }).first().waitFor();

@@ -186,11 +186,12 @@ def no_secret(text: str):
 
 
 # ====================================================================== 목록·정의
-def test_catalog_34_indicators_core15_seven_providers_no_external_call(live):
+def test_catalog_indicators_core15_seven_providers_no_external_call(live):
     s, db, _ = live
     _, c, w = make(s, db)
     d = c.get("/api/data/extract/catalog").json()["data"]
-    assert len(d["series"]) == 34 and d["summary"]["total"] == 34
+    assert len(d["series"]) == 62 and d["summary"]["total"] == 62           # STOCK-05A: 34 → 62(ECOS·FRED·국내 지수·투자자 수급 추가)
+    assert d["counts"]["total_series"] == 62 and d["counts"]["total_links"] >= d["counts"]["total_series"]
     assert len(d["core15"]) == 15 and set(d["core15"]) <= {x["series_id"] for x in d["series"]}
     assert len(d["yahoo9"]) == 9
     assert {p["id"] for p in d["providers"]} == {"kis", "kiwoom", "toss", "ecos", "datago", "fred", "yahoo"}
@@ -198,7 +199,7 @@ def test_catalog_34_indicators_core15_seven_providers_no_external_call(live):
     assert dxy["sources"] == [] and "unconfirmed" in dxy["flags"]           # ICE DXY: 공급처 미확정(FRED 광의 지수로 대체 안 함)
     assert d["summary"]["unconfirmed"] >= 1
     assert w.calls == []                                                   # 화면 열기 = 외부 호출 0
-    assert len(registered()) == 46 and len({x.key for x in all_sources()}) == len(all_sources())
+    assert len(registered()) == 77 and len({x.key for x in all_sources()}) == len(all_sources())
     no_secret(json.dumps(d, ensure_ascii=False))
 
 
@@ -269,11 +270,11 @@ def test_fred_normal_missing_is_null_not_zero_and_metadata_saved(live):
     blob = json.dumps(dict(row), ensure_ascii=False)
     assert "4.0" not in (row["quality_json"] or "") and ADMIN not in blob
     no_secret(json.dumps(j, ensure_ascii=False) + json.dumps(d, ensure_ascii=False))
-    # 이력·카탈로그에 반영(실제 수신 검증 완료)
+    # 이력·카탈로그에 반영(실제 수신 성공, STOCK-05A 상태 이름)
     cat = c.get("/api/data/extract/catalog").json()["data"]
     assert cat["summary"]["received"] >= 1
     src = next(x for x in next(s_ for s_ in cat["series"] if s_["series_id"] == "RATE.US.UST10Y")["sources"] if x["provider_id"] == "fred")
-    assert src["state"] == "실제 수신 검증 완료"
+    assert src["state"] == "실제 수신 성공" and src["verify"]["has_success"]
     h = c.get("/api/data/extract/history").json()["data"]["history"]
     assert h and h[0]["series_id"] == "RATE.US.UST10Y"
     # CSV 내려받기: 이용조건 문구 + BOM, 키 없음
@@ -378,7 +379,8 @@ def test_compare_same_series_and_never_merge_yield_with_price(live):
     vix = next(v for k, v in by.items() if k[0] == "IDX.US.VIX")
     assert vix["verdict"] in ("일치(허용오차 안)", "정합성 오류 후보", "기준 다름", "기준 미확인") and vix["common_days"] >= 5
     ust = next(v for k, v in by.items() if k[0] == "RATE.US.UST10Y")
-    assert ust["verdict"] == "기준 미확인"                                  # 한투 국채: 가격·수익률 미확인 → 오류로 판정 안 함
+    # 한투 Y0202 는 운영에서 수익률로 관측(STOCK-05A)됐지만 시장 호가 수익률 vs FRED 만기 고정(CMT) → 정의 다름, 오류로 판정 안 함
+    assert ust["verdict"] == "기준 다름"
     assert any("수익률" in x or "가격" in x for x in CMP.NOT_SAME_SERIES) or CMP.NOT_SAME_SERIES
 
 
@@ -610,7 +612,7 @@ def test_push_extract_checks_to_mock_nas_and_seed_keeps_verified(live):
     r = mdnas.push_extract_checks(nas, rows)
     assert r["collection_rows"] == 2
     vs = nas.query("SELECT verify_status FROM md_series_source WHERE series_id='RATE.US.UST10Y' AND provider_id='fred'")[0][0]
-    assert vs.startswith(mdnas.VERIFIED_PREFIX + "실제 수신")
+    assert vs.startswith(mdnas.VERIFIED_PREFIX + "실제수신") and len(vs) <= 32
     assert nas.query("SELECT COUNT(*) FROM md_collection WHERE job_kind='extract_check'")[0][0] == 2
     mdnas.push_extract_checks(nas, rows)                                     # 다시 보내도 중복 없음
     assert nas.query("SELECT COUNT(*) FROM md_collection WHERE job_kind='extract_check'")[0][0] == 2
@@ -695,7 +697,7 @@ def test_md_push_and_packet_batches_on_nas_dialects(env, live):  # noqa: F811
     assert r["collection_rows"] == 2 and r["series_sources"] == 2
     mdnas.push_extract_checks(nas, rows)
     assert nas.query("SELECT COUNT(*) FROM md_collection WHERE job_kind='extract_check'")[0][0] == 2
-    assert nas.query("SELECT verify_status FROM md_series_source WHERE series_id='IDX.US.VIX' AND provider_id='kis'")[0][0].startswith("검증:실제 수신")
+    assert nas.query("SELECT verify_status FROM md_series_source WHERE series_id='IDX.US.VIX' AND provider_id='kis'")[0][0].startswith("검증:실제수신")
     # 1MiB 기준 묶음: 약 3MB 를 여러 문장으로 나눠 보냄
     nas.execute("CREATE TABLE IF NOT EXISTS md_t_pkt (a VARCHAR(1100), b INT)" + (" ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" if nas.dialect == "mysql" else ""))
     big = [("가" * 330 + "x" * 10, i) for i in range(3000)]

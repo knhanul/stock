@@ -17,6 +17,7 @@ STATUS = {
     "stored_ok": "저장 자료 조회",
     "stored_empty": "저장 자료 없음",
     "no_cred": "인증정보 미등록",
+    "needs_permission": "활용 신청 필요",
     "auth_failed": "인증 실패",
     "rate_limited": "호출 한도 초과",
     "http200_error": "응답 200 내부 오류",
@@ -37,12 +38,14 @@ STATUS = {
 }
 SUCCESS = {"ok", "stored_ok"}
 NOT_TRIED = {"no_cred", "not_supported", "needs_check", "worker_needed", "unconfirmed", "blocked", "call_limit", "stopped", "pending"}
+# 실제로 호출했으나 서비스 활용 신청(승인)이 없어 거절(STOCK-05A) — 실패·자료 없음과 구분
+PERMISSION = {"needs_permission"}
 # 실패로 세는 것(재검증 대상)
 FAILED = {"auth_failed", "rate_limited", "http200_error", "provider_error", "network", "invalid", "not_allowed", "nas_failed"}
 
 # 오류 분류(STOCK-03 provider_hub 의 error_type 문구와 같은 말)
 ERROR_TYPE = {
-    "no_cred": "인증정보 누락", "auth_failed": "잘못된 인증정보", "rate_limited": "호출 한도 초과", "http200_error": "응답 형식 오류(HTTP 200)",
+    "no_cred": "인증정보 누락", "needs_permission": "서비스 활용 신청 필요(인증키는 다른 서비스에서 유효할 수 있음)", "auth_failed": "잘못된 인증정보", "rate_limited": "호출 한도 초과", "http200_error": "응답 형식 오류(HTTP 200)",
     "provider_error": "공급처 오류(원인 미확인)", "network": "네트워크 오류", "invalid": "잘못된 요청", "not_allowed": "허용 목록 밖",
     "nas_failed": "NAS 연결 실패", "empty": "조회 결과 없음", "stored_empty": "저장 자료 없음",
 }

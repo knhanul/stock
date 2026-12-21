@@ -1519,6 +1519,28 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="extract-{safe}-{stamp}.csv"', "Cache-Control": "no-store"})
 
+    @app.get("/api/data/extract/candidates")
+    def data_extract_candidates(request: Request) -> JSONResponse:
+        """장기 수집 후보·NAS 적재 준비 상태(STOCK-05A, 외부 호출·NAS 접속 없음)."""
+        _require_admin(request)
+        return _nocache(xsvc.candidates())
+
+    @app.get("/api/data/extract/candidates/export")
+    def data_extract_candidates_export(request: Request, format: str = Query("md", pattern="^(json|md)$")) -> Response:
+        """대량 수집 가능 후보 목록 내려받기(시세 값 없음). 파일명 stock-06-candidates-YYYYMMDD-HHMMSS.{md|json}."""
+        _require_admin(request)
+        from stockp0.secrets import REDACTOR as _red
+
+        from .extract import readiness as _rd
+
+        c = xsvc.candidates()
+        now = sysdiag.kst(int(time.time()))
+        body = _rd.export_md(c, now) if format == "md" else _rd.export_json(c, now)
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        mt = "text/markdown; charset=utf-8" if format == "md" else "application/json; charset=utf-8"
+        return Response(_red.text(body), media_type=mt,
+                        headers={"Content-Disposition": f'attachment; filename="stock-06-candidates-{stamp}.{format}"', "Cache-Control": "no-store"})
+
     @app.get("/api/data/extract/history")
     def data_extract_history(request: Request, limit: int = 100, series_id: str | None = Query(None, max_length=80)) -> JSONResponse:
         _require_admin(request)

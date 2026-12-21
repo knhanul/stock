@@ -101,8 +101,17 @@ class KisAdapter(ProviderAdapter):
     pid = "kis"
     paging = "기간을 앞으로 옮겨 다시 조회(연속 조회 키 대신 종료일 이동, 최대 5회)"
     rate_note = "토큰 발급 1분 1회(공식 안내), 조회는 초당 제한(기존 공통 제한기 2회/초)"
-    unsupported = ("원자재(시장 구분 코드 미확인)", "미국 국채 2년(마스터에 코드 없음)", "국채 값의 가격·수익률 구분(미확인)")
+    unsupported = ("원자재(시장 구분 코드 미확인)", "미국 국채 2년(마스터에 코드 없음)",
+                   "코스닥·코스피200·코스닥150 업종코드(업종코드 마스터 확인 전 — 관리자가 코드를 넣어 표본 조회)")
     MAX_PAGES = 5
+    # 국내 업종(지수) 일별: 공식 예제 inquire_daily_indexchartprice(FHKUP03500100) output2 필드
+    DOMESTIC_INDEX = ("FHKUP03500100", "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice")
+    # 시장별 투자자매매동향(일별): 공식 예제 inquire_investor_daily_by_market(FHPTJ04040000) output 필드
+    INVESTOR_MARKET = ("FHPTJ04040000", "/uapi/domestic-stock/v1/quotations/inquire-investor-daily-by-market")
+    INVESTOR_FIELDS = {"frgn_ntby_tr_pbmn": "외국인 순매수 거래대금", "orgn_ntby_tr_pbmn": "기관계 순매수 거래대금",
+                       "prsn_ntby_tr_pbmn": "개인 순매수 거래대금", "fund_ntby_tr_pbmn": "기금(연기금 등) 순매수 거래대금",
+                       "frgn_ntby_qty": "외국인 순매수 수량", "orgn_ntby_qty": "기관계 순매수 수량", "prsn_ntby_qty": "개인 순매수 수량",
+                       "fund_ntby_qty": "기금 순매수 수량"}
 
     def fetch(self, src: Source, start: date, end: date, ctx: Ctx, **kw: Any) -> Fetch:
         m = ctx.macro
@@ -134,76 +143,133 @@ class KisAdapter(ProviderAdapter):
                     oc, msg = macro._classify(e)
                     raise ExtractError("auth_failed" if oc in ("auth_failed", "permission") else oc if oc in ("rate_limited", "network") else "provider_error",
                                        msg, calls=f.calls) from None
-            tr_id, path = macro.KIS_DAILY
-            AL.check_code("kis", src.params["code"])
-            cur_end = end
-            seen: dict[str, dict[str, Any]] = {}
-            raw_dates: list[str] = []
-            invalid = 0
-            for _ in range(self.MAX_PAGES):
-                q = urllib.parse.urlencode({"FID_COND_MRKT_DIV_CODE": src.params["div"], "FID_INPUT_ISCD": src.params["code"],
-                                            "FID_INPUT_DATE_1": start.strftime("%Y%m%d"), "FID_INPUT_DATE_2": cur_end.strftime("%Y%m%d"),
-                                            "FID_PERIOD_DIV_CODE": "D"})
-                ctx.budget.spend("kis")
-                f.calls += 1
-                f.pages += 1
-                try:
-                    resp = kis.exec.call("GET", f"{kis.base_url}{path}?{q}", kis._headers(tr_id), None)
-                except AL.NotAllowed as e:
-                    raise ExtractError("not_allowed", str(e), calls=f.calls) from None
-                except Exception as e:  # noqa: BLE001
-                    oc, msg = macro._classify(e)
-                    raise ExtractError(oc if oc in ("rate_limited", "network", "auth_failed") else "provider_error", msg, calls=f.calls) from None
-                b = resp.body if isinstance(resp.body, dict) else {}
-                if str(b.get("msg_cd", "")) in macro.KIS_TOKEN_EXPIRED:
-                    kis._token = None
-                    raise ExtractError("auth_failed", f"토큰 만료({b.get('msg_cd')}) — 다시 실행하면 새 토큰을 받습니다", calls=f.calls)
-                if resp.status != 200:
-                    raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} msg_cd={b.get('msg_cd')}",
-                                       calls=f.calls)
-                if str(b.get("rt_cd", "")) != "0":
-                    raise ExtractError("http200_error", f"rt_cd={b.get('rt_cd')} msg_cd={b.get('msg_cd')} {str(b.get('msg1') or '')[:80]}", calls=f.calls)
-                o1 = b.get("output1") or {}
-                if isinstance(o1, list):
-                    o1 = o1[0] if o1 else {}
-                f.meta.setdefault("provider_label", o1.get("hts_kor_isnm"))
-                out2 = b.get("output2") or []
-                f.max_rows_per_call = max(f.max_rows_per_call or 0, len(out2))
-                page_dates = []
-                for r in out2:
-                    raw = r.get("stck_bsop_date")
-                    d = iso_day(raw)
-                    if raw and not d:
-                        invalid += 1
-                        continue
-                    if not d:
-                        continue
-                    raw_dates.append(d)
-                    page_dates.append(d)
-                    if start.isoformat() <= d <= end.isoformat():
-                        row = {"date": d, "value": num(r.get("ovrs_nmix_prpr")), "open": num(r.get("ovrs_nmix_oprc")),
-                               "high": num(r.get("ovrs_nmix_hgpr")), "low": num(r.get("ovrs_nmix_lwpr")), "raw_date": raw}
-                        if d in seen:
-                            f.meta["dup_raw"] = f.meta.get("dup_raw", 0) + 1
-                        seen[d] = row
-                if not page_dates or min(page_dates) <= start.isoformat():
-                    f.has_more = False
-                    break
-                nxt = date.fromisoformat(min(page_dates)) - timedelta(days=1)
-                if nxt < start or nxt >= cur_end:
-                    f.has_more = False
-                    break
-                cur_end = nxt
-                f.has_more = True
-            f.rows = sorted(seen.values(), key=lambda r: r["date"])
-            f.raw_order = order_of(raw_dates)
-            f.meta["invalid_dates"] = invalid
-            f.unit_source = None
-            f.notes.append("한투 응답에는 단위 필드가 없어 등록 단위(공급처 문서·마스터 기준)로 표시")
-            return f
+            op = src.params.get("op") or "overseas"
+            if op == "investor":
+                return self._investor(kis, src, start, end, ctx, f)
+            if op == "domestic_index":
+                tr_id, path = self.DOMESTIC_INDEX
+                code = AL.check_code("kis_upjong", src.params["code"])
+                fields = ("bstp_nmix_prpr", "bstp_nmix_oprc", "bstp_nmix_hgpr", "bstp_nmix_lwpr")
+                div = "U"
+            else:
+                tr_id, path = macro.KIS_DAILY
+                code = AL.check_code("kis", src.params["code"])
+                fields = ("ovrs_nmix_prpr", "ovrs_nmix_oprc", "ovrs_nmix_hgpr", "ovrs_nmix_lwpr")
+                div = src.params["div"]
+            return self._paged(kis, tr_id, path, div, code, fields, op, start, end, ctx, f)
         finally:
             m._snap = None
             m._lock.release()
+
+    def _get(self, kis: Any, tr_id: str, path: str, q: dict[str, str], ctx: Ctx, f: Fetch) -> dict[str, Any]:
+        ctx.budget.spend("kis")
+        f.calls += 1
+        f.pages += 1
+        try:
+            resp = kis.exec.call("GET", f"{kis.base_url}{path}?{urllib.parse.urlencode(q)}", kis._headers(tr_id), None)
+        except AL.NotAllowed as e:
+            raise ExtractError("not_allowed", str(e), calls=f.calls) from None
+        except Exception as e:  # noqa: BLE001
+            oc, msg = macro._classify(e)
+            raise ExtractError(oc if oc in ("rate_limited", "network", "auth_failed") else "provider_error", msg, calls=f.calls) from None
+        b = resp.body if isinstance(resp.body, dict) else {}
+        if str(b.get("msg_cd", "")) in macro.KIS_TOKEN_EXPIRED:
+            kis._token = None
+            raise ExtractError("auth_failed", f"토큰 만료({b.get('msg_cd')}) — 다시 실행하면 새 토큰을 받습니다", calls=f.calls)
+        if resp.status != 200:
+            raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} msg_cd={b.get('msg_cd')}",
+                               calls=f.calls)
+        if str(b.get("rt_cd", "")) != "0":
+            raise ExtractError("http200_error", f"rt_cd={b.get('rt_cd')} msg_cd={b.get('msg_cd')} {str(b.get('msg1') or '')[:80]}", calls=f.calls)
+        return b
+
+    def _paged(self, kis: Any, tr_id: str, path: str, div: str, code: str, fields: tuple[str, str, str, str], op: str, start: date, end: date,
+               ctx: Ctx, f: Fetch) -> Fetch:
+        cur_end = end
+        seen: dict[str, dict[str, Any]] = {}
+        raw_dates: list[str] = []
+        invalid = 0
+        for _ in range(self.MAX_PAGES):
+            b = self._get(kis, tr_id, path, {"FID_COND_MRKT_DIV_CODE": div, "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start.strftime("%Y%m%d"),
+                                             "FID_INPUT_DATE_2": cur_end.strftime("%Y%m%d"), "FID_PERIOD_DIV_CODE": "D"}, ctx, f)
+            o1 = b.get("output1") or {}
+            if isinstance(o1, list):
+                o1 = o1[0] if o1 else {}
+            f.meta.setdefault("provider_label", o1.get("hts_kor_isnm"))
+            out2 = b.get("output2") or []
+            f.max_rows_per_call = max(f.max_rows_per_call or 0, len(out2))
+            page_dates = []
+            for r in out2:
+                raw = r.get("stck_bsop_date")
+                d = iso_day(raw)
+                if raw and not d:
+                    invalid += 1
+                    continue
+                if not d:
+                    continue
+                raw_dates.append(d)
+                page_dates.append(d)
+                if start.isoformat() <= d <= end.isoformat():
+                    row = {"date": d, "value": num(r.get(fields[0])), "open": num(r.get(fields[1])), "high": num(r.get(fields[2])),
+                           "low": num(r.get(fields[3])), "raw_date": raw}
+                    if op == "domestic_index":
+                        row["volume"] = num(r.get("acml_vol"))
+                        row["amount"] = num(r.get("acml_tr_pbmn"))
+                        if r.get("mod_yn") not in (None, "", "N"):
+                            f.meta["mod_yn"] = r.get("mod_yn")
+                    if d in seen:
+                        f.meta["dup_raw"] = f.meta.get("dup_raw", 0) + 1
+                    seen[d] = row
+            if not page_dates or min(page_dates) <= start.isoformat():
+                f.has_more = False
+                break
+            nxt = date.fromisoformat(min(page_dates)) - timedelta(days=1)
+            if nxt < start or nxt >= cur_end:
+                f.has_more = False
+                break
+            cur_end = nxt
+            f.has_more = True
+        f.rows = sorted(seen.values(), key=lambda r: r["date"])
+        f.raw_order = order_of(raw_dates)
+        f.meta["invalid_dates"] = invalid
+        f.unit_source = None
+        f.notes.append("한투 응답에는 단위 필드가 없어 등록 단위(공급처 문서·마스터 기준)로 표시")
+        if op == "domestic_index":
+            f.notes.append("거래량(acml_vol)·거래대금(acml_tr_pbmn) 단위는 공식 예제에 표기 없음 — 확인 필요. 변경 여부(mod_yn)가 N 이 아닌 행은 기준 변경 확인")
+        return f
+
+    def _investor(self, kis: Any, src: Source, start: date, end: date, ctx: Ctx, f: Fetch) -> Fetch:
+        tr_id, path = self.INVESTOR_MARKET
+        up = AL.check_code("kis_upjong", src.params.get("code") or "")
+        mk = AL.check_code("kis_market", src.params.get("market") or "")
+        fld = AL.check_code("kis_investor_field", src.params.get("field") or "")
+        if fld not in self.INVESTOR_FIELDS:
+            raise ExtractError("invalid", "허용되지 않은 투자자 필드")
+        d2 = end.strftime("%Y%m%d")
+        b = self._get(kis, tr_id, path, {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": up, "FID_INPUT_DATE_1": d2, "FID_INPUT_ISCD_1": mk,
+                                         "FID_INPUT_DATE_2": d2, "FID_INPUT_ISCD_2": up}, ctx, f)
+        out = b.get("output") or []
+        if isinstance(out, dict):
+            out = [out]
+        f.max_rows_per_call = len(out)
+        seen: dict[str, dict[str, Any]] = {}
+        raw_dates: list[str] = []
+        invalid = 0
+        for r in out:
+            raw = r.get("stck_bsop_date")
+            d = iso_day(raw)
+            if not d:
+                invalid += 1 if raw else 0
+                continue
+            raw_dates.append(d)
+            if start.isoformat() <= d <= end.isoformat():
+                seen[d] = {"date": d, "value": num(r.get(fld)), "raw_date": raw}
+        f.rows = sorted(seen.values(), key=lambda r: r["date"])
+        f.raw_order = order_of(raw_dates)
+        f.meta["invalid_dates"] = invalid
+        f.has_more = None
+        f.notes.append(f"{self.INVESTOR_FIELDS[fld]} — 1회 응답이 몇 거래일을 돌려주는지와 금액 단위는 공식 예제에 없어 운영 표본으로 확인 필요")
+        return f
 
 
 # ====================================================================== 키움(수집기 저장 자료)
@@ -488,8 +554,15 @@ DATAGO_OPS = {
     "index": ("https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3", "idxNm", "datago_idx"),
     "stock": ("https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3", "srtnCd", "datago_srtn"),
     "etf": ("https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3", "srtnCd", "datago_srtn"),
+    # 오퍼레이션 이름 추정(allowlist confirmed=False). 기준일의 상장 종목 수(totalCount)만 본다 — 과거 시점 상장 목록 확보 가능성 확인용
+    "listed": ("https://apis.data.go.kr/1160100/GetKrxListedInfoService/getItemInfo", "basDt", ""),
 }
 DATAGO_ROWS = 1000
+# 같은 인증키로 다른 서비스는 수신되는데 이 서비스만 거절되는 경우(운영 STOCK-05: 증권상품시세 ETF V3) — '자료 없음'·일반 실패와 구분
+DATAGO_PERMISSION = {
+    "SERVICE_KEY_IS_NOT_REGISTERED_ERROR": "이 서비스에 인증키가 등록되지 않음 — 포털에서 해당 서비스 활용 신청(승인) 필요. 같은 키로 다른 서비스가 수신되면 키 자체는 유효",
+    "SERVICE_ACCESS_DENIED_ERROR": "이 서비스 접근 거부 — 활용 신청·승인 필요",
+}
 
 
 class DatagoAdapter(ProviderAdapter):
@@ -501,11 +574,13 @@ class DatagoAdapter(ProviderAdapter):
     def fetch(self, src: Source, start: date, end: date, ctx: Ctx, **kw: Any) -> Fetch:
         op = src.params.get("op") or "index"
         url, fld, fmt = DATAGO_OPS[op]
-        val = AL.check_code(fmt, src.params.get("idx") or src.params.get("srtn") or "")
+        val = AL.check_code(fmt, src.params.get("idx") or src.params.get("srtn") or "") if fmt else ""
         key = ctx.key("datago", macro.DATAGO_ENV)
         if not key:
             raise ExtractError("no_cred", "공공데이터포털 인증키 미등록")
         REDACTOR.register(key, urllib.parse.quote(key, safe=""), urllib.parse.quote_plus(key))
+        if op == "listed":
+            return self._listed(url, key, start, end, ctx)
         f = Fetch()
         seen: dict[str, dict[str, Any]] = {}
         raw_dates: list[str] = []
@@ -523,6 +598,8 @@ class DatagoAdapter(ProviderAdapter):
                 if code:
                     oc, why = macro.DATAGO_CODES[code]
                     st = {"auth_failed": "auth_failed", "permission": "auth_failed", "rate_limited": "rate_limited", "no_data": "empty"}.get(oc, "provider_error")
+                    if code in DATAGO_PERMISSION:
+                        st, why = "needs_permission", DATAGO_PERMISSION[code]
                     if code == "NO_OPENAPI_SERVICE_ERROR":
                         st, why = "invalid", why + " — 오퍼레이션 이름(추정) 확인 필요"
                     raise ExtractError(st, f"{code}: {why}", calls=f.calls)
@@ -538,6 +615,8 @@ class DatagoAdapter(ProviderAdapter):
                 oc, why = macro.DATAGO_CODES.get(name or "", ("provider_error", str(hd.get("resultMsg") or "")))
                 if oc == "no_data":
                     break
+                if name in DATAGO_PERMISSION:
+                    raise ExtractError("needs_permission", f"resultCode={rc} {name}: {DATAGO_PERMISSION[name]}", calls=f.calls)
                 raise ExtractError({"auth_failed": "auth_failed", "permission": "auth_failed", "rate_limited": "rate_limited"}.get(oc, "http200_error"),
                                    f"resultCode={rc} {why}", calls=f.calls)
             items = (body.get("items") or {}).get("item") or [] if isinstance(body.get("items"), dict) else []
@@ -575,6 +654,45 @@ class DatagoAdapter(ProviderAdapter):
         if f.meta.get("missing_field"):
             f.notes.append("응답에 종가(clpr) 필드가 없음 — 응답 구조 확인 필요(값을 만들지 않음)")
         f.notes.append("금융위원회 자료는 기준일 다음 영업일 오후 1시 이후 갱신(서비스 페이지) — 최근 1~2일 없음은 제공 지연이며 오류 아님")
+        return f
+
+
+    def _listed(self, url: str, key: str, start: date, end: date, ctx: Ctx) -> Fetch:
+        """기준일 상장 종목 수 표본: 구간 끝에서 앞으로 영업일을 찾되 최대 3번(numOfRows=1, totalCount 만 사용)."""
+        f = Fetch()
+        d = end
+        for _ in range(3):
+            if d < start:
+                break
+            q = urllib.parse.urlencode({"serviceKey": key, "resultType": "json", "numOfRows": 1, "pageNo": 1, "basDt": d.strftime("%Y%m%d")})
+            resp = ctx.get("datago", f"{url}?{q}")
+            f.calls += 1
+            f.pages += 1
+            b = resp.body if isinstance(resp.body, dict) else None
+            if b is None or "response" not in b:
+                txt = str(resp.body or "")
+                code = next((c for c in macro.DATAGO_CODES if c in txt), None)
+                if code in DATAGO_PERMISSION:
+                    raise ExtractError("needs_permission", f"{code}: {DATAGO_PERMISSION[code]}", calls=f.calls)
+                if resp.status == 404 or code == "NO_OPENAPI_SERVICE_ERROR":
+                    raise ExtractError("invalid", "경로 없음 — 오퍼레이션 이름(추정) 확인 필요", calls=f.calls)
+                raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} {_safe(txt[:80])}", calls=f.calls)
+            hd, body = (b["response"].get("header") or {}), (b["response"].get("body") or {})
+            rc = str(hd.get("resultCode") or "")
+            if rc not in ("00", "0"):
+                name = macro.DATAGO_NUM.get(rc.lstrip("0") or "0") or macro.DATAGO_NUM.get(rc)
+                if name in DATAGO_PERMISSION:
+                    raise ExtractError("needs_permission", f"resultCode={rc} {name}", calls=f.calls)
+                if name != "NODATA_ERROR":
+                    raise ExtractError("http200_error", f"resultCode={rc} {name or ''}", calls=f.calls)
+            n = int(body.get("totalCount") or 0)
+            if n > 0:
+                f.rows = [{"date": d.isoformat(), "value": float(n), "raw_date": d.strftime("%Y%m%d")}]
+                break
+            d -= timedelta(days=1)
+        f.max_rows_per_call = 1
+        f.has_more = False
+        f.notes.append("값 = 기준일 상장 종목 수(totalCount). 과거 기준일 조회가 되면 상장폐지 종목을 포함한 그 시점 목록 확보 가능(전체 목록 수집은 STOCK-06 이후)")
         return f
 
 

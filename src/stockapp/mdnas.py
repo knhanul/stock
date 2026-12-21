@@ -32,6 +32,7 @@ from stockp0.secrets import REDACTOR
 
 from . import mdcatalog
 from .archive import NasStore, check_mysql56, mysql_to_sqlite, split_sql
+from .extract import verify_state as _VS
 
 MD_MIG_DIR = os.path.join(os.path.dirname(__file__), "migrations", "nas_md")
 MIG_PREFIX = "nas_md/"
@@ -674,6 +675,24 @@ ECO_COLS = ["series_id", "provider_id", "period_start", "realtime_start", "realt
             "fetched_at", "updated_at", "revision", "row_hash", "run_id"]
 
 
+class UnknownReleaseDate(ValueError):
+    """발표일을 모르는 경제통계 스냅샷을 과거 시점 값처럼 넣으려 할 때(STOCK-05A 4절)."""
+
+
+def snapshot_guard(r: dict[str, Any], now: int) -> None:
+    """발표판이 아닌 스냅샷(source_vintage='snapshot')인데 발표일·발표 시각·제공 시각이 모두 없으면, realtime_start(이 값이 알려진 날)를
+    수신일보다 앞당길 수 없다. 그렇게 넣으면 과거 시점 분석(economic_as_of)이 그때 몰랐던 값을 쓰게 된다.
+    → ECOS 월간 통계처럼 발표일을 모르는 자료는 realtime_start = 수신일로 적재해 과거 시점 분석에서 자동 제외된다."""
+    if (r.get("source_vintage") or "snapshot") != "snapshot" or r.get("release_date") or r.get("release_at") or r.get("avail_at"):
+        return
+    fetched = int(r.get("fetched_at") or now)
+    got = datetime.fromtimestamp(fetched, ZoneInfo("UTC")).date().isoformat()
+    rs = str(r.get("realtime_start") or "")[:10]
+    if rs and rs < (date.fromisoformat(got) - timedelta(days=1)).isoformat():
+        raise UnknownReleaseDate(f"{r.get('series_id')} {str(r.get('period_start'))[:10]}: 발표일 미상 스냅샷의 realtime_start({rs})를 수신일({got})보다 "
+                                 "앞당길 수 없음 — 발표일을 알면 release_date 를, 모르면 realtime_start=수신일로 넣으세요")
+
+
 def upsert_economic(nas: NasStore, rows: list[dict[str, Any]], *, run_id: str | None = None, now: int | None = None) -> WriteResult:
     """경제통계 발표판 쓰기. 같은 기준기간의 발표판마다 한 행(realtime_start 로 구분) — 수정 발표가 와도 이전 발표판 행을 지우지 않는다.
     같은 발표판 행의 값이 다시 받은 값과 다르면(공급처 정정) 이전 값을 md_value_revision 에 남긴다.
@@ -686,6 +705,8 @@ def upsert_economic(nas: NasStore, rows: list[dict[str, Any]], *, run_id: str | 
     unknown = {r["series_id"] for r in rows} - set(_series_flags(nas, {r["series_id"] for r in rows}))
     if unknown:
         raise ValueError(f"md_series 에 없는 지표: {sorted(unknown)}")
+    for r in rows:
+        snapshot_guard(r, now)
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         groups.setdefault((r["series_id"], r["provider_id"]), []).append(r)
@@ -1141,24 +1162,87 @@ def push_extract_checks(nas: NasStore, rows: list[dict[str, Any]], *, now: int |
                      "target_from": r.get("got_from") or None, "target_to": r.get("got_to") or None, "started_at": int(r["checked_at"]),
                      "finished_at": int(r["checked_at"]) + int((r.get("duration_ms") or 0) // 1000), "n_ok": int(r.get("n_rows") or 0),
                      "n_fail": 0 if r["status"] in ("ok", "stored_ok") else 1, "n_dup": int(((q.get("counts") or {}).get("주의") or 0)), "n_changed": 0,
-                     "cursor_pos": (r.get("mode") or "")[:64], "error_summary": REDACTOR.text(summ)[:500], "state": "done" if r["status"] in ("ok", "stored_ok") else "failed",
+                     "cursor_pos": (r.get("mode") or "")[:64], "error_summary": REDACTOR.text(summ)[:500], "state": _VS.collection_state(r["status"]),
                      "updated_at": now})
     check_lengths("md_collection", coll, lim)
     executemany(nas, upsert_sql(nas.dialect, "md_collection", coll_cols, ["run_id"], coll_cols[1:]), [tuple(c[k] for k in coll_cols) for c in coll])
-    # verify_status: 표준 ID 가 있는 공급처 매핑만, 가장 최근 외부 추출(또는 저장 자료) 결과
-    best: dict[tuple[str, str], dict[str, Any]] = {}
-    for r in rows:
-        if r["series_id"].startswith("~") or r.get("mode") not in ("external", "compare", "stored", "range"):
-            continue
-        k = (r["series_id"], r["provider_id"])
-        if k not in best or r["checked_at"] > best[k]["checked_at"]:
-            best[k] = r
-    ups = []
-    for (sid, pid), r in best.items():
-        day = datetime.fromtimestamp(int(r["checked_at"]), ZoneInfo("Asia/Seoul")).strftime("%y%m%d")
-        lab = {"ok": "실제 수신", "stored_ok": "저장 자료 확인", "empty": "자료 없음", "stored_empty": "저장 자료 없음"}.get(r["status"], "실패")
-        ups.append((f"{VERIFIED_PREFIX}{lab} {day}"[:32], now, sid, pid))
-    # 등록 매핑(최대 수십 건)만 한 번의 묶음 호출로 갱신(행마다 따로 보내지 않음)
-    n = executemany(nas, "UPDATE md_series_source SET verify_status=%s, updated_at=%s WHERE series_id=%s AND provider_id=%s", ups) if ups else 0
+    # verify_status(STOCK-05A): 가장 최근 한 건으로 덮어쓰지 않는다. NAS 에 쌓인 검증 이력 전체(방금 보낸 것 포함)를 공급처 연결별로 접어
+    # '마지막 성공'과 '최근 시도'를 함께 적는다 — 인증정보 미등록·미구현 같은 '호출 안 함' 결과가 이전 실제 수신 성공을 덮지 못한다.
     nas.commit()
-    return {"collection_rows": len(coll), "verify_rows": n, "series_sources": len(best)}
+    plan = verify_rebuild_plan(nas)
+    n = _apply_verify(nas, plan, now)
+    nas.commit()
+    return {"collection_rows": len(coll), "verify_rows": n, "series_sources": len(plan["rows"]),
+            "verify_changed": [{k: x[k] for k in ("series_id", "provider_id", "old", "new")} for x in plan["rows"] if x["changed"]][:100]}
+
+
+COLLECTION_READ_LIMIT = 20000
+
+
+def _collection_history(nas: NasStore) -> list[dict[str, Any]]:
+    """NAS md_collection 의 추출 검증 이력(메타데이터만, 상한 있음). 원본 검증 이력 — 지우지 않는다."""
+    cols = ["run_id", "provider_id", "series_id", "target_from", "target_to", "started_at", "n_ok", "cursor_pos", "error_summary", "state"]
+    rows = nas.query(f"SELECT {', '.join(cols)} FROM md_collection WHERE job_kind=%s ORDER BY started_at LIMIT {COLLECTION_READ_LIMIT}",
+                     (EXTRACT_JOB_KIND,))
+    return [dict(zip(cols, r)) for r in rows]
+
+
+def verify_rebuild_plan(nas: NasStore) -> dict[str, Any]:
+    """원본 검증 이력(md_collection job_kind='extract_check')으로 md_series_source.verify_status 를 다시 계산(쓰기 없음).
+    후보 ID(~ECOS:표/항목:주기 등)는 지금 등록된 표준 ID 로 이어 붙인다. 이력이 없는 연결은 손대지 않는다(seed 값 유지)."""
+    from .extract.sources import canonical
+
+    hist = _collection_history(nas)
+    by: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    unread = 0
+    state_fix = []
+    for h in hist:
+        rec = _VS.record_from_collection(h)
+        if rec is None:
+            unread += 1
+            continue
+        sid = canonical(str(h["series_id"]), str(h["provider_id"]))
+        by.setdefault((sid, str(h["provider_id"])), []).append(rec)
+        want = _VS.collection_state(rec["status"])
+        if str(h.get("state") or "") != want:
+            state_fix.append((want, h["run_id"]))
+    cur: dict[tuple[str, str], list[str]] = {}
+    for sid, pid, vs in nas.query("SELECT series_id, provider_id, verify_status FROM md_series_source"):
+        cur.setdefault((str(sid), str(pid)), []).append(str(vs or ""))
+    rows = []
+    for k, recs in sorted(by.items()):
+        if k not in cur:
+            continue    # 표준 ID 로 등록되지 않은 후보 — md_collection 에만 남김(seed 로 지표 등록 후 다시 실행)
+        f = _VS.fold(recs)
+        old = cur[k]
+        rows.append({"series_id": k[0], "provider_id": k[1], "old": old[0] if len(set(old)) == 1 else " | ".join(sorted(set(old))), "new": f["nas_text"],
+                     "state": f["state"], "label": f["label"], "last_success_kst": f["last_success_kst"], "last_attempt_kst": f["last_attempt_kst"],
+                     "last_attempt": f["last_attempt_label"], "attempts": f["attempts"], "changed": any(o != f["nas_text"] for o in old)})
+    orphan = sorted({f"{k[0]}|{k[1]}" for k in by if k not in cur})
+    return {"history_rows": len(hist), "unreadable": unread, "rows": rows, "changes": sum(1 for r in rows if r["changed"]),
+            "collection_state_fix": state_fix, "not_registered": orphan,
+            "note": "이력 행은 지우지 않음. verify_status 는 '검증:' 접두라 seed 가 덮어쓰지 않음"}
+
+
+def _apply_verify(nas: NasStore, plan: dict[str, Any], now: int) -> int:
+    ups = [(r["new"], now, r["series_id"], r["provider_id"]) for r in plan["rows"] if r["changed"]]
+    check_lengths("md_series_source", [{"verify_status": u[0]} for u in ups])
+    n = executemany(nas, "UPDATE md_series_source SET verify_status=%s, updated_at=%s WHERE series_id=%s AND provider_id=%s", ups) if ups else 0
+    fix = plan.get("collection_state_fix") or []
+    if fix:
+        executemany(nas, "UPDATE md_collection SET state=%s WHERE run_id=%s AND job_kind='extract_check'", fix)
+    return n
+
+
+def rebuild_verify(nas: NasStore, *, execute: bool = False, now: int | None = None) -> dict[str, Any]:
+    """잘못 기록된 verify_status 보정(STOCK-05A 3-1). 기본은 계획만(dry-run). execute=True 일 때만 UPDATE(삭제 없음)."""
+    now = int(now or time.time())
+    plan = verify_rebuild_plan(nas)
+    out = {"dry_run": not execute, **{k: plan[k] for k in ("history_rows", "unreadable", "changes", "not_registered", "note")},
+           "collection_state_fix": len(plan["collection_state_fix"]), "rows": plan["rows"]}
+    if not execute:
+        return out
+    strict_session(nas)
+    out["updated"] = _apply_verify(nas, plan, now)
+    nas.commit()
+    return out

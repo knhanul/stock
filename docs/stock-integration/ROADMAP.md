@@ -75,7 +75,12 @@ flowchart LR
 - 완료 기준: 각 지표 "실제 수신 확인" 또는 "미지원 확인". 위험: 한도 위반 → 호출 상한·간격.
 - 상태: **개발 완료(합성 검증)** 2026-12-21. 결과·시험: [stages/STOCK-05.md](stages/STOCK-05.md). 화면 `/data/extract`, `src/stockapp/extract/`. 운영 실제 수신 확정은 관리자 실행 후([operations/STOCK-05-DEPLOY](operations/STOCK-05-DEPLOY.md) 5절). NAS 기록은 새 표 없이 `md_collection`·`verify_status`(CLI).
 
+### STOCK-05A 운영 검증 결과 반영 및 수집 대상 확대(STOCK-05 와 06 사이, 번호 유지)
+- 목적: 운영 STOCK-05 결과 반영(검증 상태 분류·성공 보존·verify_status 재구성, ECOS `*AA`, 단위 정규화, 집계 분리), ECOS 9개·FRED 18개·국내 지수·투자자 수급 확대, NAS 적재 준비 판정.
+- 상태: **개발 완료(합성 검증)** 2026-12-21. 결과: [stages/STOCK-05A.md](stages/STOCK-05A.md). 배포: [operations/STOCK-05A-DEPLOY](operations/STOCK-05A-DEPLOY.md). 착수 준비: [operations/STOCK-06-READINESS](operations/STOCK-06-READINESS.md).
+
 ### STOCK-06 과거 데이터 NAS 직접 적재
+- 대상: NAS 적재 준비 상태 READY 인 연결만(D-079). 이용조건 장기 저장 허용(U8a) 기록 전에는 READY 0.
 - 선행: U8a(시세 장기 저장 이용조건), U15(야후). 확인 전에는 대량 수집 대상에 넣지 않는다. U21(운영 5.6.30 에서 md 스키마 적용·검증).
 - 신규: 백필 작업(`md_collection` 이어받기, 장중 정지, 디스크 단계 `allow_bulk`), `mdnas.upsert_daily/observation/economic` 로 NAS 직접 적재, 경제통계 ALFRED 발표판, 야후 `yahoo.db` → `md_daily` 복사 검토(원본 무변경, 사용자 판단 후).
 - 완료 기준: 전후 건수·해시 대조, 재실행 중복 0. 복구: `run_id` 단위.

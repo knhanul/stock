@@ -112,7 +112,8 @@ SERIES: tuple[Series, ...] = (
     Series("RATE.US.UST10Y", "미국 국채 10년 금리", "US Treasury 10Y yield", "RATE", "US", None, "USD", "%", "D", _US, "NYSE",
            "만기 고정 수익률(공급처 기준)", "rate", "observation", 1, purpose=f"{_CORE}: 장기 금리·성장주 할인율"),
     Series("RATE.KR.KTB3Y", "한국 국고채 3년 금리", "Korea Treasury Bond 3Y yield", "RATE", "KR", None, "KRW", "%", "D", _KR, "KRX",
-           "공급처 기준(미확인)", "rate", "observation", 1, purpose=f"{_CORE}: 국내 금리", note="ECOS 통계표·항목 코드 미확인(U7)"),
+           "ECOS 시장금리(일별) 수익률", "rate", "observation", 1, purpose=f"{_CORE}: 국내 금리",
+           note="ECOS 817Y002/010200000(운영 항목 검색으로 확정, STOCK-05A — U7 해소)"),
     Series("IDX.US.VIX", "VIX", "CBOE Volatility Index", "IDX", "US", "CBOE", None, "포인트", "D", _US, "NYSE", "지수 종가", "index", "daily", 1,
            purpose=f"{_CORE}: 미국 시장 불안 심리", note="FRED VIXCLS 는 종가만(시가·고가·저가 없음). CBOE 저작권 표시"),
     # ---- 야후 원자재 9종 중 위에 없는 6종(WTI·금·구리는 같은 근월물 기준이라 위 ID 재사용)
@@ -129,8 +130,9 @@ SERIES: tuple[Series, ...] = (
            "연준 산출 지수", "index", "observation", 2, purpose="달러 가치(무역가중)", note="FRED DTWEXBGS. ICE 달러인덱스와 다른 지표(D-026)"),
     Series("RATE.US.EFFR", "미국 실효 연방기금금리", "Effective Federal Funds Rate", "RATE", "US", None, "USD", "%", "D", _US, None,
            "실효 금리", "rate", "observation", 2, purpose="미국 정책금리 수준", note="FRED DFF"),
-    Series("RATE.US.UST30Y", "미국 국채 30년", "US Treasury 30Y", "RATE", "US", None, "USD", "공급처 기준(가격·수익률 미확인)", "D", _US, "NYSE",
-           "미확인(한투 마스터 표기 '(Y)')", "rate", "observation", 3, purpose="초장기 금리", note="한투 Y0201 값이 가격인지 수익률인지 미확인"),
+    Series("RATE.US.UST30Y", "미국 국채 30년", "US Treasury 30Y", "RATE", "US", None, "USD", "%", "D", _US, "NYSE",
+           "수익률(공급처별 산출 방식 다름)", "rate", "observation", 3, purpose="초장기 금리",
+           note="한투 Y0201 운영 관측값이 수익률(%)로 확인(STOCK-05 운영 보고서). FRED DGS30(만기 고정 수익률)과는 산출 방식이 달라 병합하지 않음"),
     _idx("IDX.US.NDX", "나스닥100", "NASDAQ-100", "US", "NASDAQ", "USD", _US, "NYSE", 2, "미국 대형 기술주"),
     _idx("IDX.JP.N225", "닛케이225", "Nikkei 225", "JP", "TSE", "JPY", "Asia/Tokyo", None, 2, "아시아 시장"),
     _idx("IDX.CN.SHCOMP", "상하이종합", "SSE Composite", "CN", "SSE", "CNY", "Asia/Shanghai", None, 2, "중국 시장"),
@@ -141,7 +143,116 @@ SERIES: tuple[Series, ...] = (
     Series("FX.USDJPY", "엔·달러", "USD/JPY", "FX", "JP", None, "JPY", "엔(1달러당)", "D", "Asia/Tokyo", None, "공급처 기준", "fx", "daily", 2, purpose="엔화 흐름"),
     Series("FX.USDCNY", "위안·달러", "USD/CNY", "FX", "CN", None, "CNY", "위안(1달러당)", "D", "Asia/Shanghai", None, "공급처 기준", "fx", "daily", 2, purpose="위안화 흐름"),
 )
+
+def _rate(sid, ko, en, country, tz, cal, price_type, purpose, note="", neg=False, prio=2):
+    return Series(sid, ko, en, "RATE", country, None, "KRW" if country == "KR" else "USD", "%", "D", tz, cal, price_type, "rate", "observation", prio,
+                  negative_allowed=neg, purpose=purpose, note=note)
+
+
+def _eco(sid, ko, en, country, unit, freq, purpose, note="", recollect="partial", neg=False):
+    return Series(sid, ko, en, "ECO", country, None, "KRW" if country == "KR" else "USD", unit, freq, _KR if country == "KR" else _US, None,
+                  "기준기간 값(발표일 아님)", "stat", "economic", 2, negative_allowed=neg, recollectable=recollect, purpose=purpose, note=note)
+
+
+def _flow(sid, ko, en, purpose):
+    return Series(sid, ko, en, "FLOW", "KR", "KRX", "KRW", "확인 필요(공급처 단위 미표기)", "D", _KR, "KRX", "일별 순매수(매수-매도) 거래대금",
+                  "stat", "observation", 2, negative_allowed=True, recollectable="partial", purpose=purpose,
+                  note="한투 시장별 투자자매매동향(일별) FHPTJ04040000. 금액 단위·제공 기간 운영 확인 전")
+
+
+# STOCK-05A 추가 지표(운영 검증·지시서 4·5·6·7절). series_id 는 한 번 정하면 바꾸지 않는다.
+SERIES = SERIES + (
+    _idx("IDX.KR.KOSPI200", "코스피200", "KOSPI 200", "KR", "KRX", "KRW", _KR, "KRX", 2, "국내 대형주·선물옵션 기초지수", "공급처 코드 확인 전(한투 업종코드 마스터)"),
+    _idx("IDX.KR.KOSDAQ150", "코스닥150", "KOSDAQ 150", "KR", "KRX", "KRW", _KR, "KRX", 2, "코스닥 대표 종목", "공급처 코드 확인 전(한투 업종코드 마스터)"),
+    _rate("RATE.KR.KTB10Y", "한국 국고채 10년 금리", "Korea Treasury Bond 10Y yield", "KR", _KR, "KRX", "ECOS 시장금리(일별) 수익률", "국내 장기 금리·장단기 금리차"),
+    _rate("RATE.KR.CORP3Y_AAM", "회사채 3년(AA-) 금리", "Corporate bond 3Y AA- yield", "KR", _KR, "KRX", "ECOS 시장금리(일별) 수익률",
+          "신용 위험(국고채와의 차이 = 신용 스프레드)"),
+    _rate("RATE.KR.BASE", "한국은행 기준금리", "Bank of Korea base rate", "KR", _KR, None, "정책금리(결정일에 바뀜, 일별 제공)", "통화정책 방향",
+          "시장금리가 아닌 정책 목표 금리"),
+    _eco("ECO.KR.CPI", "한국 소비자물가지수", "Korea CPI (all items)", "KR", "2020=100", "M", "물가·통화정책 기대"),
+    _eco("ECO.KR.PPI", "한국 생산자물가지수", "Korea PPI (all items)", "KR", "2020=100", "M", "기업 원가·향후 소비자물가 선행"),
+    _eco("ECO.KR.EXPORT", "한국 수출금액", "Korea exports (value)", "KR", "천불", "M", "수출 경기(반도체 등)"),
+    _eco("ECO.KR.IMPORT", "한국 수입금액", "Korea imports (value)", "KR", "천불", "M", "내수·원자재 수입"),
+    _eco("ECO.KR.M2_AVG", "한국 통화량 M2(평잔, 원계열)", "Korea M2 (average, NSA)", "KR", "십억원", "M", "시중 유동성", "계절조정 계열과 다른 지표"),
+    _rate("RATE.US.T10Y2Y", "미국 장단기 금리차(10년-2년)", "10Y-2Y Treasury spread", "US", _US, "NYSE", "FRED 산출 차이(%p)", "경기 침체 신호(역전)", neg=True),
+    _rate("RATE.US.T10Y3M", "미국 장단기 금리차(10년-3개월)", "10Y-3M Treasury spread", "US", _US, "NYSE", "FRED 산출 차이(%p)", "경기 침체 신호(역전)", neg=True),
+    _rate("RATE.US.FFR_TARGET_UPPER", "미국 정책금리 목표 상단", "Fed funds target upper", "US", _US, None, "FOMC 정책 목표 범위 상단",
+          "통화정책 결정", "실효 연방기금금리(RATE.US.EFFR)와 다른 지표"),
+    _rate("RATE.US.FFR_TARGET_LOWER", "미국 정책금리 목표 하단", "Fed funds target lower", "US", _US, None, "FOMC 정책 목표 범위 하단",
+          "통화정책 결정", "실효 연방기금금리(RATE.US.EFFR)와 다른 지표"),
+    _rate("RATE.US.HY_OAS", "미국 하이일드 스프레드", "ICE BofA US High Yield OAS", "US", _US, None, "옵션조정 스프레드(ICE)", "신용 위험·위험 선호",
+          "FRED 는 최근 3년만 제공(ICE 제한), 재배포 금지"),
+    _eco("ECO.US.CPI", "미국 소비자물가지수", "US CPI-U (SA)", "US", "Index 1982-1984=100", "M", "물가·연준 정책"),
+    _eco("ECO.US.PCEPI", "미국 PCE 물가지수", "US PCE price index", "US", "Index 2017=100", "M", "연준 물가 목표 지표"),
+    _eco("ECO.US.CORE_PCEPI", "미국 근원 PCE 물가지수", "US core PCE price index", "US", "Index 2017=100", "M", "연준 물가 목표(근원)"),
+    _eco("ECO.US.UNRATE", "미국 실업률", "US unemployment rate", "US", "%", "M", "고용·경기"),
+    _eco("ECO.US.PAYEMS", "미국 비농업 고용자 수", "US nonfarm payrolls", "US", "Thousands of Persons", "M", "고용·경기"),
+    _eco("ECO.US.GDP", "미국 명목 GDP", "US GDP (nominal)", "US", "Billions of Dollars", "Q", "경기 규모"),
+    _eco("ECO.US.GDPC1", "미국 실질 GDP", "US real GDP", "US", "Billions of Chained 2017 Dollars", "Q", "실질 성장률"),
+    _eco("ECO.US.M2", "미국 통화량 M2", "US M2", "US", "Billions of Dollars", "M", "유동성"),
+    _eco("ECO.US.ICSA", "미국 신규 실업수당 청구", "US initial jobless claims", "US", "Number", "W", "고용 선행"),
+    _flow("FLOW.KR.KOSPI.FOREIGN_NET", "코스피 외국인 순매수", "KOSPI foreign net buy", "외국인 수급"),
+    _flow("FLOW.KR.KOSPI.INSTITUTION_NET", "코스피 기관 순매수", "KOSPI institution net buy", "기관 수급"),
+    _flow("FLOW.KR.KOSPI.INDIVIDUAL_NET", "코스피 개인 순매수", "KOSPI individual net buy", "개인 수급"),
+    _flow("FLOW.KR.KOSPI.PENSION_NET", "코스피 연기금(기금) 순매수", "KOSPI pension fund net buy", "연기금 수급"),
+)
 SERIES_BY_ID: dict[str, Series] = {s.series_id: s for s in SERIES}
+
+
+# ------------------------------------------------------------------ 지표 해설(STOCK-05A 4절): 발표 시점·수정 가능 여부·시장 해석
+# release_known=False 인 경제통계는 발표일을 모르므로 과거 시점 분석(as_of)에 쓰지 않는다(수신일 이후에만 '알려진 값').
+# 근거: '운영'=STOCK-05 운영 보고서(2026-12-21), '공식'=공급처 공식 페이지, '관행'=일반 발표 관행(확인 필요).
+INDICATOR_META: dict[str, dict[str, Any]] = {
+    "RATE.KR.KTB3Y": {"official_start": "1998-11-13", "sample_seen": "2000-01-05~2026-12-18(운영 표본)", "release": "영업일 장 마감 후(일별)",
+                      "release_known": True, "revisable": "거의 없음", "interpretation": "통화정책 기대가 먼저 반영되는 국내 단기 국채 금리"},
+    "RATE.KR.KTB10Y": {"official_start": "2000-12-18", "sample_seen": "최근 20거래일(운영 표본)", "release": "영업일 장 마감 후(일별)", "release_known": True,
+                       "revisable": "거의 없음", "interpretation": "장기 성장·물가 기대. 10년-3년 차이로 경기 기대를 봄"},
+    "RATE.KR.CORP3Y_AAM": {"official_start": "1995-01-03", "sample_seen": "최근 20거래일(운영 표본)", "release": "영업일 장 마감 후(일별)",
+                           "release_known": True, "revisable": "거의 없음", "interpretation": "국고채 3년과의 차이(신용 스프레드)가 벌어지면 신용 위험 확대"},
+    "RATE.KR.BASE": {"official_start": "1999-05-06", "sample_seen": "2000-01-05~2026-12-18(운영 표본)", "release": "금융통화위원회 결정일",
+                     "release_known": True, "revisable": "없음", "interpretation": "통화정책 방향. 시장금리와 차이로 인하·인상 기대를 봄"},
+    "FX.USDKRW.BOK_BASE": {"official_start": None, "sample_seen": "2000-01-05~2026-12-21(운영 표본)", "release": "영업일(일별)", "release_known": True,
+                           "revisable": "없음", "interpretation": "공식 매매기준율 — 시장 환율 종가와 다른 값"},
+    "ECO.KR.CPI": {"official_start": "1965-01", "sample_seen": "2025-04~2026-11(운영 표본)", "release": "다음 달 초(통계청 발표, 관행 — 확인 필요)",
+                   "release_known": False, "revisable": "기준연도 개편 시 전체 재작성", "interpretation": "물가 압력 → 기준금리 경로"},
+    "ECO.KR.PPI": {"official_start": "1965-01", "sample_seen": None, "release": "다음 달 중순 무렵(한국은행, 관행 — 확인 필요)", "release_known": False,
+                   "revisable": "잠정치 수정 가능", "interpretation": "기업 원가 → 소비자물가 선행"},
+    "ECO.KR.EXPORT": {"official_start": "2000-01", "sample_seen": "2025-04~2026-10(운영 표본)", "release": "다음 달(관세청·산업부 발표, 관행 — 확인 필요)",
+                      "release_known": False, "revisable": "확정치 수정 가능", "interpretation": "수출 경기·반도체 업황"},
+    "ECO.KR.IMPORT": {"official_start": "2000-01", "sample_seen": "2025-04~2026-10(운영 표본)", "release": "다음 달(관행 — 확인 필요)", "release_known": False,
+                      "revisable": "확정치 수정 가능", "interpretation": "내수·원자재 수입, 무역수지"},
+    "ECO.KR.M2_AVG": {"official_start": "2003-10", "sample_seen": "2025-04~2026-10(운영 표본)", "release": "약 2개월 뒤(한국은행 통화 및 유동성, 관행 — 확인 필요)",
+                      "release_known": False, "revisable": "수정 가능", "interpretation": "시중 유동성 증가율"},
+    "ECO.US.CPI": {"release": "BLS 다음 달 중순(관행)", "release_known": True, "revisable": "계절조정 재추정 — ALFRED 발표판", "interpretation": "미국 물가 → 연준 정책"},
+    "ECO.US.PCEPI": {"release": "BEA 다음 달 말(관행)", "release_known": True, "revisable": "수정 — ALFRED 발표판", "interpretation": "연준 물가 목표 지표"},
+    "ECO.US.CORE_PCEPI": {"release": "BEA 다음 달 말(관행)", "release_known": True, "revisable": "수정 — ALFRED 발표판", "interpretation": "연준 물가 목표(근원)"},
+    "ECO.US.UNRATE": {"release": "BLS 고용보고서(대개 다음 달 첫 금요일, 관행)", "release_known": True, "revisable": "계절조정 재추정", "interpretation": "고용·경기 판단"},
+    "ECO.US.PAYEMS": {"release": "BLS 고용보고서(관행)", "release_known": True, "revisable": "2개월 수정 — ALFRED 발표판", "interpretation": "고용 증가 속도"},
+    "ECO.US.GDP": {"release": "BEA 분기 뒤 약 1개월 속보(관행)", "release_known": True, "revisable": "잠정·확정·연간 수정", "interpretation": "경기 규모"},
+    "ECO.US.GDPC1": {"release": "BEA 분기 뒤 약 1개월 속보(관행)", "release_known": True, "revisable": "잠정·확정·연간 수정", "interpretation": "실질 성장률"},
+    "ECO.US.M2": {"release": "연준 H.6(관행)", "release_known": True, "revisable": "수정 가능", "interpretation": "유동성"},
+    "ECO.US.ICSA": {"release": "매주 목요일(관행)", "release_known": True, "revisable": "다음 주 수정", "interpretation": "고용 선행 지표"},
+    "RATE.US.FFR_TARGET_UPPER": {"official_start": "2008-12-16", "release": "FOMC 결정일", "release_known": True, "revisable": "없음",
+                                 "interpretation": "정책 목표 상단. 실효 금리(DFF)는 이 범위 안에서 움직이는 시장 결과"},
+    "RATE.US.HY_OAS": {"official_start": "최근 3년(FRED 제한)", "release": "다음 영업일", "release_known": True, "revisable": "드묾",
+                       "interpretation": "신용 위험 선호. 장기 이력은 FRED 로 확보 불가(ICE 제한)"},
+}
+
+
+def indicator_meta(series_id: str) -> dict[str, Any]:
+    """지표 해설. 정의가 없으면 '확인 필요'. release_known 이 False 인 경제통계는 과거 시점 분석 불가로 표시."""
+    s = SERIES_BY_ID.get(series_id)
+    m = dict(INDICATOR_META.get(series_id, {}))
+    m.setdefault("official_start", None)
+    m.setdefault("sample_seen", None)
+    m.setdefault("release", "확인 필요")
+    m.setdefault("release_known", s is not None and s.category in ("IDX", "FX", "CMD", "RATE"))
+    m.setdefault("revisable", "확인 필요")
+    m.setdefault("interpretation", (s.purpose if s else "") or "")
+    m["pit_usable"] = bool(m["release_known"])
+    m["pit_note"] = ("발표 시점 확인 — 그 시점 발표판·제공 시각으로 과거 시점 분석 가능" if m["release_known"] else
+                     "발표일 미상 — 과거 시점 분석에 쓰지 않음(수신일 이후 값으로만 사용)")
+    return m
 CORE15 = [s.series_id for s in SERIES if s.priority == 1]
 
 
@@ -149,6 +260,8 @@ CORE15 = [s.series_id for s in SERIES if s.priority == 1]
 def _verify_status(ds: reg.Dataset) -> str:
     if not ds.code:
         return "코드 미확인"
+    if ds.support == reg.SUP_OPS:
+        return "운영 수신 확인(보고서)"
     if ds.support == reg.SUP_EXISTING:
         return "기존 구현 확인(값 수신 미검증)"
     if ds.support == reg.SUP_OFFICIAL:
@@ -157,7 +270,7 @@ def _verify_status(ds: reg.Dataset) -> str:
 
 
 def _gran(freq: str | None) -> str | None:
-    return {"일별": "1d", "분봉": "1m", "월별": "1M"}.get(freq or "", None)
+    return {"일별": "1d", "분봉": "1m", "월별": "1M", "주별": "1w", "분기별": "1Q"}.get(freq or "", None)
 
 
 def series_sources() -> list[dict[str, Any]]:

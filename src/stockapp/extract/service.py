@@ -24,9 +24,12 @@ from ..timeutil import KST, kst
 from . import allowlist as AL
 from . import compare as CMP
 from . import quality as Q
+from . import readiness as RD
+from . import verify_state as VS
 from .adapters import ADAPTERS, Ctx, EcosAdapter, FredAdapter
 from .model import CAP, ERROR_TYPE, FAILED, STATUS, SUCCESS, ExtractError, Fetch
-from .sources import Source, all_sources, ecos_candidate, fred_candidate, preference, series_list
+from .sources import (GROUPS, Source, all_sources, canonical, datago_listed_source, ecos_candidate, fred_candidate, kis_index_candidate,
+                      preference, series_list)
 
 PERIODS = {"5d": ("최근 5거래일", 5, 10), "20d": ("최근 20거래일", 20, 32), "60d": ("최근 60거래일", 60, 92), "1y": ("최근 1년", 250, 366),
            "custom": ("사용자 지정", None, None)}
@@ -39,6 +42,10 @@ JOBS_KEEP = 5
 FRESH_S = 30 * 86400         # 이보다 오래된 수신 성공은 '최근 검증'으로 세지 않음
 PROBES = [("최근", 0), ("1년 전", 1), ("3년 전", 3), ("5년 전", 5), ("10년 전", 10), ("15년 전", 15), ("20년 전", 20), ("2000년 전후", None)]
 PROBE_WINDOW = {"D": 10, "W": 21, "M": 70, "Q": 200, "A": 400}
+# STOCK-05A 5절: 시장 유사도 검증 대상 위기 구간(구간 중심일 — 앞뒤 PROBE_WINDOW 를 함께 조회)
+CRISIS_PROBES = [("2008 금융위기", date(2008, 10, 15)), ("2011 유럽 재정위기", date(2011, 8, 10)), ("2015 중국 증시 급락", date(2015, 8, 24)),
+                 ("2018 미중 무역분쟁", date(2018, 10, 15)), ("2020 코로나19", date(2020, 3, 16))]
+PROBE_SETS = {"default": "최근~2000년 표본", "crisis": "위기 구간 5개", "all": "표본 + 위기 구간"}
 EMPTY_STOP = 2               # 오래된 쪽으로 연속 '자료 없음' 이 이만큼이면 나머지 표본은 생략(추가 확인 필요)
 
 
@@ -143,6 +150,10 @@ class ExtractService:
                 code = key.split("|", 1)[0][len("~FRED:"):]
                 AL.check_code("fred", code)
                 return fred_candidate(code)
+            if key.startswith("~KISIDX:"):
+                code = key.split("|", 1)[0][len("~KISIDX:"):]
+                AL.check_code("kis_upjong", code)
+                return kis_index_candidate(code)
             raise ValueError(f"알 수 없는 추출 대상: {key[:60]}")
         return s
 
@@ -181,6 +192,38 @@ class ExtractService:
             q += " WHERE series_id=?"
             a.append(series_id)
         return [self._hist_row(r) for r in self.db.query(q + " ORDER BY id DESC LIMIT ?", (*a, max(1, min(int(limit), 500))))]
+
+    # ------------------------------------------------------------ 검증 상태(STOCK-05A): 마지막 성공·최근 시도 분리
+    def verify_index(self) -> dict[tuple[str, str], dict[str, Any]]:
+        """운영 DB 검증 이력 전체(메타데이터) → 공급처 연결별 상태. 후보 ID(~ECOS:…)는 지금 등록된 표준 ID 로 이어 붙인다."""
+        if not self.has_table:
+            return {}
+        try:
+            rows = self.db.query("SELECT id, series_id, provider_id, provider_code, mode, status, error_type, got_from, got_to, n_rows, checked_at "
+                                 "FROM extract_check ORDER BY id DESC LIMIT 20000")
+        except Exception:  # noqa: BLE001
+            return {}
+        by: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for r in rows:
+            sid = canonical(r["series_id"], r["provider_id"], r.get("provider_code"))
+            by.setdefault((sid, r["provider_id"]), []).append(dict(r))
+        return {k: VS.fold(v) for k, v in by.items()}
+
+    @staticmethod
+    def static_state(src: dict[str, Any] | Source, cred_registered: bool, holding: dict[str, Any] | None) -> str:
+        """검증 기록이 없을 때 정의만으로 정하는 상태(호출하지 않음)."""
+        cap = src["cap"] if isinstance(src, dict) else src.cap
+        if cap in ("needs_check", "not_supported"):
+            return "needs_impl"
+        if cap == "worker_needed":
+            return "worker_needed"
+        if cap == "unconfirmed":
+            return "unconfirmed"
+        if cap == "stored":
+            return "stored" if holding and holding.get("last") else "not_checked"
+        if not cred_registered:
+            return "no_cred"
+        return "not_checked"
 
     # ------------------------------------------------------------ 보유 자료(외부 호출·NAS 없음)
     def _ctx_local(self) -> Ctx:
@@ -300,6 +343,7 @@ class ExtractService:
         ok_ext, why = self.external_allowed()
         series = series_list()
         now = int(self.wall())
+        vidx = self.verify_index()
         summary = {"total": len(series), "received": 0, "stored": 0, "no_cred": 0, "unconfirmed": 0, "needs_check": 0, "recent_fail": 0}
         for s in series:
             flags = set()
@@ -311,13 +355,23 @@ class ExtractService:
                 src["received_recent"] = bool(ext and ext["status"] == "ok" and not ext["stale"] and now - ext["checked_at"] <= FRESH_S)
                 src["cred"] = creds.get(src["provider_id"], {"registered": False, "label": "미확인"})
                 src["holding"] = hold.get(src["key"])
+                v = vidx.get((s["series_id"], src["provider_id"])) or VS.fold([])
+                if v["state"] == "not_checked" or (not v["has_success"] and v["last_attempt_status"] not in VS.ATTEMPTED):
+                    st = self.static_state(src, src["cred"]["registered"], src["holding"])
+                    if v["state"] != "not_checked" and st == "not_checked":
+                        st = v["state"]
+                    v = {**v, "state": st, "label": VS.LABEL[st], "from_definition": v["attempts"] == 0}
+                    v["summary"] = VS.summary_text(v)
+                if v["has_success"] and not src["cred"]["registered"] and src["cap"] == "external":
+                    v = {**v, "note": "현재 인증정보 미등록 — 이전 실제 수신 성공 기록은 유지"}
+                src["verify"] = v
                 if src["received_recent"]:
                     flags.add("received")
                 if src["cap"] == "stored" and src["holding"] and src["holding"].get("last"):
                     flags.add("stored")
                 if last and last["status"] in FAILED and not last["stale"]:
                     flags.add("fail")
-                src["state"] = self._source_state(src, last)
+                src["state"] = v["label"]
             caps = {x["cap"] for x in s["sources"]}
             if not s["sources"]:
                 flags.add("unconfirmed")
@@ -339,6 +393,7 @@ class ExtractService:
             summary["unconfirmed"] += "unconfirmed" in flags
             summary["needs_check"] += "needs_check" in flags
             summary["recent_fail"] += "fail" in flags
+        counts, count_rules = RD.counts(series)
         cands = []
         for code in sorted({k.split("|")[0][len("~FRED:"):] for k in self._sources if k.startswith("~FRED:")}):
             src = fred_candidate(code)
@@ -352,15 +407,18 @@ class ExtractService:
             r = rowmap.get(pid, {})
             provs.append({"id": pid, "name": r.get("name") or pid, **a.describe(), "cred": creds.get(pid),
                           "dims": self.provider_dims(pid, r, latest=hl, hold=hold)})
-        return {"series": series, "summary": summary, "summary_rules": {
-                    "received": f"실제 수신 검증 완료: 외부 추출 검증이 {FRESH_S // 86400}일 안에 수신 성공(현재 인증정보 기준)한 공급처가 하나 이상",
+        return {"series": series, "summary": summary, "counts": counts, "count_rules": count_rules, "verify_states": [
+                    {"id": k, "label": v[0]} for k, v in VS.STATES.items()], "groups": [{"id": k, "label": v} for k, v in GROUPS.items()],
+                "listed_source": datago_listed_source().to_dict(), "summary_rules": {
+                    "received": f"최근 실제 수신 성공: 외부 추출 검증이 {FRESH_S // 86400}일 안에 수신 성공(현재 인증정보 기준)한 공급처가 하나 이상",
                     "stored": "기존 DB 조회 가능: 저장 자료(야후·키움 수집기·토스 워커)가 있음 — 연결 성공을 뜻하지 않음",
                     "no_cred": "인증정보 미등록: 외부 추출 공급처의 인증정보가 하나도 없고 저장 자료도 없음",
                     "unconfirmed": "공급처 미확정: 공식 매핑 없음(예: ICE 달러인덱스)",
                     "needs_check": "구현 확인 필요: 매핑은 있으나 코드·시장 구분 미확인 또는 워커 연동 필요",
-                    "recent_fail": "최근 검증 실패: 가장 최근 검증이 실패(현재 인증정보 기준)"},
+                    "recent_fail": "최근 실제 호출 실패: 가장 최근 실제 호출이 실패(현재 인증정보 기준). 인증정보 미등록·구현 확인 필요·워커 연동 필요는 실패로 세지 않음"},
                 "fred_candidates": cands, "ecos_candidates": ecos_hist, "providers": provs, "allowlist": AL.table(),
-                "periods": [{"id": k, "label": v[0]} for k, v in PERIODS.items()], "modes": [{"id": k, "label": v} for k, v in MODES.items()],
+                "periods": [{"id": k, "label": v[0]} for k, v in PERIODS.items()],
+                "probe_sets": [{"id": k, "label": v} for k, v in PROBE_SETS.items()], "crisis_probes": [{"label": l, "center": c.isoformat()} for l, c in CRISIS_PROBES], "modes": [{"id": k, "label": v} for k, v in MODES.items()],
                 "core15": mdcatalog.CORE15, "yahoo9": [s.key for s in self._sources.values() if s.provider_id == "yahoo"],
                 "external_allowed": ok_ext, "external_blocked_reason": why, "limits": {"max_items": MAX_ITEMS, "max_job_calls": MAX_JOB_CALLS,
                                                                                        "max_custom_days": MAX_CUSTOM_DAYS, "per_provider": AL.provider_limits()[0],
@@ -369,6 +427,20 @@ class ExtractService:
                 "now_kst": kst(now), "running": next((j.id for j in self.jobs.values() if j.state == "running"), None),
                 "jobs": [{"id": j.id, "state": j.state, "created_kst": kst(j.created), "mode": j.req.get("mode"), "items": len(j.items)}
                          for j in sorted(self.jobs.values(), key=lambda x: -x.created)]}
+
+    def candidates(self, cat: dict[str, Any] | None = None) -> dict[str, Any]:
+        """장기 수집 후보·NAS 적재 준비 상태(외부 호출·NAS 없음)."""
+        cat = cat or self.catalog()
+
+        def allow(pid: str, item: str, ds: str | None) -> bool:
+            try:
+                return bool(self.hub.terms_allow(pid, item, ds)) if self.hub else False
+            except Exception:  # noqa: BLE001
+                return False
+        out = RD.candidates(cat, allow)
+        out["counts"], out["count_rules"] = cat["counts"], cat["count_rules"]
+        out["now_kst"] = cat["now_kst"]
+        return out
 
     @staticmethod
     def _source_state(src: dict[str, Any], last: dict[str, Any] | None) -> str:
@@ -414,7 +486,8 @@ class ExtractService:
         if src.cap != "external":
             return 0
         if mode == "range":
-            return len(PROBES) + (1 if src.provider_id == "fred" else 0)
+            n = len(self._probe_list(self._probe_set_req))
+            return n + (1 if src.provider_id in ("fred", "ecos") else 0)
         pid = src.provider_id
         days = (b - a).days + 1
         if pid == "kis":
@@ -423,10 +496,22 @@ class ExtractService:
             return 2
         return 1
 
+    @staticmethod
+    def _probe_list(probe_set: str) -> list[tuple[str, int | None, date | None]]:
+        base = [(l, y, None) for l, y in PROBES]
+        crisis = [(l, None, c) for l, c in CRISIS_PROBES]
+        return {"crisis": crisis, "all": base + crisis}.get(probe_set, base)
+
+    _probe_set_req = "default"
+
     def plan(self, req: dict[str, Any]) -> dict[str, Any]:
         mode = req.get("mode") or "external"
         if mode not in MODES:
             raise ValueError("조회 방식은 " + ", ".join(MODES) + " 중 하나")
+        ps = req.get("probe_set") or "default"
+        if ps not in PROBE_SETS:
+            raise ValueError("표본 구간은 " + ", ".join(PROBE_SETS) + " 중 하나")
+        self._probe_set_req = ps
         keys = req.get("keys") or []
         if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
             raise ValueError("keys 는 문자열 목록")
@@ -438,6 +523,8 @@ class ExtractService:
             i = AL.check_code("ecos_item", str(e.get("item") or ""))
             c = AL.check_code("ecos_cycle", str(e.get("cycle") or "D"))
             extra.append(ecos_candidate(t, i, c, str(e.get("name") or "")[:60]))
+        for code in req.get("kis_index") or []:
+            extra.append(kis_index_candidate(AL.check_code("kis_upjong", str(code))))
         srcs = [self.source(k) for k in dict.fromkeys(keys)] + extra
         if not srcs:
             raise ValueError("추출할 지표를 하나 이상 고르세요")
@@ -501,7 +588,7 @@ class ExtractService:
         try:
             now = int(self.wall())
             job = Job(time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "-" + uuid.uuid4().hex[:6], {k: req.get(k) for k in (
-                "mode", "period", "from", "to", "prefer_stored", "only_registered", "use_nas", "as_of")} | {"count": len(p["items"])}, p["items"], by, now)
+                "mode", "period", "from", "to", "prefer_stored", "only_registered", "use_nas", "as_of", "probe_set")} | {"count": len(p["items"])}, p["items"], by, now)
             lim, gap = AL.provider_limits()
             job.budget = AL.Budget(dict(lim), dict(gap), stop=job.stop, sleep=self.sleep)
             self.jobs[job.id] = job
@@ -652,7 +739,7 @@ class ExtractService:
         qc = Q.check(rows, frequency=freq, kind=kind, unit_expected=src.unit or info.get("units"), unit_source=f.unit_source,
                      negative_allowed=bool(s and s.negative_allowed) or src.series_id.startswith("~FRED:T10Y"),
                      req_from=a.isoformat(), req_to=b.isoformat(), calendar=cal, calendar_label=cal_label, raw_order=f.raw_order,
-                     today=ctx.today, invalid_dates=int(f.meta.get("invalid_dates") or 0))
+                     today=ctx.today, invalid_dates=int(f.meta.get("invalid_dates") or 0), series_id=src.series_id)
         if f.meta.get("dup_raw"):
             qc["checks"].append(Q._c("dup_raw", "원본 응답의 같은 기준일 반복", Q.WARN, f"{f.meta['dup_raw']}건(마지막 값만 사용)"))
         keep = rows[-ROWS_KEEP:]
@@ -690,25 +777,41 @@ class ExtractService:
         calls = 0
         info: dict[str, Any] = {}
         freq = src.frequency
+        official_basis = None
         if src.provider_id == "fred":
             info = FredAdapter().series_info(src.params["series"], ctx)
             calls += 1
             official = info.get("observation_start") or official
+            official_basis = "FRED series 정보(observation_start)"
             freq = {"D": "D", "W": "W", "M": "M", "Q": "Q", "A": "A", "SA": "A"}.get(str(info.get("frequency_short") or ""), freq if freq != "?" else "D")
+        elif src.provider_id == "ecos" and src.params.get("table"):
+            # STOCK-05A: ECOS 항목 목록의 START_TIME 을 공식 시작으로(1회). 실패해도 표본 조회는 계속
+            try:
+                il = EcosAdapter().item_list(src.params["table"], ctx)
+                calls += 1
+                hit = next((x for x in il["items"] if x.get("item") == src.params.get("item") and (x.get("cycle") or "") == src.params.get("cycle")), None) \
+                    or next((x for x in il["items"] if x.get("item") == src.params.get("item")), None)
+                st = str((hit or {}).get("start") or "")
+                if st:
+                    official = (f"{st[:4]}-{st[4:6]}-{st[6:8]}" if len(st) == 8 else f"{st[:4]}-{st[4:6]}" if len(st) == 6 else st)
+                    official_basis = f"ECOS 항목 목록 START_TIME(자료 {hit.get('count') or '?'}건)"
+            except ExtractError as e:
+                calls += e.calls or 1
         w = PROBE_WINDOW.get(freq, 30)
         probes = []
         empties = 0
         oldest = None
         newest = None
         limited = False
-        for label, years in PROBES:
-            center = date(2000, 1, 15) if years is None else (today - timedelta(days=int(365.25 * years)))
+        probe_set = str(job.req.get("probe_set") or "default")
+        for label, years, fixed in self._probe_list(probe_set):
+            center = fixed if fixed is not None else date(2000, 1, 15) if years is None else (today - timedelta(days=int(365.25 * years)))
             a, b = center - timedelta(days=w), min(today, center + timedelta(days=w))
             off = (official or "")[:10]
             if off and len(off) == 10 and b.isoformat() < off:
                 probes.append({"label": label, "from": a.isoformat(), "to": b.isoformat(), "state": "공식 시작 이전(조회 생략)"})
                 continue
-            if empties >= EMPTY_STOP:
+            if empties >= EMPTY_STOP and fixed is None:
                 probes.append({"label": label, "from": a.isoformat(), "to": b.isoformat(), "state": "생략(추가 확인 필요)"})
                 limited = True
                 continue
@@ -731,15 +834,18 @@ class ExtractService:
                 probes.append({"label": label, "from": a.isoformat(), "to": b.isoformat(), "state": STATUS.get(e.code, e.code), "error": e.message[:160]})
                 if e.code in ("rate_limited", "auth_failed", "no_cred", "not_allowed"):
                     limited = True
-                    for l2, y2 in PROBES[len(probes):]:
+                    for l2, _y2, _f2 in self._probe_list(probe_set)[len(probes):]:
                         probes.append({"label": l2, "state": "요청 제한으로 추가 확인 필요"})
                     break
             except AL.CallLimit:
                 limited = True
                 probes.append({"label": label, "state": "호출 상한 — 추가 확인 필요"})
                 break
-        rng = {"official_start": official, "official_basis": "FRED series 정보(observation_start)" if info else ("등록부 공식 문서 기록" if official else "확인 못함"),
+        crisis = [p for p in probes if p["label"] in {c[0] for c in CRISIS_PROBES}]
+        rng = {"official_start": official, "official_basis": official_basis or ("등록부 공식 문서 기록" if official else "확인 못함"),
                "oldest_seen": oldest, "newest_seen": newest, "db_first": None, "probes": probes, "limited": limited, "frequency": freq,
+               "probe_set": probe_set, "crisis": [{"label": p["label"], "state": p["state"], "n": p.get("n")} for p in crisis],
+               **range_view(official, oldest, newest, src.provider_id),
                "full_history": "전체 이력 수집 안 함(표본 조회)", "window_days": w,
                "note": "표본으로 확인한 가장 오래된 날짜이며 실제 최초 제공일로 단정하지 않습니다. 휴장일 때문에 하루만 보지 않고 앞뒤 구간을 조회했습니다."}
         ok = oldest is not None
@@ -803,6 +909,19 @@ class ExtractService:
                 "note": "내려받기는 개인 내부 활용 범위(외부 공개·재배포·외부 AI 전송 금지)" + (" — 야후 원본은 D-029 로 외부 공개·외부 AI 전송 금지" if pid == "yahoo" else "")}
 
 
+def range_view(official: str | None, oldest: str | None, newest: str | None, pid: str) -> dict[str, Any]:
+    """실제 확인 기간(표본으로 받은 가장 오래된·최근 날)과 추정 기간(그 밖, 공급처가 줄 것으로 보이나 받지 않은 구간)을 나눈다(STOCK-05A 8절)."""
+    confirmed = {"from": oldest, "to": newest} if oldest else None
+    if official and oldest and official[:10] < oldest:
+        est = {"from": official[:10], "to": oldest, "basis": "공식 시작일 기준 — 표본으로 받지 않은 구간(연속 제공은 STOCK-06 에서 확인)"}
+    elif oldest:
+        est = {"from": None, "to": oldest, "basis": "공식 시작일 미공개 — 표본 가장 오래된 날보다 앞선 구간은 미확인"}
+    else:
+        est = None
+    return {"confirmed_range": confirmed, "estimated_range": est,
+            "range_rule": "확인 기간 = 표본 조회로 실제 받은 날짜 범위. 추정 기간은 받지 않은 구간이라 연속 제공·결측 여부를 단정하지 않음"}
+
+
 def _q(nas: Any, sql: str, params: tuple, lim: float, killer: Any) -> list[tuple]:
     from ..mdnas import timed_query
 
@@ -837,7 +956,8 @@ def fred_vintages(svc: ExtractService, code: str) -> dict[str, Any]:
     return FredAdapter().vintage_dates(code, ctx)
 
 
-__all__ = ["ExtractService", "Busy", "PERIODS", "MODES", "ecos_items", "ecos_tables", "fred_vintages", "preference"]
+__all__ = ["ExtractService", "Busy", "PERIODS", "MODES", "PROBE_SETS", "CRISIS_PROBES", "ecos_items", "ecos_tables", "fred_vintages", "preference",
+           "range_view"]
 
 
 # ====================================================================== CLI: 검증 결과 메타데이터 → NAS(웹은 NAS 에 쓰지 않음)

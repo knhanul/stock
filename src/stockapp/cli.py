@@ -32,6 +32,7 @@ import os
 import signal
 import sys
 import time
+from typing import Any
 
 from . import __version__, compare, ops
 from .db import Database, open_db
@@ -656,6 +657,10 @@ def cmd_extract(a) -> int:
     if a.action == "status":
         _p(xs.local_status(db))
         return 0
+    if a.action == "candidates":
+        return _extract_candidates(a, s, db)
+    if a.action == "rebuild-verify":
+        return _extract_rebuild(a, s)
     rows = xs.pending_nas(db, a.limit)
     if not a.yes:
         _p({"dry_run": True, "pending": len(rows), "note": "NAS 로 보내려면 --yes(웹은 NAS 에 쓰지 않음)",
@@ -694,6 +699,73 @@ def cmd_extract(a) -> int:
         return 3
     finally:
         nas.close()
+
+
+def _nas_open(s) -> tuple[Any, Any]:
+    from . import mdnas
+    from .archive import NasStore, connect_mysql, nas_config
+
+    cfg = nas_config()
+    if not s.md_nas_enabled:
+        raise RuntimeError("STOCKAPP_MD_NAS_ENABLED=0(기능 꺼짐)")
+    if not cfg.configured:
+        raise RuntimeError("NAS 접속 정보 미설정(NAS_STOCK_DB_*)")
+    nas = NasStore(mdnas.with_retry(lambda: connect_mysql(cfg, connect_timeout=s.md_nas_connect_timeout_s,
+                                                          read_timeout=int(s.md_nas_query_timeout_s) + 60), retries=s.md_nas_retries))
+    return nas, cfg
+
+
+def _extract_rebuild(a, s) -> int:
+    """NAS verify_status 보정(STOCK-05A 3-1): 원본 검증 이력(md_collection)으로 재구성. 기본 dry-run, --execute 일 때만 UPDATE(삭제 없음)."""
+    from . import mdnas
+
+    try:
+        nas, cfg = _nas_open(s)
+    except RuntimeError as e:
+        _p({"ok": False, "error": str(e)})
+        return 2
+    except Exception as e:  # noqa: BLE001
+        _p({"ok": False, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, None)})
+        return 3
+    try:
+        r = mdnas.rebuild_verify(nas, execute=bool(a.execute))
+        if not a.execute:
+            r["note2"] = "계획만 보였습니다(쓰기 없음). 반영하려면 --execute"
+        if not a.all_rows:
+            r["rows"] = [x for x in r["rows"] if x["changed"]]
+        _p({"ok": True, **r})
+        return 0
+    except Exception as e:  # noqa: BLE001
+        nas.rollback()
+        _p({"ok": False, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, cfg.host)})
+        return 3
+    finally:
+        nas.close()
+
+
+def _extract_candidates(a, s, db) -> int:
+    """STOCK-06 대량 적재 후보(NAS 적재 준비 상태) 내보내기 — 외부 호출·NAS 접속 없음, 운영 DB 검증 이력만 읽음."""
+    from .extract import readiness as rd
+    from .extract.service import ExtractService
+    from .provider_hub import ProviderHub
+    from .provider_keys import ProviderKeyStore
+    from .sysdiag import kst
+
+    keys = ProviderKeyStore(db)
+    # 외부 호출 없이 운영 DB 의 검증 이력·이용조건만 읽는다(수집기·토스 상태는 비움).
+    hub = ProviderHub(db, keys, None, env=os.environ, yahoo_status=lambda: [], collector=lambda: {},
+                      collector_raw=lambda: None, toss_status=lambda: None)
+    svc = ExtractService(db=db, hub=hub, macro_svc=None, keys=keys, mode=s.mode)
+    c = svc.candidates()
+    now = kst(int(time.time()))
+    body = rd.export_md(c, now) if a.format == "md" else rd.export_json(c, now)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(body)
+        print(a.out)
+    else:
+        print(body)
+    return 0
 
 
 def cmd_provider_keys(a) -> int:
@@ -783,9 +855,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("diag", cmd_diag, "시스템 진단(웹 화면과 같은 내용, 조회 전용). 가동 시간은 CLI·웹을 구분해 표시")
     sp.add_argument("--format", choices=["md", "json"], default="md")
     sp.add_argument("--out", help="파일로 저장(기본 화면 출력)")
-    sp = add("extract", cmd_extract, "데이터 추출 검증 결과: status · push-nas(NAS 로 메타데이터 보내기, --yes 일 때만)")
-    sp.add_argument("action", choices=["status", "push-nas"])
-    sp.add_argument("--yes", action="store_true")
+    sp = add("extract", cmd_extract, "데이터 추출 검증 결과: status · push-nas(--yes 일 때만 NAS 쓰기) · "
+             "rebuild-verify(NAS verify_status 보정, --execute 일 때만 쓰기) · candidates(STOCK-06 적재 후보 JSON/MD)")
+    sp.add_argument("action", choices=["status", "push-nas", "rebuild-verify", "candidates"])
+    sp.add_argument("--yes", action="store_true", help="push-nas 를 실제로 실행")
+    sp.add_argument("--execute", action="store_true", help="rebuild-verify 를 실제로 반영(없으면 계획만)")
+    sp.add_argument("--all-rows", dest="all_rows", action="store_true", help="rebuild-verify 에서 바뀌지 않는 행도 표시")
+    sp.add_argument("--format", choices=["md", "json"], default="md", help="candidates 출력 형식")
+    sp.add_argument("--out", help="candidates 를 파일로 저장")
     sp.add_argument("--limit", type=int, default=500)
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")

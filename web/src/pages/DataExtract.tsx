@@ -14,7 +14,7 @@ const prov = (p: string) => PROV[p] || p;
 const ST_PILL: Record<string, string> = {
   ok: "성공", stored_ok: "성공", empty: "자료 없음", stored_empty: "자료 없음", no_cred: "미등록", auth_failed: "인증 실패", rate_limited: "주의",
   http200_error: "실패", provider_error: "실패", network: "연결 실패", invalid: "실패", not_allowed: "차단", not_supported: "해당 없음", needs_check: "확인 필요",
-  worker_needed: "확인 필요", unconfirmed: "미확인", blocked: "차단", nas_failed: "연결 실패", call_limit: "주의", stopped: "대기", pending: "대기", running: "수집 중",
+  worker_needed: "워커 연동 필요", unconfirmed: "미확인", needs_permission: "활용 신청 필요", blocked: "차단", nas_failed: "연결 실패", call_limit: "주의", stopped: "대기", pending: "대기", running: "수집 중",
 };
 const Q_PILL: Record<string, string> = { 통과: "정상", 주의: "주의", 실패: "실패", "확인 불가": "미확인", "해당 없음": "해당 없음" };
 
@@ -42,6 +42,9 @@ export function DataExtract() {
   const [mode, setMode] = useState("external");
   const [asOf, setAsOf] = useState("");
   const [ecos, setEcos] = useState<{ table: string; item: string; cycle: string; name: string }[]>([]);
+  const [probeSet, setProbeSet] = useState("default");
+  const [kisIdx, setKisIdx] = useState<string[]>([]);
+  const [kisIn, setKisIn] = useState("");
   // ---- 계획·실행
   const [plan, setPlan] = useState<any>(null);
   const [busy, setBusy] = useState("");
@@ -78,7 +81,8 @@ export function DataExtract() {
     tick();
   };
   const body = () => ({ keys: selKeys, ecos, mode, period, from: period === "custom" ? from : undefined, to: period === "custom" ? to : undefined,
-    prefer_stored: preferStored, only_registered: onlyReg, use_nas: useNas, as_of: asOf || undefined });
+    prefer_stored: preferStored, only_registered: onlyReg, use_nas: useNas, as_of: asOf || undefined,
+    probe_set: mode === "range" ? probeSet : undefined, kis_index: kisIdx.length ? kisIdx : undefined });
   const doPlan = async () => {
     setBusy("plan"); setErr(null);
     try { setPlan((await api<any>("/api/data/extract/plan", { method: "POST", body: body() })).data); } catch (e) { setErr(e as Error); setPlan(null); }
@@ -100,7 +104,9 @@ export function DataExtract() {
   if (!c) return <ErrorBox error={cat.error} what="추출 검증 목록" onRetry={cat.reload} />;
   const sm = c.summary || {};
   const running = job?.state === "running";
-  const failed = (job?.items || []).filter((i: any) => !["ok", "stored_ok", "pending", "running", "empty", "stored_empty", "not_supported", "needs_check", "worker_needed", "unconfirmed"].includes(i.status));
+  const failed = (job?.items || []).filter((i: any) => !["ok", "stored_ok", "pending", "running", "empty", "stored_empty", "not_supported", "needs_check", "worker_needed", "unconfirmed", "no_cred", "needs_permission"].includes(i.status));
+  const nSel = selKeys.length + ecos.length + kisIdx.length;
+  const kisOk = /^\d{4}$/.test(kisIn.trim());
 
   return (
     <div className="data-home sysdiag extract">
@@ -113,11 +119,13 @@ export function DataExtract() {
       {!c.has_history_table && <div className="notice notice-warn">검증 이력 표(extract_check)가 없습니다. 웹을 다시 시작하면 006 마이그레이션이 적용됩니다(결과는 화면에만 남음).</div>}
 
       <div className="stats" aria-label="지표 요약">
-        {([["total", "전체 지표"], ["received", "실제 수신 검증 완료"], ["stored", "기존 DB 조회 가능"], ["no_cred", "인증정보 미등록"],
-          ["unconfirmed", "공급처 미확정"], ["needs_check", "구현 확인 필요"], ["recent_fail", "최근 검증 실패"]] as [string, string][]).map(([k, l]) => (
+        {([["total", "전체 지표"], ["received", "최근 실제 수신 성공"], ["stored", "기존 DB 조회 가능"], ["no_cred", "인증정보 미등록"],
+          ["unconfirmed", "공급처 미확정"], ["needs_check", "구현 확인 필요"], ["recent_fail", "최근 실제 호출 실패"]] as [string, string][]).map(([k, l]) => (
           <div className="stat" key={k} title={c.summary_rules?.[k] || ""}><div className="stat-l">{l}</div><div className="stat-v">{sm[k] ?? 0}</div></div>
         ))}
       </div>
+      <Counts counts={c.counts} rules={c.count_rules} />
+      <Candidates groups={c.groups || []} narrow={narrow} />
 
       <Card title="추출 조건" sub="조건을 바꿔도 외부 호출은 없습니다. '실행 계획 보기'로 예상 호출 수를 먼저 확인하세요">
         <div className="filters">
@@ -136,7 +144,7 @@ export function DataExtract() {
             <button className="chip" onClick={() => setMany(c.yahoo9)}>야후 원자재 9개</button>
             <button className="chip" onClick={() => setMany(series.filter((s) => c.core15.includes(s.series_id)).flatMap((s) => s.sources.filter((x: any) => ["external", "stored"].includes(x.cap)).map((x: any) => x.key)))}>핵심 15개 전 공급처(비교용)</button>
           </span>
-          <span className="muted small">선택 {selKeys.length + ecos.length}개 / 최대 {c.limits.max_items}개{coreNoSource.length > 0 && ` · 핵심 지표 중 공급처 미확정 ${coreNoSource.length}개(${coreNoSource.join(", ")})는 고를 수 없음`}</span>
+          <span className="muted small">선택 {nSel}개 / 최대 {c.limits.max_items}개{coreNoSource.length > 0 && ` · 핵심 지표 중 공급처 미확정 ${coreNoSource.length}개(${coreNoSource.join(", ")})는 고를 수 없음`}</span>
         </div>
         <div className="filters">
           <label>기간 <select value={period} onChange={(e) => { setPeriod(e.target.value); setPlan(null); }}>{c.periods.map((p: any) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
@@ -146,13 +154,22 @@ export function DataExtract() {
           </>}
           <label>조회 방식 <select value={mode} onChange={(e) => { setMode(e.target.value); setPlan(null); }}>{c.modes.map((m: any) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
           <label title="FRED 지표를 그 날짜에 알 수 있던 발표판(ALFRED)으로 조회">발표판 시점(FRED) <input type="date" value={asOf} onChange={(e) => { setAsOf(e.target.value); setPlan(null); }} /></label>
+          {mode === "range" && <label title={(c.crisis_probes || []).map((p: any) => `${p.label} ${p.center}`).join(" · ")}>탐색 표본 <select value={probeSet} onChange={(e) => { setProbeSet(e.target.value); setPlan(null); }}>
+            {(c.probe_sets || []).map((p: any) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>}
         </div>
+        {mode === "range" && probeSet !== "default" && <p className="muted xs">위기 구간: {(c.crisis_probes || []).map((p: any) => `${p.label}(${p.center} 앞뒤)`).join(" · ")} — 표본 조회이며 전체 이력 수집이 아닙니다.</p>}
         <p className="muted xs">월·분기 통계는 '최근 N거래일' 대신 같은 개수의 통계 주기로 바꿔 조회합니다. 과거 범위 탐색은 최근·1·3·5·10·15·20년 전·2000년 무렵을 앞뒤 구간으로 표본 조회합니다(전체 이력 수집 아님).</p>
         <SourcePicker rows={visible} sel={sel} onToggle={(k, on) => setMany([k], on)} narrow={narrow} />
         <EcosPicker ok={c.external_allowed} onAdd={(x) => { setEcos((p) => [...p.filter((y) => !(y.table === x.table && y.item === x.item && y.cycle === x.cycle)), x]); setPlan(null); }} />
+        <div className="filters" aria-label="한투 국내 업종코드 후보">
+          <label title="한투 업종코드 마스터에서 확인한 4자리 코드만(코드를 짐작해 넣지 마세요). 0001 종합은 이미 등록됨">한투 국내 업종코드 후보 <input value={kisIn} onChange={(e) => setKisIn(e.target.value)} placeholder="예: 4자리" maxLength={4} inputMode="numeric" /></label>
+          <button className="ghost small-btn" disabled={!kisOk || kisIdx.length >= 5} onClick={() => { const v = kisIn.trim(); setKisIdx((p) => (p.includes(v) ? p : [...p, v])); setKisIn(""); setPlan(null); }}>후보 추가</button>
+          {kisIdx.length > 0 && <span className="small">후보: {kisIdx.join(" · ")} <button className="ghost small-btn" onClick={() => { setKisIdx([]); setPlan(null); }}>비우기</button></span>}
+          {kisIn && !kisOk && <span className="muted xs">숫자 4자리만 넣을 수 있습니다</span>}
+        </div>
         {ecos.length > 0 && <p className="small">ECOS 후보: {ecos.map((x) => `${x.name || x.table}(${x.table}/${x.item}, ${x.cycle})`).join(" · ")} <button className="ghost small-btn" onClick={() => setEcos([])}>비우기</button></p>}
         <div className="actions">
-          <button onClick={doPlan} disabled={!!busy || running || selKeys.length + ecos.length === 0}>{busy === "plan" ? "계산 중…" : "실행 계획 보기(외부 호출 없음)"}</button>
+          <button onClick={doPlan} disabled={!!busy || running || nSel === 0}>{busy === "plan" ? "계산 중…" : "실행 계획 보기(외부 호출 없음)"}</button>
           <button onClick={doRun} disabled={!!busy || running || !plan} title={plan ? "" : "먼저 실행 계획을 확인하세요"}>{busy === "run" ? "시작 중…" : "실행"}</button>
           {running && <button className="ghost" onClick={doStop}>중지</button>}
           {job && !running && failed.length > 0 && <button className="ghost" onClick={doRetry}>실패 항목만 다시 검증({failed.length})</button>}
@@ -181,8 +198,14 @@ function SourcePicker({ rows, sel, onToggle, narrow }: { rows: any[]; sel: Sel; 
         { k: "n", h: "지표", r: (x) => <span><b>{x.s.name || x.name}</b>{x.s.core && <span className="tag">핵심</span>}<div className="muted xs">{x.series_id} · {x.s.category_ko}</div></span> },
         { k: "p", h: "공급처·코드", r: (x) => <span className="small">{prov(x.provider_id)}<div className="muted xs">{x.code}</div></span> },
         ...(narrow ? [] : [{ k: "u", h: "단위·주기", r: (x: any) => <span className="small">{x.unit || "미확인"} · {x.frequency}</span> }]),
-        { k: "st", h: "상태", r: (x) => <span><Pill s={x.state === "실제 수신 검증 완료" ? "실제 수신 확인" : x.state === "기존 DB 조회 가능" ? "보유" : x.cap === "external" && !x.cred?.registered ? "미등록" : x.cap_label === "확인 필요" ? "확인 필요" : (x.state || x.cap_label)} title={x.cap_note} />{!narrow && <div className="muted xs">{x.state || x.cap_label}</div>}</span> },
-        ...(narrow ? [] : [{ k: "l", h: "최근 검증", r: (x: any) => x.latest ? <span className="small">{x.latest.status_label}<div className="muted xs">{x.latest.checked_kst}{x.latest.stale ? " · 인증정보 바뀜" : ""}</div></span> : <span className="muted small">기록 없음</span> }]),
+        { k: "st", h: "검증 상태", r: (x) => <span><Pill s={x.verify?.label || x.state || x.cap_label} title={[x.cap_note, x.verify?.note].filter(Boolean).join(" · ")} />{x.verify?.from_definition && <div className="muted xs">정의 기준(검증 기록 없음)</div>}{x.verify?.note && <div className="muted xs">{x.verify.note}</div>}</span> },
+        ...(narrow ? [] : [{ k: "l", h: "마지막 성공 · 최근 시도", r: (x: any) => {
+          const v = x.verify || {};
+          if (!v.attempts) return <span className="muted small">기록 없음</span>;
+          return <span className="small">{v.last_success_kst ? <>성공 {v.last_success_kst}</> : <span className="muted">성공 기록 없음</span>}
+            {v.last_attempt_at !== v.last_success_at && <div className="muted xs">최근 시도 {v.last_attempt_kst} · {v.last_attempt_label}</div>}
+            {x.latest?.stale && <div className="muted xs">인증정보 바뀜</div>}</span>;
+        } }]),
       ]} />
       {f.ctl}
     </div>
@@ -414,6 +437,66 @@ function History() {
           { k: "n", h: "NAS", r: (r: any) => <span className="xs">{r.nas_state}</span> },
         ]} /> : h.error ? <ErrorBox error={h.error} what="검증 이력" /> : open ? <Loading /> : null}
       </details>
+    </Card>
+  );
+}
+
+function Counts({ counts, rules }: { counts: any; rules: Record<string, string> }) {
+  if (!counts) return null;
+  const rows: [string, string][] = [["total_series", "표준 지표"], ["total_links", "공급처 연결"], ["received_series", "실제 수신 지표"], ["stored_series", "기존 자료 보유 지표"],
+    ["multi_source_series", "복수 공급처 확인 지표"], ["usable_series", "사용 가능 고유 지표"], ["missing_series", "미확보 지표"]];
+  return (
+    <div className="stats" aria-label="지표 기준·연결 기준 집계">
+      {rows.map(([k, l]) => (
+        <div className="stat" key={k} title={rules?.[k] || ""}><div className="stat-l">{l}</div><div className="stat-v">{counts[k] ?? 0}</div><div className="muted xs">{k === "total_links" ? "연결 기준" : "지표 기준"}</div></div>
+      ))}
+    </div>
+  );
+}
+
+function Candidates({ groups, narrow }: { groups: { id: string; label: string }[]; narrow: boolean }) {
+  const [open, setOpen] = useState(false);
+  const r = useApi<any>(open ? "/api/data/extract/candidates" : null);
+  const [g, setG] = useState("");
+  const [core, setCore] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [ready, setReady] = useState(false);
+  const fs = useFoldState();
+  const d = r.data;
+  const rows: any[] = (d?.rows || []).filter((x: any) => (!g || x.group === g) && (!core || x.core) && (!missing || !(x.received || x.db_range)) && (!ready || x.ready === "READY"));
+  const f = fold(fs, rows, narrow ? 10 : 30);
+  return (
+    <Card title="수집 대상 현황 · NAS 적재 준비" sub="지표별 주·보조 공급처, 수신 상태, 보유 기간, 장기 저장 허용, NAS 적재 준비 상태. 외부 호출·NAS 접속 없음(운영 DB 검증 이력만)">
+      {!open ? <button className="ghost" onClick={() => setOpen(true)}>현황 보기</button> : <>
+        {r.loading && !d && <Loading />}
+        <ErrorBox error={r.error} what="수집 대상 현황" onRetry={r.reload} />
+        {d && <>
+          <p className="muted xs">{d.rule}</p>
+          <div className="chips" aria-label="준비 상태 집계">{d.ready_states.map((s: any) => <span key={s.id} className="small"><Pill s={s.id} title={s.label} /> {s.label} {d.tally[s.id] ?? 0}</span>)}</div>
+          <div className="filters">
+            <label>분류 <select value={g} onChange={(e) => setG(e.target.value)}><option value="">전체</option>{groups.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
+            <label className="chk"><input type="checkbox" checked={core} onChange={(e) => setCore(e.target.checked)} />핵심 지표만</label>
+            <label className="chk"><input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} />미확보만</label>
+            <label className="chk"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />NAS 적재 가능(READY)만</label>
+            <span className="muted small">{rows.length}개</span>
+            <a className="btn-link small" href="/api/data/extract/candidates/export?format=md">후보 MD</a>
+            <a className="btn-link small" href="/api/data/extract/candidates/export?format=json">후보 JSON</a>
+          </div>
+          <Table caption="수집 대상 현황" rows={f.shown} rowKey={(x: any) => x.series_id} empty="조건에 맞는 지표가 없습니다" cols={[
+            { k: "n", h: "지표", r: (x: any) => <span><b>{x.name}</b>{x.core && <span className="tag">핵심</span>}{x.kind === "research" && <span className="tag">조사</span>}<div className="muted xs">{x.series_id} · {x.group_ko}</div></span> },
+            { k: "p", h: "주 · 보조 공급처", r: (x: any) => <span className="small">{x.primary ? prov(x.primary) : "없음"}{x.secondary?.length > 0 && <div className="muted xs">{x.secondary.map(prov).join(", ")}</div>}</span> },
+            { k: "rc", h: "수신 상태", r: (x: any) => <span className="small">{x.kind === "research" ? x.supply_status_label : x.reception}</span> },
+            ...(narrow ? [] : [
+              { k: "d", h: "첫 성공 · 최근 확인", r: (x: any) => <span className="small">{x.first_checked_kst || "—"}<div className="muted xs">{x.last_checked_kst || "—"}</div></span> },
+              { k: "h", h: "DB 보유 기간", r: (x: any) => <span className="small">{x.db_range || "—"}{x.sample_from && <div className="muted xs">표본 {x.sample_from}~{x.sample_to}</div>}</span> },
+              { k: "lt", h: "장기 저장", r: (x: any) => <Pill s={x.long_term ? "허용 확인" : "이용조건 확인 필요"} /> },
+            ]),
+            { k: "rd", h: "NAS 적재", r: (x: any) => <span><Pill s={x.ready} title={x.ready_label} /><div className="muted xs">{x.ready_label}</div></span> },
+            { k: "why", h: "미확인 사유", r: (x: any) => <span className="small">{(x.reasons || []).join(" · ") || "—"}{x.pit_usable === false && <div className="muted xs">{x.pit_note || "발표일 미확인 — 과거 시점 분석 제외"}</div>}</span> },
+          ]} />
+          {f.ctl}
+        </>}
+      </>}
     </Card>
   );
 }

@@ -22,6 +22,7 @@ from . import macro
 SUP_RECEIVED = "실제 수신 확인"       # 화면 계산 전용(저장된 연결 확인 결과가 이 항목을 받았을 때)
 SUP_EXISTING = "기존 구현 확인"       # 저장소 소스에 호출 코드가 있음
 SUP_OFFICIAL = "공식 문서 확인"       # 공식 문서로 존재·코드 확인, 이 저장소에 호출 코드 없음
+SUP_OPS = "운영 수신 확인"           # 운영 환경 추출 검증 보고서로 실제 수신 확인(STOCK-05 운영 보고서 2026-12-21). 화면의 실시간 판정은 검증 이력으로 따로 계산
 SUP_PLANNED = "구현 예정"
 SUP_UNKNOWN = "제공 여부 확인 필요"
 SUP_TERMS = "이용조건 확인 필요"
@@ -132,11 +133,30 @@ YAHOO_SYMBOLS = [("CL=F", "WTI 원유", "CMD.WTI"), ("BZ=F", "브렌트유", "CM
                  ("ZW=F", "밀", "CMD.WHEAT")]
 
 _FRED_API = "https://fred.stlouisfed.org/docs/api/fred/"
+_KIS_GH = "공식 GitHub koreainvestment/open-trading-api examples_llm/domestic_stock"
+_ECOS_OPS = "운영 실측(STOCK-05 운영 보고서 2026-12-21, ECOS 항목 검색·표본 수신)"
+_FRED_PAGE = "https://fred.stlouisfed.org/series/"
 _DATAGO_IDX_PAGE = "https://www.data.go.kr/data/15094807/openapi.do"
 _DATAGO_STK_PAGE = "https://www.data.go.kr/data/15094808/openapi.do"
 
 DATASETS: dict[str, list[Dataset]] = {
     "kis": _from_macro("kis") + [
+        # STOCK-05A: 국내 업종(지수) 일별 — 공식 예제는 코스피 종합 0001 만 확인. 다른 업종코드는 마스터(idxcode) 확인 전이라 코드 없음
+        Dataset("kis_kospi_daily", "코스피 일별(국내 업종 지수)", "국내 지수", "0001", "IDX.KR.KOSPI", "일별", "포인트", SUP_OFFICIAL,
+                "추출 검증(표본)", basis=f"{_KIS_GH}/inquire_daily_indexchartprice(FHKUP03500100, 2026-12-21 확인)",
+                note="시가·고가·저가·종가·누적 거래량·거래대금. 과거 제공 범위는 운영 표본 조회로 확인(STOCK-05A KOREA-LONG-HISTORY)"),
+        Dataset("kis_kosdaq_daily", "코스닥 일별(국내 업종 지수)", "국내 지수", None, "IDX.KR.KOSDAQ", "일별", "포인트", SUP_UNKNOWN,
+                basis=f"{_KIS_GH}/inquire_daily_indexchartprice", note="업종코드 미확인 — 업종코드 마스터(idxcode) 확인 후 관리자가 코드를 넣어 표본 조회"),
+        Dataset("kis_kospi200_daily", "코스피200 일별", "국내 지수", None, "IDX.KR.KOSPI200", "일별", "포인트", SUP_UNKNOWN,
+                basis=f"{_KIS_GH}/inquire_daily_indexchartprice", note="업종코드 미확인(마스터 확인 전 등록 안 함)"),
+        Dataset("kis_kosdaq150_daily", "코스닥150 일별", "국내 지수", None, "IDX.KR.KOSDAQ150", "일별", "포인트", SUP_UNKNOWN,
+                basis=f"{_KIS_GH}/inquire_daily_indexchartprice", note="업종코드 미확인(마스터 확인 전 등록 안 함)"),
+        # STOCK-05A: 시장별 투자자 매매동향(일별) — 공식 예제 값(0001·KSP) 그대로. 금액 단위·1회 반환 일수는 운영 표본으로 확인
+        *[Dataset(f"kis_flow_{k}", f"코스피 {n} 순매수(거래대금)", "투자자 수급", "0001/KSP", f"FLOW.KR.KOSPI.{sid}", "일별",
+                  "확인 필요(공식 예제 단위 미표기)", SUP_OFFICIAL, "추출 검증(표본)",
+                  basis=f"{_KIS_GH}/inquire_investor_daily_by_market(FHPTJ04040000, 필드 {fld}, 2026-12-21 확인)")
+          for k, n, sid, fld in (("foreign", "외국인", "FOREIGN_NET", "frgn_ntby_tr_pbmn"), ("institution", "기관계", "INSTITUTION_NET", "orgn_ntby_tr_pbmn"),
+                                 ("individual", "개인", "INDIVIDUAL_NET", "prsn_ntby_tr_pbmn"), ("pension", "기금(연기금 등)", "PENSION_NET", "fund_ntby_tr_pbmn"))],
         Dataset("kis_minute", "국내 종목 당일 분봉(키움 누락 보완)", "국내 종목", None, None, "분봉", None, SUP_EXISTING, "워커 수집(수집기 보완)",
                 basis="src/stockapp/live/source.py(수집기 한투 보완)", note="연결 확인에서는 조회하지 않음"),
     ],
@@ -145,14 +165,37 @@ DATASETS: dict[str, list[Dataset]] = {
                 basis="src/stockapp/live/collector.py", note="수신 여부는 수집기 기록으로 확인"),
     ],
     "ecos": _from_macro("ecos") + [
-        Dataset("ecos_ktb3y", "국고채 3년", "금리", None, "RATE.KR.KTB3Y", None, None, SUP_UNKNOWN, basis="미확인 U7",
-                note="통계표·항목코드 확인 전(인증키와 별개로 관리)"),
+        # STOCK-05A: 운영 ECOS 항목 검색으로 확정된 코드(U7 해소). history = 공식 시작(항목 목록 START_TIME) · 표본 확인
+        Dataset("ecos_ktb3y", "국고채 3년", "금리", "817Y002/010200000", "RATE.KR.KTB3Y", "일별", "연%", SUP_OPS, "추출 검증",
+                "공식 1998-11-13~ · 표본 2000-01-05 수신", basis=_ECOS_OPS, note="시장금리(일별) 통계표. 공식 6,963건"),
+        Dataset("ecos_ktb10y", "국고채 10년", "금리", "817Y002/010210000", "RATE.KR.KTB10Y", "일별", "연%", SUP_OPS, "추출 검증",
+                "공식 2000-12-18~ · 표본 최근 20거래일", basis=_ECOS_OPS, note="공식 6,439건"),
+        Dataset("ecos_corp3y_aam", "회사채 3년(AA-)", "금리", "817Y002/010300000", "RATE.KR.CORP3Y_AAM", "일별", "연%", SUP_OPS, "추출 검증",
+                "공식 1995-01-03~ · 표본 최근 20거래일", basis=_ECOS_OPS, note="BBB- 는 010320000(운영 항목 목록에서 확인, 미등록)"),
+        Dataset("ecos_base_rate", "한국은행 기준금리", "금리", "722Y001/0101000", "RATE.KR.BASE", "일별", "연%", SUP_OPS, "추출 검증",
+                "공식 1999-05-06~ · 표본 2000-01-05 수신", basis=_ECOS_OPS, note="정책금리(결정 시 바뀌는 값을 일별로 제공). 공식 10,088건"),
+        Dataset("ecos_cpi", "소비자물가지수(총지수)", "경제통계", "901Y009/0", "ECO.KR.CPI", "월별", "2020=100", SUP_OPS, "추출 검증",
+                "공식 1965-01~ · 표본 2025-04 이후 수신", basis=_ECOS_OPS, note="기준월(기간) 값 — 발표일 아님. 공식 743개월"),
+        Dataset("ecos_ppi", "생산자물가지수(총지수)", "경제통계", "404Y014/*AA", "ECO.KR.PPI", "월별", "2020=100", SUP_OFFICIAL, "추출 검증",
+                "공식 1965-01~(항목 목록 742개월)", basis="운영 ECOS 항목 검색(STOCK-05 운영 보고서) — 항목 코드 '*AA'. 수신은 허용 목록 보완(STOCK-05A) 뒤 운영 확인 필요",
+                note="STOCK-05 에서 '*' 때문에 허용 목록이 막았던 항목"),
+        Dataset("ecos_export", "수출금액(수출입 총괄)", "경제통계", "901Y118/T002", "ECO.KR.EXPORT", "월별", "천불", SUP_OPS, "추출 검증",
+                "공식 2000-01~ · 표본 2025-04 이후 수신", basis=_ECOS_OPS, note="공식 322개월"),
+        Dataset("ecos_import", "수입금액(수출입 총괄)", "경제통계", "901Y118/T004", "ECO.KR.IMPORT", "월별", "천불", SUP_OPS, "추출 검증",
+                "공식 2000-01~ · 표본 2025-04 이후 수신", basis=_ECOS_OPS, note="공식 322개월"),
+        Dataset("ecos_m2_avg", "통화량 M2(평잔, 원계열)", "경제통계", "161Y006/BBHA00", "ECO.KR.M2_AVG", "월별", "십억원", SUP_OPS, "추출 검증",
+                "공식 2003-10~ · 표본 2025-04 이후 수신", basis=_ECOS_OPS, note="계절조정 계열은 161Y005(미등록). 공식 277개월"),
     ],
     "datago": _from_macro("datago") + [
-        Dataset("dg_stock_daily", "국내 종목 일별 시세", "국내 종목", None, None, "일별", None, SUP_OFFICIAL, service="stock",
-                basis=f"{_DATAGO_STK_PAGE}(analysis/04 7절, 2026-12-19)", note="호출 경로·인자는 이 저장소에서 확인 전 → 연결 확인 미구현"),
-        Dataset("dg_etp_daily", "증권상품(ETF·ETN 등) 일별 시세", "국내 종목", None, None, None, None, SUP_UNKNOWN, service="product",
-                note="서비스 페이지·경로 미확인"),
+        Dataset("dg_stock_daily", "국내 종목 일별 시세", "국내 종목", None, None, "일별", None, SUP_OPS, "추출 검증(종목 코드 입력)", service="stock",
+                basis=f"{_DATAGO_STK_PAGE} · GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3 운영 수신(STOCK-05 운영 보고서 2026-12-21, 005930 OHLCV)",
+                note="종목별 일봉(공식 종가·거래량). 지수시세와 같이 2020년 이후 제공으로 보임(확인 필요)"),
+        Dataset("dg_etp_daily", "증권상품(ETF) 일별 시세", "국내 종목", None, None, "일별", None, SUP_OFFICIAL, service="product",
+                basis="GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3 — 운영 응답 SERVICE_KEY_IS_NOT_REGISTERED_ERROR(STOCK-05 운영 보고서)",
+                note="활용 신청 필요(포털 '금융위원회_증권상품시세정보')"),
+        Dataset("dg_krx_listed", "KRX 상장종목정보(기준일 상장 목록)", "국내 종목", None, None, "일별", "종목 수", SUP_OFFICIAL, "추출 검증(표본, 오퍼레이션 이름 추정)",
+                service="listed", basis="https://www.data.go.kr/data/15094775/openapi.do(2026-12-21 확인: 기준일자·ISIN 조회, 다음 영업일 13시 이후 갱신)",
+                note="과거 시점 상장·상장폐지 종목 반영(생존 편향 방지)에 필요. 오퍼레이션 이름 getItemInfo 는 추정"),
     ],
     "fred": [
         Dataset("DGS10", "미국 국채 10년물 금리", "금리", "DGS10", "RATE.US.UST10Y", "일별", "퍼센트", SUP_OFFICIAL, "연결 확인용(최근 관측값 소량)",
@@ -165,6 +208,27 @@ DATASETS: dict[str, list[Dataset]] = {
                 basis="https://fred.stlouisfed.org/series/VIXCLS", note="CBOE 저작권 표시 필요"),
         Dataset("DTWEXBGS", "광의 달러지수(Broad)", "환율", "DTWEXBGS", "FX.USD_BROAD", "일별", "2006년1월=100", SUP_OFFICIAL, history="2006-01-02~(공식)",
                 basis="https://fred.stlouisfed.org/series/DTWEXBGS", note="ICE 달러인덱스(DXY)와 다른 지표(D-026)"),
+        # STOCK-05A: 지시서 7절 FRED 주요 지표. 이름·단위·주기는 FRED 시리즈 정의(운영 실행 때 series 정보 API 로 다시 확인)
+        *[Dataset(code, name, cat, code, std, freq, unit, SUP_OFFICIAL, "추출 검증", hist, basis=f"{_FRED_PAGE}{code}", note=note)
+          for code, name, cat, std, freq, unit, hist, note in (
+              ("DGS30", "미국 국채 30년물 금리", "금리", "RATE.US.UST30Y", "일별", "퍼센트", "확인 필요", "만기 고정 수익률(CMT). 한투 Y0201(시장 수익률)과 정의가 달라 병합하지 않음"),
+              ("T10Y2Y", "미국 장단기 금리차(10년-2년)", "금리", "RATE.US.T10Y2Y", "일별", "퍼센트", "확인 필요", "음수 가능(역전)"),
+              ("T10Y3M", "미국 장단기 금리차(10년-3개월)", "금리", "RATE.US.T10Y3M", "일별", "퍼센트", "확인 필요", "음수 가능(역전)"),
+              ("DFEDTARU", "연방기금금리 목표 범위 상단", "금리", "RATE.US.FFR_TARGET_UPPER", "일별", "퍼센트", "2008-12-16~(FRED 시리즈 페이지 2026-12-20 확인)",
+               "정책 목표(FOMC). 실효 금리(DFF)와 다른 지표"),
+              ("DFEDTARL", "연방기금금리 목표 범위 하단", "금리", "RATE.US.FFR_TARGET_LOWER", "일별", "퍼센트", "확인 필요", "정책 목표(FOMC). 실효 금리(DFF)와 다른 지표"),
+              ("BAMLH0A0HYM2", "미국 하이일드 스프레드(ICE BofA OAS)", "금리", "RATE.US.HY_OAS", "일별", "퍼센트",
+               "최근 3년만 제공(FRED 시리즈 페이지 2026-12-21 확인: 2026년 4월부터 3년 제한)", "ICE 저작권 — 재배포·공개 사전 승인 필요, 장기 이력 확보 불가(FRED)"),
+              ("CPIAUCSL", "미국 소비자물가지수(CPI-U, 계절조정)", "경제통계", "ECO.US.CPI", "월별", "Index 1982-1984=100", "확인 필요", "발표 후 수정 가능 — ALFRED 발표판 사용"),
+              ("PCEPI", "미국 PCE 물가지수", "경제통계", "ECO.US.PCEPI", "월별", "Index 2017=100", "확인 필요", "발표 후 수정 가능 — ALFRED 발표판 사용"),
+              ("PCEPILFE", "미국 근원 PCE 물가지수", "경제통계", "ECO.US.CORE_PCEPI", "월별", "Index 2017=100", "확인 필요", "식품·에너지 제외. ALFRED 발표판 사용"),
+              ("UNRATE", "미국 실업률", "경제통계", "ECO.US.UNRATE", "월별", "퍼센트", "확인 필요", "발표 후 수정 가능(계절조정 재추정)"),
+              ("PAYEMS", "미국 비농업 고용자 수", "경제통계", "ECO.US.PAYEMS", "월별", "Thousands of Persons", "확인 필요", "발표 후 2개월 수정 — ALFRED 발표판 사용"),
+              ("GDP", "미국 명목 GDP", "경제통계", "ECO.US.GDP", "분기별", "Billions of Dollars", "확인 필요", "속보·잠정·확정 수정 — ALFRED 발표판 사용"),
+              ("GDPC1", "미국 실질 GDP", "경제통계", "ECO.US.GDPC1", "분기별", "Billions of Chained 2017 Dollars", "확인 필요", "연쇄가중 실질. 명목 GDP 와 다른 지표"),
+              ("M2SL", "미국 통화량 M2", "경제통계", "ECO.US.M2", "월별", "Billions of Dollars", "확인 필요", "발표 후 수정 가능"),
+              ("ICSA", "미국 신규 실업수당 청구", "경제통계", "ECO.US.ICSA", "주별", "Number", "확인 필요", "주간(토요일 끝 주), 다음 주 수정 가능"),
+          )],
         Dataset("alfred_vintage", "ALFRED 과거 발표판(vintage)", "역사적 발표판", None, None, None, None, SUP_OFFICIAL, "미구현(STOCK-10)",
                 basis=f"{_FRED_API}alfred.html · realtime_period.html · series_vintagedates.html",
                 note="series/observations 의 realtime_start·realtime_end 로 발표 시점 값을 조회. 적재는 후속 단계"),
@@ -220,7 +284,7 @@ PROVIDERS: list[ProviderDef] = [
         "StatisticSearch 731Y001/0000001(원/미국달러 매매기준율) 최근 14일 1건 조회.",
         (("BOK_ECOS_API_KEY", "ECOS Open API 인증키"),),
         docs=(Doc("ECOS Open API", "https://ecos.bok.or.kr/api/", "기존 문서(analysis/04)"),),
-        unverified=("공식 호출 한도(U7)", "국고채 3년 항목코드(U7)")),
+        unverified=("공식 호출 한도", "국내 주가지수 장기 시계열 통계표(STOCK-05A KOREA-LONG-HISTORY: 항목 검색으로 확인 필요)")),
     ProviderDef(
         "datago", "공공데이터포털", "일반 인증키(디코딩 키) — 서비스별 활용 신청 필요", "keys", "web",
         "금융위원회 지수시세(코스피·코스닥), 주식시세·증권상품시세(서비스별)",
@@ -230,9 +294,12 @@ PROVIDERS: list[ProviderDef] = [
               Doc("금융위원회_주식시세정보", _DATAGO_STK_PAGE, "2026-12-19 확인(analysis/04)")),
         services=(
             Service("index", "금융위원회 지수시세정보", _DATAGO_IDX_PAGE, "GetMarketIndexInfoService_V3/getStockMarketIndex_V3", True, SUP_EXISTING),
-            Service("stock", "금융위원회 주식시세정보", _DATAGO_STK_PAGE, None, False, SUP_OFFICIAL,
-                    "서비스 페이지 확인. 호출 경로·인자를 이 저장소에서 확인하지 않아 연결 확인 미구현"),
-            Service("product", "금융위원회 증권상품시세정보", None, None, False, SUP_UNKNOWN, "서비스 페이지·경로 미확인"),
+            Service("stock", "금융위원회 주식시세정보", _DATAGO_STK_PAGE, "GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3", False, SUP_OPS,
+                    "운영 수신 확인(STOCK-05). 연결 확인 버튼은 지수시세만 — 이 서비스는 데이터 추출 검증에서 확인"),
+            Service("product", "금융위원회 증권상품시세정보", None, "GetSecuritiesProductInfoService_V3/getETFPriceInfo_V3", False, SUP_OFFICIAL,
+                    "운영 응답 SERVICE_KEY_IS_NOT_REGISTERED_ERROR — 활용 신청 필요"),
+            Service("listed", "금융위원회 KRX 상장종목정보", "https://www.data.go.kr/data/15094775/openapi.do", None, False, SUP_OFFICIAL,
+                    "서비스 페이지 확인(2026-12-21). 오퍼레이션 이름 추정 — 추출 검증에서 확인"),
         ),
         terms_defaults={"personal_view": ("conditional", "공공누리 제1유형(출처표시) — 지수·주식시세 서비스 페이지(analysis/04, 2026-12-19)")},
         unverified=("서비스별 활용 신청 승인 상태(포털 마이페이지)", "일일 트래픽 한도(서비스 페이지에 없음)")),
@@ -277,6 +344,6 @@ def definition(pid: str) -> dict[str, Any]:
 
 def catalog() -> dict[str, Any]:
     """화면이 쓰는 정적 정의(상태 이름·분류·이용조건 항목)."""
-    return {"categories": CATEGORIES, "support_states": [SUP_RECEIVED, SUP_EXISTING, SUP_OFFICIAL, SUP_PLANNED, SUP_UNKNOWN, SUP_TERMS, SUP_NONE],
+    return {"categories": CATEGORIES, "support_states": [SUP_RECEIVED, SUP_OPS, SUP_EXISTING, SUP_OFFICIAL, SUP_PLANNED, SUP_UNKNOWN, SUP_TERMS, SUP_NONE],
             "terms_items": [{"key": k, "label": v} for k, v in TERMS_ITEMS],
             "terms_status": [{"key": k, "label": v} for k, v in TERMS_STATUS.items()]}

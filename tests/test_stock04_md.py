@@ -175,7 +175,8 @@ def test_registry_std_ids_match_dictionary():
     ecos = next(r for r in src if r["series_id"] == "FX.USDKRW.BOK_BASE")
     assert (ecos["table_code"], ecos["item_code"]) == ("731Y001", "0000001")
     ktb = next(r for r in src if r["series_id"] == "RATE.KR.KTB3Y")
-    assert ktb["provider_code"] is None and ktb["verify_status"] == "코드 미확인"                 # 지어내지 않음
+    # STOCK-05A: 운영 보고서(2026-12-21)에서 ECOS 817Y002/010200000 수신 확인 → 코드 확정(그 전에는 '코드 미확인')
+    assert ktb["provider_code"] == "817Y002/010200000" and ktb["verify_status"].startswith("운영 수신 확인")
 
 
 def test_seed_is_idempotent_and_dry_run_writes_nothing(env):
@@ -308,9 +309,9 @@ def test_economic_vintages_and_point_in_time(env):
     nas, _ = applied(env)
     mdnas.seed(nas, dry_run=False, calendar=False)
     now = int(time.time())
-    nas.execute("INSERT INTO md_series (series_id, name_ko, category, frequency, store_kind, created_at, updated_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                ("ECO.US.CPI", "미국 CPI(시험)", "ECO", "M", "economic", now, now))
-    nas.commit()
+    # STOCK-05A 부터 ECO.US.CPI 는 데이터 사전(seed)에 들어 있다
+    assert nas.query("SELECT store_kind FROM md_series WHERE series_id='ECO.US.CPI'")[0][0] == "economic"
+    del now
 
     def ts(d):
         from datetime import datetime, timezone

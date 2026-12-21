@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any, Iterable
 
+from . import units
+
 PASS, WARN, FAIL, UNK, NA = "통과", "주의", "실패", "확인 불가", "해당 없음"
 
 # 주기별 '제공 지연'으로 볼 기준 경과일(달력일). 넘어도 오류가 아니라 주의.
@@ -28,7 +30,8 @@ def _d(s: str) -> date:
 def check(rows: list[dict[str, Any]], *, frequency: str = "D", kind: str = "price", unit_expected: str | None = None,
           unit_source: str | None = None, negative_allowed: bool = False, req_from: str | None = None, req_to: str | None = None,
           calendar: Iterable[str] | None = None, calendar_label: str = "", raw_order: str = "unknown", today: date | None = None,
-          invalid_dates: int = 0, has_ohlc: bool | None = None, provider_lag_note: str = "", hints: list[str] | None = None) -> dict[str, Any]:
+          invalid_dates: int = 0, has_ohlc: bool | None = None, provider_lag_note: str = "", hints: list[str] | None = None,
+          series_id: str | None = None) -> dict[str, Any]:
     """rows: 표준 행 목록(어댑터 출력). kind: price(가격·지수)·rate(금리 %)·fx(환율)·stat(경제통계)·unknown(가격·수익률 미확인)."""
     today = today or date.today()
     out: list[dict[str, Any]] = []
@@ -115,8 +118,10 @@ def check(rows: list[dict[str, Any]], *, frequency: str = "D", kind: str = "pric
                   (f"음수·소수 거래량 {len(vbad)}건" if vbad else ""), items=vbad[:20]))
     # 9 통화·단위
     if unit_source and unit_expected:
-        same = _unit_norm(unit_source) == _unit_norm(unit_expected)
-        out.append(_c("unit", "통화·단위", PASS if same else WARN, f"응답 단위 '{unit_source}' · 등록 단위 '{unit_expected}'"))
+        # 대소문자를 바꾸지 않는 뜻 단위 비교(STOCK-05A): 원 = 원(1달러당)(원·달러 지표), USd/부셸 = USd/부셸(센트), USD ≠ USd, % ≠ bp
+        verdict, why = units.compare(unit_source, unit_expected, context=units.unit_context(series_id))
+        st = PASS if verdict == units.SAME else WARN if verdict == units.DIFF else UNK
+        out.append(_c("unit", "통화·단위", st, f"응답 단위 '{unit_source}' · 등록 단위 '{unit_expected}' — {why}", unit_verdict=verdict))
     elif unit_expected:
         out.append(_c("unit", "통화·단위", UNK, f"응답에 단위 없음 — 등록 단위 '{unit_expected}'(공급처 문서 기준, 값으로 확정 못함)"))
     else:
@@ -170,7 +175,8 @@ def check(rows: list[dict[str, Any]], *, frequency: str = "D", kind: str = "pric
 
 
 def _unit_norm(u: str) -> str:
-    return u.replace(" ", "").replace("퍼센트", "%").replace("Percent", "%").lower()
+    """(STOCK-05 호환용) 대소문자를 바꾸지 않는다 — USD 와 USd 를 섞지 않기 위해. 비교는 units.compare 를 쓴다."""
+    return u.replace(" ", "").replace("퍼센트", "%").replace("Percent", "%")
 
 
 def _hints(rows: list[dict[str, Any]], kind: str, unit: str | None) -> list[str]:

@@ -73,8 +73,8 @@ async function main() {
     await page.waitForURL(/\/data\/extract/);
     await page.locator(".card", { hasText: "추출 조건" }).first().waitFor();
     let text = await page.locator("body").innerText();
-    check("요약: 전체 지표 34", /전체 지표\s*34/.test(text));
-    check("요약: 일곱 가지 상태 칸", ["실제 수신 검증 완료", "기존 DB 조회 가능", "인증정보 미등록", "공급처 미확정", "구현 확인 필요", "최근 검증 실패"].every((t) => text.includes(t)));
+    check("요약: 전체 지표 62(STOCK-05A 확장)", /전체 지표\s*62/.test(text), text.match(/전체 지표\s*\d+/)?.[0]);
+    check("요약: 일곱 가지 상태 칸", ["최근 실제 수신 성공", "기존 DB 조회 가능", "인증정보 미등록", "공급처 미확정", "구현 확인 필요", "최근 실제 호출 실패"].every((t) => text.includes(t)));
     check("요약: 야후 9개 → 기존 DB 조회 가능", /기존 DB 조회 가능\s*9/.test(text), text.match(/기존 DB 조회 가능\s*\d+/)?.[0]);
     // 조건 바꾸기 = 외부 호출 0
     await page.getByLabel("지표 검색").fill("VIX");
@@ -97,7 +97,9 @@ async function main() {
     await page.locator(".card", { hasText: "실행 결과" }).filter({ hasText: /· 완료 ·/ }).first().waitFor({ timeout: 60000 });
     check("실행 후 외부 호출 발생(가짜 응답)", calls() > 0, `호출 ${calls()}`);
     text = await page.locator(".card", { hasText: "실행 결과" }).first().innerText();
-    check("결과: 성공·확인 필요 구분", text.includes("성공") && /확인 필요|워커 연동 필요|공급처 확인 필요/.test(text));
+    // STOCK-05A: 국내 지수 주 공급처가 공공데이터포털(웹 조회 가능)로 바뀌어 핵심 15개에 '워커 연동 필요' 항목이 없을 수 있음 → 성공 수와 비성공 상태 구분만 확인
+    { const m = text.match(/(\d+)\/(\d+) · 성공 (\d+)/);
+      check("결과: 성공 수와 비성공 상태 구분", m && +m[3] < +m[2] && /자료 없음|확인 필요|워커 연동 필요|미등록|활용 신청 필요|실패/.test(text), m?.[0]); }
     await page.locator(".card", { hasText: "실행 결과" }).first().scrollIntoViewIfNeeded();
     await shot(page, "03-core15-results");
     // 항목 상세(FRED 10년물)
