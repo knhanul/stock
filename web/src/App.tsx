@@ -1,5 +1,5 @@
 import type React from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
 import { Experiment } from "./pages/Experiment";
@@ -22,6 +22,8 @@ import { DataProviders } from "./pages/DataProviders";
 import { DataSystem } from "./pages/DataSystem";
 import { DataStorage } from "./pages/DataStorage";
 import { DataBackfill } from "./pages/DataBackfill";
+import { DataSchedule } from "./pages/DataSchedule";
+import { DataGaps } from "./pages/DataGaps";
 import { DataExtract } from "./pages/DataExtract";
 
 export function App() {
@@ -53,6 +55,9 @@ export function App() {
           <Route path="/data/storage" element={<DataGate><DataStorage /></DataGate>} />
           <Route path="/data/extract" element={<DataGate><DataExtract /></DataGate>} />
           <Route path="/data/backfill" element={<DataGate><DataBackfill /></DataGate>} />
+          <Route path="/data/schedule" element={<DataGate><DataSchedule /></DataGate>} />
+          <Route path="/data/schedules" element={<Navigate to="/data/schedule" replace />} />
+          <Route path="/data/gaps" element={<DataGate><DataGaps /></DataGate>} />
           <Route path="/data/retention" element={<DataGate><DataStorage initial="retention" /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />

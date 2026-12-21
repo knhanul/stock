@@ -24,7 +24,7 @@ flowchart TB
   TOP --> D["데이터 관리 /data/* (관리자)"]
   S --> S1["오늘의 이야기 /stories/today"] & S2["세계시장 이야기 /stories/world"] & S3["경제지표 이야기 /stories/economy"] & S4["과거의 오늘 /stories/on-this-day"] & S5["시장의 흐름 /stories/flow"] & S6["테마 이야기 /stories/themes"] & S7["종목 이야기 /stories/symbols"] & S8["경제사건 기록관 /stories/events"] & S9["이야기 보관함 /stories/archive"]
   A --> A1["시장 종합 /"] & A2["종목 발굴 /symbol"] & A3["주도주 및 테마 /theme"] & A4["실시간 관찰 /watch"] & A5["수급 분석 /flows (신규)"] & A6["기법 연구소 /lab · /story · /trend-lab"] & A7["시뮬레이션 /experiment · /batch"] & A8["성과 분석 /performance (신규)"] & A9["시장 다시보기 /replay"]
-  D --> D1["데이터 대시보드 /data"] & D2["데이터 공급처 /data/providers"] & D3["데이터 수집 /data/collect"] & D4["자동 수집 관리 /data/schedules"] & D5["데이터 조회 /data/browse"] & D6["데이터 검증 /data/quality"] & D7["데이터 동기화 /data/sync"] & D8["데이터 보관정책 /data/retention"] & D9["데이터 사전 및 도움말 /data/dictionary"] & D10["AI 관리 /data/ai"] & D11["시스템 관리 /data/system"]
+  D --> D1["데이터 대시보드 /data"] & D2["데이터 공급처 /data/providers"] & D3["데이터 수집 /data/collect"] & D4["자동 수집 관리 /data/schedule · 누락 데이터 관리 /data/gaps"] & D5["데이터 조회 /data/browse"] & D6["데이터 검증 /data/quality"] & D7["데이터 동기화 /data/sync"] & D8["데이터 보관정책 /data/retention"] & D9["데이터 사전 및 도움말 /data/dictionary"] & D10["AI 관리 /data/ai"] & D11["시스템 관리 /data/system"]
 ```
 
 ### 1.1 경로 충돌 주의

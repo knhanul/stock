@@ -113,6 +113,11 @@ class Settings:
     md_backfill_intensity: str = "normal"  # normal | low(호출 간격 2배) — 토스 백필·실시간 수집과 함께 돌 때 low 권장
     md_backfill_quiet: str = ""            # 쉬는 시간(한국 시각 평일 'HH:MM-HH:MM', 예 08:30-16:00). 빈 값이면 없음
     md_backfill_poll_s: float = 15.0       # 대기 작업이 없을 때 워커가 다시 볼 간격(초)
+    # ---- 자동 수집·누락 복구(STOCK-07). 실행 신호는 하나의 일정 주체만(n8n 기본 | worker). 지표별 자동 수집은 기본 꺼짐(관리자가 켬)
+    md_auto_enabled: bool = True           # 0 이면 /data/schedule·/data/gaps API 와 내부 작업 md-auto 를 붙이지 않음
+    md_auto_scheduler: str = "n8n"         # n8n: /api/internal/jobs/md-auto 신호로 실행 | worker: 수집 워커가 tick_min 마다 스스로 실행
+    md_auto_tick_min: int = 15             # 실행 신호 간격(분) — 화면의 '신호 끊김' 판단(3배 넘으면 경고)과 worker 모드 간격
+    md_auto_log_days: int = 45             # ac_run(자동 수집 실행 기록) 보관 일수(이 표만 정리, 시세·기존 표 무관)
     md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 

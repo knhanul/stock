@@ -21,6 +21,7 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp diag         시스템 진단 MD/JSON(STOCK-05, 조회 전용)
   stockapp extract      데이터 추출 검증 결과 status·push-nas(STOCK-05, NAS 쓰기는 --yes)
   stockapp md-backfill  과거 데이터 수집·NAS 적재 워커와 계획·대기열·야후 이관 검증(STOCK-06)
+  stockapp md-auto      자동 수집·누락 복구 워커와 실행 신호·계획·누락 탐색·달력·보고서(STOCK-07)
   stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
   stockapp jobs         최근 배치 실행 이력
 """
@@ -810,6 +811,20 @@ def cmd_md_backfill(a) -> int:
         return 2
 
 
+def cmd_md_auto(a) -> int:
+    """자동 수집·누락 복구(STOCK-07). 웹·n8n 은 대기열만 만들고, 수신·NAS 쓰기는 이 명령의 worker 만 한다."""
+    from .autocollect import cli as accli
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    try:
+        return accli.run(a, s, db)
+    except (ValueError, KeyError, PermissionError, FileNotFoundError) as e:
+        _p({"ok": False, "error": str(e)})
+        return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="stockapp", description="이야기가 있는 스톡 서비스(STOCKAPP_MODE=synthetic|live)")
     p.add_argument("--version", action="version", version=__version__)
@@ -882,6 +897,9 @@ def build_parser() -> argparse.ArgumentParser:
     from .backfill.cli import add_parser as _bf_add
 
     _bf_add(lambda n, _f, h: add(n, cmd_md_backfill, h))
+    from .autocollect.cli import add_parser as _ac_add
+
+    _ac_add(lambda n, _f, h: add(n, cmd_md_auto, h))
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)

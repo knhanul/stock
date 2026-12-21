@@ -1,0 +1,69 @@
+{
+  "name": "stock md-auto (자동 수집 실행 신호, STOCK-07 예시)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "7,22,37,52 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "a7c1e0d2-0001-4c07-9a01-000000000001",
+      "name": "15분마다(정각·40분 피함)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.STOCKAPP_BASE_URL }}/api/internal/jobs/md-auto",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Token",
+              "value": "={{ $env.STOCKAPP_INTERNAL_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a7c1e0d2-0002-4c07-9a01-000000000002",
+      "name": "md-auto 신호(대기열 등록만)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0]
+    }
+  ],
+  "connections": {
+    "15분마다(정각·40분 피함)": {
+      "main": [
+        [
+          {
+            "node": "md-auto 신호(대기열 등록만)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Seoul",
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "meta": {
+    "note": "가져오기 예시. 실제 주소·토큰을 넣지 않는다(n8n 환경변수 STOCKAPP_BASE_URL·STOCKAPP_INTERNAL_TOKEN). active=false 로 가져온 뒤 STOCK-07-DEPLOY.md 순서대로 켠다. 신호 하나로 모든 지표를 판단한다(지표별 워크플로 금지)."
+  }
+}

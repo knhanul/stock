@@ -34,6 +34,8 @@ KST = ZoneInfo("Asia/Seoul")
 JOB_KIND = "backfill"
 GAP_MIN_UNKNOWN_DAYS = 3   # 달력 없는 시장의 평일 빈 날이 이보다 짧으면 휴장일 가능성이 커서 기록하지 않음
 NAS_ERR = ("connect", "disconnected", "timeout", "auth", "cooldown", "not_configured")
+BASE_MODES = ("full", "missing_only", "gaps", "recollect")   # 이 워커가 처리하는 task 방식(확장 워커는 MODES 를 늘린다)
+RETRY_AFTER_MAX_S = 600
 
 
 class NasDown(Exception):
@@ -116,6 +118,10 @@ def fetch_fred_vintages(src: Source, a: date, b: date, ctx: Ctx) -> Fetch:
 
 
 class Worker:
+    MODES: tuple[str, ...] = BASE_MODES
+    # 쉬는 시간에도 처리할 방식(확장 워커용). 기본은 없음 = 쉬는 시간에는 모두 쉼(STOCK-06 동작 그대로)
+    QUIET_EXEMPT: tuple[str, ...] = ()
+
     def __init__(self, *, db: Any, connect_nas: Callable[[], Any] | None, ctx_factory: Callable[[AL.Budget], Ctx], hub: Any = None,
                  external_allowed: Callable[[], tuple[bool, str]] = lambda: (False, "외부 호출 차단"), intensity: str = "normal",
                  quiet: str = "", max_packet: int | None = None, poll_s: float = 10.0, nas_backoff_s: float = 60.0,
@@ -209,8 +215,12 @@ class Worker:
     # ------------------------------------------------------------ 작업 고르기·실행 반복
     def claim(self) -> dict[str, Any] | None:
         exhausted = [p for p, n in self._calls_today().items() if n >= int(self.caps.get(p, 0))]
-        q = ("SELECT t.* FROM bf_task t JOIN bf_job j ON t.job_id=j.id WHERE t.state='queued' AND j.state IN ('queued','running')")
-        a: list[Any] = []
+        modes = self.MODES
+        if self.QUIET_EXEMPT and in_quiet(self.quiet, datetime.fromtimestamp(self.wall(), KST)):
+            modes = tuple(m for m in self.MODES if m in self.QUIET_EXEMPT)
+        q = ("SELECT t.* FROM bf_task t JOIN bf_job j ON t.job_id=j.id WHERE t.state='queued' AND j.state IN ('queued','running') "
+             f"AND t.mode IN ({','.join('?' * len(modes))})")
+        a: list[Any] = list(modes)
         if exhausted:
             q += f" AND t.provider_id NOT IN ({','.join('?' * len(exhausted))})"
             a += exhausted
@@ -237,7 +247,7 @@ class Worker:
                     break
                 S.heartbeat(self.db, self.owner, {"intensity": self.intensity, "quiet": self.quiet, "nas_down": self.nas_down_until > self.wall(),
                                                   "calls_today": self._calls_today()})
-                if in_quiet(self.quiet, datetime.fromtimestamp(self.wall(), KST)):
+                if not self.QUIET_EXEMPT and in_quiet(self.quiet, datetime.fromtimestamp(self.wall(), KST)):
                     if once:
                         break
                     self.sleep(min(self.poll_s * 6, 300))
@@ -326,8 +336,12 @@ class Worker:
             raise Pause("paused", "관리자 일시정지 — 이어받기로 계속")
         if self.stop_event.is_set():
             raise Pause("queued", "워커 종료 — 다음 실행에서 이어받기")
-        if in_quiet(self.quiet, datetime.fromtimestamp(self.wall(), KST)):
+        if t.get("mode") not in self.QUIET_EXEMPT and in_quiet(self.quiet, datetime.fromtimestamp(self.wall(), KST)):
             raise Pause("queued", f"쉬는 시간({self.quiet} 한국 시각) — 끝나면 이어받기")
+
+    def _job_kind(self, t: dict[str, Any]) -> str:
+        """NAS md_collection.job_kind(확장 워커가 자동 수집을 'auto' 로 구분)."""
+        return JOB_KIND
 
     def _permission(self, t: dict[str, Any]) -> None:
         if self.hub is None:
@@ -350,7 +364,7 @@ class Worker:
         s = mdcatalog.SERIES_BY_ID[t["series_id"]]
         vintage = t["provider_id"] == "fred" and s.store_kind == "economic"
         # NAS 수집 기록(이어받기): 같은 작업 키의 미완료 실행이 있으면 그 cursor 도 본다
-        run = self._nas_call(lambda nas: mdnas.start_or_resume(nas, job_kind=JOB_KIND, provider_id=t["provider_id"], series_id=t["series_id"],
+        run = self._nas_call(lambda nas: mdnas.start_or_resume(nas, job_kind=self._job_kind(t), provider_id=t["provider_id"], series_id=t["series_id"],
                                                               target_from=t["target_from"], target_to=t["target_to"], now=int(self.wall())))
         cursor = t.get("cursor_from")
         if run.get("cursor_pos") and (cursor is None or str(run["cursor_pos"]) < cursor) and iso_day(run["cursor_pos"]):
@@ -358,6 +372,10 @@ class Worker:
         S.update_task(self.db, tid, run_id=run["run_id"], cursor_from=cursor, state="running", error_kind=None, attempts=int(t.get("attempts") or 0) + 1)
         if run.get("resumed"):
             S.add_event(self.db, t, "resume", detail=f"이어받기(NAS 수집 기록 {run['run_id'][:8]}, 위치 {cursor or '처음'})")
+        self._dispatch(t, src, s, vintage, cursor)
+
+    def _dispatch(self, t: dict[str, Any], src: Source, s: Any, vintage: bool, cursor: str | None) -> None:
+        """task 방식별 실행(확장 워커가 자동 수집 방식을 더한다)."""
         if t["mode"] == "gaps":
             self._run_gaps(t, src, s, vintage)
         else:
@@ -448,7 +466,8 @@ class Worker:
                 if e.code == "empty":
                     return Fetch(rows=[], has_more=False)
                 if e.code == "rate_limited" and tries <= 3:
-                    self.sleep(30 * tries)
+                    ra = getattr(e, "retry_after", None)    # 공급처가 정한 대기시간이 있으면 그것을 따른다(상한 10분)
+                    self.sleep(min(float(ra), RETRY_AFTER_MAX_S) if ra else 30 * tries)
                     continue
                 if e.code in ("network", "provider_error", "http200_error") and tries <= 2:
                     self.sleep(5 * tries * tries)

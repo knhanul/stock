@@ -313,8 +313,16 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from . import jobs as jobs_mod
 
         _check_token(x_internal_token)
+        extra = app.state.extra_jobs.get(job)
+        if extra is not None:
+            # 신규 모듈이 등록한 가벼운 작업(STOCK-07 md-auto: 대기열 등록만, 자체 잠금·실행 기록 ac_run). 기존 작업 잠금과 별개
+            try:
+                r = extra(payload if isinstance(payload, dict) else None)
+            except PermissionError as e:
+                return JSONResponse(status_code=409, content={"ok": False, "job": job, "error": str(e)})
+            return JSONResponse(status_code=200 if r.get("ok") else 500, content=jsonable({"job": job, **r}))
         if job not in jobs_mod.JOBS:
-            raise HTTPException(404, f"없는 작업: {job} (가능: {', '.join(jobs_mod.JOBS)})")
+            raise HTTPException(404, f"없는 작업: {job} (가능: {', '.join([*jobs_mod.JOBS, *app.state.extra_jobs])})")
         if not job_lock.acquire(blocking=False):
             return JSONResponse(status_code=409, content={"ok": False, "job": job, "error": "다른 내부 작업 실행 중"})
         try:
@@ -343,9 +351,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from . import jobs as jobs_mod
 
         _check_token(x_internal_token)
-        return {"jobs": list(jobs_mod.JOBS), "recent": jobs_mod.recent_runs(st.db)}
+        return {"jobs": [*jobs_mod.JOBS, *app.state.extra_jobs], "recent": jobs_mod.recent_runs(st.db)}
 
-    app.state.job_overrides = {}  # 시험용: {"sync-master": {"source": 모의 공급원}}
+    app.state.job_overrides = {}
+    app.state.extra_jobs = {}  # 신규 모듈이 붙이는 내부 작업(이름 → 함수). 기존 jobs.py 는 신규 모듈을 모른다  # 시험용: {"sync-master": {"source": 모의 공급원}}
 
     def _context(date: str | None, t: str | None, mode: str | None, scope: str | None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
@@ -1601,6 +1610,14 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     app.state.backfill = _bf_routes.register(app, db=st.db, hub=hub, xsvc=xsvc, md_svc=md_svc, settings=st.settings, require_admin=_require_admin,
                                              admin_sub=_admin_sub, nocache=_nocache, yahoo_path=yahoo_svc.store.path)
+
+    # ------------------------------------------------------------ 데이터 관리 > 수집 관리 > 자동 수집 관리·누락 데이터 관리(STOCK-07). 관리자만
+    # 화면·계획은 외부 호출·NAS 0. 실행 신호(n8n md-auto)는 대기열 등록만, 수신·NAS 적재·누락 기록은 수집 워커(stockapp md-auto worker).
+    if st.settings.md_auto_enabled:
+        from .autocollect import routes as _ac_routes
+
+        app.state.autocollect = _ac_routes.register(app, db=st.db, bf=app.state.backfill, settings=st.settings, require_admin=_require_admin,
+                                                    admin_sub=_admin_sub, nocache=_nocache)
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

@@ -65,11 +65,12 @@ CAP = {
 class ExtractError(Exception):
     """어댑터 오류. code 는 STATUS 키, message 는 비밀값을 가린 문구."""
 
-    def __init__(self, code: str, message: str, *, calls: int = 0) -> None:
+    def __init__(self, code: str, message: str, *, calls: int = 0, retry_after: float | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.calls = calls
+        self.retry_after = retry_after     # 공급처가 Retry-After 로 알려 준 대기 초(없으면 None)
 
 
 @dataclass

@@ -31,6 +31,16 @@ from .sources import Source
 TIMEOUT_S = 15.0
 
 
+
+def retry_after(resp: Any) -> float | None:
+    """HTTP Retry-After(초) — 공급처가 대기시간을 알려 주면 그 값을 따른다(날짜 형식은 무시)."""
+    try:
+        h = {str(k).lower(): v for k, v in (getattr(resp, "headers", None) or {}).items()}
+        v = float(str(h.get("retry-after", "")).strip())
+        return v if v > 0 else None
+    except (TypeError, ValueError):
+        return None
+
 def _safe(s: Any) -> str:
     t = REDACTOR.text(str(s))
     import re
@@ -178,7 +188,7 @@ class KisAdapter(ProviderAdapter):
             raise ExtractError("auth_failed", f"토큰 만료({b.get('msg_cd')}) — 다시 실행하면 새 토큰을 받습니다", calls=f.calls)
         if resp.status != 200:
             raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} msg_cd={b.get('msg_cd')}",
-                               calls=f.calls)
+                               calls=f.calls, retry_after=retry_after(resp))
         if str(b.get("rt_cd", "")) != "0":
             raise ExtractError("http200_error", f"rt_cd={b.get('rt_cd')} msg_cd={b.get('msg_cd')} {str(b.get('msg1') or '')[:80]}", calls=f.calls)
         return b
@@ -609,7 +619,8 @@ class DatagoAdapter(ProviderAdapter):
                     raise ExtractError("auth_failed", f"status={resp.status} 인증 거절(키·활용 신청 승인 확인)", calls=f.calls)
                 if resp.status == 404:
                     raise ExtractError("invalid", "status=404 경로 없음 — 오퍼레이션 이름(추정) 확인 필요", calls=f.calls)
-                raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} {_safe(txt[:80])}", calls=f.calls)
+                raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} {_safe(txt[:80])}", calls=f.calls,
+                                   retry_after=retry_after(resp))
             hd, body = (b["response"].get("header") or {}), (b["response"].get("body") or {})
             rc = str(hd.get("resultCode") or "")
             if rc not in ("00", "0"):
@@ -678,7 +689,8 @@ class DatagoAdapter(ProviderAdapter):
                     raise ExtractError("needs_permission", f"{code}: {DATAGO_PERMISSION[code]}", calls=f.calls)
                 if resp.status == 404 or code == "NO_OPENAPI_SERVICE_ERROR":
                     raise ExtractError("invalid", "경로 없음 — 오퍼레이션 이름(추정) 확인 필요", calls=f.calls)
-                raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} {_safe(txt[:80])}", calls=f.calls)
+                raise ExtractError("rate_limited" if resp.status == 429 else "provider_error", f"status={resp.status} {_safe(txt[:80])}", calls=f.calls,
+                                   retry_after=retry_after(resp))
             hd, body = (b["response"].get("header") or {}), (b["response"].get("body") or {})
             rc = str(hd.get("resultCode") or "")
             if rc not in ("00", "0"):
@@ -709,7 +721,7 @@ def _fred_err(resp: Any, calls: int) -> ExtractError | None:
     msg = str((b or {}).get("error_message") or (resp.body if isinstance(resp.body, str) else "") or "")[:160]
     low = msg.lower()
     if resp.status == 429:
-        return ExtractError("rate_limited", "status=429 분당 120회 초과", calls=calls)
+        return ExtractError("rate_limited", "status=429 분당 120회 초과", calls=calls, retry_after=retry_after(resp))
     if "api_key" in low:
         return ExtractError("auth_failed", f"status={resp.status} API Key 오류", calls=calls)
     if resp.status == 400:
