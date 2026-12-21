@@ -196,7 +196,7 @@ def test_nas_configured_connects_only_on_button(live):
 
     app.state.sysdiag.nas_connect = fake
     d = a.get("/api/data/system").json()["data"]
-    assert d["nas"]["configured"] and d["nas"]["state"] == "미확인" and not calls     # 화면 열기만으로 접속 안 함
+    assert d["nas"]["configured"] and d["nas"]["state"] == "확인 전" and not calls     # 화면 열기만으로 접속 안 함(STOCK-05: 기록 없음은 "확인 전")
     r = a.post("/api/data/system/nas-check", json={"host": "evil.example", "port": 22}).json()["data"]["result"]   # 주소 입력은 무시
     assert r["ok"] and r["version"] == "5.6.51-log" and calls == [1]
     d = a.get("/api/data/system").json()["data"]

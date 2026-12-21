@@ -1,0 +1,76 @@
+"""STOCK-05 데이터 추출 검증 화면 시험용 서버(시험 전용, 운영 코드 아님).
+
+실시세 모드 + 누니 ID 로그인 + 관리자 설정으로 앱을 띄우되, 외부 공급처 호출은 모두 가짜 응답으로 바꾼다
+(가짜 응답은 tests/test_stock05_extract.py 의 World — 공공데이터포털은 '오퍼레이션 없음' 오류로 고정해 오류 화면을 보인다).
+서버 허용 목록(GuardedTransport)은 그대로 거친다. 호출 횟수는 <data_dir>/fake_calls.txt 에 기록한다.
+야후 9개 원자재는 가짜 값으로 yahoo.db 에 넣는다(야후 호출 없음). 모든 값(회원 ID·키·세션 비밀)은 시험용 가짜 값이다.
+
+사용: python web/e2e/stock05_server.py <data_dir> <port>
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from datetime import date, timedelta
+
+from cryptography.fernet import Fernet
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+
+from test_stock05_extract import World  # noqa: E402
+
+from stockapp.api import create_app  # noqa: E402
+from stockapp.db import Database  # noqa: E402
+from stockapp.extract import allowlist as AL  # noqa: E402
+from stockapp.repo import Repo  # noqa: E402
+from stockapp.settings import Settings  # noqa: E402
+from stockapp.yahoo import COMMODITIES, YahooStore  # noqa: E402
+from stockp0.http import FakeTransport  # noqa: E402
+
+ADMIN = "0190f5a2-7c1e-7d3a-9b2f-1234567890ab"
+MEMBER = "0190f5a2-7c1e-7d3a-9b2f-0000000000aa"
+
+
+def main() -> None:
+    data_dir, port = sys.argv[1], int(sys.argv[2])
+    os.makedirs(data_dir, exist_ok=True)
+    calls_path = os.path.join(data_dir, "fake_calls.txt")
+    open(calls_path, "w").write("0")
+    auth_env = {"STOCKAPP_AUTH_MODE": "nuni_id", "NUNI_ID_ISSUER": "https://id.example.test", "NUNI_ID_CLIENT_ID": "stock-e2e",
+                "NUNI_ID_CLIENT_SECRET": "e2e-client-secret-not-real", "STOCKAPP_SESSION_SECRET": "e2e-session-secret-not-real",
+                "STOCKAPP_ALLOWED_NUNI_SUBS": f"{ADMIN},{MEMBER}", "STOCKAPP_COOKIE_SECURE": "0"}
+    provider_env = {**auth_env, "STOCKAPP_SECRETS_KEY": Fernet.generate_key().decode(), "STOCKAPP_OPS_ADMIN_SUBS": ADMIN,
+                    "BOK_ECOS_API_KEY": "E2EFAKEECOSKEY", "DATA_GO_KR_SERVICE_KEY": "E2Efake+key/abc=", "KIS_APP_KEY": "E2E-FAKE-KIS-KEY",
+                    "KIS_APP_SECRET": "E2E-FAKE-KIS-SECRET", "KIS_ENV": "mock", "FRED_API_KEY": "e2efake0123456789abcdef012345678"}
+    s = Settings(mode="live", data_dir=data_dir, port=port)
+    db = Database("sqlite", path=os.path.join(data_dir, "stockapp.db"))
+    Repo(db, origin="live").init_live()
+    y = YahooStore(os.path.join(data_dir, "yahoo.db"))
+    today = date.today()
+    for i, c in enumerate(COMMODITIES):
+        sym = c[0] if isinstance(c, (tuple, list)) else (c.get("symbol") if isinstance(c, dict) else getattr(c, "symbol", str(c)))
+        rows = [{"date": (today - timedelta(days=k)).isoformat(), "open": 50 + i, "high": 52 + i, "low": 49 + i, "close": 50 + i + (k % 5) * 0.3,
+                 "volume": 1000 + k} for k in range(1, 60) if (today - timedelta(days=k)).weekday() < 5]
+        y.save(sym, rows, {"currency": "USD"}, "1y", int(time.time()))
+
+    def bump() -> None:
+        n = int(open(calls_path).read() or 0) + 1
+        open(calls_path, "w").write(str(n))
+
+    app = create_app(s, db=db, auth_env=auth_env, provider_env=provider_env)
+    fake = AL.GuardedTransport(FakeTransport(World(datago="noop"), on_call=bump))
+    app.state.extract.tr = fake
+    app.state.extract.sleep = lambda _s: time.sleep(0.01)
+    app.state.macro.tr = fake
+    app.state.macro._kis = None
+    app.state.hub.tr = fake
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

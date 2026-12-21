@@ -73,6 +73,7 @@ flowchart LR
 - 목적: 핵심 15개 + 야후 9종의 주 공급처별 소량 실호출(사용자 승인 후)로 코드·단위·조회 범위 확정. 결과를 NAS `md_series_source.verify_status`·`supply_status` 에 기록.
 - 재사용: `macro.py` 파서·오류 분류, `yahoo.py`, `live/toss.py`, `fred.py`. 신규: `ProviderAdapter`·조회 경로 허용 목록(D-046).
 - 완료 기준: 각 지표 "실제 수신 확인" 또는 "미지원 확인". 위험: 한도 위반 → 호출 상한·간격.
+- 상태: **개발 완료(합성 검증)** 2026-12-21. 결과·시험: [stages/STOCK-05.md](stages/STOCK-05.md). 화면 `/data/extract`, `src/stockapp/extract/`. 운영 실제 수신 확정은 관리자 실행 후([operations/STOCK-05-DEPLOY](operations/STOCK-05-DEPLOY.md) 5절). NAS 기록은 새 표 없이 `md_collection`·`verify_status`(CLI).
 
 ### STOCK-06 과거 데이터 NAS 직접 적재
 - 선행: U8a(시세 장기 저장 이용조건), U15(야후). 확인 전에는 대량 수집 대상에 넣지 않는다. U21(운영 5.6.30 에서 md 스키마 적용·검증).

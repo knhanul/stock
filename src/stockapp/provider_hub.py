@@ -115,6 +115,9 @@ class ProviderHub:
         self._locks = {p.id: threading.Lock() for p in R.PROVIDERS}
         self._last: dict[str, float] = {}
         self.has_tables = self._probe_tables()
+        # STOCK-05: 공급처 상태를 독립 차원(인증정보·연결 확인·실제 수신·저장 보유·최신성·수집 상태)으로 붙이는 선택 훅.
+        # 추출 검증 모듈이 주입한다(이 모듈은 추출 검증에 의존하지 않음). rows(with_dims=True) 에서만 쓴다.
+        self.dims_all: Callable[[list[dict[str, Any]]], dict[str, dict[str, Any]]] | None = None
 
     def _probe_tables(self) -> bool:
         try:
@@ -260,10 +263,19 @@ class ProviderHub:
             out["services"] = self.services(d.id)
         return out
 
-    def rows(self) -> list[dict[str, Any]]:
+    def rows(self, with_dims: bool = False) -> list[dict[str, Any]]:
         ks_all = {p["id"]: p for p in self.keys.status_all()["providers"]}
         now = int(self.wall())
-        return [self._row(d, ks_all, now) for d in R.PROVIDERS]
+        out = [self._row(d, ks_all, now) for d in R.PROVIDERS]
+        if with_dims and self.dims_all is not None:
+            try:
+                dims = self.dims_all(out)
+            except Exception:  # noqa: BLE001 - 차원 계산 실패가 공급처 화면을 막지 않게
+                dims = {}
+            for r in out:
+                if r["id"] in dims:
+                    r["dims"] = dims[r["id"]]
+        return out
 
     @staticmethod
     def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -286,7 +298,7 @@ class ProviderHub:
         }
 
     def overview(self) -> dict[str, Any]:
-        rows = self.rows()
+        rows = self.rows(with_dims=True)
         crypto = self.keys.box
         ok, why = self.macro.allowed()
         return {"providers": rows, "summary": self.summary(rows), "crypto": {"ready": crypto.ready, "reason": crypto.reason, "env": provider_keys.KEY_ENV},

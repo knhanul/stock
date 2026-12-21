@@ -107,6 +107,7 @@ class Settings:
     md_nas_query_timeout_s: float = 10.0   # NAS 조회 제한시간(초, 넘으면 두 번째 연결로 KILL QUERY — 5.6 은 문장 시간 제한 없음)
     md_nas_cooldown_s: int = 300           # 연속 실패(2회) 뒤 이 시간 동안 NAS 호출을 바로 거절(웹 응답 지연 방지)
     md_nas_retries: int = 1                # 연결 실패·끊김 재시도 횟수(멱등 작업만)
+    extract_enabled: bool = True           # 0 이면 데이터 추출 검증(STOCK-05) 실행 끔(화면 조회는 됨). 외부 호출은 관리자 버튼으로만
     md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 

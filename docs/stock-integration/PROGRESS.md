@@ -9,7 +9,7 @@
 | STOCK-03 | 공급처·인증정보 통합 관리 | **개발 완료(합성 검증)** | 2026-12-20 | 7개 공급처(FRED 신규) 공통 등록부·상태 계산, `/data/providers` 목록·상세·연결 확인·이력·이용조건, 관리자 공통 판정. pytest 422 실패 0, e2e 신규 35/35. 실제 연결·운영 반영 전, U13 운영 확인 필요([stages/STOCK-03](stages/STOCK-03.md)) |
 | STOCK-03A | 운영환경 사전 점검·중간 배포 준비 | **개발 완료(합성 검증)** | 2026-12-20 | STOCK-03 과 04 사이 운영 검증 단계. 관리자 시스템 진단 `/data/system`(조회 전용·내려받기 MD/JSON 허용 목록), 호스트 점검 스크립트, 운영 문서 4종(operations/). pytest 439 실패 0(신규 17), e2e 신규 29/29. 운영 배포·main 병합·운영 DB 변경 없음([stages/STOCK-03A](stages/STOCK-03A.md)) |
 | STOCK-04 | NAS 중심 통합 금융데이터 저장체계 | **개발 완료(합성 검증)** | 2026-12-21 | PostgreSQL 보류(D-054). NAS `md_` 표 12개(명시 적용 `nas-md`), 지표 34개, `mdnas`·`mdquery`·`storage`, 저장공간 관리 `/data/storage`·`/data/retention`. pytest 469 실패 0(MySQL 5.6.51 지정 시 486 실패 0), e2e 신규 36/36·기존 전부 통과. 운영 NAS 적용·배포 없음([stages/STOCK-04](stages/STOCK-04.md)) |
-| STOCK-05 | 공급처별 추출·수신 검증 | 예정 | — | FRED 키, U5~U7. 결과를 `md_series_source` 에 |
+| STOCK-05 | 공급처별 추출·수신 검증 | **개발 완료(합성 검증)** | 2026-12-21 | 데이터 추출 검증 `/data/extract`, 공통 `extract/` 계층(어댑터 7·조회 전용 허용 목록·품질 검사·비교·범위 탐색), 결과 메타데이터 `extract_check`(006), NAS 1MiB 묶음, 진단 보완. 신규 시험 29개·e2e 32/32. 실제 수신은 운영 관리자 실행 후 확정([stages/STOCK-05](stages/STOCK-05.md)) |
 | STOCK-06 | 과거 데이터 NAS 직접 적재 | 예정 | — | U15, **U8a**, U21(운영 md 스키마 적용) |
 | STOCK-07 | 자동 수집·누락 검사·재수집 | 예정 | — | 수집 워커(D-023), `md_collection`·`md_gap`. U10, U11 |
 | STOCK-08 | 실시간 NAS 이관·로컬 정리 | 예정 | — | U9(NAS 백업), U23(권장 보관 기간) |

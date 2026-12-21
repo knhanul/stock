@@ -18,6 +18,8 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp archive-nas  미이관 거래일 NAS MySQL UPSERT + 대조 + OVH 보관 기간 초과분 정리
   stockapp nas-migrate  NAS MySQL 스키마만 적용(접속 확인용, 기존 이관 표만)
   stockapp nas-md       NAS 통합 금융데이터(md_*) status·plan·apply·seed·verify (STOCK-04, 쓰기는 --yes 일 때만)
+  stockapp diag         시스템 진단 MD/JSON(STOCK-05, 조회 전용)
+  stockapp extract      데이터 추출 검증 결과 status·push-nas(STOCK-05, NAS 쓰기는 --yes)
   stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
   stockapp jobs         최근 배치 실행 이력
 """
@@ -621,6 +623,79 @@ def cmd_jobs(a) -> int:
     return 0
 
 
+def cmd_diag(a) -> int:
+    """시스템 진단을 서버 안에서 CLI 로(STOCK-05). 웹 화면과 같은 계산·같은 허용 목록. 가동 시간은 'CLI 프로세스'로 표시하고
+    같은 컨테이너의 웹(1번 프로세스) 가동 시간을 따로 적는다. 외부 공급처·NAS 에 연결하지 않는다."""
+    from . import sysdiag
+    from .api import create_app
+
+    s = _settings(a)
+    app = create_app(s)
+    d = app.state.sysdiag
+    d.process_role = "cli"
+    e = sysdiag.export_json(d.report(viewer_reason="cli"))
+    body = sysdiag.export_markdown(e) if a.format == "md" else json.dumps(e, ensure_ascii=False, indent=2)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(body)
+        print(a.out)
+    else:
+        print(body)
+    return 0
+
+
+def cmd_extract(a) -> int:
+    """데이터 추출 검증(STOCK-05) 결과 메타데이터: status(로컬) · push-nas(NAS md_collection·md_series_source.verify_status, --yes 일 때만 쓰기).
+    시세 원본 값은 보내지 않는다. 새 NAS 표를 만들지 않는다."""
+    from . import mdnas
+    from .extract import service as xs
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    if a.action == "status":
+        _p(xs.local_status(db))
+        return 0
+    rows = xs.pending_nas(db, a.limit)
+    if not a.yes:
+        _p({"dry_run": True, "pending": len(rows), "note": "NAS 로 보내려면 --yes(웹은 NAS 에 쓰지 않음)",
+            "sample": [{k: r[k] for k in ("id", "series_id", "provider_id", "status")} for r in rows[:10]]})
+        return 0
+    if not rows:
+        _p({"ok": True, "pending": 0})
+        return 0
+    if not s.md_nas_enabled:
+        _p({"ok": False, "error": "STOCKAPP_MD_NAS_ENABLED=0(기능 꺼짐)"})
+        return 2
+    from .archive import NasStore, connect_mysql, nas_config
+
+    cfg = nas_config()
+    if not cfg.configured:
+        _p({"ok": False, "error": "NAS 접속 정보 미설정(NAS_STOCK_DB_*)"})
+        return 2
+    ids = [r["id"] for r in rows]
+    try:
+        nas = NasStore(mdnas.with_retry(lambda: connect_mysql(cfg, connect_timeout=s.md_nas_connect_timeout_s,
+                                                              read_timeout=int(s.md_nas_query_timeout_s) + 60), retries=s.md_nas_retries))
+    except Exception as e:  # noqa: BLE001
+        err = f"{mdnas.classify(e)}: {mdnas.safe_error(e, cfg.host)}"
+        xs.mark_nas(db, ids, ok=False, error=err)
+        _p({"ok": False, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, cfg.host), "note": "NAS 연결 실패(공급처 API 실패와 별개)"})
+        return 3
+    try:
+        r = mdnas.push_extract_checks(nas, rows)
+        xs.mark_nas(db, ids, ok=True)
+        _p({"ok": True, "sent": len(ids), "result": r})
+        return 0
+    except Exception as e:  # noqa: BLE001
+        nas.rollback()
+        xs.mark_nas(db, ids, ok=False, error=f"{mdnas.classify(e)}: {mdnas.safe_error(e, cfg.host)}")
+        _p({"ok": False, "error_kind": mdnas.classify(e), "error": mdnas.safe_error(e, cfg.host)})
+        return 3
+    finally:
+        nas.close()
+
+
 def cmd_provider_keys(a) -> int:
     """공급처 키 관리(운영자용). 키 원문은 출력하지 않는다. gen-key 만 새 서버 측 암호화 키를 출력한다."""
     from .provider_keys import KEY_ENV, KeyBox, ProviderKeyStore
@@ -705,6 +780,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("action", choices=["status", "plan", "apply", "seed", "verify"])
     sp.add_argument("--yes", action="store_true", help="apply·seed 를 실제로 실행(없으면 실행 예정 내용만)")
     sp.add_argument("--show-sql", action="store_true", help="plan 에서 적용 예정 SQL 전체 출력")
+    sp = add("diag", cmd_diag, "시스템 진단(웹 화면과 같은 내용, 조회 전용). 가동 시간은 CLI·웹을 구분해 표시")
+    sp.add_argument("--format", choices=["md", "json"], default="md")
+    sp.add_argument("--out", help="파일로 저장(기본 화면 출력)")
+    sp = add("extract", cmd_extract, "데이터 추출 검증 결과: status · push-nas(NAS 로 메타데이터 보내기, --yes 일 때만)")
+    sp.add_argument("action", choices=["status", "push-nas"])
+    sp.add_argument("--yes", action="store_true")
+    sp.add_argument("--limit", type=int, default=500)
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)

@@ -1027,7 +1027,13 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         return JSONResponse(_ok(st, None, r), headers={"Cache-Control": "no-store"})
 
     # ------------------------------------------------------------ 운영 > 매크로 데이터 연결·추출(조회 버튼을 누를 때만 외부 호출)
-    macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db), keys=key_store, environ=provider_env)
+    # 웹 프로세스의 외부 조회는 허용 목록(STOCK-05 extract.allowlist)을 거친다 — 목록 밖 경로·주문·계좌 경로는 나가기 전에 막힘
+    from .extract import allowlist as _allow
+    from stockp0.http import UrllibTransport as _Urllib
+
+    web_transport = _allow.GuardedTransport(_Urllib())
+    macro_svc = macro.MacroService(st.settings, kiwoom_stored=macro.stored_kospi_daily(st.db), keys=key_store, environ=provider_env,
+                                   transport=web_transport)
     app.state.macro = macro_svc
 
     @app.get("/api/ops/macro/catalog")
@@ -1090,7 +1096,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     hub = provider_hub.ProviderHub(
         st.db, key_store, macro_svc, env=keys_env, yahoo_status=lambda: yahoo_svc.store.status(), collector=st.collector,
         collector_raw=lambda: _HotStore(st.db).get_status() if st.live else None,
-        toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None, wall=time.time)
+        toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None, wall=time.time,
+        transport=web_transport)
     app.state.hub = hub
 
     # ------------------------------------------------------------ 데이터 관리(STOCK-02): 관리자만, 저장된 상태만 읽음
@@ -1341,12 +1348,12 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         settings=st.settings, db=st.db, policy=policy, started=st.started, static_dir=STATIC_DIR, env=keys_env,
         collector=st.collector, collector_raw=lambda: _HotStore(st.db).get_status() if st.live else None,
         toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None,
-        provider_rows=hub.rows, provider_summary=hub.summary,
+        provider_rows=lambda: hub.rows(with_dims=True), provider_summary=hub.summary,
         keys_ready=lambda: bool(key_store.status_all().get("crypto", {}).get("ready")),
         nas_configured=nas_cfg.configured,
         nas_connect=lambda: _archive.connect_mysql(nas_cfg, connect_timeout=5, read_timeout=10),
         route_paths=lambda: [getattr(r, "path", "") for r in app.routes], auth_enabled=lambda: auth.enabled(app.state.auth),
-        storage_summary=storage_summary)
+        storage_summary=storage_summary, nas_saved=md_svc.saved)
     app.state.sysdiag = sysd
 
     def _sysdiag_report(request: Request) -> dict[str, Any]:
@@ -1386,6 +1393,185 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
                       (int(time.time()), "sysdiag-nas", "NAS 연결 확인 " + ("성공" if r.get("ok") else f"실패 {r.get('error_type')}")))
         return _nocache({"result": r})
+
+    # ------------------------------------------------------------ 데이터 관리 > 수집 관리 > 데이터 추출 검증(STOCK-05). 관리자만
+    # 화면을 열 때(GET)는 외부 공급처·NAS 에 연결하지 않는다. 외부 호출은 POST run(관리자 실행 버튼)에서만, 허용 목록 경로만.
+    from .extract import report as _xreport
+    from .extract import service as _xsvc
+    from .live.quotes import quotes_db_path as _quotes_path
+
+    def _ext_allowed() -> tuple[bool, str]:
+        if not auth.enabled(app.state.auth):
+            return False, "로그인 없는 서버에서는 실제 공급처에 연결하지 않습니다(시험용 설정만)"
+        return macro_svc.allowed()
+
+    xsvc = _xsvc.ExtractService(
+        db=st.db, hub=hub, macro_svc=macro_svc, keys=key_store, yahoo_store=yahoo_svc.store,
+        quotes_path=_quotes_path(st.settings) if st.live else None, md_svc=md_svc, transport=web_transport, external_allowed=_ext_allowed,
+        collector=st.collector, toss_status=lambda: provider_hub.read_toss_status(_toss_db_path(st.settings)) if st.live else None,
+        mode=st.settings.mode, enabled=st.settings.extract_enabled)
+    app.state.extract = xsvc
+    hub.dims_all = xsvc.dims_all
+
+    def _xjob(jid: str):
+        try:
+            return xsvc.job(jid)
+        except KeyError:
+            raise HTTPException(404, "없는 실행(서버를 다시 시작하면 실행 결과는 지워지고 메타데이터 이력만 남습니다)") from None
+
+    @app.get("/api/data/extract/catalog")
+    def data_extract_catalog(request: Request) -> JSONResponse:
+        """지표·공급처·추출 방식·최근 검증 메타데이터·공급처 상태(외부 호출·NAS 접속 없음)."""
+        _require_admin(request)
+        return _nocache(xsvc.catalog())
+
+    @app.post("/api/data/extract/plan")
+    def data_extract_plan(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        """실행 전 계획: 대상 목록·예상 외부 호출 수(외부 호출 없음)."""
+        _require_admin(request)
+        try:
+            return _nocache(xsvc.plan(body))
+        except (ValueError, _allow.NotAllowed) as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.post("/api/data/extract/run")
+    def data_extract_run(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        who = _admin_sub(request)
+        try:
+            j = xsvc.start(body, by=who)
+        except _xsvc.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from None
+        except (ValueError, _allow.NotAllowed) as e:
+            raise HTTPException(400, str(e)) from None
+        st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
+                      (int(time.time()), "extract-run", f"데이터 추출 검증 실행 {j['id']} {body.get('mode')} {len(j['items'])}개"))
+        return _nocache(j)
+
+    @app.get("/api/data/extract/jobs/{jid}")
+    def data_extract_job(jid: str, request: Request) -> JSONResponse:
+        _require_admin(request)
+        return _nocache(_xjob(jid).view())
+
+    @app.post("/api/data/extract/jobs/{jid}/stop")
+    def data_extract_stop(jid: str, request: Request) -> JSONResponse:
+        _require_admin(request)
+        _xjob(jid)
+        return _nocache(xsvc.stop(jid))
+
+    @app.post("/api/data/extract/jobs/{jid}/retry")
+    def data_extract_retry(jid: str, request: Request) -> JSONResponse:
+        who = _admin_sub(request)
+        _xjob(jid)
+        try:
+            return _nocache(xsvc.retry_failed(jid, by=who))
+        except _xsvc.Busy as e:
+            raise HTTPException(429, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/data/extract/jobs/{jid}/item")
+    def data_extract_item(jid: str, request: Request, key: str = Query(..., max_length=200)) -> JSONResponse:
+        _require_admin(request)
+        _xjob(jid)
+        try:
+            return _nocache(xsvc.item_detail(jid, key))
+        except KeyError:
+            raise HTTPException(404, "이 실행에 없는 항목") from None
+
+    @app.get("/api/data/extract/jobs/{jid}/download")
+    def data_extract_download(jid: str, request: Request, key: str = Query(..., max_length=200),
+                              format: str = Query("csv", pattern="^(csv|json)$")) -> Response:
+        """추출 자료 내려받기(개인 내부 활용). 이용조건에서 개인 조회가 '금지 확인'이면 막는다."""
+        _require_admin(request)
+        _xjob(jid)
+        try:
+            d = xsvc.item_detail(jid, key)
+        except KeyError:
+            raise HTTPException(404, "이 실행에 없는 항목") from None
+        if not d["terms"]["download_allowed"]:
+            raise HTTPException(403, "이 공급처 이용조건(개인 조회 금지 확인)으로 내려받기를 막았습니다")
+        it = d["item"]
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        safe = "".join(ch if ch.isalnum() or ch in ".-_" else "_" for ch in f"{it['series_id']}-{it['provider_id']}")[:60]
+        note = d["terms"]["note"]
+        if format == "json":
+            import json as _json
+
+            body = _json.dumps({"series_id": it["series_id"], "provider": it["provider_id"], "code": it.get("code"), "unit": it.get("unit"),
+                                "unit_source": it.get("unit_source"), "requested": [it.get("from"), it.get("to")], "received": [it.get("first"), it.get("last")],
+                                "status": it.get("status_label"), "quality": (it.get("quality") or {}).get("summary"), "terms_note": note,
+                                "rows": d["rows"]}, ensure_ascii=False, indent=1)
+            return Response(body, media_type="application/json; charset=utf-8",
+                            headers={"Content-Disposition": f'attachment; filename="extract-{safe}-{stamp}.json"', "Cache-Control": "no-store"})
+        import csv as _csv
+        import io as _io
+
+        buf = _io.StringIO()
+        w = _csv.writer(buf)
+        w.writerow([f"# {it['series_id']} · {it['provider_id']} · 단위 {it.get('unit') or '미확인'} · {note}"])
+        cols = ["date", "period", "value", "open", "high", "low", "volume", "realtime_start", "realtime_end"]
+        use = [c for c in cols if any(r.get(c) is not None for r in d["rows"])] or ["date", "value"]
+        w.writerow(use)
+        for r in d["rows"]:
+            w.writerow(["" if r.get(c) is None else r.get(c) for c in use])
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="extract-{safe}-{stamp}.csv"', "Cache-Control": "no-store"})
+
+    @app.get("/api/data/extract/history")
+    def data_extract_history(request: Request, limit: int = 100, series_id: str | None = Query(None, max_length=80)) -> JSONResponse:
+        _require_admin(request)
+        return _nocache({"history": xsvc.history(limit, series_id)})
+
+    @app.get("/api/data/extract/report")
+    def data_extract_report(request: Request, format: str = Query("md", pattern="^(json|md)$"), job: str | None = Query(None, max_length=60)) -> Response:
+        """검증 보고서(시세 값 없음). 파일명 stock-extraction-check-YYYYMMDD-HHMMSS.{md|json}."""
+        _require_admin(request)
+        jv = _xjob(job).view() if job else None
+        r = _xreport.build(xsvc.catalog(), jv, sysdiag.kst(int(time.time())))
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+        if format == "md":
+            body, mt = _xreport.markdown(r), "text/markdown; charset=utf-8"
+        else:
+            import json as _json
+
+            body, mt = _json.dumps(r, ensure_ascii=False, indent=2), "application/json; charset=utf-8"
+        return Response(body, media_type=mt, headers={"Content-Disposition": f'attachment; filename="stock-extraction-check-{stamp}.{format}"',
+                                                      "Cache-Control": "no-store"})
+
+    def _x_ext(fn):
+        try:
+            return _nocache(fn())
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from None
+        except _allow.NotAllowed as e:
+            raise HTTPException(400, str(e)) from None
+        except (_allow.CallLimit, _allow.Stopped) as e:
+            raise HTTPException(429, str(e)) from None
+        except Exception as e:  # noqa: BLE001
+            from .extract.model import ExtractError as _XE
+
+            if isinstance(e, _XE):
+                raise HTTPException(502 if e.code not in ("no_cred", "invalid") else 400, f"{e.code}: {e.message}") from None
+            raise
+
+    @app.post("/api/data/extract/ecos/items")
+    def data_extract_ecos_items(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        """ECOS 통계표 항목 목록(관리자 버튼, 외부 호출 1회) — 통계 코드를 하드코딩하지 않고 확인하기 위함."""
+        _require_admin(request)
+        return _x_ext(lambda: _xsvc.ecos_items(xsvc, str(body.get("table") or "")))
+
+    @app.post("/api/data/extract/ecos/tables")
+    def data_extract_ecos_tables(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        _require_admin(request)
+        return _x_ext(lambda: _xsvc.ecos_tables(xsvc, str(body.get("keyword") or "")))
+
+    @app.post("/api/data/extract/fred/vintages")
+    def data_extract_fred_vintages(request: Request, body: dict[str, Any] = Body(...)) -> JSONResponse:
+        """ALFRED 발표판 날짜 목록(관리자 버튼, 외부 호출 1회)."""
+        _require_admin(request)
+        return _x_ext(lambda: _xsvc.fred_vintages(xsvc, str(body.get("series") or "")))
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

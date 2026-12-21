@@ -121,7 +121,7 @@ function Body({ d, nas, onNas }: { d: any; nas: { busy: boolean; err: ApiError |
           { k: "exists", h: "파일", r: (x: any) => <Pill s={x.exists ? (x.state === "정상" ? "정상" : x.state) : "없음"} title={x.note} /> },
           { k: "bytes", h: "용량", num: true, r: (x: any) => bytes(x.bytes) },
           { k: "tables", h: "표", num: true, r: (x: any) => x.table_count ?? "—" },
-          { k: "range", h: "자료 기간", r: (x: any) => <span className="small">{(x.date_ranges || []).filter((g: any) => g.first).map((g: any) => `${g.what} ${g.first}~${g.last}`).join(" · ") || "—"}</span> },
+          { k: "range", h: "자료 기간", r: (x: any) => <span className="small">{(x.date_ranges || []).filter((g: any) => g.state !== "해당 없음").map((g: any) => (g.first || g.last) ? `${g.what} ${g.first || "확인 불가"}~${g.last || "확인 불가"}` : `${g.what} ${g.state}${g.note ? `(${g.note})` : ""}`).join(" · ") || "—"}</span> },
           { k: "upd", h: "마지막 갱신", r: (x: any) => <span className="small nowrap">{x.last_write_kst || x.modified_kst || "—"}</span> },
         ]} />
       </Card>

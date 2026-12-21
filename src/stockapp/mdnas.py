@@ -311,6 +311,9 @@ SEED_SPEC: dict[str, tuple[list[str], list[str]]] = {
 }
 # 사용자가 화면·CLI 로 바꿀 수 있는 값은 seed 가 덮어쓰지 않는다(자동 삭제는 0 으로 시작, 켜는 것은 STOCK-08)
 SEED_KEEP_EXISTING = {"md_retention": {"auto_delete", "apply_state"}}
+# 실제 운영 검증 결과(STOCK-05 추출 검증 → `stockapp extract push-nas`)는 이 접두로 시작한다. seed 가 기준정보 초기값으로 덮어쓰지 않는다.
+VERIFIED_PREFIX = "검증:"
+SEED_KEEP_VERIFIED = {"md_series_source": {"verify_status"}}
 
 
 def column_limits() -> dict[str, dict[str, int]]:
@@ -375,13 +378,69 @@ def upsert_sql(dialect: str, table: str, cols: list[str], keys: list[str], updat
             + ", ".join(f"{c}=excluded.{c}" for c in update))
 
 
-def executemany(nas: NasStore, sql: str, rows: list[tuple], batch: int = 500) -> int:
+# 운영 NAS max_allowed_packet = 1 MiB(2026-12-21 실측). 서버 설정은 바꾸지 않고 앱이 묶음을 나눈다(STOCK-05).
+DEFAULT_MAX_PACKET = 1024 * 1024
+PACKET_MARGIN = 64 * 1024        # 프로토콜 머리·ON DUPLICATE 절·여유
+
+
+class PacketTooLarge(ValueError):
+    """한 행만으로도 전송 한도를 넘는다(나눠 보낼 수 없음)."""
+
+
+def _lit_bytes(v: Any) -> int:
+    """SQL 문에 들어갈 값 하나의 바이트 수(어림, 큰 쪽으로). 문자열은 UTF-8 + 이스케이프 + 따옴표."""
+    if v is None:
+        return 4
+    if isinstance(v, bool):
+        return 1
+    if isinstance(v, (int, float)):
+        return 24
+    t = v if isinstance(v, str) else str(v)
+    b = len(t.encode("utf-8"))
+    esc = sum(t.count(c) for c in ("'", "\\", "\n", "\r", "\x00", '"', "\x1a"))
+    return b + esc + 2
+
+
+def row_bytes(row: tuple) -> int:
+    return sum(_lit_bytes(v) + 2 for v in row) + 4
+
+
+def packet_budget(nas: Any, sql: str, max_packet: int | None = None) -> int:
+    mp = int(max_packet or getattr(nas, "max_packet", None) or DEFAULT_MAX_PACKET)
+    return mp - PACKET_MARGIN - len(sql.encode("utf-8"))
+
+
+def batches(rows: list[tuple], *, max_rows: int, max_bytes: int) -> list[list[tuple]]:
+    """행 수·바이트 두 한도로 나눈다. 한 행이 max_bytes 를 넘으면 PacketTooLarge."""
+    out: list[list[tuple]] = []
+    cur: list[tuple] = []
+    size = 0
+    for i, r in enumerate(rows):
+        n = row_bytes(r)
+        if n > max_bytes:
+            raise PacketTooLarge(f"{i + 1}번째 행 하나가 {n:,}바이트로 전송 한도({max_bytes:,}바이트)를 넘습니다 — 값 길이를 확인하세요")
+        if cur and (len(cur) >= max_rows or size + n > max_bytes):
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(r)
+        size += n
+    if cur:
+        out.append(cur)
+    return out
+
+
+def executemany(nas: NasStore, sql: str, rows: list[tuple], batch: int = 500, *, max_packet: int | None = None) -> int:
+    """묶음 쓰기: 최대 batch 행 + 전송 바이트 한도(max_allowed_packet - 여유)로 나눠 보낸다."""
     n = 0
+    budget = packet_budget(nas, sql, max_packet)
+    groups = batches(rows, max_rows=batch, max_bytes=budget)
     cur = nas.conn.cursor()
+    if hasattr(cur, "max_stmt_length"):
+        cur.max_stmt_length = max(1024, budget)   # PyMySQL 이 다시 묶을 때도 같은 한도
     try:
-        for i in range(0, len(rows), batch):
-            cur.executemany(nas._q(sql), rows[i:i + batch])
-            n += len(rows[i:i + batch])
+        for g in groups:
+            cur.executemany(nas._q(sql), g)
+            n += len(g)
     finally:
         cur.close()
     return n
@@ -409,7 +468,10 @@ def seed(nas: NasStore, *, dry_run: bool = True, now: int | None = None, calenda
                 ins.append(r)
                 continue
             cur = dict(zip(cmp_cols, have[k]))
-            diff = [c for c in cmp_cols if c not in keep and _norm(r[c]) != cur[c]]
+            kv = {c for c in SEED_KEEP_VERIFIED.get(table, set()) if str(cur.get(c) or "").startswith(VERIFIED_PREFIX)}
+            diff = [c for c in cmp_cols if c not in keep and c not in kv and _norm(r[c]) != cur[c]]
+            if kv:
+                r = {**r, **{c: cur[c] for c in kv}}
             if diff:
                 upd.append((r, diff))
             else:
@@ -973,8 +1035,9 @@ class MdNasService:
     """웹이 쓰는 얇은 계층: 설정 확인 → 쉬는 시간 확인 → 연결(제한시간) → 읽기 전용 상태 → 로컬 기록."""
 
     def __init__(self, *, enabled: bool, configured: bool, connect: Callable[[], Any] | None, db: Any, query_limit_s: float = 10.0,
-                 gate: NasGate | None = None, wall: Callable[[], float] = time.time) -> None:
+                 gate: NasGate | None = None, wall: Callable[[], float] = time.time, dialect: str = "mysql") -> None:
         self.enabled, self.configured, self.connect, self.db = enabled, configured, connect, db
+        self.dialect = dialect
         self.query_limit_s = query_limit_s
         self.gate = gate or NasGate()
         self.local = LocalState(db)
@@ -1014,6 +1077,88 @@ class MdNasService:
         self.local.save(r)
         return r
 
+    def read(self, fn: Callable[[NasStore, float, Callable[[], Any] | None], Any]) -> Any:
+        """관리자 실행 작업이 NAS 를 읽을 때(STOCK-05 추출 검증의 NAS 보유 자료·거래일 달력). 쓰기 없음·제한시간·쉬는 시간 적용.
+        실패는 NasUnavailable(kind) — 외부 공급처 실패와 따로 표시한다."""
+        if not self.enabled:
+            raise NasUnavailable("disabled", "신규 NAS 금융데이터 기능 꺼짐")
+        if not self.configured or self.connect is None:
+            raise NasUnavailable("not_configured", "NAS 접속 정보 미설정")
+        self.gate.check()
+        try:
+            con = self.connect()
+        except Exception as e:  # noqa: BLE001
+            kind = classify(e)
+            self.gate.fail(kind)
+            raise NasUnavailable(kind, safe_error(e)) from None
+        nas = NasStore(con, self.dialect)
+        try:
+            out = fn(nas, self.query_limit_s, self.connect if self.dialect == "mysql" else None)
+            self.gate.ok()
+            return out
+        except NasUnavailable as e:
+            self.gate.fail(e.kind)
+            raise
+        except Exception as e:  # noqa: BLE001
+            kind = classify(e)
+            self.gate.fail(kind)
+            raise NasUnavailable(kind, safe_error(e)) from None
+        finally:
+            nas.close()
+
     def saved(self) -> dict[str, Any]:
         return {"last": self.local.last(), "last_ok": self.local.last_ok(), "gate": self.gate.state(), "enabled": self.enabled,
                 "configured": self.configured}
+
+
+# ====================================================================== STOCK-05 추출 검증 결과 → NAS(CLI 로만, 웹은 쓰지 않음)
+EXTRACT_JOB_KIND = "extract_check"
+
+
+def push_extract_checks(nas: NasStore, rows: list[dict[str, Any]], *, now: int | None = None) -> dict[str, Any]:
+    """운영 DB extract_check 메타데이터 → NAS md_collection(job_kind='extract_check') + md_series_source.verify_status.
+    새 표를 만들지 않는다(기존 md_ 12개 표 재사용). 시세 원본 값은 보내지 않는다. 같은 검증 id 는 같은 run_id 라 다시 보내도 중복 없음.
+    verify_status 는 VERIFIED_PREFIX 로 시작해 seed 가 덮어쓰지 않는다. 표준 ID 가 없는 후보(~…)는 md_collection 에만 남긴다."""
+    now = int(now or time.time())
+    strict_session(nas)
+    lim = column_limits()
+    coll_cols = ["run_id", "job_kind", "provider_id", "series_id", "target_from", "target_to", "started_at", "finished_at", "n_ok", "n_fail", "n_dup",
+                 "n_changed", "cursor_pos", "error_summary", "state", "updated_at"]
+    coll = []
+    for r in rows:
+        q = r.get("quality") or {}
+        summ = f"{r.get('status_label') or r['status']}"
+        if r.get("error_type"):
+            summ += f" · {r['error_type']}"
+        if q.get("summary"):
+            summ += f" · 품질 {q['summary']}"
+        if r.get("unit_state"):
+            summ += f" · 단위 {r['unit_state']}"
+        rng = r.get("range") or {}
+        if rng.get("oldest_seen") or rng.get("db_first"):
+            summ += f" · 표본 가장 오래된 날 {rng.get('oldest_seen') or '—'} · 공식 시작 {rng.get('official_start') or '미확인'} · DB 최초 {rng.get('db_first') or '—'}"
+        coll.append({"run_id": f"xc-{r['id']}"[:40], "job_kind": EXTRACT_JOB_KIND, "provider_id": r["provider_id"][:32], "series_id": r["series_id"][:64],
+                     "target_from": r.get("got_from") or None, "target_to": r.get("got_to") or None, "started_at": int(r["checked_at"]),
+                     "finished_at": int(r["checked_at"]) + int((r.get("duration_ms") or 0) // 1000), "n_ok": int(r.get("n_rows") or 0),
+                     "n_fail": 0 if r["status"] in ("ok", "stored_ok") else 1, "n_dup": int(((q.get("counts") or {}).get("주의") or 0)), "n_changed": 0,
+                     "cursor_pos": (r.get("mode") or "")[:64], "error_summary": REDACTOR.text(summ)[:500], "state": "done" if r["status"] in ("ok", "stored_ok") else "failed",
+                     "updated_at": now})
+    check_lengths("md_collection", coll, lim)
+    executemany(nas, upsert_sql(nas.dialect, "md_collection", coll_cols, ["run_id"], coll_cols[1:]), [tuple(c[k] for k in coll_cols) for c in coll])
+    # verify_status: 표준 ID 가 있는 공급처 매핑만, 가장 최근 외부 추출(또는 저장 자료) 결과
+    best: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        if r["series_id"].startswith("~") or r.get("mode") not in ("external", "compare", "stored", "range"):
+            continue
+        k = (r["series_id"], r["provider_id"])
+        if k not in best or r["checked_at"] > best[k]["checked_at"]:
+            best[k] = r
+    ups = []
+    for (sid, pid), r in best.items():
+        day = datetime.fromtimestamp(int(r["checked_at"]), ZoneInfo("Asia/Seoul")).strftime("%y%m%d")
+        lab = {"ok": "실제 수신", "stored_ok": "저장 자료 확인", "empty": "자료 없음", "stored_empty": "저장 자료 없음"}.get(r["status"], "실패")
+        ups.append((f"{VERIFIED_PREFIX}{lab} {day}"[:32], now, sid, pid))
+    # 등록 매핑(최대 수십 건)만 한 번의 묶음 호출로 갱신(행마다 따로 보내지 않음)
+    n = executemany(nas, "UPDATE md_series_source SET verify_status=%s, updated_at=%s WHERE series_id=%s AND provider_id=%s", ups) if ups else 0
+    nas.commit()
+    return {"collection_rows": len(coll), "verify_rows": n, "series_sources": len(best)}

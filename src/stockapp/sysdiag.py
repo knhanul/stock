@@ -119,6 +119,13 @@ def _ro(path: str, budget_s: float) -> tuple[sqlite3.Connection, list[float]]:
     return con, deadline
 
 
+def _range_txt(r: dict[str, Any]) -> str:
+    """자료 기간 한 줄. 확인 못한 쪽은 '—~—' 대신 이유를 적는다(STOCK-05)."""
+    if r.get("first") or r.get("last"):
+        return f"{r.get('what')} {r.get('first') or '확인 불가'}~{r.get('last') or '확인 불가'}" + (f" ({r.get('note')})" if r.get("state") == UNKNOWN else "")
+    return f"{r.get('what')} {r.get('state') or '확인 불가'}" + (f"({r.get('note')})" if r.get("note") else "")
+
+
 def _bounded(con: sqlite3.Connection, deadline: list[float], sql: str, params: tuple = (), budget_s: float = COUNT_BUDGET_S) -> Any:
     """시간 한도 안에서 한 줄 조회. 한도를 넘으면 TimeoutError."""
     old = deadline[0]
@@ -277,11 +284,22 @@ def inspect_sqlite(path: str | None, name: str, label: str, date_specs: tuple, u
             if tbl not in names:
                 ranges.append({"what": what, "table": tbl, "state": NA, "note": "표 없음"})
                 continue
-            try:
-                r = _bounded(con, deadline, f"SELECT MIN({_qi(col)}), MAX({_qi(col)}) FROM {_qi(tbl)}", budget_s=1.0)
-                ranges.append({"what": what, "table": tbl, "first": r[0], "last": r[1], "state": OK if r[0] else "자료 없음"})
-            except (TimeoutError, sqlite3.Error):
-                ranges.append({"what": what, "table": tbl, "state": UNKNOWN, "note": "시간 한도로 확인 못함"})
+            # STOCK-05: MIN 과 MAX 를 한 문장에 함께 쓰면 SQLite 의 최소·최대 최적화가 꺼져 큰 표(토스 2GB)를 전부 읽다가
+            # 시간 한도에 걸린다(운영 진단 '—~—'). 각각 따로 물어 색인 끝만 읽게 한다.
+            got: dict[str, Any] = {}
+            for k, fn in (("first", "MIN"), ("last", "MAX")):
+                try:
+                    got[k] = _bounded(con, deadline, f"SELECT {fn}({_qi(col)}) FROM {_qi(tbl)}", budget_s=1.0)[0]
+                except (TimeoutError, sqlite3.Error):
+                    got[k] = None
+                    got[k + "_unknown"] = True
+            if got.get("first_unknown") or got.get("last_unknown"):
+                miss = "·".join(x for x, f in (("처음", got.get("first_unknown")), ("마지막", got.get("last_unknown"))) if f)
+                ranges.append({"what": what, "table": tbl, "first": got["first"], "last": got["last"], "state": UNKNOWN,
+                               "note": f"{miss} 날짜를 시간 한도(1초) 안에 확인 못함(표가 크거나 색인 없음)"})
+            else:
+                ranges.append({"what": what, "table": tbl, "first": got["first"], "last": got["last"], "state": OK if got["first"] else "자료 없음",
+                               **({} if got["first"] else {"note": "표에 행이 없음"})})
         out["date_ranges"] = ranges
         last = None
         for tbl, col in updated:
@@ -532,7 +550,25 @@ def postgres_readiness(backend: str, pg_dsn_set: bool) -> dict[str, Any]:
     }
 
 
-def nas_readiness(configured: bool, last_check: dict[str, Any] | None, archive_job: dict[str, Any] | None) -> dict[str, Any]:
+def _saved_nas_check(saved: dict[str, Any] | None) -> dict[str, Any] | None:
+    """NAS 금융데이터 화면(md_svc)이 DB 에 남긴 마지막 확인을 진단 형식으로(STOCK-05). 웹 재시작·CLI 진단에서도 남아 있다."""
+    last = (saved or {}).get("last") or None
+    if not last:
+        return None
+    ok = (saved or {}).get("last_ok") or {}
+    return {"ok": bool(last.get("ok")), "checked_kst": kst(int(last["checked_at"])) if last.get("checked_at") else None,
+            "version": (last if last.get("ok") else ok).get("version"), "ms": last.get("ms"),
+            "error_type": None if last.get("ok") else (last.get("error_kind_ko") or last.get("error_kind")),
+            "schema_version": ok.get("schema_version"), "source": "저장공간 관리 화면의 NAS 확인 기록(DB 저장)"}
+
+
+def nas_readiness(configured: bool, last_check: dict[str, Any] | None, archive_job: dict[str, Any] | None,
+                  saved: dict[str, Any] | None = None) -> dict[str, Any]:
+    """STOCK-05: 이 진단에서 누른 확인(메모리) → 없으면 DB 에 저장된 NAS 확인 기록. 둘 다 없으면 '확인 전'(실패와 구분)."""
+    if last_check is not None:
+        last_check = {**last_check, "source": last_check.get("source") or "시스템 진단 '연결 확인' 버튼(이번 웹 프로세스)"}
+    else:
+        last_check = _saved_nas_check(saved)
     try:
         import pymysql  # noqa: F401
 
@@ -540,7 +576,8 @@ def nas_readiness(configured: bool, last_check: dict[str, Any] | None, archive_j
     except Exception:  # noqa: BLE001
         drv = False
     return {
-        "configured": configured, "state": (OK if (last_check or {}).get("ok") else (FAIL if last_check else UNKNOWN)) if configured else NOT_SET,
+        "configured": configured, "state": (OK if (last_check or {}).get("ok") else (FAIL if last_check else "확인 전")) if configured else NOT_SET,
+        "state_note": None if last_check or not configured else "아직 NAS 연결 확인 기록이 없습니다(실패 아님). 저장공간 관리 또는 이 화면의 '연결 확인'을 누르세요",
         "driver_installed": drv,
         "last_check": last_check,
         "last_archive_job": archive_job,
@@ -626,6 +663,37 @@ def build_info(static_dir: str, env: dict[str, Any]) -> dict[str, Any]:
             "build_time": btime[:32] if re.fullmatch(r"[0-9T:+\-Z. ]{8,32}", btime or "") else None}
 
 
+def _proc1_start(now: int) -> int | None:
+    """컨테이너 1번 프로세스(보통 웹 서버) 시작 시각. /proc 로만 읽고 실패하면 None."""
+    try:
+        st = (_read("/proc/1/stat") or "").rsplit(")", 1)[1].split()
+        ticks = int(st[19])
+        up = float((_read("/proc/uptime") or "0").split()[0])
+        hz = os.sysconf("SC_CLK_TCK")
+        return int(now - (up - ticks / hz))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def process_info(role: str, started: int, now: int) -> dict[str, Any]:
+    """STOCK-05: 가동 시간이 '무엇의' 가동 시간인지 분명히. CLI 진단은 방금 시작한 CLI 프로세스라 0초에 가깝다(운영 진단 혼동)."""
+    if role == "cli":
+        p1 = _proc1_start(now) if in_container() else None
+        return {"process": "CLI 진단(stockapp diag, 방금 실행한 프로세스)", "process_role": "cli", "started_kst": kst(started), "uptime_s": now - started,
+                "uptime_basis": "CLI 프로세스 자체 가동 시간이라 웹 서버 가동 시간이 아님",
+                "web_started_kst": kst(p1) if p1 else None, "web_uptime_s": (now - p1) if p1 else None,
+                "web_uptime_basis": "같은 컨테이너 1번 프로세스(/proc/1) 시작 시각 기준" if p1 else "웹 서버 가동 시간은 화면(데이터 관리 > 시스템 진단)에서 확인"}
+    out = {"process": "웹(stockapp serve)", "process_role": "web", "started_kst": kst(started), "uptime_s": now - started,
+           "uptime_basis": "이 웹 프로세스가 시작된 뒤 지난 시간", "web_started_kst": kst(started), "web_uptime_s": now - started, "web_uptime_basis": "이 웹 프로세스"}
+    # 'python -c create_app()' 처럼 웹이 아닌 프로세스에서 만든 진단: 컨테이너 1번 프로세스가 훨씬 오래 떠 있으면 그 값을 따로 적는다
+    p1 = _proc1_start(now) if in_container() and os.getpid() != 1 else None
+    if p1 and started - p1 > 120:
+        out.update(process="웹이 아닌 프로세스일 수 있음(1번 프로세스와 시작 시각 다름)",
+                   uptime_basis="이 진단을 만든 프로세스의 가동 시간(웹 서버가 아닐 수 있음)",
+                   web_started_kst=kst(p1), web_uptime_s=now - p1, web_uptime_basis="같은 컨테이너 1번 프로세스(/proc/1) 시작 시각 기준")
+    return out
+
+
 # ====================================================================== 조립
 class SystemDiagnostics:
     def __init__(self, *, settings: Any, db: Any, policy: Any, started: int, static_dir: str, env: dict[str, Any],
@@ -634,13 +702,15 @@ class SystemDiagnostics:
                  provider_summary: Callable[[list[dict[str, Any]]], dict[str, Any]], keys_ready: Callable[[], bool],
                  nas_configured: bool, nas_connect: Callable[[], Any] | None, route_paths: Callable[[], list[str]],
                  auth_enabled: Callable[[], bool], wall: Callable[[], float] = time.time, cpu_sample_s: float = 0.25,
-                 storage_summary: Callable[[], dict[str, Any]] | None = None) -> None:
+                 storage_summary: Callable[[], dict[str, Any]] | None = None, nas_saved: Callable[[], dict[str, Any]] | None = None,
+                 process_role: str = "web") -> None:
         self.s, self.db, self.policy, self.started, self.static_dir, self.env = settings, db, policy, started, static_dir, env
         self.collector, self.collector_raw, self.toss_status = collector, collector_raw, toss_status
         self.provider_rows, self.provider_summary, self.keys_ready = provider_rows, provider_summary, keys_ready
         self.nas_configured, self.nas_connect, self.route_paths, self.auth_enabled = nas_configured, nas_connect, route_paths, auth_enabled
         self.wall, self.cpu_sample_s = wall, cpu_sample_s
         self.storage_summary = storage_summary
+        self.nas_saved, self.process_role = nas_saved, process_role
         self.last_nas: dict[str, Any] | None = None
         self._lock = threading.Lock()
 
@@ -658,6 +728,14 @@ class SystemDiagnostics:
         self.last_nas = r
         return r
 
+    def _nas_saved(self) -> dict[str, Any] | None:
+        if self.nas_saved is None:
+            return None
+        try:
+            return self.nas_saved()
+        except Exception:  # noqa: BLE001 - 저장 기록을 못 읽어도 진단은 계속
+            return None
+
     # ---- 전체 진단
     def report(self, *, viewer_reason: str) -> dict[str, Any]:
         if not self._lock.acquire(blocking=False):
@@ -674,16 +752,15 @@ class SystemDiagnostics:
         live = s.mode == "live"
         paths = file_paths(s, self.db.path if self.db.backend == "sqlite" else None)
         pol = self.policy
-        is_admin = viewer_reason in ("ok", "no_auth_synthetic")
+        is_admin = viewer_reason in ("ok", "no_auth_synthetic", "cli")
         app_info = {
             **build_info(self.static_dir, self.env),
             "python": platform.python_version(), "python_impl": platform.python_implementation(),
             "mode": s.mode, "mode_label": "실시세" if live else "합성(시험)",
-            "server_now_kst": kst(now), "server_tz": time.strftime("%Z") or None, "started_kst": kst(self.started), "uptime_s": now - self.started,
+            "server_now_kst": kst(now), "server_tz": time.strftime("%Z") or None, **process_info(self.process_role, self.started, now),
             "auth_enabled": self.auth_enabled(), "admin_configured": pol.configured,
-            "admin_check": viewer_reason, "admin_check_label": {"ok": "관리자 확인됨", "no_auth_synthetic": "로그인 없는 시험 서버(합성)"}.get(viewer_reason, viewer_reason),
+            "admin_check": viewer_reason, "admin_check_label": {"ok": "관리자 확인됨", "no_auth_synthetic": "로그인 없는 시험 서버(합성)", "cli": "서버 안 CLI(서버 접근 권한자)"}.get(viewer_reason, viewer_reason),
             "admin_strict": pol.strict, "data_area": pol.area_on, "secrets_key_ready": self.keys_ready(),
-            "process": "웹(stockapp serve)",
         }
         res = resources(s.data_dir, self.cpu_sample_s)
         dbi = operational_db(self.db, bool(s.pg_dsn))
@@ -739,7 +816,7 @@ class SystemDiagnostics:
             "app": app_info, "resources": res, "database": dbi, "sqlite_files": files, "yahoo": yahoo,
             "collectors": wk, "providers": prov,
             "postgres": postgres_readiness(self.db.backend, bool(s.pg_dsn)),
-            "nas": nas_readiness(self.nas_configured, self.last_nas, archive_job),
+            "nas": nas_readiness(self.nas_configured, self.last_nas, archive_job, saved=self._nas_saved()),
             "strict": strict_impact(self.route_paths(), pol.strict, pol.configured, is_admin),
         }
         if self.storage_summary is not None:
@@ -804,7 +881,8 @@ _RANGE = {"what": True, "table": True, "first": True, "last": True, "state": Tru
 EXPORT_SPEC: dict[str, Any] = {
     "generated_kst": True, "basis": True, "read_only": True,
     "app": {"app_version": True, "web_build": True, "commit": True, "commit_note": True, "build_time": True, "python": True, "mode": True, "mode_label": True,
-            "server_now_kst": True, "started_kst": True, "uptime_s": True, "auth_enabled": True, "admin_configured": True,
+            "server_now_kst": True, "started_kst": True, "uptime_s": True, "process": True, "process_role": True, "uptime_basis": True,
+            "web_started_kst": True, "web_uptime_s": True, "web_uptime_basis": True, "auth_enabled": True, "admin_configured": True,
             "admin_check": True, "admin_check_label": True, "admin_strict": True, "data_area": True, "secrets_key_ready": True},
     "resources": {"scope": True, "scope_label": True, "host_note": True,
                   "cpu": {"visible_cpus": True, "limit_cpus": True, "limit_label": True, "usage_pct_of_one_cpu": True, "usage_source": True, "note": True},
@@ -831,8 +909,8 @@ EXPORT_SPEC: dict[str, Any] = {
                   "rows": [{"id": True, "name": True, "cred_state": True, "auth": True, "data": True, "verdict": True, "checked_kst": True, "error_type": True}]},
     "postgres": {"current_backend": True, "uses_postgres_now": True, "driver_installed": True, "psycopg_version": True, "pg_settings_present": True,
                  "migrations_postgres": "list", "migrations_parity": True, "new_financial_db": {"state": True, "note": True}, "to_check": "list"},
-    "nas": {"configured": True, "state": True, "driver_installed": True,
-            "last_check": {"ok": True, "checked_kst": True, "version": True, "ms": True, "error_type": True},
+    "nas": {"configured": True, "state": True, "state_note": True, "driver_installed": True,
+            "last_check": {"ok": True, "checked_kst": True, "version": True, "ms": True, "error_type": True, "schema_version": True, "source": True},
             "last_archive_job": {"status": True, "started_kst": True}, "disk_free": {"state": True, "note": True}},
     "strict": {"strict_on": True, "admin_configured": True, "viewer_is_admin": True, "safe_to_enable": True, "safe_note": True,
                "affected_route_count": True, "env": True,
@@ -910,7 +988,8 @@ def export_markdown(e: dict[str, Any]) -> str:
     L += ["## 1. 애플리케이션", ""] + _tbl(["항목", "값"], [
         ["앱 버전", a.get("app_version")], ["화면 빌드", a.get("web_build")], ["배포 커밋", a.get("commit") or a.get("commit_note")],
         ["Python", a.get("python")], ["운영 모드", a.get("mode_label")], ["서버 시각", a.get("server_now_kst")],
-        ["시작 시각", a.get("started_kst")], ["가동 시간(초)", a.get("uptime_s")], ["로그인 사용", a.get("auth_enabled")],
+        ["진단 프로세스", a.get("process")], ["시작 시각", a.get("started_kst")], ["가동 시간(초)", f"{_v(a.get('uptime_s'))} ({_v(a.get('uptime_basis'))})"],
+        ["웹 서버 가동 시간(초)", f"{_v(a.get('web_uptime_s'))} ({_v(a.get('web_uptime_basis'))})"], ["로그인 사용", a.get("auth_enabled")],
         ["관리자 설정", a.get("admin_configured")], ["관리자 확인 결과", a.get("admin_check_label") or a.get("admin_check")], ["관리자 엄격 모드", a.get("admin_strict")],
         ["데이터 관리 영역", a.get("data_area")], ["화면 키 암호화 준비", a.get("secrets_key_ready")]])
     cpu, mem, disk = rs.get("cpu", {}), rs.get("memory", {}), rs.get("disk", {})
@@ -934,7 +1013,7 @@ def export_markdown(e: dict[str, Any]) -> str:
         for f in e.get("sqlite_files", [])])
     for f in e.get("sqlite_files", []):
         if f.get("date_ranges"):
-            L += [f"- {f.get('name')}: " + "; ".join(f"{r.get('what')} {_v(r.get('first'))}~{_v(r.get('last'))}" for r in f["date_ranges"])]
+            L += [f"- {f.get('name')}: " + "; ".join(_range_txt(r) for r in f["date_ranges"])]
     L += [""]
     y = e.get("yahoo", {})
     L += ["## 5. 야후 원자재(yahoo.db, 읽기 전용 기준값)", "", f"- 파일: {'있음' if y.get('file_exists') else '없음'} · 상태: {y.get('state')} · 전체 {_v(y.get('total_rows'))}건",
@@ -962,7 +1041,8 @@ def export_markdown(e: dict[str, Any]) -> str:
     n = e.get("nas", {})
     lc = n.get("last_check") or {}
     L += ["## 9. NAS 준비", ""] + _tbl(["항목", "값"], [
-        ["접속 설정", n.get("configured")], ["상태", n.get("state")], ["드라이버(PyMySQL)", n.get("driver_installed")],
+        ["접속 설정", n.get("configured")], ["상태", n.get("state") + (f" — {n.get('state_note')}" if n.get("state_note") else "")],
+        ["확인 기록 출처", lc.get("source")], ["드라이버(PyMySQL)", n.get("driver_installed")],
         ["마지막 연결 확인", lc.get("checked_kst")], ["결과", ("성공" if lc.get("ok") else f"실패 {lc.get('error_type')}") if lc else "확인 안 함"],
         ["MySQL 버전", lc.get("version")], ["최근 이관 작업", (n.get("last_archive_job") or {}).get("status")],
         ["NAS 디스크 여유", (n.get("disk_free") or {}).get("note")]])
@@ -975,7 +1055,9 @@ def export_markdown(e: dict[str, Any]) -> str:
         dl = sg.get("disk_level") or {}
         L += ["## 11. 저장공간·NAS 금융데이터(STOCK-04)", ""] + _tbl(["항목", "값"], [
             ["NAS 금융데이터 기능", sg.get("enabled")], ["NAS 접속 설정", sg.get("nas_configured")],
-            ["md 스키마 버전", f"{_v(sg.get('schema_version'))} / {_v(sg.get('schema_latest'))}"], ["md 표 수", sg.get("md_tables_present")],
+            ["md 스키마 버전", (f"{_v(sg.get('schema_version'))} / {_v(sg.get('schema_latest'))}" if sg.get("schema_version") is not None
+                              else ("확인 전(NAS 확인 기록 없음)" if not sg.get("nas_last_check_kst") else f"확인 못함(마지막 확인 실패 {_v(sg.get('nas_last_error_kind'))})")
+                              + f" / 최신 {_v(sg.get('schema_latest'))}")], ["md 표 수", sg.get("md_tables_present")],
             ["기존 표 수", sg.get("existing_tables_present")], ["NAS 마지막 확인", sg.get("nas_last_check_kst")], ["NAS 마지막 성공", sg.get("nas_last_ok_kst")],
             ["NAS 최근 오류", sg.get("nas_last_error_kind")], ["NAS MySQL 버전", sg.get("nas_version")], ["NAS 서버 문자셋", sg.get("nas_charset_server")],
             ["디스크 단계", f"{_v(dl.get('label'))} ({_v(dl.get('used_pct'))}%)"], ["스톡 SQLite 합계", _b(sg.get("stock_total_bytes"))],

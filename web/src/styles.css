@@ -542,3 +542,20 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .storage .big-num { font-size: 22px; font-weight: 700; display: flex; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
 .storage .tabs { margin: 4px 0; }
 .storage-sum .card p { margin: 4px 0 0; }
+
+/* STOCK-05 데이터 추출 검증(/data/extract) */
+.extract .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.extract .extract-pick .tablewrap { max-height: 460px; overflow: auto; }
+.extract .extract-plan { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+.extract .extract-detail { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin: 10px 0; background: var(--surface-2); }
+.extract .extract-detail .card-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.extract .extract-detail .card-h button { margin-left: auto; }
+.extract .extract-ecos { margin: 8px 0; }
+.extract .extract-compare h4 { margin: 12px 0 4px; }
+.extract .stats { margin: 10px 0; }
+.extract .tag { margin-left: 6px; }
+@media (max-width: 760px) {
+  .extract .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .extract .filters label { flex-wrap: wrap; }
+  .extract .extract-pick .tablewrap { max-height: 380px; }
+}

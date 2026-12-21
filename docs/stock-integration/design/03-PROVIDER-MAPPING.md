@@ -95,3 +95,9 @@ class ProviderAdapter(Protocol):
 - FRED: 연결 확인 구현(`src/stockapp/fred.py`, API v1 `fred/series/observations`, DGS10→DGS2→DFF 최근 5개). 수집 어댑터(위 `RATE.US.UST2Y`·`UST10Y`·`VIX` 의 "FRED 어댑터")는 STOCK-05. 상태: 구현만 완료(합성 검증), 실제 키 미검증(U12).
 - 공공데이터포털은 서비스별(지수시세·주식시세·증권상품시세)로 나눠 표시. 연결 확인은 지수시세만(나머지 호출 경로 확인 필요).
 - 이용조건 9항목(자동 수집·원본 저장·장기 보관·개인 조회·외부 공개·재배포·외부 AI 전송·상업 이용·출처 표시)은 Hot DB `provider_terms`(추가만 하는 이력)에 저장. 기본값은 모두 미확인, 야후 외부 AI 전송·외부 공개·재배포는 "운영 정책상 금지"(D-029).
+
+## STOCK-05 추출 계층(2026-12-21)
+
+- 공급처별 추출은 `src/stockapp/extract/adapters.py`(한투·키움·토스·ECOS·공공데이터포털·FRED·야후), 지표×공급처 목록은 `extract/sources.py`(등록부 std_id 매핑 46개 + FRED 후보 14 + ECOS 검색 후보). 공급처별 지원·미지원·공식 근거·검증 방법 표: [operations/PROVIDER-COVERAGE](../operations/PROVIDER-COVERAGE.md).
+- 웹이 부르는 외부 경로는 `extract/allowlist.py` 허용 목록뿐(D-065). 토스·키움은 웹이 부르지 않는다(저장 자료·워커 기록).
+- 주·보조 공급처는 실제 수신·보유가 확인된 공급처를 먼저 고르고, 없으면 선호 순서(개발자 제안)의 후보로 표시한다(화면 '주 공급처 근거'). 같은 값으로 보지 않는 쌍(국채 수익률↔가격, 시장 환율↔매매기준율, DXY↔광의 달러지수, 선물 연속물↔현물, 분봉 마지막 값↔공식 종가)은 비교에서 오류로 판정하지 않는다.

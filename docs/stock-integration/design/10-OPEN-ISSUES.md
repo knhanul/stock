@@ -84,3 +84,13 @@
 | **U21(신규)** | 운영 NAS 5.6.30 에서 `stockapp nas-md plan`·`verify` 결과(시험은 5.6.51) | 운영 적용 시 [NAS-MIGRATION](../operations/NAS-MIGRATION.md) |
 | **U22(신규)** | 운영 NAS 의 `sql_mode`(비엄격이면 조용한 잘림 → 앱이 세션 엄격 모드로 막음) | `nas-md status` |
 | **U23(신규)** | 권장 로컬 보관 기간(토스 21·키움 20거래일) 적용 여부 | 사용자 결정(STOCK-08) |
+
+## STOCK-05 갱신(2026-12-21)
+
+| ID | 상태 | 근거 |
+|---|---|---|
+| U6 | 미확인 유지. 한투 원자재 6개는 '구현 확인 필요', 미 2년물 없음, Y0202·Y0201 값 종류(가격/수익률) 미확인 → 비교에서 '기준 미확인' | 실제 소스 확인. 운영 추출 검증 결과로 확정 |
+| U7 | 미확인 유지. 국고채 3년 코드는 하드코딩하지 않고 화면 'ECOS 통계표·항목 찾기'로 확인(D-073). 공식 호출 한도 미확인 → 실행당 40회·1초 간격 | ecos.bok.or.kr 이 개발 환경에서 차단돼 공식 문서 직접 확인 못함 |
+| U12 | 미확인 유지. FRED 키 없으면 '인증정보 미등록'으로 건너뜀 | — |
+| **U24** | **신규**: 공공데이터포털 주식시세(`GetStockSecuritiesInfoService_V3`)·증권상품시세(`GetSecuritiesProductInfoService_V3`)의 V3 오퍼레이션 이름(추정 `getStockPriceInfo_V3`·`getETFPriceInfo_V3`)과 응답 필드 이름 | 서비스 주소만 공식 페이지 확인(2026-12-21). 운영 첫 실행 응답 또는 포털 Swagger 로 확인. 확인 전 허용 목록 `confirmed=False` |
+| **U25** | **신규**: 운영 실제 수신 결과(핵심 15개·야후 9개) — 관리자가 `/data/extract` 를 운영에서 실행하기 전까지 모든 외부 공급처 수신은 '합성 검증' | [STOCK-05-DEPLOY](../operations/STOCK-05-DEPLOY.md) 5절 |
