@@ -544,6 +544,15 @@ class ProviderHub:
                                 "외부에 새로 요청하지 않았습니다(저장 결과 조회)", detail={"probe": "yahoo.db 저장 결과"})
 
     # ------------------------------------------------------------ 이용조건
+    def _has_detail(self) -> bool:
+        if getattr(self, "_detail_ok", None) is None:
+            try:
+                self.db.scalar("SELECT COUNT(*) FROM provider_terms_detail WHERE terms_id < 0")
+                self._detail_ok = True
+            except Exception:  # noqa: BLE001 - 007 마이그레이션 전
+                self._detail_ok = False
+        return bool(self._detail_ok)
+
     def terms(self, pid: str) -> dict[str, Any]:
         if pid not in R.BY_ID:
             raise KeyError(pid)
@@ -552,20 +561,37 @@ class ProviderHub:
             for r in self.db.query("SELECT id, dataset, item, status, url, checked_on, basis, note, updated_at FROM provider_terms WHERE provider=? ORDER BY id",
                                    (pid,)):
                 stored[(r["dataset"], r["item"])] = r
+        det: dict[int, dict[str, Any]] = {}
+        if stored and self._has_detail():
+            ids = [int(r["id"]) for r in stored.values()]
+            for i in range(0, len(ids), 500):
+                part = ids[i:i + 500]
+                for d in self.db.query(f"SELECT terms_id, restriction, series_id, source_ref FROM provider_terms_detail WHERE terms_id IN ({','.join('?' * len(part))})",
+                                       part):
+                    det[int(d["terms_id"])] = d
         items = []
         for key, label in R.TERMS_ITEMS:
             r = stored.get(("", key))
             st, basis = (r["status"], r["basis"]) if r else R.terms_default(pid, key)
+            d = det.get(int(r["id"])) if r else None
             items.append({"item": key, "label": label, "status": st, "status_label": R.TERMS_STATUS.get(st, st),
                           "url": r["url"] if r else None, "checked_on": r["checked_on"] if r else None, "basis": basis,
+                          "restriction": (d or {}).get("restriction"), "source_ref": (d or {}).get("source_ref"),
                           "note": r["note"] if r else None, "updated_kst": kst(int(r["updated_at"])) if r else None, "default": r is None})
-        exceptions = [{"dataset": ds, "item": it, "label": dict(R.TERMS_ITEMS).get(it, it), "status": r["status"],
-                       "status_label": R.TERMS_STATUS.get(r["status"], r["status"]), "basis": r["basis"], "checked_on": r["checked_on"], "url": r["url"]}
-                      for (ds, it), r in stored.items() if ds]
+        exceptions = []
+        for (ds, it), r in stored.items():
+            if not ds:
+                continue
+            d = det.get(int(r["id"])) or {}
+            exceptions.append({"dataset": ds, "item": it, "label": dict(R.TERMS_ITEMS).get(it, it), "status": r["status"],
+                               "status_label": R.TERMS_STATUS.get(r["status"], r["status"]), "basis": r["basis"], "checked_on": r["checked_on"],
+                               "url": r["url"], "note": r["note"], "restriction": d.get("restriction"), "series_id": d.get("series_id"),
+                               "source_ref": d.get("source_ref"), "updated_kst": kst(int(r["updated_at"]))})
         sts = {i["status"] for i in items}
         overall = "미확인" if sts == {"unknown"} else ("일부 확인" if "unknown" in sts else "확인됨")
         return {"items": items, "exceptions": exceptions, "overall": overall, "note": R.BY_ID[pid].terms_note,
-                "rule": "확인되지 않은 조건은 미확인으로 둡니다. '허용 확인'이 아닌 항목은 신규 자동 수집·외부 AI 전송 대상으로 켜지 않습니다."}
+                "rule": "확인되지 않은 조건은 미확인으로 둡니다. '허용'이 아닌 항목은 신규 자동 수집·외부 AI 전달 대상으로 켜지 않습니다. "
+                        "장기 데이터 저장·자동 수집만 '조건부 허용'에 제한 사항을 적은 경우 그 조건 안에서 허용으로 봅니다."}
 
     def terms_summary(self, pid: str) -> dict[str, Any]:
         t = self.terms(pid)
@@ -574,25 +600,47 @@ class ProviderHub:
             cnt[i["status_label"]] = cnt.get(i["status_label"], 0) + 1
         return {"overall": t["overall"], "counts": cnt}
 
-    def terms_allow(self, pid: str, item: str, dataset: str | None = None) -> bool:
-        """신규 자동 수집·외부 AI 전송 등 활성화 전에 부른다. '허용 확인'일 때만 True(데이터별 예외가 있으면 예외 우선)."""
-        t = self.terms(pid)
+    def terms_effective(self, pid: str, item: str, dataset: str | None = None, *, terms: dict[str, Any] | None = None) -> dict[str, Any]:
+        """한 항목의 실제 적용 상태: 데이터별 예외 → 공급처 기본 → 코드 기본값 순서. permitted 는 켜도 되는지(조건부 규칙 포함)."""
+        t = terms or self.terms(pid)
+        src, row = "provider", None
         if dataset:
-            ex = next((e for e in t["exceptions"] if e["dataset"] == dataset and e["item"] == item), None)
-            if ex:
-                return ex["status"] in R.TERMS_ENABLING
-        it = next((i for i in t["items"] if i["item"] == item), None)
-        return bool(it and it["status"] in R.TERMS_ENABLING)
+            row = next((e for e in t["exceptions"] if e["dataset"] == dataset and e["item"] == item), None)
+            if row:
+                src = "exception"
+        if row is None:
+            row = next((i for i in t["items"] if i["item"] == item), None)
+            if row and row.get("default"):
+                src = "default"
+        st = (row or {}).get("status") or "unknown"
+        restr = (row or {}).get("restriction")
+        permitted = st in R.TERMS_ENABLING or (st == "conditional" and item in R.TERMS_CONDITIONAL_OK and bool(str(restr or "").strip()))
+        review = R.TERMS_INDIVIDUAL_REVIEW.get((pid, dataset or ""))
+        if review and src != "exception":
+            permitted = False   # 개별 검토 대상: 공급처 기본 정책을 물려받지 않음
+        return {"individual_review": review, "item": item, "status": st, "status_label": R.TERMS_STATUS.get(st, st), "restriction": restr, "source": src,
+                "source_label": {"exception": "지표별 예외", "provider": "공급처 기본 정책", "default": "코드 기본값(미등록)"}[src],
+                "basis": (row or {}).get("basis"), "url": (row or {}).get("url"), "checked_on": (row or {}).get("checked_on"), "permitted": permitted}
+
+    def terms_allow(self, pid: str, item: str, dataset: str | None = None) -> bool:
+        """신규 자동 수집·외부 AI 전달 등 활성화 전에 부른다. '허용'일 때만 True(데이터별 예외가 있으면 예외 우선).
+        장기 데이터 저장·자동 수집은 '조건부 허용' + 제한 사항 기록도 True(STOCK-06, R.TERMS_CONDITIONAL_OK)."""
+        return bool(self.terms_effective(pid, item, dataset)["permitted"])
 
     def set_terms(self, pid: str, changes: list[Mapping[str, Any]], by: str | None) -> dict[str, Any]:
+        rows = self.validate_terms(pid, changes)
+        self.write_terms(rows, by)
+        return self.terms(pid)
+
+    def validate_terms(self, pid: str, changes: list[Mapping[str, Any]], *, max_changes: int = 50) -> list[dict[str, Any]]:
+        """이용조건 변경 검사(쓰기 없음). 일괄 적용 미리보기도 같은 검사를 거친다."""
         if pid not in R.BY_ID:
             raise KeyError(pid)
         if not self.has_tables:
             raise ValueError("이용조건 표가 없습니다(마이그레이션 005 전)")
-        if not isinstance(changes, list) or not changes or len(changes) > 50:
-            raise ValueError("changes(1~50개 목록)가 필요합니다")
+        if not isinstance(changes, list) or not changes or len(changes) > max_changes:
+            raise ValueError(f"changes(1~{max_changes}개 목록)가 필요합니다")
         ds_ids = {d.id for d in R.DATASETS.get(pid, [])}
-        now = int(self.wall())
         rows = []
         for c in changes:
             if not isinstance(c, Mapping):
@@ -613,16 +661,36 @@ class ProviderHub:
                 raise ValueError("확인일은 YYYY-MM-DD")
             basis = str(c.get("basis") or "").strip()[:500] or None
             note = str(c.get("note") or "").strip()[:500] or None
+            restriction = str(c.get("restriction") or "").strip()[:500] or None
             if st in ("allowed", "conditional", "forbidden") and not (basis or url):
-                raise ValueError("허용·제한·금지로 바꿀 때는 확인 근거나 약관 URL 을 함께 적어야 합니다")
+                raise ValueError("허용·조건부 허용·금지로 바꿀 때는 확인 근거나 약관 URL 을 함께 적어야 합니다")
+            if st == "conditional" and item in R.TERMS_CONDITIONAL_OK and not restriction:
+                raise ValueError("장기 데이터 저장·자동 수집을 '조건부 허용'으로 둘 때는 제한 사항(지켜야 할 조건)을 적어야 합니다")
             if pid == "yahoo" and item in ("external_ai", "public") and st not in ("policy_block", "forbidden"):
-                raise ValueError("야후 원본 외부 공개·외부 AI 전송 제한은 사용자 결정(D-029)으로 유지합니다")
-            rows.append((pid, ds, item, st, url, day, basis, note, now, "admin" if by else None))
+                raise ValueError("야후 원본 외부 공개·외부 AI 전달 제한은 사용자 결정(D-029)으로 유지합니다")
+            if pid == "yahoo" and item == "auto_collect" and st in ("allowed", "conditional"):
+                raise ValueError("야후 신규 자동 수집은 허용하지 않습니다(STOCK-06 지시: 야후에 새로 외부 호출하지 않음)")
+            series_id = str(c.get("series_id") or "").strip()[:64] or None
+            source_ref = str(c.get("source_ref") or "").strip()[:100] or None
+            rows.append({"provider": pid, "dataset": ds, "item": item, "status": st, "url": url, "checked_on": day, "basis": basis, "note": note,
+                         "restriction": restriction, "series_id": series_id, "source_ref": source_ref})
+        return rows
+
+    def write_terms(self, rows: list[dict[str, Any]], by: str | None) -> int:
+        """검사를 마친 변경을 이력 표에 추가(이전 값은 지우지 않음). 제한 사항·적용 지표는 같은 id 로 provider_terms_detail 에."""
+        now = int(self.wall())
+        detail = self._has_detail()
         with self.db.tx():
             for r in rows:
-                self.db.execute("INSERT INTO provider_terms (provider, dataset, item, status, url, checked_on, basis, note, updated_at, updated_by) "
-                                "VALUES (?,?,?,?,?,?,?,?,?,?)", r)
-        return self.terms(pid)
+                vals = (r["provider"], r["dataset"], r["item"], r["status"], r["url"], r["checked_on"], r["basis"], r["note"], now, "admin" if by else None)
+                sql = "INSERT INTO provider_terms (provider, dataset, item, status, url, checked_on, basis, note, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)"
+                if detail and (r.get("restriction") or r.get("series_id") or r.get("source_ref")):
+                    tid = self.db.insert_id(sql, vals, "id")
+                    self.db.execute("INSERT INTO provider_terms_detail (terms_id, restriction, series_id, source_ref, updated_at) VALUES (?,?,?,?,?)",
+                                    (tid, r.get("restriction"), r.get("series_id"), r.get("source_ref"), now))
+                else:
+                    self.db.execute(sql, vals)
+        return len(rows)
 
 
 def read_toss_status(path: str) -> dict[str, Any] | None:

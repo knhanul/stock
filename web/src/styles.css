@@ -559,3 +559,8 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
   .extract .filters label { flex-wrap: wrap; }
   .extract .extract-pick .tablewrap { max-height: 380px; }
 }
+
+/* STOCK-06 과거 데이터 수집: 77개 연결 표는 표 안에서 스크롤(머리글 고정) */
+.backfill .bf-targets .tablewrap { max-height: 70vh; overflow: auto; }
+.backfill .bf-targets thead th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }
+.backfill .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }

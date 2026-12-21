@@ -21,6 +21,7 @@ import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
 import { DataSystem } from "./pages/DataSystem";
 import { DataStorage } from "./pages/DataStorage";
+import { DataBackfill } from "./pages/DataBackfill";
 import { DataExtract } from "./pages/DataExtract";
 
 export function App() {
@@ -51,6 +52,7 @@ export function App() {
           <Route path="/data/system" element={<DataGate><DataSystem /></DataGate>} />
           <Route path="/data/storage" element={<DataGate><DataStorage /></DataGate>} />
           <Route path="/data/extract" element={<DataGate><DataExtract /></DataGate>} />
+          <Route path="/data/backfill" element={<DataGate><DataBackfill /></DataGate>} />
           <Route path="/data/retention" element={<DataGate><DataStorage initial="retention" /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />

@@ -301,7 +301,8 @@ async function main() {
     await shot(pd, "12-admin-not-configured");
     await pd.goto(D.base + "/ops");
     await pd.locator("#ops-general").waitFor();
-    check("관리자 미설정: 기존 운영·설정은 지금처럼 접근(갑자기 막히지 않음)", (await pd.locator(".errorbox").count()) === 0);
+    check("관리자 미설정: 기존 운영·설정은 지금처럼 접근(갑자기 막히지 않음)", (await pd.locator(".errorbox").count()) === 0,
+      (await pd.locator(".errorbox").allInnerTexts()).join(" | "));
     await pd.context().close();
   } finally {
     D.stop();

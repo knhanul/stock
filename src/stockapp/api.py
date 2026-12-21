@@ -1595,6 +1595,13 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         _require_admin(request)
         return _x_ext(lambda: _xsvc.fred_vintages(xsvc, str(body.get("series") or "")))
 
+    # ------------------------------------------------------------ 데이터 관리 > 수집 관리 > 과거 데이터 수집(STOCK-06). 관리자만
+    # 화면·계획은 외부 호출·NAS 0. 수집 요청은 운영 DB 대기열에만 넣고, 수신·NAS 적재는 별도 프로세스(stockapp md-backfill worker).
+    from .backfill import routes as _bf_routes
+
+    app.state.backfill = _bf_routes.register(app, db=st.db, hub=hub, xsvc=xsvc, md_svc=md_svc, settings=st.settings, require_admin=_require_admin,
+                                             admin_sub=_admin_sub, nocache=_nocache, yahoo_path=yahoo_svc.store.path)
+
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
         assets = os.path.join(STATIC_DIR, "assets")

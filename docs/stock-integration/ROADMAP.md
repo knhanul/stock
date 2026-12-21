@@ -80,10 +80,10 @@ flowchart LR
 - 상태: **개발 완료(합성 검증)** 2026-12-21. 결과: [stages/STOCK-05A.md](stages/STOCK-05A.md). 배포: [operations/STOCK-05A-DEPLOY](operations/STOCK-05A-DEPLOY.md). 착수 준비: [operations/STOCK-06-READINESS](operations/STOCK-06-READINESS.md).
 
 ### STOCK-06 과거 데이터 NAS 직접 적재
-- 대상: NAS 적재 준비 상태 READY 인 연결만(D-079). 이용조건 장기 저장 허용(U8a) 기록 전에는 READY 0.
-- 선행: U8a(시세 장기 저장 이용조건), U15(야후). 확인 전에는 대량 수집 대상에 넣지 않는다. U21(운영 5.6.30 에서 md 스키마 적용·검증).
-- 신규: 백필 작업(`md_collection` 이어받기, 장중 정지, 디스크 단계 `allow_bulk`), `mdnas.upsert_daily/observation/economic` 로 NAS 직접 적재, 경제통계 ALFRED 발표판, 야후 `yahoo.db` → `md_daily` 복사 검토(원본 무변경, 사용자 판단 후).
-- 완료 기준: 전후 건수·해시 대조, 재실행 중복 0. 복구: `run_id` 단위.
+- 상태: **개발 완료(합성 검증)** 2026-12-21. 결과: [stages/STOCK-06.md](stages/STOCK-06.md). 배포: [operations/STOCK-06-DEPLOY](operations/STOCK-06-DEPLOY.md). 운영: [STOCK-06-OPERATIONS](operations/STOCK-06-OPERATIONS.md)·[BACKFILL-GUIDE](operations/BACKFILL-GUIDE.md).
+- 구현: 이용조건 관리 보완(조건부 허용·지표별 예외·미리보기), `/data/backfill`, 별도 워커 `stockapp md-backfill worker`(운영 DB `bf_*` 큐, 구간 이어받기·NAS 대기·하루 상한), NAS 기존 md_ 표 직접 적재(스키마 변경 없음), FRED ALFRED 발표판, 누락 구간(KRX 달력), 야후 `yahoo.db` 이관(장기 저장 허용 시).
+- 대상: 이용조건 자동 수집·장기 저장이 허용(또는 조건부)인 연결. 토스·키움은 제외(각 워커 몫).
+- 남김: 운영 표본 수집·장기 수집 실행(사용자), U31~U34.
 
 ### STOCK-07 자동 수집, 누락 검사 및 재수집
 - 신규: 데이터 수집 워커 컨테이너(D-023), lane 별 우선순위·동시 실행 상한, 일정 주체 하나(U10), 토스 작업 위임, 증분·겹침 재수집, `md_gap` 누락·지연 검사와 재수집, NAS 장애 시 임시 상한(`STOCKAPP_MD_TEMP_MAX_MB`) 안에서 로컬 보관 후 재전송.

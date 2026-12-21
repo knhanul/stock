@@ -11,7 +11,7 @@
 | STOCK-04 | NAS 중심 통합 금융데이터 저장체계 | **개발 완료(합성 검증)** | 2026-12-21 | PostgreSQL 보류(D-054). NAS `md_` 표 12개(명시 적용 `nas-md`), 지표 34개, `mdnas`·`mdquery`·`storage`, 저장공간 관리 `/data/storage`·`/data/retention`. pytest 469 실패 0(MySQL 5.6.51 지정 시 486 실패 0), e2e 신규 36/36·기존 전부 통과. 운영 NAS 적용·배포 없음([stages/STOCK-04](stages/STOCK-04.md)) |
 | STOCK-05 | 공급처별 추출·수신 검증 | **개발 완료(합성 검증)** | 2026-12-21 | 데이터 추출 검증 `/data/extract`, 공통 `extract/` 계층(어댑터 7·조회 전용 허용 목록·품질 검사·비교·범위 탐색), 결과 메타데이터 `extract_check`(006), NAS 1MiB 묶음, 진단 보완. 신규 시험 29개·e2e 32/32. 실제 수신은 운영 관리자 실행 후 확정([stages/STOCK-05](stages/STOCK-05.md)) |
 | STOCK-05A | 운영 검증 결과 반영·수집 대상 확대 | **개발 완료(합성 검증)** | 2026-12-21 | 검증 상태 11종·성공 보존·`extract rebuild-verify`(dry-run 기본), ECOS `*AA`, 단위 정규화, 집계 지표/연결 분리, ECOS 9·FRED 18·한투 국내 지수·코스피 투자자 4종, NAS 적재 준비 7상태·후보 MD/JSON. 지표 62·연결 77. pytest(MySQL 5.6.51 지정) 580 통과·6 건너뜀(신규 65), e2e 신규 33/33. 배포·운영 NAS 쓰기 없음([stages/STOCK-05A](stages/STOCK-05A.md)) |
-| STOCK-06 | 과거 데이터 NAS 직접 적재 | 예정 | — | U15, **U8a**, U21(운영 md 스키마 적용) |
+| STOCK-06 | 과거 이력 일괄 수집·NAS 통합 적재 | **개발 완료(합성 검증)** | 2026-12-21 | 이용조건 관리 보완(8항목·조건부 허용·지표별 예외·일괄·미리보기), `/data/backfill`, 별도 백필 워커(`md-backfill`)·`bf_*` 큐(007), NAS 기존 md_ 표 직접 적재·누락 구간·수정 이력, 야후 이관. pytest(MySQL 5.6.51 지정) 638 통과·4 건너뜀(신규 44), e2e 신규 33/33. 배포·운영 NAS 쓰기·대량 수집 없음([stages/STOCK-06](stages/STOCK-06.md)) |
 | STOCK-07 | 자동 수집·누락 검사·재수집 | 예정 | — | 수집 워커(D-023), `md_collection`·`md_gap`. U10, U11 |
 | STOCK-08 | 실시간 NAS 이관·로컬 정리 | 예정 | — | U9(NAS 백업), U23(권장 보관 기간) |
 | STOCK-09 | 데이터 사전·도움말 | 예정 | — | |

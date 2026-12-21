@@ -108,6 +108,11 @@ class Settings:
     md_nas_cooldown_s: int = 300           # 연속 실패(2회) 뒤 이 시간 동안 NAS 호출을 바로 거절(웹 응답 지연 방지)
     md_nas_retries: int = 1                # 연결 실패·끊김 재시도 횟수(멱등 작업만)
     extract_enabled: bool = True           # 0 이면 데이터 추출 검증(STOCK-05) 실행 끔(화면 조회는 됨). 외부 호출은 관리자 버튼으로만
+    # ---- 과거 데이터 수집·NAS 적재(STOCK-06). 실제 수신·적재는 별도 프로세스 stockapp md-backfill worker 만 한다(웹은 대기열만)
+    md_backfill_enabled: bool = True       # 0 이면 /data/backfill 의 수집 요청·제어를 끔(화면 조회는 됨)
+    md_backfill_intensity: str = "normal"  # normal | low(호출 간격 2배) — 토스 백필·실시간 수집과 함께 돌 때 low 권장
+    md_backfill_quiet: str = ""            # 쉬는 시간(한국 시각 평일 'HH:MM-HH:MM', 예 08:30-16:00). 빈 값이면 없음
+    md_backfill_poll_s: float = 15.0       # 대기 작업이 없을 때 워커가 다시 볼 간격(초)
     md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 

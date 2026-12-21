@@ -155,6 +155,7 @@ async function main() {
     await page.locator(".pv-drawer").getByRole("tab", { name: "이용조건" }).click();
     await page.getByLabel("자동 수집 상태").selectOption("conditional");
     await page.getByLabel("자동 수집 근거").fill("시험용 근거(가짜)");
+    await page.getByLabel("자동 수집 제한 사항").fill("시험용 제한 사항(STOCK-06: 조건부 허용은 제한 사항 필수)");
     await page.locator(".pv-drawer").getByRole("button", { name: /바뀐 1개 저장/ }).click();
     await page.locator(".pv-drawer .ok-text").waitFor();
     check("이용조건 저장(근거 포함)", (await page.getByLabel("자동 수집 상태").inputValue()) === "conditional");

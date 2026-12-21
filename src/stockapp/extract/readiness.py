@@ -3,7 +3,7 @@
 - 집계는 '지표 기준'(표준 ID 하나 = 1)과 '공급처 연결 기준'(표준 ID × 공급처 = 1)을 섞지 않는다.
 - NAS 적재 준비 상태(READY 등)는 실제 수신만으로 정하지 않는다. 다섯 조건을 모두 확인해야 READY:
   ① 실제 수신 또는 이관할 기존 자료 보유 확인 ② 공급처·코드 확인 ③ 단위·자료 정의 확인 ④ 장기 저장 허용(이용조건 '허용 확인')
-  ⑤ NAS 대상 표·키 매핑 확인. 이용조건은 관리자가 데이터 공급처 화면에서 '허용 확인'으로 적어야 한다(기본은 미확인 → 저장 검토).
+  ⑤ NAS 대상 표·키 매핑 확인. 이용조건은 관리자가 데이터 공급처 화면에서 '허용'(또는 제한 사항을 적은 '조건부 허용')으로 적어야 한다(기본은 미확인 → 저장 검토).
 - 외부 호출·NAS 접속 없음(화면을 열 때 계산).
 """
 
@@ -117,7 +117,7 @@ def _source_ready(s: dict[str, Any], x: dict[str, Any], terms_allow: Callable[[s
             reasons.append("단위·자료 정의 미확인" + (" — 공식 정의 확인·교차검증 전" if basis.get("definition_confirmed") is False else ""))
     elif not checks["long_term"]:
         state = "STORAGE_REVIEW"
-        reasons.append("장기 저장 허용 미확인(데이터 공급처 > 이용조건 '장기 데이터 보관'이 '허용 확인'일 때만)")
+        reasons.append("장기 저장 허용 미확인(데이터 공급처 > 이용조건 '장기 데이터 저장'이 '허용' 또는 제한 사항을 적은 '조건부 허용'일 때만)")
     elif not checks["nas_mapping"]:
         state = "NEED_IMPLEMENTATION"
         reasons.append("NAS 대상 표·키 매핑 없음")
@@ -171,7 +171,7 @@ def candidates(cat: dict[str, Any], terms_allow: Callable[[str, str, str | None]
                      "supply_status": it["status"], "supply_status_label": SUPPLY_STATUS[it["status"]]})
     tally = {k: sum(1 for r in rows if r["ready"] == k) for k in READY_STATES}
     return {"rows": rows, "ready_states": [{"id": k, "label": v} for k, v in READY_STATES.items()], "tally": tally,
-            "rule": "READY = ①실제 수신 또는 이관할 기존 자료 확인 ②공급처·코드 확인 ③단위·자료 정의 확인 ④장기 저장 허용(이용조건 '허용 확인') "
+            "rule": "READY = ①실제 수신 또는 이관할 기존 자료 확인 ②공급처·코드 확인 ③단위·자료 정의 확인 ④장기 저장 허용(이용조건 '허용' 또는 제한 사항을 적은 '조건부 허용') "
                     "⑤NAS 대상 표·키 매핑 확인. 실제 API 수신만으로 READY 로 정하지 않음",
             "groups": [{"id": k, "label": v} for k, v in GROUPS.items()]}
 
@@ -200,6 +200,6 @@ def export_md(c: dict[str, Any], now_kst: str) -> str:
         L += T(["표준 ID", "지표", "분류", "주 공급처", "보조", "수신 상태", "표본 기간", "DB 보유", "장기 저장", "NAS 대상", "과거 시점 분석", "사유"],
                [[r["series_id"], r["name"] + (" ★" if r["core"] else ""), r["group_ko"], r.get("primary") or "—", ", ".join(r.get("secondary") or []) or "—",
                  r["reception"], f"{r.get('sample_from') or '—'}~{r.get('sample_to') or '—'}", r.get("db_range") or "—",
-                 "허용 확인" if r["long_term"] else "미확인", r.get("nas_target") or "—",
+                 "허용" if r["long_term"] else "미확인", r.get("nas_target") or "—",
                  "가능" if r.get("pit_usable") else ("불가(발표일 미상)" if r.get("pit_usable") is False else "—"), " / ".join(r["reasons"])] for r in rs])
     return "\n".join(str(x) for x in L) + "\n"

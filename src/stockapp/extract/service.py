@@ -428,16 +428,16 @@ class ExtractService:
                 "jobs": [{"id": j.id, "state": j.state, "created_kst": kst(j.created), "mode": j.req.get("mode"), "items": len(j.items)}
                          for j in sorted(self.jobs.values(), key=lambda x: -x.created)]}
 
-    def candidates(self, cat: dict[str, Any] | None = None) -> dict[str, Any]:
-        """장기 수집 후보·NAS 적재 준비 상태(외부 호출·NAS 없음)."""
+    def candidates(self, cat: dict[str, Any] | None = None, allow: Callable[[str, str, str | None], bool] | None = None) -> dict[str, Any]:
+        """장기 수집 후보·NAS 적재 준비 상태(외부 호출·NAS 없음). allow 를 주면 그 이용조건 판정으로 계산(STOCK-06 일괄 적용 미리보기)."""
         cat = cat or self.catalog()
 
-        def allow(pid: str, item: str, ds: str | None) -> bool:
+        def _allow(pid: str, item: str, ds: str | None) -> bool:
             try:
                 return bool(self.hub.terms_allow(pid, item, ds)) if self.hub else False
             except Exception:  # noqa: BLE001
                 return False
-        out = RD.candidates(cat, allow)
+        out = RD.candidates(cat, allow or _allow)
         out["counts"], out["count_rules"] = cat["counts"], cat["count_rules"]
         out["now_kst"] = cat["now_kst"]
         return out

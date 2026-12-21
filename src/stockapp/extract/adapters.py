@@ -220,6 +220,8 @@ class KisAdapter(ProviderAdapter):
                     if d in seen:
                         f.meta["dup_raw"] = f.meta.get("dup_raw", 0) + 1
                     seen[d] = row
+                else:
+                    f.meta["outside"] = f.meta.get("outside", 0) + 1     # 요청 기간 밖 응답(STOCK-06 이상 응답 판정용)
             if not page_dates or min(page_dates) <= start.isoformat():
                 f.has_more = False
                 break

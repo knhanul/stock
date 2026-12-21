@@ -32,15 +32,23 @@ CATEGORIES = ["국내 지수", "해외 지수", "국내 종목", "해외 종목"
 
 # 이용조건 항목과 상태
 TERMS_ITEMS: list[tuple[str, str]] = [
-    ("personal_view", "개인 내부 조회"), ("auto_collect", "자동 수집"), ("raw_store", "원본 데이터 저장"),
-    ("long_term", "장기 데이터 보관"), ("internal_stats", "내부 통계 분석"), ("derived", "파생지표 생성"),
-    ("external_ai", "외부 AI 전송"), ("public", "외부 공개"), ("redistribute", "재배포"),
+    ("personal_view", "개인 조회"), ("internal_stats", "개인 분석"), ("long_term", "장기 데이터 저장"), ("auto_collect", "자동 수집"),
+    ("internal_display", "내부 웹서비스 표시"), ("external_ai", "외부 AI 전달"), ("public", "외부 공개"), ("redistribute", "제3자 재배포"),
+    ("raw_store", "원본 데이터 저장"), ("derived", "파생지표 생성"),
 ]
 TERMS_KEYS = [k for k, _ in TERMS_ITEMS]
-TERMS_STATUS = {"allowed": "허용 확인", "conditional": "제한 조건 있음", "forbidden": "금지 확인",
+# 상태 이름(STOCK-06 사용자 지시: 허용·조건부 허용·금지·미확인). 키는 STOCK-03 부터 같은 값(저장된 이력 그대로 유효).
+TERMS_STATUS = {"allowed": "허용", "conditional": "조건부 허용", "forbidden": "금지",
                 "policy_block": "운영 정책상 금지", "unknown": "미확인"}
 # 신규 자동 수집·외부 AI 전송 등을 켤 수 있는 상태(그 밖은 모두 막음)
 TERMS_ENABLING = {"allowed"}
+# STOCK-06: 장기 데이터 저장·자동 수집은 '조건부 허용'도 제한 사항(조건)을 적어 둔 경우에만 허용으로 본다(조건은 화면에 함께 표시).
+# 외부 AI 전달·외부 공개·제3자 재배포 등은 그대로 '허용'만(조건부는 막음). 미확인은 어떤 항목도 허용으로 보지 않는다.
+TERMS_CONDITIONAL_OK = {"long_term", "auto_collect"}
+# 원 제공기관 저작권이 FRED 약관보다 우선하는 시리즈(STOCK-05A 운영 이용조건 조사, 2026-12-21). 공급처 기본 정책을 물려받지 않고
+# 데이터별 예외로 따로 적은 경우에만 허용으로 본다(STOCK-06 사용자 지시: 개별 검토 대상 유지).
+TERMS_INDIVIDUAL_REVIEW = {("fred", "VIXCLS"): "CBOE 저작권 — 개인 비상업 용도 외 CBOE 사전 허가",
+                           ("fred", "BAMLH0A0HYM2"): "ICE Data Indices 저작권 — 복제 금지·내부 사용 한정, FRED 는 최근 3년만 제공(U30)"}
 
 
 @dataclass(frozen=True)
