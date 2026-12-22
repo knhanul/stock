@@ -43,9 +43,11 @@ export function DataAi() {
     <div className="data-home ai-admin">
       <ErrorBox error={err} what="AI 관리" />
       {msg && <div className="notice notice-ok" role="status">{msg}</div>}
-      <Card title="이야기톡 연결 상태" sub="누니맥이 이 서버로 작업을 가지러 옵니다. 서버가 맥북에 접속하지 않습니다"
+      <Card title="조사 에이전트 연결 상태" sub="누니맥이 이 서버로 작업을 가지러 옵니다. 서버가 맥북에 접속하지 않습니다"
         right={<button className="ghost small-btn" onClick={ov.reload} disabled={ov.loading}>다시 읽기</button>}>
         {!d.token_ready && <div className="notice notice-warn">연동 토큰이 없습니다. 서버 환경변수 <code>{d.token_env}</code>에 24자 이상 값을 넣고 웹을 다시 시작해야 누니맥이 접속할 수 있습니다.</div>}
+        {d.agent_error && <div className="notice notice-bad">{d.agent_error}. 고칠 때까지 작업을 보내지 않습니다.</div>}
+        {!d.agent_error && d.client.agent_mismatch && <div className="notice notice-bad">누니맥이 허용한 에이전트(<code>{d.client.agent}</code>)와 서버 설정(<code>{d.agent}</code>)이 달라 작업을 보내지 않습니다.</div>}
         <div className="stats">
           <Stat label="연결" value={d.online ? "연결됨" : "연결 대기"} sub={d.client.client ? `${d.client.client}, 에이전트 ${d.agent}` : "아직 접속한 적 없음"} />
           <Stat label="최근 작업 확인" value={at(d.client.last_poll)} />
@@ -67,7 +69,7 @@ export function DataAi() {
           <button className="primary" disabled={busy} onClick={() => go("/api/data/ai/tasks", body, (x) => setMsg(x.created ? "조사 작업을 대기열에 넣었습니다." : WHY[x.why] || "작업을 만들지 않았습니다."))}>대기열에 넣기</button>
         </div>
         <p className="muted small">다시 조사해도 이전 결과는 지워지지 않습니다.</p>
-        {pre && <details className="more" open><summary>{pre.name}: 이야기톡에 보낼 글 전체</summary><pre className="ai-msg">{pre.message}</pre></details>}
+        {pre && <details className="more" open><summary>{pre.name}: 에이전트에 보낼 글 전체</summary><pre className="ai-msg">{pre.message}</pre></details>}
       </Card>
 
       <Card title="작업 목록" sub="최근 50개">

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """누니맥 ↔ 이야기가 있는 스톡 AI 작업 연동(Pull). 파이썬 3.10 이상 표준 라이브러리만 쓴다.
 
-하는 일: 서버에서 작업 하나를 가져와 → 이야기톡(OpenClaw 에이전트)에 새 세션으로 묻고 → 출처 주소를 열어 확인하고 → 결과를 서버에 낸다.
+하는 일: 서버에서 작업 하나를 가져와 → 로컬에서 허용한 OpenClaw 에이전트에 새 세션으로 묻고 → 출처 주소를 열어 확인하고 → 결과를 서버에 낸다.
 이 프로그램은 밖에서 들어오는 연결을 받지 않는다(포트를 열지 않음). OpenClaw 설정과 다른 에이전트를 바꾸지 않는다.
 
-OpenClaw 호출은 공식 CLI 만 쓴다(npm 패키지 openclaw 2026.9.2 안의 docs/cli/agent.md 확인, 2026-12-22):
+OpenClaw 호출은 공식 CLI 만 쓴다(openclaw 2026.9.2 문서와 운영 2026.10.1 의 --help 확인, 2026-12-22):
   openclaw agent --agent <id> --session-key <key> --message-file <파일> --json --timeout <초>
 설치된 버전이 이 옵션을 지원하는지는 `iyagitock_bridge.py check` 로 먼저 확인한다.
 
@@ -14,7 +14,8 @@ OpenClaw 호출은 공식 CLI 만 쓴다(npm 패키지 openclaw 2026.9.2 안의 
   STOCK_CLIENT_ID     기본 nunimac
   STOCK_POLL_S        기본 60
   OPENCLAW_BIN        기본 openclaw
-  STOCK_AI_AGENT      check 때 확인할 에이전트 ID(기본 iyagitock)
+  STOCK_AI_AGENT      실행을 허용하는 에이전트 하나(필수, 운영값 stock-research). 서버가 다른 이름을 보내면 실행하지 않는다.
+                      비었거나 잘못됐거나 main·iyagitock 이면 시작하지 않는다(다른 에이전트로 바꾸지 않음)
 명령: check(AI 호출 없이 준비 상태만) · once(작업 하나) · run(계속)
 """
 
@@ -38,7 +39,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urljoin, urlsplit
 
-VERSION = "1"
+VERSION = "2"
+AGENT_RESERVED = ("main", "iyagitock")      # 다른 용도의 에이전트: 이 프로그램은 부르지 않는다
 MAX_PAGE = 262_144
 stop = threading.Event()
 
@@ -107,6 +109,16 @@ class AgentError(Exception):
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
+
+
+def allowed_agent() -> str:
+    """로컬 설정의 허용 에이전트. 쓸 수 없는 값이면 기본값으로 넘어가지 않고 멈춘다."""
+    a = os.environ.get("STOCK_AI_AGENT", "").strip()
+    if not a:
+        raise SystemExit("STOCK_AI_AGENT 가 없습니다. 실행을 허용할 에이전트를 환경 파일에 적으세요")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", a) or a in AGENT_RESERVED:
+        raise SystemExit("STOCK_AI_AGENT 값을 쓸 수 없습니다(형식 오류이거나 다른 용도의 에이전트)")
+    return a
 
 
 def ask(bin_: str, agent: str, session: str, message: str, timeout_s: int) -> str:
@@ -210,13 +222,20 @@ def check_sources(o: dict | None, budget_s: float = 240) -> list[dict]:
 
 
 # ---------------------------------------------------------------------- 작업 하나
-def work(sv: Server, bin_: str) -> bool:
-    """작업이 있었으면 True."""
-    t = sv.post("/api/internal/ai/tasks/claim", {"client_id": sv.client, "version": VERSION})["task"]
+def work(sv: Server, bin_: str, allowed: str) -> bool:
+    """작업이 있었으면 True. 서버가 요청한 에이전트가 allowed 와 다르면 AI 를 부르지 않는다."""
+    r = sv.post("/api/internal/ai/tasks/claim", {"client_id": sv.client, "version": VERSION, "agent": allowed})
+    t = r["task"]
     if t is None:
+        if r.get("agent_error"):
+            log(f"작업을 받지 않음: {r['agent_error']}")
         return False
     tid, tok = t["task_id"], t["claim_token"]
     lease = {"until": time.time() + t["lease_s"]}
+    if t.get("agent") != allowed:                           # 에이전트를 확인하지 않는 이전 서버를 위한 두 번째 확인
+        log(f"작업 {tid} 실행 안 함: 요청 에이전트 {str(t.get('agent'))[:64]!r} 는 로컬 허용값 {allowed!r} 과 다름")
+        sv.deliver(f"/api/internal/ai/tasks/{tid}/fail", {"claim_token": tok, "error_kind": "agent_denied"}, lease["until"])
+        return False
     log(f"작업 {tid} {t['kind']} 시작(시도 {t['attempt']})")
     done = threading.Event()
 
@@ -232,9 +251,9 @@ def work(sv: Server, bin_: str) -> bool:
     threading.Thread(target=beat, daemon=True).start()
     try:
         try:
-            text = ask(bin_, t["agent"], t["session"], t["message"], int(t["timeout_s"]))
+            text = ask(bin_, allowed, t["session"], t["message"], int(t["timeout_s"]))
             if json_in(text) is None:                       # 같은 작업 문맥에서 형식만 한 번 다시 부탁
-                text = ask(bin_, t["agent"], t["session"], t["followup"], min(300, int(t["timeout_s"])))
+                text = ask(bin_, allowed, t["session"], t["followup"], min(300, int(t["timeout_s"])))
         except AgentError as e:
             sv.deliver(f"/api/internal/ai/tasks/{tid}/fail", {"claim_token": tok, "error_kind": e.kind}, lease["until"])
             return True
@@ -249,7 +268,7 @@ def work(sv: Server, bin_: str) -> bool:
         done.set()
 
 
-def check(sv: Server, bin_: str, agent: str = "iyagitock") -> int:
+def check(sv: Server, bin_: str, agent: str) -> int:
     """AI 를 부르지 않는 준비 점검. 서버 쪽은 형식이 틀린 client_id 를 보내 인증만 확인한다(400 = 토큰 통과, 작업은 가져가지 않음)."""
     ok = True
     try:
@@ -259,7 +278,7 @@ def check(sv: Server, bin_: str, agent: str = "iyagitock") -> int:
             ok = ok and has
             print(f"openclaw agent {o}: {'있음' if has else '없음 — 이 버전에서는 사용할 수 없음'}")
         a = subprocess.run([bin_, "agents", "list"], capture_output=True, text=True, timeout=60)
-        has = agent in a.stdout
+        has = re.search(rf"(?<![\w-]){re.escape(agent)}(?![\w-])", a.stdout) is not None
         ok = ok and has
         print(f"에이전트 {agent}: {'있음' if has else '목록에서 찾지 못함'}")
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -288,16 +307,17 @@ def main() -> int:
     if not base or not token:
         print("STOCK_BASE_URL 과 STOCK_AI_TOKEN 이 필요합니다")
         return 2
+    agent = allowed_agent()
     sv, bin_ = Server(base, token, os.environ.get("STOCK_CLIENT_ID") or "nunimac"), os.environ.get("OPENCLAW_BIN") or "openclaw"
     if act == "check":
-        return check(sv, bin_, (os.environ.get("STOCK_AI_AGENT") or "iyagitock").strip() or "iyagitock")
+        return check(sv, bin_, agent)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())
     poll, bad = max(15, int(os.environ.get("STOCK_POLL_S") or 60)), 0
     while not stop.is_set():
         busy = False
         try:
-            busy = work(sv, bin_)
+            busy = work(sv, bin_, agent)
             bad = 0
         except (OSError, ValueError, KeyError, Rejected) as e:
             bad += 1

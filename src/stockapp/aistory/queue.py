@@ -118,7 +118,7 @@ class Queue:
         return until
 
     def fail(self, tid: int, token: str, kind: str, cfg: dict[str, Any], now: int) -> str:
-        return self._fail_or_retry(self.owned(tid, token, now), kind if kind in C.ERROR_KO else "agent", cfg, now)
+        return self._fail_or_retry(self.owned(tid, token, now), kind if kind in C.ERROR_KO else "agent", cfg, now, retry=kind != "agent_denied")
 
     def finish(self, t: dict[str, Any], state: str, result_id: str, now: int) -> None:
         self.db.execute("UPDATE ai_task SET state=?, result_id=?, error_kind=NULL, finished_at=?, lease_until=NULL, updated_at=? WHERE task_id=?", (state, result_id, now, now, t["task_id"]))

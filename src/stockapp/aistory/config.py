@@ -3,12 +3,26 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 PROMPT_VER = "p1"
 META_SETTINGS = "ai.settings"
 META_CLIENT = "ai.client"
-AGENT = "iyagitock"
+AGENT = "stock-research"                 # 금융 조사 전용(웹 검색·읽기만). 다른 에이전트로 자동 전환하지 않는다(D-129)
+AGENT_RESERVED = ("main", "iyagitock")   # 다른 용도의 에이전트: 금융 작업에 쓰지 않는다
+AGENT_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+
+
+def agent_problem(agent: str) -> str | None:
+    """에이전트 이름을 쓸 수 없는 이유. None 이면 정상."""
+    if not agent:
+        return "에이전트 이름이 비어 있습니다(STOCKAPP_MD_AI_AGENT)"
+    if not AGENT_RE.fullmatch(agent):
+        return "에이전트 이름 형식이 잘못되었습니다(STOCKAPP_MD_AI_AGENT)"
+    if agent in AGENT_RESERVED:
+        return f"{agent} 은 다른 용도의 에이전트라 금융 조사에 쓰지 않습니다(STOCKAPP_MD_AI_AGENT)"
+    return None
 
 # (기본값, 최소, 최대, 설명). 모두 설정으로 바꿀 수 있다
 LIMIT_SPEC: dict[str, tuple[Any, Any, Any, str]] = {
@@ -70,7 +84,7 @@ OFFICIAL_HOSTS: tuple[tuple[str, int], ...] = (
 STATE_KO = {"none": "조사 전", "queued": "조사 대기", "running": "조사 중", "done": "조사 완료", "partial": "일부 확인", "needs_check": "추가 확인 필요", "offline": "연결 대기",
             "failed": "실패", "cancelled": "취소됨"}
 # 내부 오류 문구 대신 화면에 보일 이유
-ERROR_KO = {"bad_json": "AI 답의 형식이 맞지 않았습니다", "timeout": "정해진 시간 안에 답이 오지 않았습니다", "agent": "이야기톡이 답하지 못했습니다", "limit": "AI 사용량 한도에 걸렸습니다",
+ERROR_KO = {"bad_json": "AI 답의 형식이 맞지 않았습니다", "timeout": "정해진 시간 안에 답이 오지 않았습니다", "agent": "조사 에이전트가 답하지 못했습니다", "agent_denied": "누니맥에서 허용한 에이전트와 달라 실행하지 않았습니다", "limit": "AI 사용량 한도에 걸렸습니다",
             "lease": "처리 중 연결이 끊겼습니다", "expired": "기다리는 동안 유효 시간이 지났습니다", "rejected": "답의 내용이 검사를 통과하지 못했습니다"}
 
 

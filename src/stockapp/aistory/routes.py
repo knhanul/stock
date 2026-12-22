@@ -49,7 +49,7 @@ def register(app: Any, *, svc: AiStoryService, env: Mapping[str, Any], require_a
         cid = str(body.get("client_id") or "")
         if not CLIENT_RE.fullmatch(cid):
             raise HTTPException(400, "client_id 형식 오류")
-        return call(lambda: svc.poll(cid, str(body.get("version") or "")[:40] or None))
+        return call(lambda: svc.poll(cid, str(body.get("version") or "")[:40] or None, str(body["agent"])[:64] if body.get("agent") is not None else None))
 
     @app.post("/api/internal/ai/tasks/{tid}/heartbeat")
     def ai_heartbeat(tid: int, body: dict[str, Any] = Body(...), x_ai_client_token: str | None = Header(default=None)) -> JSONResponse:

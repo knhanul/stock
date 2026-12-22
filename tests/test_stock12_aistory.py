@@ -214,7 +214,7 @@ def test_api_tokens_and_admin(tmp_path):
     r = c.post("/api/data/ai/tasks", json={"kind": "HISTORICAL_EVENT", "date": "2008-09-15"}).json()["data"]
     assert r["created"] and r["task"]["label"] == "연결 대기"
     t = c.post(u, json={"client_id": "m"}, headers={"X-AI-Client-Token": "t" * 30}).json()["data"]["task"]
-    assert t["agent"] == "iyagitock"
+    assert t["agent"] == "stock-research"
     o = c.get("/api/data/ai/overview")
     assert o.json()["data"]["online"] and "t" * 30 not in o.text and t["claim_token"] not in o.text
     off = TestClient(create_app(Settings(data_dir=str(tmp_path / "b")), auth_env={}))
@@ -236,14 +236,14 @@ def test_bridge_runs_official_cli_shape(svc, tmp_path, monkeypatch):
     class Local(br.Server):
         def post(self, path, body, timeout=30):
             p = path.split("/")
-            return svc.poll(body["client_id"], None) if p[-1] == "claim" else svc.submit(int(p[-2]), body) if p[-1] == "result" else {}
+            return svc.poll(body["client_id"], None, body["agent"]) if p[-1] == "claim" else svc.submit(int(p[-2]), body) if p[-1] == "result" else {}
     svc.request("HISTORICAL_EVENT", {"date": "2008-09-15"}, origin="admin")
     sv = Local("https://x", "secret", "nunimac")
     monkeypatch.setattr(br.time, "time", lambda: float(svc.now()))
-    assert br.work(sv, str(fake)) and not br.work(sv, str(fake))
+    assert br.work(sv, str(fake), "stock-research") and not br.work(sv, str(fake), "stock-research")
     rows = [json.loads(x) for x in calls.read_text().splitlines()]
     a = rows[0][0]
-    assert len(rows) == 2 and a[:3] == ["agent", "--agent", "iyagitock"] and "--session-key" in a and "--message-file" in a and rows[0][1] == []
+    assert len(rows) == 2 and a[:3] == ["agent", "--agent", "stock-research"] and "--session-key" in a and "--message-file" in a and rows[0][1] == []
     assert rows[1][0][4] == a[4] and svc.events.search()["items"][0]["evidence_level"] == "official"
     assert br.check_url.__name__ == "<lambda>" and br.reply_text({"payloads": [{"text": "a"}]}) == "a"
 
@@ -327,3 +327,55 @@ def test_configurable_ai_agent(tmp_path):
     t = c.post("/api/internal/ai/tasks/claim", json={"client_id": "m"}, headers={"X-AI-Client-Token": "t" * 30}).json()["data"]["task"]
     assert t["agent"] == "stock-research"
     assert c.get("/api/data/ai/overview").json()["data"]["agent"] == "stock-research"
+
+
+def _bridge():
+    spec = importlib.util.spec_from_file_location("bridge3", Path(__file__).parents[1] / "deploy/nunimac/iyagitock_bridge.py")
+    br = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(br)
+    return br
+
+
+@pytest.mark.parametrize("v", [None, "", "main", "iyagitock", "Stock Research", "--agent"])
+def test_bridge_refuses_missing_or_reserved_agent(monkeypatch, v):
+    """설정 누락·잘못된 값이면 다른 에이전트로 넘어가지 않고 멈춘다."""
+    br = _bridge()
+    monkeypatch.delenv("STOCK_AI_AGENT", raising=False)
+    if v is not None:
+        monkeypatch.setenv("STOCK_AI_AGENT", v)
+    with pytest.raises(SystemExit):
+        br.allowed_agent()
+
+
+def test_agent_mismatch_never_runs(svc, monkeypatch):
+    br = _bridge()
+    ran, sent = [], []
+    monkeypatch.setattr(br, "ask", lambda *a: ran.append(a))
+    svc.request("HISTORICAL_EVENT", {"date": "2008-09-15"}, origin="admin")
+    # 새 서버: 에이전트가 다르면 작업 자체를 내주지 않고(시도 횟수도 안 씀) 화면용 기록을 남긴다
+    assert svc.poll("m", "2", "other-agent")["task"] is None and svc.overview()["client"]["agent_mismatch"] is True
+    assert svc.overview()["counts"]["queued"] == 1
+    # 이전 서버가 다른 이름을 보내도 브리지가 실행하지 않고 실패로 알린다
+    t = svc.poll("m", "1")["task"]
+
+    class Old(br.Server):
+        def post(self, path, body, timeout=30):
+            if path.endswith("claim"):
+                return {"task": {**t, "agent": "iyagitock"}}
+            sent.append(body)
+            return {"state": svc.queue.fail(t["task_id"], body["claim_token"], body["error_kind"], svc.cfg(), svc.now())}
+    monkeypatch.setattr(br.time, "time", lambda: float(svc.now()))
+    assert br.work(Old("https://x", "s", "m"), "openclaw", "stock-research") is False
+    assert ran == [] and sent[0]["error_kind"] == "agent_denied" and svc.overview()["counts"]["failed"] == 1
+
+
+def test_server_agent_must_be_dedicated(svc, tmp_path):
+    from stockapp.aistory.service import AiStoryService
+    from stockapp.settings import load as load_settings
+
+    assert load_settings(env={}).md_ai_agent == "stock-research"
+    svc.request("HISTORICAL_EVENT", {"date": "2008-09-15"}, origin="admin")
+    for bad in ("", "main", "iyagitock"):
+        s2 = AiStoryService(db=svc.db, now=svc.now_fn, agent=bad)
+        r = s2.poll("m", None)
+        assert r["task"] is None and r["agent_error"] and s2.overview()["agent_error"]

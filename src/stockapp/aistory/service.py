@@ -21,7 +21,8 @@ CHECK_STATES = ("opened", "failed", "mismatch")
 class AiStoryService:
     def __init__(self, *, db: Any, cfg_path: str | None = None, now: Callable[[], float], permitted: Callable[[str, str], bool] | None = None, agent: str | None = None) -> None:
         self.db, self.now_fn, self.cfg_path = db, now, cfg_path
-        self.agent = (agent or "").strip() or C.AGENT
+        self.agent = C.AGENT if agent is None else agent.strip()
+        self.agent_error = C.agent_problem(self.agent)          # 있으면 작업을 내주지 않는다(다른 에이전트로 바꾸지 않음)
         self.permitted = permitted or (lambda _s, _p: False)
         self.queue, self.events = Queue(db), EventStore(db)
         self.on_result: list[Callable[[dict[str, Any], str], None]] = []          # (작업, 결과 ID) — 이야기 갱신(STOCK-13)이 붙는다
@@ -118,9 +119,13 @@ class AiStoryService:
         return {"created": made, "why": None if made else "same_task", "task": self.task_view(t)}
 
     # ------------------------------------------------------------ 연동 프로그램(누니맥)
-    def poll(self, client: str, version: str | None) -> dict[str, Any]:
+    def poll(self, client: str, version: str | None, allowed: str | None = None) -> dict[str, Any]:
+        """allowed: 누니맥이 로컬 설정으로 허용한 에이전트(브리지 2판부터 보냄). 서버 설정과 다르면 작업을 내주지 않고 기록한다."""
         now, cfg = self.now(), self.cfg()
-        self._save_meta(C.META_CLIENT, {**self._meta(C.META_CLIENT), "client": client, "version": version, "last_poll": now})
+        self._save_meta(C.META_CLIENT, {**self._meta(C.META_CLIENT), "client": client, "version": version, "last_poll": now, "agent": allowed,
+                                        "agent_mismatch": allowed is not None and allowed != self.agent})
+        if self.agent_error or (allowed is not None and allowed != self.agent):
+            return {"task": None, "agent_error": self.agent_error or "서버와 누니맥의 에이전트 설정이 다릅니다"}
         got = self.queue.claim(client, cfg, now)
         if got is None:
             return {"task": None}
@@ -214,7 +219,7 @@ class AiStoryService:
         now, cfg = self.now(), self.cfg()
         cl = self._meta(C.META_CLIENT)
         n = {r[0]: int(r[1]) for r in self.db.rows("SELECT state, COUNT(*) FROM ai_task GROUP BY state")}
-        return {"online": self.online(), "client": {k: cl.get(k) for k in ("client", "version", "last_poll", "last_ok")}, "agent": self.agent,
+        return {"online": self.online(), "client": {k: cl.get(k) for k in ("client", "version", "last_poll", "last_ok", "agent", "agent_mismatch")}, "agent": self.agent, "agent_error": self.agent_error,
                 "counts": {k: n.get(k, 0) for k in ("queued", "running", "done", "failed", "cancelled")}, "used_today": self.queue.used_today(now),
                 "events": int(self.db.scalar("SELECT COUNT(*) FROM st_event")), "unsynced": sum(int(self.db.scalar(f"SELECT COUNT(*) FROM st_{t} WHERE synced_hash IS NULL OR synced_hash<>row_hash"))
                                                                                           for t in ("event", "event_source", "event_date", "event_market", "ai_result", "story")),
