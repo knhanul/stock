@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from .. import mdcatalog
 from ..autocollect.markets import local_day
-from . import calc
+from . import asof, calc
 from .store import Bundle, Track
 
 KST = ZoneInfo("Asia/Seoul")
@@ -116,6 +116,7 @@ def indicator(v: View, sid: str) -> dict[str, Any]:
     out: dict[str, Any] = {**base, "ok": True, "kind": t.kind, "unit": s.unit, "change_unit": UNIT[t.kind], "provider_id": t.provider_id, "obs_date": t.dates[i],
                            "value": val[i], "prev": val[i - 1] if i else None, "changes": ch, "reasons": reasons, "streak": calc.streak(t.kind, val, i),
                            "known_at_kst": datetime.fromtimestamp(t.avail[i], KST).strftime("%Y-%m-%d %H:%M"), "source_revised": i in t.revised,
+                           "known_basis": (kb := asof.basis(v.b.cal, sid, t.dates[i], t.avail[i], int(v.cfg["market_margin_min"]))), "known_estimated": kb != "received",
                            "suspect": i in t.suspect}
     lim = []
     if t.kind == "flow":
@@ -445,6 +446,9 @@ def snapshot(b: Bundle, when: dict[str, Any], cfg: dict[str, Any], *, eco: list[
             "excluded": [{"series_id": x["series_id"], "name": x["name"], "reason": x["reason"]} for x in inds if not x["ok"]],
             "not_available": NOT_AVAILABLE,
             "sources": sorted({x["provider_id"] for x in ok}),
+            "timing": {"margin_min": int(cfg["market_margin_min"]), "receipt_window_h": cfg["receipt_window_h"],
+                       "counts": {k: sum(x["known_basis"] == k for x in ok) for k in asof.BASIS_KO}, "labels": asof.BASIS_KO,
+                       "note": "알 수 있게 된 시각은 실제 수신 기록이 있으면 그 시각, 없으면 추정입니다(휴장·조기 폐장은 거래일 달력 기준)."},
             "revised": [x["name"] for x in ok if x["source_revised"]],
             "notes": ["임계값·가중치는 초기 분석 가정이며 투자 성과로 검증된 규칙이 아닙니다.",
                       *(["나중에 고쳐진 원본 값이 들어 있을 수 있습니다(수정 전 값으로 되돌려 계산하지 않음)."] if when["past"] else [])]}

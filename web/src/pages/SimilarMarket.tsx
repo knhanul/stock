@@ -1,6 +1,7 @@
 // 과거 유사 시장(/stories/similar, STOCK-10·11). 화면을 열 때는 마지막으로 저장된 결과만 읽고, NAS 자료는 '분석 실행'을 눌렀을 때만 읽는다.
 // 화면의 모든 문장·숫자는 서버가 계산한 값이다. 자료가 없으면 이유를 보여 주고 예시 자료를 만들지 않는다.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { api, signClass, type Envelope, type Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useViewState } from "../hooks";
@@ -154,9 +155,9 @@ function Result({ r, saved, count, pick, setPick }: { r: Json; saved: boolean; c
         {s.when.note && <span>{s.when.note}</span>}{s.warning && <span>{s.warning}</span>}
       </div>
       {st && <Now st={st} />}
-      <Card title="가장 유사했던 과거" sub={`후보 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 점수는 확률이나 적중률이 아닙니다`}>
+      <Card title="가장 유사했던 과거" sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
-        {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.</p>}
+        {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.{s.population && ` 상대 순위는 ${s.population.text} 전체에서 셉니다.`}</p>}
         {cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>
           : <ol className="sim-cases">{cases.map((c) => <CaseCard key={c.date} c={c} on={cur?.date === c.date} open={open} mk={s.markets} />)}</ol>}
         {s.limited.length > 0 && <details className="more"><summary>자료가 부족해 순위에서 뺀 비슷한 날 {s.limited.length}개</summary>
@@ -215,12 +216,20 @@ function Now({ st }: { st: Json }) {
 
 const joinNames = (xs: Json[]) => xs.map((x) => x.name).join(", ");
 
+/** 상대 순위(모집단 = 묶기 전 적격 비교일 전체). 표본이 적으면 순위로 말하지 않는다 */
+export function rankText(p: Json): string {
+  if (!p) return "";
+  if (!p.reliable) return "순위 판단 어려움";
+  const top = 100 - p.value;
+  return `상위 ${top < 0.1 ? "0.1% 안" : top < 10 ? `${top.toFixed(1)}%` : `${top.toFixed(0)}%`}`;
+}
+
 /** ② 사례 카드 */
 function CaseCard({ c, on, open, mk }: { c: Json; on: boolean; open: (d: string) => void; mk: Json }) {
   return (
     <li className={on ? "on" : ""}>
-      <div className="sim-case-h"><span className="muted">{c.rank}위</span><b>{c.date}</b><span className="sim-score">{n1(c.score, 0)}점</span>
-        <span className="muted small">충족률 {n1(c.coverage, 0)}% · 지표 {c.n_items}개{c.span.days > 1 ? ` · 비슷한 시기 ${c.span.from} ~ ${c.span.to}` : ""}</span></div>
+      <div className="sim-case-h"><span className="muted">{c.rank}위</span><b>{c.date}</b><span className="sim-score">{rankText(c.percentile)}</span>
+        <span className="muted small">유사도 {n1(c.score, 0)}점 · 충족률 {n1(c.coverage, 0)}% · 지표 {c.n_items}개{c.span.days > 1 ? ` · 비슷한 시기 ${c.span.from} ~ ${c.span.to}` : ""}</span></div>
       <div className="small"><b>닮은 점</b> {joinNames(c.alike) || "두드러진 항목 없음"}</div>
       <div className="small"><b>다른 점</b> {joinNames(c.unlike) || "두드러진 항목 없음"}</div>
       <div className="sim-out">
@@ -274,6 +283,7 @@ function After({ s, cases, count }: { s: Json; cases: Json[]; count: number }) {
 
 /** ④ 현재와 과거 비교 */
 function Compare({ s, c, cases, setPick }: { s: Json; c: Json; cases: Json[]; setPick: (d: string) => void }) {
+  const { link } = useSel();
   const ids = Object.keys(s.current_paths).filter((k) => c.paths[k]);
   const [sid, setSid] = useState("IDX.KR.KOSPI");
   const id = ids.includes(sid) ? sid : ids[0];
@@ -302,7 +312,7 @@ function Compare({ s, c, cases, setPick }: { s: Json; c: Json; cases: Json[]; se
           { k: "score", h: "닮은 정도", num: true, r: (x) => `${n1(x.score, 0)}점` }, { k: "w", h: "비중", num: true, r: (x) => `${n1(x.weight)}%` }]} />
         {c.missing.length > 0 && <p className="muted small">비교에서 빠진 지표: {c.missing.map((x: Json) => `${x.name}(${x.reason})`).join(", ")}</p>}
       </details>
-      {c.events.length > 0 && <><h4>당시 주요 사건</h4><ul>{c.events.map((e: Json, i: number) => <li key={i}>{e.title}</li>)}</ul></>}
+      {c.events.length > 0 && <><h4>당시 주요 사건</h4><ul>{c.events.map((e: Json) => <li key={e.event_id}><Link to={link(`/stories/events?id=${e.event_id}`)}>{e.occurred_date} {e.title}</Link> <span className="muted small">{e.evidence_label}</span></li>)}</ul></>}
     </Card></div>
   );
 }

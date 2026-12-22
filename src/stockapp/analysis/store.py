@@ -65,7 +65,7 @@ def plan(nas: Any, series: list[str] | None = None) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: (r["series_id"], r["provider_id"]))
 
 
-def build(nas: Any, *, margin_min: int, series: list[str] | None = None, dry_run: bool = True, full: bool = False, now: int | None = None,
+def build(nas: Any, *, margin_min: int, receipt_h: float = 12, series: list[str] | None = None, dry_run: bool = True, full: bool = False, now: int | None = None,
           say: Callable[[str], None] | None = None) -> dict[str, Any]:
     now = int(now or time.time())
     items = plan(nas, series)
@@ -79,14 +79,14 @@ def build(nas: Any, *, margin_min: int, series: list[str] | None = None, dry_run
         act = "full" if full and it["action"] != "new" else it["action"]
         done[act] += 1
         if act != "same":
-            n = _build_one(nas, cal, it, act, margin_min, now)
+            n = _build_one(nas, cal, it, act, margin_min, now, receipt_h)
             written += n
             if say:
                 say(f"{it['series_id']}@{it['provider_id']}: {act} {n}행")
     return {"dry_run": False, "calc_ver": CALC_VER, "counts": done, "written": written, "items": len(items)}
 
 
-def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min: int, now: int) -> int:
+def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min: int, now: int, receipt_h: float = 12) -> int:
     sid, pid = it["series_id"], it["provider_id"]
     kind = features.kind_of(sid) or "price"
     table, dcol = _src(sid)
@@ -114,7 +114,7 @@ def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min
     cols = "c, volume" if daily else "value, NULL"
     raw = nas.query(f"SELECT {dcol}, {cols}, quality, revision, fetched_at FROM {table} WHERE series_id=%s AND provider_id=%s{adj} AND {dcol} >= %s ORDER BY {dcol}",
                     (sid, pid, start))
-    src = [(_d(r[0]), r[1], r[2], str(r[3] or ""), int(r[4] or 0)) for r in raw
+    src = [(_d(r[0]), r[1], r[2], str(r[3] or ""), int(r[4] or 0), r[5]) for r in raw
            if features.usable(sid, r[1]) and not asof.provisional(cal, sid, _d(r[0]), r[5])]
     dates = [r[0] for r in src]
     rng = features.dirty_ranges(dates, changed) if act == "changed" else [(0, len(dates))]
@@ -123,7 +123,7 @@ def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min
     vol = [None if r[2] is None else float(r[2]) for r in src] if daily else None
     for a, b in rng:
         for k, f in enumerate(features.compute(kind, dates, vals, vol, a, b), start=a):
-            rows[f["obs_date"]] = {**f, "avail_at": asof.known_ts(cal, sid, pid, dates, k, margin_min), "src_revision": src[k][4],
+            rows[f["obs_date"]] = {**f, "avail_at": asof.known_ts(cal, sid, pid, dates, k, margin_min, src[k][5], receipt_h), "src_revision": src[k][4],
                                    "src_state": "revised" if src[k][4] else ("ok" if src[k][3] in ("ok", "") else src[k][3][:16])}
     # 원본에서 빠지거나 못 쓰게 된 날: 지우지 않고 값 없음(removed)으로 표시 → 읽을 때 제외
     if act != "new":

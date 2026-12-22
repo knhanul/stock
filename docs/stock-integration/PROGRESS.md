@@ -17,7 +17,7 @@
 | STOCK-09 | 데이터 사전·도움말 | 예정 | — | |
 | STOCK-10 | 시장 변화량·분석지표 엔진 | **개발 완료(합성 검증)** | 2026-12-22 | `src/stockapp/analysis/`(기준시점·변화량·특이성·상대 움직임·상태 축 12개), NAS 002(`md_feature_daily`·`md_feature_state`), 운영 DB 009(`an_result`), CLI `md-analysis`. STOCK-08·09 보다 먼저 진행(사용자 지시). 관련 시험만 실행(MySQL 5.6.33 포함), 운영 미적용([design/11](design/11-MARKET-ANALYSIS.md)) |
 | STOCK-11 | 과거 유사 시장 탐색·비교 화면 | **개발 완료(합성 검증)** | 2026-12-22 | `/stories/similar`(회원 전용), `analysis/similar`·`outcomes`·`brief`. 관련 시험·타입 검사·빌드만 실행, 실제 자료 미검증([design/11](design/11-MARKET-ANALYSIS.md) 5절) |
-| STOCK-12 | 경제사건·AI 이야기 | 예정 | — | Pull 대기열 확정(D-025). U17, U8b |
+| STOCK-12 | AI 시장 사건 조사·해설 엔진 | **개발 완료(합성 검증)** | 2026-12-22 | `src/stockapp/aistory/`(Pull 대기열·전송 제한·JSON 검증·근거 수준·사건 저장), 누니맥 연동 프로그램 `deploy/nunimac/`, `/data/ai`, 운영 DB 010·NAS 003, 수집 뒤 특징값 자동 계산(기본 꺼짐), 유사도 백분위. 실제 OpenClaw·외부 AI 미연결([연동 지침](operations/OPENCLAW-STORY-INTEGRATION.md)) |
 | STOCK-13 | 시장 이야기 서비스 | 예정 | — | 완료 전까지 `/` 유지(D-028) |
 | STOCK-14 | 투자분석·투자기법 연계 | 예정 | — | |
 | STOCK-15 | 통합 시뮬레이션·성과 검증 | 예정 | — | |

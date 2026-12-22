@@ -39,10 +39,12 @@ class NotReady(Exception):
 
 class AnalysisService:
     def __init__(self, *, db: Any, md: Any, cfg: dict[str, Any], now: Callable[[], float], intraday: Callable[[int], dict[str, Any] | None] | None = None,
-                 cache_keep: int = 60, permitted: Callable[[str, str], bool] | None = None) -> None:
+                 cache_keep: int = 60, permitted: Callable[[str, str], bool] | None = None,
+                 events: Callable[[str, int], list[dict[str, Any]]] | None = None) -> None:
         self.db, self.md, self.cfg, self.now = db, md, cfg, now
         self.intraday_fn = intraday
         self.permitted = permitted or (lambda _s, _p: False)      # 외부 AI 전송 허용(모르면 차단)
+        self.events_fn = events                                   # (과거 날짜, 결과 기준시각) → 저장된 사건(STOCK-12 가 붙임). 캐시에는 넣지 않는다
         self.cache = store.ResultCache(db, cache_keep)
         self.bundle: store.Bundle | None = None
         self._lock = threading.Lock()      # 자료 읽기·계산은 한 번에 하나(4 vCPU 서버에서 실시간 화면을 막지 않게)
@@ -150,7 +152,7 @@ class AnalysisService:
             st = self._state(b, when, warn)
             sim = self._cached("similar", when, {k: v for k, v in o.items() if k != "weights"} | {"sim": similar.SIM_VER}, b,
                                lambda: {**self._similar(b, when, o), "state_key": st["cache"]["key"]}, warn)
-            return {"state": st, "similar": sim}
+            return {"state": st, "similar": self.with_events(sim)}
         return self._locked(go)
 
     def _similar(self, b: store.Bundle, when: dict[str, Any], o: dict[str, Any]) -> dict[str, Any]:
@@ -187,29 +189,36 @@ class AnalysisService:
         short = r["query_coverage"] < o["min_coverage"]
         return {
             "when": when, "type": o["type"], "type_ko": similar.TYPE_KO.get(o["type"], o["type"]), "period": {"from": r["first"] or a, "to": r["last"] or z, "asked_from": a, "years": o["years"]},
-            "conditions": {k: o[k] for k in ("exclude_recent", "min_gap", "min_coverage")}, "counts": r["counts"], "typical": r["typical"], "query_coverage": r["query_coverage"],
+            "conditions": {k: o[k] for k in ("exclude_recent", "min_gap", "min_coverage")}, "counts": r["counts"], "typical": r["typical"], "population": r["population"], "query_coverage": r["query_coverage"],
             "query_note": f"현재 자료의 충족률이 {r['query_coverage']:.0f}%라 기준({o['min_coverage']:.0f}%)에 못 미칩니다. 아래 '비교 제한' 결과만 참고할 수 있습니다." if short else None,
             "core_missing": r["core_missing"], "excluded": r["excluded"], "cases": cases, "limited": limited, "markets": markets,
             "weights": [{"group": g, "name": similar.GROUP_KO[g], "weight": sum(p.values()) * 100, "items": [{"item": k, "name": similar.item_name(k), "weight": x * 100} for k, x in p.items()]}
                         for g, p in o["weights"].items()],
             "current_paths": {s: {**p, "name": state.name(s)} for s, (t, i) in tracks.items() if (p := outcomes.path(t, i, 0))},
             "measure": {"base": ko, "text": f"이후 성과는 {ko}부터 셉니다. " + ("1거래일은 비슷했던 날 당일 종가까지입니다." if when["phase"] != "post" else "1거래일은 다음 거래일 종가까지입니다.")},
-            "events_status": "당시 주요 사건은 아직 연결되지 않았습니다.",
+            "events_status": "당시 주요 사건은 조사해 저장한 날짜에만 표시합니다.",
             "algorithm": {"version": similar.SIM_VER, "calc": CALC_VER, "main": "지표별 표준화 거리 + 방향 일치도", "aux": "최근 4주 경로 유사도",
                           "mix": {k: sc[k] for k in ("w_distance", "w_direction", "w_path")}, "half_distance": sc["half_distance"]},
             "notes": ["유사도는 두 시점의 움직임이 닮은 정도이며 확률이나 적중률이 아닙니다.", "가중치는 초기 분석 가정이며 투자 성과로 검증된 값이 아닙니다.",
                       "사례가 적거나 서로 가까운 시기면 우연의 영향이 큽니다.", "상장 폐지·지수 구성 변경의 영향은 반영하지 않았습니다."],
         }
 
+    def with_events(self, sim: dict[str, Any]) -> dict[str, Any]:
+        """저장된 사건 자료만 붙인다(조사를 새로 시작하지 않음)."""
+        if self.events_fn is None:
+            return sim
+        as_of = int(sim["when"]["as_of"])
+        return {**sim, "cases": [{**c, "events": self.events_fn(c["date"], as_of)} for c in sim["cases"]]}
+
     def result(self, key: str) -> dict[str, Any]:
         sim = self.cache.get(key)
         if sim is None or "cases" not in sim:
             raise KeyError(key)
-        return {"state": self.cache.get(sim["state_key"]), "similar": sim}
+        return {"state": self.cache.get(sim["state_key"]), "similar": self.with_events(sim)}
 
     def latest_similar(self) -> dict[str, Any] | None:
         sim = self.cache.latest("similar")
-        return None if sim is None else {"state": self.cache.get(sim["state_key"]) or self.cache.latest("state"), "similar": sim}
+        return None if sim is None else {"state": self.cache.get(sim["state_key"]) or self.cache.latest("state"), "similar": self.with_events(sim)}
 
     def brief(self, key: str, *, external: bool) -> dict[str, Any]:
         r = self.result(key)

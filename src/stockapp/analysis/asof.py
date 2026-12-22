@@ -32,10 +32,15 @@ def close_ts(cal: Calendar, series_id: str, d: str) -> int:
     return cal.close_ts(market_for(series_id), date.fromisoformat(d))
 
 
-def known_ts(cal: Calendar, series_id: str, provider_id: str, dates: Sequence[str], i: int, margin_min: int) -> int:
-    """i 번째 관측값을 알 수 있게 된 시각(UTC epoch)."""
+def known_ts(cal: Calendar, series_id: str, provider_id: str, dates: Sequence[str], i: int, margin_min: int, fetched_at: int | None = None,
+             receipt_h: float = 0) -> int:
+    """i 번째 관측값을 알 수 있게 된 시각(UTC epoch). 시장 가격은 마감 직후(receipt_h 시간 안) 실제 수신 기록이 있으면 그 시각이 우선이고,
+    과거 이력을 나중에 한꺼번에 받은 자료는 수신 시각이 뜻이 없으므로 마감 + 여유로 추정한다."""
     if is_market_price(series_id):
-        return close_ts(cal, series_id, dates[i]) + margin_min * 60
+        c = close_ts(cal, series_id, dates[i])
+        if fetched_at is not None and c <= int(fetched_at) <= c + receipt_h * 3600:
+            return int(fetched_at)
+        return c + margin_min * 60
     r = _rule(series_id, provider_id)
     lag = int(r["lag_sessions"])
     day = date.fromisoformat(dates[i])
@@ -51,6 +56,16 @@ def known_ts(cal: Calendar, series_id: str, provider_id: str, dates: Sequence[st
     hh, mm = map(int, t.split(":"))
     tz = ZoneInfo(MARKET_BY_ID[mk].tz)
     return int(datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz).timestamp()) + int(r["delay_min"]) * 60
+
+
+def basis(cal: Calendar, series_id: str, d: str, known_at: int, margin_min: int) -> str:
+    """알 수 있게 된 시각의 근거: received(실제 수신) · estimated(마감+여유 추정) · rule(공급처 공개 규칙 추정)."""
+    if not is_market_price(series_id):
+        return "rule"
+    return "estimated" if int(known_at) == close_ts(cal, series_id, d) + margin_min * 60 else "received"
+
+
+BASIS_KO = {"received": "실제 수신 시각", "estimated": "추정(현지 마감 뒤 여유 시간)", "rule": "추정(공급처 공개 규칙)"}
 
 
 def provisional(cal: Calendar, series_id: str, d: str, fetched_at: int | None) -> bool:

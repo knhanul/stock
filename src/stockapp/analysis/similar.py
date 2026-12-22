@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -18,7 +18,7 @@ from .calc import quantile
 from .state import KST, View, name, stale_limit
 from .store import Bundle, Track
 
-SIM_VER = "sim-v1"
+SIM_VER = "sim-v1.1"      # 점수 계산은 v1 과 같고 백분위만 더함
 GROUP_KO = {"us": "미국 시장", "kr": "국내 시장", "rate": "금리", "fx": "환율", "cmd": "원자재", "vol": "변동성", "flow": "국내 수급", "world": "해외 시장"}
 TYPE_KO = {"all": "종합 시장", "us": "미국 증시 중심", "kr": "국내 증시 중심", "cmd": "원자재 중심", "rate_fx": "금리·환율 중심", "risk": "위험 확대", "custom": "직접 고르기"}
 NEUTRAL = 50.0
@@ -223,7 +223,14 @@ def search(b: Bundle, when: dict[str, Any], cfg: dict[str, Any], *, weights: dic
         rec["limited"] = why
         (limited if why else full).append(rec)
     n = int(sc["max_cases"])
+    # 백분위 모집단 = 묶기(중복 제거) 전의 적격 비교일 전체. 같은 점수는 절반으로 센다
+    order, m = sorted(x["score"] for x in full), len(full)
+    for x in full:
+        a, z = bisect_left(order, x["score"]), bisect_right(order, x["score"])
+        x["percentile"] = {"value": (a + z) / 2 / m * 100, "n": m, "reliable": m >= int(sc["percentile_min"])}
     return {"items": items, "excluded": excluded, "query_coverage": have * 100, "core_missing": core_missing,
+            "population": {"n": m, "min": int(sc["percentile_min"]), "reliable": m >= int(sc["percentile_min"]),
+                           "text": f"검색 기간에서 비교 조건을 채운 거래일 {m:,}일(가까운 날짜를 묶기 전)"},
             "counts": {"range_days": len(pool), "scored": len(full), "limited": len(limited), "too_few": few},
             "typical": {"median": quantile(sc_all, .5), "q90": quantile(sc_all, .9)} if (sc_all := [x["score"] for x in full]) else None,
             "first": days[pool[0]] if len(pool) else None, "last": days[pool[-1]] if len(pool) else None, "pool": pool,
@@ -267,7 +274,7 @@ def explain(r: dict[str, Any], rank: int, excluded: list[dict[str, Any]], items:
                      "score": s, "weight": x.w * 100, "now": now, "then": then, "level_now": x.t.at(col, x.i) if col else None, "level_then": x.t.at(col, i) if col else None,
                      "now_date": x.t.dates[x.i], "then_date": x.t.dates[i], "provider_id": x.t.provider_id})
     brief = lambda d: {"item": d[0].key, "name": item_name(d[0].key), "score": d[2]}  # noqa: E731
-    return {"rank": rank, "date": r["date"], "score": r["score"], "raw_score": r["raw"], "coverage": r["coverage"], "comparable": r["comparable"] * 100, "n_items": len(rows),
+    return {"rank": rank, "date": r["date"], "score": r["score"], "percentile": r.get("percentile"), "raw_score": r["raw"], "coverage": r["coverage"], "comparable": r["comparable"] * 100, "n_items": len(rows),
             "span": r["span"], "limited": r["limited"],
             "groups": [{"group": g, "name": GROUP_KO[g], "score": sum(d[0].w * d[2] for d in v) / sum(d[0].w for d in v), "weight": sum(d[0].w for d in v) * 100}
                        for g, v in groups.items()],

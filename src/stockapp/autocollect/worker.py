@@ -37,11 +37,13 @@ class AutoWorker(Worker):
     QUIET_EXEMPT = AUTO_MODES
 
     def __init__(self, *a: Any, after_task: Callable[[], Any] | None = None, tick: Callable[[], Any] | None = None, tick_every_s: float = 0,
-                 **kw: Any) -> None:
+                 after_idle: Callable[[], Any] | None = None, **kw: Any) -> None:
         super().__init__(*a, **kw)
         self.after_task = after_task
         self.tick_fn = tick
         self.tick_every_s = tick_every_s
+        self.after_idle = after_idle          # 대기 작업이 모두 끝난 뒤 한 번(분석 재계산 등, 붙이는 쪽이 정함)
+        self._idle_due, self._idle_retry_at = True, 0.0
         self._last_tick = 0.0
         self._last_cal = 0.0
         self._ctx: tuple[Any, Any, bool] | None = None
@@ -49,7 +51,15 @@ class AutoWorker(Worker):
     # ------------------------------------------------------------ 반복 고리 확장
     def claim(self) -> dict[str, Any] | None:
         self._housekeeping()
-        return super().claim()
+        t = super().claim()
+        if t is None and self.after_idle and self._idle_due and self.wall() >= self._idle_retry_at:
+            try:
+                ok = (self.after_idle() or {}).get("ok")
+            except Exception as e:  # noqa: BLE001
+                log.warning("수집 뒤 작업 실패: %s", type(e).__name__)
+                ok = False
+            self._idle_due, self._idle_retry_at = not ok, self.wall() + 1800      # 실패하면 30분 뒤 다시
+        return t
 
     def _housekeeping(self) -> None:
         now = self.wall()
@@ -72,6 +82,7 @@ class AutoWorker(Worker):
                 pass
 
     def run_task(self, t: dict[str, Any]) -> None:
+        self._idle_due, self._idle_retry_at = True, 0.0
         super().run_task(t)
         if self.after_task:
             try:

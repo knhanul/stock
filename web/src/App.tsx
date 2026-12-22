@@ -26,6 +26,7 @@ import { DataBackfill } from "./pages/DataBackfill";
 import { DataSchedule } from "./pages/DataSchedule";
 import { DataGaps } from "./pages/DataGaps";
 import { DataExtract } from "./pages/DataExtract";
+import { DataAi } from "./pages/DataAi";
 
 export function App() {
   return (
@@ -60,6 +61,7 @@ export function App() {
           <Route path="/data/schedule" element={<DataGate><DataSchedule /></DataGate>} />
           <Route path="/data/schedules" element={<Navigate to="/data/schedule" replace />} />
           <Route path="/data/gaps" element={<DataGate><DataGaps /></DataGate>} />
+          <Route path="/data/ai" element={<DataGate><DataAi /></DataGate>} />
           <Route path="/data/retention" element={<DataGate><DataStorage initial="retention" /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />

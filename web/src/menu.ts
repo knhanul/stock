@@ -107,7 +107,7 @@ export const MENU: MenuItem[] = [
   P({ id: "data-quality", area: "data", group: "quality", label: "데이터 검증", icon: "check", path: "/data/quality", order: 70, status: "planned", access: "admin", desc: "누락·중복·이상치 검사(지금은 운영·설정 > 진단의 품질 대조)" }),
   P({ id: "data-sync", area: "data", group: "quality", label: "데이터 동기화", icon: "sync", path: "/data/sync", order: 80, status: "planned", access: "admin", desc: "NAS 장기 보관 동기화와 대조" }),
   P({ id: "data-retention", area: "data", group: "quality", label: "데이터 보관정책", icon: "box", path: "/data/retention", order: 90, status: "ready", access: "admin", desc: "데이터별 현재·권장 보관 기간, 재수집 가능 여부, 로컬 보관을 줄일 때 영향(저장공간 관리와 같은 화면, STOCK-04)" }),
-  P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "planned", access: "admin", desc: "AI 작업 대기열과 기록" }),
+  P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "ready", access: "admin", desc: "이야기톡 연결 상태, 사건 조사 작업 대기열·한도·재시도, 보낼 내용 미리보기, 결과 재검토(STOCK-12)" }),
   P({ id: "data-system", area: "data", group: "system", label: "시스템 진단", icon: "gauge", path: "/data/system", order: 105, status: "ready", access: "admin", desc: "앱·서버 자원·DB·기존 데이터·수집기·PostgreSQL·NAS 준비 상태(조회 전용, 진단 결과 내려받기)" }),
   P({ id: "data-storage", area: "data", group: "system", label: "저장공간 관리", icon: "box", path: "/data/storage", order: 107, status: "ready", access: "admin", desc: "통합 저장 현황·금융데이터 보유 현황·보관정책·OVH 저장공간·NAS 연결 상태(조회 전용, 삭제 없음)" }),
   P({ id: "ops", area: "data", group: "system", label: "시스템 관리", icon: "settings", path: "/ops", order: 110, status: "existing", access: "member", legacy: "운영·설정(/ops)", desc: "기존 운영·설정 전체(일반 설정·진단·공급처·매크로·야후·DB 보기·백업)" }),

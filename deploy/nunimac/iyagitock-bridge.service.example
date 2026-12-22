@@ -1,0 +1,16 @@
+# 누니맥 systemd 사용자 서비스 예시: ~/.config/systemd/user/iyagitock-bridge.service
+# 환경 파일은 chmod 600. 밖에서 들어오는 포트를 열지 않는다.
+[Unit]
+Description=Stock story AI bridge (pull)
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/iyagitock-bridge.env
+ExecStart=/usr/bin/python3 %h/iyagitock-bridge/iyagitock_bridge.py run
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=90
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

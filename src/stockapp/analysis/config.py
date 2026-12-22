@@ -16,6 +16,8 @@ DEFAULTS: dict[str, Any] = {
     "phase_time": {"pre": "08:30", "intraday": "10:30", "post": "18:30"},
     # 장이 끝난 뒤 종가를 '알 수 있는 값'으로 보기까지 여유(분)
     "market_margin_min": 30,
+    # 마감 뒤 이 시간(시간) 안에 실제로 받은 기록이 있으면 추정(마감+여유) 대신 그 수신 시각을 쓴다. 0 이면 늘 추정
+    "receipt_window_h": 12,
     # 기준 시각에서 이만큼(달력일)보다 오래된 자료는 현재 값으로 쓰지 않는다
     "stale_days": 12,
     "stale_days_by_series": {"FX.USD_BROAD": 21},
@@ -55,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
         "half_distance": 1.5,                   # 표준화 거리 1.5 = 50점
         "w_distance": 0.65, "w_direction": 0.20, "w_path": 0.15,
         "features": {"z_r1": 0.10, "z_r5": 0.20, "z_r20": 0.25, "z_vol20": 0.15, "z_disp20": 0.10, "r20": 0.20},
+        "percentile_min": 250,                  # 비교 대상이 이보다 적으면 백분위를 믿을 만한 값으로 보여 주지 않음
         "r20_scale": {"IDX": 6.0, "CMD": 10.0, "FX": 3.0, "RATE": 30.0},     # 20일 변화 크기 차이 1단위(%·bp)
         "level_scale": 0.35,                    # 변동성 수준 로그 차이 1단위
         "z_clip": 5.0, "diff_cap": 4.0, "neutral_z": 0.3, "flat_pct": 0.05,

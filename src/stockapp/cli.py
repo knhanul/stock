@@ -22,6 +22,7 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp extract      데이터 추출 검증 결과 status·push-nas(STOCK-05, NAS 쓰기는 --yes)
   stockapp md-backfill  과거 데이터 수집·NAS 적재 워커와 계획·대기열·야후 이관 검증(STOCK-06)
   stockapp md-auto      자동 수집·누락 복구 워커와 실행 신호·계획·누락 탐색·달력·보고서(STOCK-07)
+  stockapp market-story 시장 사건·이야기 NAS 보관(sync --yes)과 상태(STOCK-12·13)
   stockapp md-analysis  시장 분석 특징값 계산·NAS 적재(build --yes)와 기준시점 요약(STOCK-10)
   stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
   stockapp jobs         최근 배치 실행 이력
@@ -820,8 +821,34 @@ def cmd_md_auto(a) -> int:
     db = open_db(s)
     db.migrate()
     try:
-        return accli.run(a, s, db)
+        return accli.run(a, s, db, after_idle=_after_collect(s, db) if s.md_analysis_enabled and s.md_analysis_auto else None)
     except (ValueError, KeyError, PermissionError, FileNotFoundError) as e:
+        _p({"ok": False, "error": str(e)})
+        return 2
+
+
+def _after_collect(s, db):
+    """수집 워커가 대기 작업을 끝낸 뒤 이어서 할 일: 특징값 증분 계산 → 사건·이야기 NAS 보관."""
+    from .aistory import sync
+    from .analysis import auto
+
+    cfg = auto.load_cfg(s)
+
+    def then(nas, _r):
+        return {"sync": sync.push(db, nas)["pushed"]} if s.md_ai_enabled else {}
+    return lambda parts: auto.after_collect(db=db, connect_nas=parts["connect_nas"], cfg=cfg, then=then)
+
+
+def cmd_market_story(a) -> int:
+    """시장 사건·이야기(STOCK-12·13). NAS 쓰기는 --yes 일 때만."""
+    from .aistory import cli as stcli
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    try:
+        return stcli.run(a, s, db)
+    except (ValueError, KeyError) as e:
         _p({"ok": False, "error": str(e)})
         return 2
 
@@ -918,6 +945,9 @@ def build_parser() -> argparse.ArgumentParser:
     from .analysis.cli import add_parser as _an_add
 
     _an_add(lambda n, _f, h: add(n, cmd_md_analysis, h))
+    from .aistory.cli import add_parser as _st_add
+
+    _st_add(lambda n, _f, h: add(n, cmd_market_story, h))
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)

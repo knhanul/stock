@@ -107,6 +107,7 @@ flowchart LR
 - 신규: 거리 계산·중복 제거·결과 분리 표시(`md_similarity`). 선정에 미래 자료 미사용 검증.
 
 ### STOCK-12 경제사건 및 AI 이야기
+- **개발 완료(2026-12-22)**. 화면은 운영 DB 사본을 읽고 NAS `md_event`·`md_ai_result`·`md_story` 가 장기 원본(D-121)
 - 선행: D-025(Pull 대기열), U17, U8b. 신규: 사건(`md_event`·`md_event_source`), AI 작업 대기열·검증, 이야기 저장(`md_story`·`md_story_source`). 야후 원본은 AI 입력에서 제외.
 
 ### STOCK-13 시장 이야기 서비스

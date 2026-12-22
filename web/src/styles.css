@@ -585,3 +585,10 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .pathchart-h { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; min-height: 24px; color: var(--text2); } .pathchart-h i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; } .pathchart-v { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
 .pc-grid { stroke: var(--line-2); } .pc-zero { stroke: var(--text3); } .pc-cross { stroke: var(--text2); stroke-dasharray: 3 3; } .pathchart .pc-note { fill: var(--text3); }
 @media (max-width: 860px) { .sim-cases, .sim-axes { grid-template-columns: 1fr; } .sim .filters .primary { margin-left: 0; width: 100%; } .pathchart text { font-size: 20px; } .pathchart-v { margin-left: 0; flex-basis: 100%; } }
+
+/* ---------- AI 관리(STOCK-12) ---------- */
+.ai-admin { display: grid; gap: 16px; } .ai-admin > * { min-width: 0; } .ai-admin .notice { border-top: none; border-radius: var(--r-sm); margin: 4px 0; padding: 8px 14px; }
+.ai-msg { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px; font-size: var(--fs-sm); max-height: 480px; overflow: auto; }
+.ai-cfg { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px 20px; margin-bottom: 12px; } .ai-cfg label { display: flex; gap: 10px; align-items: center; font-size: var(--fs-sm); min-width: 0; }
+.ai-ev { border-top: 1px solid var(--line-2); padding: 8px 0; }
+@media (max-width: 860px) { .ai-cfg { grid-template-columns: 1fr; } }

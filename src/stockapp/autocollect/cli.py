@@ -54,7 +54,7 @@ def services(s: Any, db: Any) -> tuple[dict[str, Any], Any, Any]:
     return parts, svc, GapService(svc)
 
 
-def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: str | None = None, quiet: str | None = None) -> Any:
+def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: str | None = None, quiet: str | None = None, after_idle: Any = None) -> Any:
     from ..extract.adapters import Ctx
     from .worker import AutoWorker
     from datetime import datetime
@@ -73,10 +73,11 @@ def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: 
     tick = (lambda: svc.tick(trigger="worker")) if s.md_auto_scheduler == "worker" else None
     return AutoWorker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
                       intensity=intensity or s.md_backfill_intensity, quiet=s.md_backfill_quiet if quiet is None else quiet, poll_s=s.md_backfill_poll_s,
-                      yahoo_store=_Y(), after_task=lambda: svc.reconcile(), tick=tick, tick_every_s=s.md_auto_tick_min * 60 if tick else 0)
+                      yahoo_store=_Y(), after_task=lambda: svc.reconcile(), tick=tick, tick_every_s=s.md_auto_tick_min * 60 if tick else 0, after_idle=after_idle)
 
 
-def run(a: Any, s: Any, db: Any) -> int:
+def run(a: Any, s: Any, db: Any, *, after_idle: Any = None) -> int:
+    """after_idle(parts): 상시 워커가 대기 작업을 모두 끝낸 뒤 부를 일(stockapp/cli.py 가 붙임)."""
     from ..backfill import store as S
     from . import state as A
 
@@ -160,7 +161,7 @@ def run(a: Any, s: Any, db: Any) -> int:
     if act == "calendar-import":
         return calendar_import(a, parts)
     if act == "worker":
-        w = make_worker(s, db, parts, svc, intensity=a.intensity, quiet=a.quiet)
+        w = make_worker(s, db, parts, svc, intensity=a.intensity, quiet=a.quiet, after_idle=(lambda: after_idle(parts)) if after_idle else None)
 
         def _stop(*_: Any) -> None:
             w.stop_event.set()

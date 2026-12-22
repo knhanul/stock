@@ -9,4 +9,4 @@ state     기준시점 시장 요약·상태 축·상대 움직임·문장
 계산식·기준은 docs/stock-integration/design/11-MARKET-ANALYSIS.md 한 문서에 있다.
 """
 
-CALC_VER = "calc-v1"
+CALC_VER = "calc-v2"      # v2: 실제 수신 시각이 있으면 마감+여유 추정보다 우선(D-119)

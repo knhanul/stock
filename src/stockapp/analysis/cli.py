@@ -59,7 +59,7 @@ def run(a: Any, s: Any, db: Any) -> int:
         try:
             nas = NasStore(mdnas.with_retry(connect, retries=s.md_nas_retries), "mysql")
             try:
-                _p(store.build(nas, margin_min=int(cfg["market_margin_min"]), series=ids, dry_run=a.action == "plan" or not a.yes, full=a.full,
+                _p(store.build(nas, margin_min=int(cfg["market_margin_min"]), receipt_h=float(cfg["receipt_window_h"]), series=ids, dry_run=a.action == "plan" or not a.yes, full=a.full,
                                say=lambda m: print(m, flush=True)))
             except BaseException:
                 nas.rollback()
