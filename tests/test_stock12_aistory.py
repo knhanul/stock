@@ -313,3 +313,17 @@ def test_percentile_population():
 
     src = Path(similar.__file__).read_text(encoding="utf-8")
     assert src.index('x["percentile"]') < src.index('"cases": dedupe(')            # 묶기 전 전체로 계산
+
+def test_configurable_ai_agent(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from stockapp.api import create_app
+    from stockapp.settings import load as load_settings
+
+    s = load_settings(env={"STOCKAPP_DATA_DIR": str(tmp_path), "STOCKAPP_MD_AI_AGENT": "stock-research"})
+    assert s.md_ai_agent == "stock-research"
+    c = TestClient(create_app(s, auth_env={"STOCKAPP_AI_CLIENT_TOKEN": "t" * 30}))
+    c.post("/api/data/ai/tasks", json={"kind": "HISTORICAL_EVENT", "date": "2008-09-15"})
+    t = c.post("/api/internal/ai/tasks/claim", json={"client_id": "m"}, headers={"X-AI-Client-Token": "t" * 30}).json()["data"]["task"]
+    assert t["agent"] == "stock-research"
+    assert c.get("/api/data/ai/overview").json()["data"]["agent"] == "stock-research"

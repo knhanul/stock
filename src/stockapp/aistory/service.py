@@ -19,8 +19,9 @@ CHECK_STATES = ("opened", "failed", "mismatch")
 
 
 class AiStoryService:
-    def __init__(self, *, db: Any, cfg_path: str | None = None, now: Callable[[], float], permitted: Callable[[str, str], bool] | None = None) -> None:
+    def __init__(self, *, db: Any, cfg_path: str | None = None, now: Callable[[], float], permitted: Callable[[str, str], bool] | None = None, agent: str | None = None) -> None:
         self.db, self.now_fn, self.cfg_path = db, now, cfg_path
+        self.agent = (agent or "").strip() or C.AGENT
         self.permitted = permitted or (lambda _s, _p: False)
         self.queue, self.events = Queue(db), EventStore(db)
         self.on_result: list[Callable[[dict[str, Any], str], None]] = []          # (작업, 결과 ID) — 이야기 갱신(STOCK-13)이 붙는다
@@ -130,7 +131,7 @@ class AiStoryService:
             self.queue._fail_or_retry(t, "rejected", cfg, now, retry=False)
             return {"task": None}
         return {"task": {"task_id": t["task_id"], "claim_token": token, "kind": t["kind"], "attempt": t["attempts"], "lease_until": t["lease_until"], "lease_s": cfg["lease_min"] * 60,
-                         "timeout_s": cfg["run_timeout_s"], "agent": C.AGENT, "session": f"stock-story-{t['task_id']}-{t['attempts']}", "message": t["message"], "followup": prompts.FOLLOWUP}}
+                         "timeout_s": cfg["run_timeout_s"], "agent": self.agent, "session": f"stock-story-{t['task_id']}-{t['attempts']}", "message": t["message"], "followup": prompts.FOLLOWUP}}
 
     def submit(self, tid: int, body: dict[str, Any]) -> dict[str, Any]:
         """결과 제출: AI 글은 서버가 해석·검증한다. 검증 실패는 재시도(횟수 안에서)로 돌린다."""
@@ -159,7 +160,7 @@ class AiStoryService:
                     "needs_check" if lv and not any(x in C.CONFIRMED for x in lv) else "done")
             put(self.db, "ai_result", {"result_id": rid, "task_id": t["task_id"], "kind": t["kind"], "dedupe_key": t["dedupe_key"], "date_from": p.get("date_from"), "date_to": p.get("date_to"),
                                        "scope": json.dumps({k: v for k, v in p.items() if k != "sentences"}, ensure_ascii=False), "state": state, "event_ids": ",".join(ids),
-                                       "payload": json.dumps(res, ensure_ascii=False), "dropped": len(res.get("dropped") or []), "agent": C.AGENT, "prompt_ver": t["prompt_ver"], "created_at": now}, now)
+                                       "payload": json.dumps(res, ensure_ascii=False), "dropped": len(res.get("dropped") or []), "agent": self.agent, "prompt_ver": t["prompt_ver"], "created_at": now}, now)
             self.queue.finish(t, "done", rid, now)
         self._save_meta(C.META_CLIENT, {**self._meta(C.META_CLIENT), "last_ok": now})
         for fn in self.on_result:
@@ -213,7 +214,7 @@ class AiStoryService:
         now, cfg = self.now(), self.cfg()
         cl = self._meta(C.META_CLIENT)
         n = {r[0]: int(r[1]) for r in self.db.rows("SELECT state, COUNT(*) FROM ai_task GROUP BY state")}
-        return {"online": self.online(), "client": {k: cl.get(k) for k in ("client", "version", "last_poll", "last_ok")}, "agent": C.AGENT,
+        return {"online": self.online(), "client": {k: cl.get(k) for k in ("client", "version", "last_poll", "last_ok")}, "agent": self.agent,
                 "counts": {k: n.get(k, 0) for k in ("queued", "running", "done", "failed", "cancelled")}, "used_today": self.queue.used_today(now),
                 "events": int(self.db.scalar("SELECT COUNT(*) FROM st_event")), "unsynced": sum(int(self.db.scalar(f"SELECT COUNT(*) FROM st_{t} WHERE synced_hash IS NULL OR synced_hash<>row_hash"))
                                                                                           for t in ("event", "event_source", "event_date", "event_market", "ai_result", "story")),
