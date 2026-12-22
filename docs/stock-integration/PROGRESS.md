@@ -16,7 +16,7 @@
 | STOCK-08 | 실시간 NAS 이관·로컬 정리 | 예정 | — | U9(NAS 백업), U23(권장 보관 기간) |
 | STOCK-09 | 데이터 사전·도움말 | 예정 | — | |
 | STOCK-10 | 시장 변화량·분석지표 엔진 | **개발 완료(합성 검증)** | 2026-12-22 | `src/stockapp/analysis/`(기준시점·변화량·특이성·상대 움직임·상태 축 12개), NAS 002(`md_feature_daily`·`md_feature_state`), 운영 DB 009(`an_result`), CLI `md-analysis`. STOCK-08·09 보다 먼저 진행(사용자 지시). 관련 시험만 실행(MySQL 5.6.33 포함), 운영 미적용([design/11](design/11-MARKET-ANALYSIS.md)) |
-| STOCK-11 | 과거 유사 시장 검색 | 예정 | — | |
+| STOCK-11 | 과거 유사 시장 탐색·비교 화면 | **개발 완료(합성 검증)** | 2026-12-22 | `/stories/similar`(회원 전용), `analysis/similar`·`outcomes`·`brief`. 관련 시험·타입 검사·빌드만 실행, 실제 자료 미검증([design/11](design/11-MARKET-ANALYSIS.md) 5절) |
 | STOCK-12 | 경제사건·AI 이야기 | 예정 | — | Pull 대기열 확정(D-025). U17, U8b |
 | STOCK-13 | 시장 이야기 서비스 | 예정 | — | 완료 전까지 `/` 유지(D-028) |
 | STOCK-14 | 투자분석·투자기법 연계 | 예정 | — | |

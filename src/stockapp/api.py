@@ -1624,6 +1624,15 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from .analysis import config as _an_config
         from .analysis import routes as _an_routes
         from .analysis.service import AnalysisService as _AnalysisService
+        from .backfill.policy import link_datasets as _link_datasets
+
+        def _ai_ok(sid: str, pid: str) -> bool:
+            """외부 AI 전송 허용이 확인된 공급처·데이터 항목인지(항목을 모르면 차단)."""
+            ds = _link_datasets().get((sid, pid))
+            try:
+                return ds is not None and hub.terms_allow(pid, "external_ai", ds)
+            except (KeyError, ValueError):
+                return False
 
         def _index_now(as_of: int) -> dict[str, Any] | None:
             """장중 코스피 진행(수집기 분봉, avail ≤ 기준시각). 합성 지수는 실제 시장 분석에 섞지 않는다."""
@@ -1635,7 +1644,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
                                               "source": "키움 분봉(장중, 확정 아님)"}
 
         app.state.analysis = _an_routes.register(app, nocache=_nocache, svc=_AnalysisService(
-            db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now,
+            db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now, permitted=_ai_ok,
             cache_keep=st.settings.md_analysis_cache_keep))
 
     # ------------------------------------------------------------ 정적 화면

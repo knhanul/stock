@@ -16,6 +16,7 @@ import { SectionTabs, TopBar } from "./TopBar";
 import { Link, useLocation } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
 import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
+import { SimilarMarket } from "./pages/SimilarMarket";
 import { Stories } from "./pages/Stories";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
@@ -46,6 +47,7 @@ export function App() {
           <Route path="/replay" element={<Replay />} />
           <Route path="/batch" element={<Batch />} />
           <Route path="/ops" element={<Ops />} />
+          <Route path="/stories/similar" element={<SimilarMarket />} />
           <Route path="/stories/*" element={<Stories />} />
           <Route path="/data" element={<DataGate><DataHome /></DataGate>} />
           <Route path="/data/providers" element={<DataGate><DataProviders /></DataGate>} />

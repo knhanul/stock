@@ -32,4 +32,28 @@ def register(app: Any, *, svc: AnalysisService, nocache: Callable[[Any], JSONRes
     def an_state_run(body: dict[str, Any] = Body(default={})) -> JSONResponse:
         return call(lambda: svc.run_state(body))
 
+    # ---- 과거 유사 시장(STOCK-11)
+    @app.get("/api/market-analysis/options")
+    def an_options() -> JSONResponse:
+        return call(svc.catalog)
+
+    @app.get("/api/market-analysis/latest")
+    def an_latest() -> JSONResponse:
+        return call(lambda: svc.latest_similar() or {"empty": True, "code": "none", "reason": "아직 분석한 결과가 없습니다. 조건을 고르고 '분석 실행'을 눌러 주세요."})
+
+    @app.post("/api/market-analysis/run")
+    def an_run(body: dict[str, Any] = Body(default={})) -> JSONResponse:
+        return call(lambda: svc.run_similar(body))
+
+    @app.get("/api/market-analysis/result/{key}")
+    def an_result(key: str) -> JSONResponse:
+        return call(lambda: svc.result(key))
+
+    @app.get("/api/market-analysis/brief/{key}")
+    def an_brief(key: str, audience: str = "internal") -> JSONResponse:
+        """STOCK-12 전달용 구조화 결과. 보내지 않고 만들기만 한다. 외부용은 이용조건 확인된 값만."""
+        if audience not in ("internal", "external"):
+            raise HTTPException(400, "audience 는 internal·external")
+        return call(lambda: svc.brief(key, external=audience == "external"))
+
     return svc

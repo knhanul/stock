@@ -27,11 +27,43 @@ DEFAULTS: dict[str, Any] = {
     "state_z": {"mild": 0.7, "strong": 1.5, "extreme": 2.5},
     "vol_pct": {"high": 80.0, "very_high": 95.0, "low": 20.0},
     "coupling": {"sync": 0.5, "decouple": 0.1, "gap_z": 1.0},
+    # ---- 과거 유사 시장(STOCK-11). 아래 가중치·규칙은 성과로 검증된 값이 아니다
+    # 그룹 안 비중: 미국 지수가 여러 개여도 그룹 비중을 나눠 가질 뿐이다. '#level'·'#vol20' 은 변화가 아니라 변동성 수준을 비교
+    "groups": {
+        "us": {"IDX.US.SPX": 0.40, "IDX.US.COMP": 0.20, "IDX.US.SOX": 0.20, "IDX.US.DJI": 0.10, "IDX.US.NDX": 0.10},
+        "kr": {"IDX.KR.KOSPI": 0.65, "IDX.KR.KOSDAQ": 0.35},
+        "rate": {"RATE.US.UST10Y": 0.35, "RATE.US.UST2Y": 0.25, "RATE.KR.KTB3Y": 0.25, "RATE.KR.KTB10Y": 0.15},
+        "fx": {"FX.USDKRW": 0.45, "FX.DXY": 0.30, "FX.USDJPY": 0.15, "FX.USDCNY": 0.10},
+        "cmd": {"CMD.WTI": 0.35, "CMD.GOLD": 0.30, "CMD.COPPER": 0.25, "CMD.NATGAS": 0.10},
+        "vol": {"IDX.US.VIX#level": 0.60, "IDX.KR.KOSPI#vol20": 0.40},
+        "flow": {"FLOW.KR.KOSPI.FOREIGN_NET": 0.60, "FLOW.KR.KOSPI.INSTITUTION_NET": 0.25, "FLOW.KR.KOSPI.PENSION_NET": 0.15},
+    },
+    "types": {                                  # 유형별 그룹 비중(%). 합이 100 이 아니어도 비율로 쓴다
+        "all": {"us": 25, "kr": 15, "rate": 15, "fx": 15, "cmd": 15, "vol": 10, "flow": 5},
+        "us": {"us": 60, "vol": 15, "rate": 15, "fx": 10},
+        "kr": {"kr": 50, "flow": 15, "fx": 20, "vol": 15},
+        "cmd": {"cmd": 80, "fx": 20},
+        "rate_fx": {"rate": 50, "fx": 50},
+        "risk": {"vol": 40, "us": 20, "fx": 15, "rate": 10, "cmd": 15},
+    },
+    "core": ["IDX.US.SPX", "IDX.KR.KOSPI", "RATE.US.UST10Y", "FX.USDKRW", "CMD.WTI", "IDX.US.VIX#level"],
+    "substitutes": {"FX.USDKRW": "FX.USDKRW.BOK_BASE", "FX.DXY": "FX.USD_BROAD"},      # 앞 지표를 못 쓸 때만. 현재·과거 모두 같은 지표로 비교
+    "similar": {
+        "min_coverage": 70.0,                   # 원래 비중 기준 충족률(%)
+        "min_comparable": 0.85,                 # 현재 쓸 수 있는 지표 중 그 과거 날에도 있던 비중
+        "exclude_recent": 20, "min_gap": 20, "cluster_drop": 10.0, "max_cases": 30, "small_sample": 10,
+        "half_distance": 1.5,                   # 표준화 거리 1.5 = 50점
+        "w_distance": 0.65, "w_direction": 0.20, "w_path": 0.15,
+        "features": {"z_r1": 0.10, "z_r5": 0.20, "z_r20": 0.25, "z_vol20": 0.15, "z_disp20": 0.10, "r20": 0.20},
+        "r20_scale": {"IDX": 6.0, "CMD": 10.0, "FX": 3.0, "RATE": 30.0},     # 20일 변화 크기 차이 1단위(%·bp)
+        "level_scale": 0.35,                    # 변동성 수준 로그 차이 1단위
+        "z_clip": 5.0, "diff_cap": 4.0, "neutral_z": 0.3, "flat_pct": 0.05,
+    },
 }
 
 
 def _merge(base: dict[str, Any], over: dict[str, Any], path: str = "") -> dict[str, Any]:
-    free = {"stale_days_by_series", "anomaly_windows", "groups", "types"}      # 키를 자유롭게 늘릴 수 있는 항목
+    free = {"stale_days_by_series", "anomaly_windows", "groups", "types", "substitutes"}      # 키를 자유롭게 늘릴 수 있는 항목
     for k, v in over.items():
         p = f"{path}{k}"
         if k not in base and path.rstrip(".").split(".")[0] not in free:

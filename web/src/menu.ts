@@ -71,6 +71,7 @@ export const MENU: MenuItem[] = [
   P({ id: "stories-economy", area: "stories", label: "경제지표 이야기", icon: "gauge", path: "/stories/economy", order: 30, status: "planned", desc: "금리·물가·고용 등 경제지표 발표와 의미(발표 당시 값 기준)" }),
   P({ id: "stories-on-this-day", area: "stories", label: "과거의 오늘", icon: "calendar", path: "/stories/on-this-day", order: 40, status: "planned", desc: "같은 날짜의 과거 시장" }),
   P({ id: "stories-flow", area: "stories", label: "시장의 흐름", icon: "flow", path: "/stories/flow", order: 50, status: "planned", desc: "기간별 시장 흐름과 과거 비슷했던 시기" }),
+  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 5, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교(STOCK-10·11)" }),
   P({ id: "stories-themes", area: "stories", label: "테마 이야기", icon: "tag", path: "/stories/themes", order: 60, status: "planned", desc: "테마별 흐름과 배경" }),
   P({ id: "stories-symbols", area: "stories", label: "종목 이야기", icon: "building", path: "/stories/symbols", order: 70, status: "planned", desc: "종목별 주요 사건과 흐름" }),
   P({ id: "stories-events", area: "stories", label: "경제사건 기록관", icon: "archive", path: "/stories/events", order: 80, status: "planned", desc: "과거 주요 경제사건과 그때 시장" }),

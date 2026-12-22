@@ -564,3 +564,24 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .backfill .bf-targets .tablewrap { max-height: 70vh; overflow: auto; }
 .backfill .bf-targets thead th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }
 .backfill .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+
+/* ---------- 과거 유사 시장(STOCK-11) ---------- */
+.sim { display: grid; gap: 16px; } .sim > * { min-width: 0; }
+.sim .notice { border-top: none; border-radius: var(--r-sm); margin: 4px 0; padding: 8px 14px; }
+.sim .filters .primary { margin-left: auto; }
+.sim-pick { border: 1px solid var(--line); border-radius: var(--r); margin: 10px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 12px; }
+.sim-pick > div { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 36px; font-size: var(--fs-sm); }
+.sim-lines { list-style: none; margin: 0 0 14px; padding: 0; } .sim-lines li { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 7px 0; border-bottom: 1px solid var(--line-2); } .sim-lines b { font-size: var(--fs-lg); }
+.sim-axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.sim-axis { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--surface-2); min-width: 0; overflow-wrap: anywhere; } .sim-axis.hot { border-color: var(--strong); background: var(--strong-bg); } .sim-axis.off b { color: var(--text3); }
+.sim-cases { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.sim-cases li { border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 5px; align-content: start; min-width: 0; } .sim-cases li.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sim-cases li button { justify-self: start; }
+.sim-case-h { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; } .sim-case-h b { font-size: var(--fs-lg); } .sim-score { margin-left: auto; font-weight: 800; font-size: 20px; } .sim-case-h .small { flex-basis: 100%; }
+.sim-out { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; border-top: 1px solid var(--line-2); padding-top: 5px; }
+.sim-groups { display: grid; gap: 6px; } .sim-groups > div { display: grid; grid-template-columns: 90px minmax(60px, 1fr) 50px 76px; gap: 10px; align-items: center; font-size: var(--fs-sm); }
+.sim-bar { background: var(--muted-bg); border-radius: 4px; height: 10px; } .sim-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.pathchart { margin: 8px 0 12px; } .pathchart svg { width: 100%; height: auto; display: block; touch-action: pan-y; } .pathchart text { font-size: 12px; fill: var(--text2); }
+.pathchart-h { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; min-height: 24px; color: var(--text2); } .pathchart-h i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; } .pathchart-v { margin-left: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+.pc-grid { stroke: var(--line-2); } .pc-zero { stroke: var(--text3); } .pc-cross { stroke: var(--text2); stroke-dasharray: 3 3; } .pathchart .pc-note { fill: var(--text3); }
+@media (max-width: 860px) { .sim-cases, .sim-axes { grid-template-columns: 1fr; } .sim .filters .primary { margin-left: 0; width: 100%; } .pathchart text { font-size: 20px; } .pathchart-v { margin-left: 0; flex-basis: 100%; } }

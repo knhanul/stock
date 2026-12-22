@@ -368,6 +368,8 @@ def axes(v: View, rel: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             n, lb = 0, "국내외 동조" if cp["corr"] >= c["sync"] else "국내외 따로 움직임" if cp["corr"] <= c["decouple"] else "국내외 약한 동조"
         out.append({**b2, "code": f"coupling:{n:+d}" if n else "coupling:0", "label": lb, "level": n, "score": round(cp["corr"], 2), "coverage": 100, "obs_date": ks["a_date"],
+                    "inputs": [{"series_id": x, "name": name(x), "provider_id": q, "obs_date": d} for x, q, d in
+                               zip(("IDX.KR.KOSPI", "IDX.US.SPX"), ks["providers"], (ks["a_date"], ks["b_date"]))],
                     "basis": f"코스피와 S&P500 상관 {cp['corr']:.2f}, 코스피가 S&P500보다 20일 {fmt(ks['diff']['20'], '%p')}"})
     else:
         out.append({**b2, "code": "unknown", "label": "자료 부족", "level": None, "score": None, "coverage": 0, "obs_date": None, "basis": cp.get("reason") or ks.get("reason") or ""})
