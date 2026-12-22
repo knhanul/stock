@@ -14,6 +14,7 @@ OpenClaw 호출은 공식 CLI 만 쓴다(npm 패키지 openclaw 2026.9.2 안의 
   STOCK_CLIENT_ID     기본 nunimac
   STOCK_POLL_S        기본 60
   OPENCLAW_BIN        기본 openclaw
+  STOCK_AI_AGENT      check 때 확인할 에이전트 ID(기본 iyagitock)
 명령: check(AI 호출 없이 준비 상태만) · once(작업 하나) · run(계속)
 """
 
@@ -248,7 +249,7 @@ def work(sv: Server, bin_: str) -> bool:
         done.set()
 
 
-def check(sv: Server, bin_: str) -> int:
+def check(sv: Server, bin_: str, agent: str = "iyagitock") -> int:
     """AI 를 부르지 않는 준비 점검. 서버 쪽은 형식이 틀린 client_id 를 보내 인증만 확인한다(400 = 토큰 통과, 작업은 가져가지 않음)."""
     ok = True
     try:
@@ -258,9 +259,9 @@ def check(sv: Server, bin_: str) -> int:
             ok = ok and has
             print(f"openclaw agent {o}: {'있음' if has else '없음 — 이 버전에서는 사용할 수 없음'}")
         a = subprocess.run([bin_, "agents", "list"], capture_output=True, text=True, timeout=60)
-        has = "iyagitock" in a.stdout
+        has = agent in a.stdout
         ok = ok and has
-        print(f"에이전트 iyagitock: {'있음' if has else '목록에서 찾지 못함'}")
+        print(f"에이전트 {agent}: {'있음' if has else '목록에서 찾지 못함'}")
     except (OSError, subprocess.TimeoutExpired) as e:
         ok = False
         print(f"openclaw 실행 불가: {type(e).__name__}")
@@ -289,7 +290,7 @@ def main() -> int:
         return 2
     sv, bin_ = Server(base, token, os.environ.get("STOCK_CLIENT_ID") or "nunimac"), os.environ.get("OPENCLAW_BIN") or "openclaw"
     if act == "check":
-        return check(sv, bin_)
+        return check(sv, bin_, (os.environ.get("STOCK_AI_AGENT") or "iyagitock").strip() or "iyagitock")
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: stop.set())
     poll, bad = max(15, int(os.environ.get("STOCK_POLL_S") or 60)), 0

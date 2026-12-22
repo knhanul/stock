@@ -22,7 +22,7 @@ def make(s: Any, db: Any, parts: dict[str, Any]) -> MarketStoryService:
             return ds is not None and parts["hub"].terms_allow(pid, "external_ai", ds)
         except (KeyError, ValueError):
             return False
-    ai = AiStoryService(db=db, cfg_path=s.md_ai_config or None, now=time.time, permitted=permitted) if s.md_ai_enabled else None
+    ai = AiStoryService(db=db, cfg_path=s.md_ai_config or None, now=time.time, permitted=permitted, agent=s.md_ai_agent) if s.md_ai_enabled else None
     an = AnalysisService(db=db, md=parts["md"], cfg=config.load(s.md_analysis_config or None), now=time.time, permitted=permitted, cache_keep=s.md_analysis_cache_keep,
                          events=ai.case_events if ai else None)
     return MarketStoryService(db=db, analysis=an, ai=ai, cal=lambda: Calendar(calendar_cache(db)), now=time.time)

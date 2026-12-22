@@ -1636,7 +1636,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from .aistory.service import AiStoryService as _AiStoryService
 
         ai_svc = app.state.aistory = _ai_routes.register(
-            app, svc=_AiStoryService(db=st.db, cfg_path=st.settings.md_ai_config or None, now=wall, permitted=_ai_ok), env=keys_env,
+            app, svc=_AiStoryService(db=st.db, cfg_path=st.settings.md_ai_config or None, now=wall, permitted=_ai_ok, agent=st.settings.md_ai_agent), env=keys_env,
             require_admin=_require_admin, admin_sub=_admin_sub, nocache=_nocache)
 
     # ------------------------------------------------------------ 시장 분석(STOCK-10·11). GET 은 저장된 결과만, NAS 읽기는 '분석 실행' 때만
