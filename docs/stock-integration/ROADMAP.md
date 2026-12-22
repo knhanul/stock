@@ -116,4 +116,4 @@ flowchart LR
 ### STOCK-15 통합 시뮬레이션 및 성과 검증
 - 신규: 매크로 조건 포함 일괄 검증, 성과 분석, 생존 편향·자료 한계 표시.
 
-각 단계 상세 요구·결과는 `stages/STOCK-NN.md` 에 단계 시작 시 작성한다.
+STOCK-07 까지의 상세 결과는 `stages/STOCK-NN.md` 에 있다. 이후 단계는 `PROGRESS.md`·`HANDOFF.md`·`FINAL-TEST-CHECKLIST.md` 에 간략히 기록한다.

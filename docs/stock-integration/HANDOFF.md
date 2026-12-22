@@ -58,6 +58,7 @@ STOCK-07(금융데이터 자동 수집 및 누락 데이터 자동 복구) **개
 
 ## 9. 다음 작업자 주의사항
 
+- 시험·문서는 최소로(CLAUDE.md 테스트·문서 관리). 미룬 시험은 [FINAL-TEST-CHECKLIST](FINAL-TEST-CHECKLIST.md) 에 누적한다.
 - 웹은 판단·상태 보기·대기열 등록만. 외부 호출·NAS 쓰기는 워커에서만. 화면·미리보기·판단·탐색 요청은 외부 0·NAS 0(시험·e2e 확인).
 - 수집 가능 판정은 여전히 `backfill/policy.collect_permission` 한 곳. 판단 규칙은 `autocollect/planner.plan_link` 한 곳.
 - 워커는 하나(같은 잠금). `md-backfill worker` 와 `md-auto worker` 를 동시에 띄우지 않는다(둘째는 종료됨).

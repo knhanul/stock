@@ -7,7 +7,7 @@
 
 1. `docs/stock-integration/HANDOFF.md` → 해당 단계의 `ROADMAP.md` 항목 → 관련 `design/*.md` 를 읽는다.
 2. `git status` 로 커밋되지 않은 사용자 변경을 확인하고 임의로 되돌리지 않는다.
-3. 단계 문서 `docs/stock-integration/stages/STOCK-NN.md` 를 만든다.
+3. 현재 단계에 관련된 파일 위주로 확인한다. 이미 분석한 전체 프로젝트를 다시 분석하지 않는다.
 
 ## 기술 스택
 
@@ -56,7 +56,8 @@
 ## 테스트
 
 - 기본은 합성 모드(`STOCKAPP_MODE=synthetic`)와 모의 공급처. 실제 인증정보로 대량 호출하지 않는다.
-- 변경 후 `pytest`(관련 시험 → 전체), 화면 변경 시 `npm run typecheck`·`npm run build`·`web/e2e`.
+- 단계별 기본 검증(최소): 변경 파일 문법 확인, 화면 변경 시 `npm run typecheck`·`npm run build`, 핵심 계산 로직의 관련 `pytest` 만 선별 실행, 데이터 손실 가능성이 있는 변경(마이그레이션·이관·삭제)은 필수 검증.
+- 전체 `pytest`·전체 `web/e2e`·기존 단계 회귀·화면 사진·성능·UI/UX 검토는 사용자가 지시하는 최종 통합 테스트에서 한다. 하지 않은 항목은 '미검증'으로 `docs/stock-integration/FINAL-TEST-CHECKLIST.md` 에 누적한다(기존 항목 삭제 금지).
 - NAS MySQL 5.6 시험: `docker run -d -p 127.0.0.1:33306:3306 -e MYSQL_ROOT_PASSWORD=… mysql:5.6.51` 후 `STOCKAPP_TEST_MYSQL56=127.0.0.1:33306:root:…` 로 pytest·`web/e2e/stock04.mjs`. 운영 NAS 주소를 시험에 넣지 않는다.
 - 실패한 시험을 건너뛰거나 지우지 않는다.
 
@@ -67,6 +68,7 @@
 
 ## 문서 관리
 
-- 단계 종료 시 갱신: `docs/stock-integration/PROGRESS.md`, `HANDOFF.md`(최신 상태로 덮어씀), `DECISIONS.md`(추가), 바뀐 `design/*`, `stages/STOCK-NN.md`(결과·시험).
+- 단계 종료 시 갱신: `docs/stock-integration/PROGRESS.md`, `HANDOFF.md`(최신 상태로 덮어씀), `FINAL-TEST-CHECKLIST.md`(미검증 항목 추가). 구현 기능·주요 변경 파일·신규 DB 표와 설정·다음 단계 의존성·미검증·알려진 문제만 간략히 적는다.
+- 단계별 상세 보고서(`stages/STOCK-NN.md`)·별도 장문 설계서·중복 운영 문서는 새로 만들지 않는다. DB 변경·보관정책 변경 등 중요한 결정은 `DECISIONS.md` 와 해당 `design/*` 에 필요한 만큼 자세히 적는다.
 - 사용자 확정과 개발자 제안을 구분한다. 일회성 요구는 이 파일에 넣지 않는다.
 - 화면 문구는 쉬운 한국어, 단위·기준 시각·출처를 함께 쓴다.
