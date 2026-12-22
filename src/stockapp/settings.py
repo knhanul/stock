@@ -127,6 +127,7 @@ class Settings:
     # ---- AI 시장 사건 조사(STOCK-12). 웹은 AI 를 부르지 않고 대기열만 둔다. 누니맥 연동 토큰은 환경변수 STOCKAPP_AI_CLIENT_TOKEN
     md_ai_enabled: bool = True             # 0 이면 AI 작업·사건 API 를 붙이지 않음
     md_ai_config: str = ""                 # AI 작업 한도 JSON 파일(aistory/config.LIMIT_SPEC 이름). 관리자 화면 값이 우선
+    md_story_enabled: bool = True          # 0 이면 시장 이야기 API 를 붙이지 않음(md_analysis_enabled 필요)
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 
     @property

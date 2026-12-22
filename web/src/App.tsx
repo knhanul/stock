@@ -17,7 +17,9 @@ import { Link, useLocation } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
 import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
 import { SimilarMarket } from "./pages/SimilarMarket";
-import { Stories } from "./pages/Stories";
+import { StoryToday } from "./pages/StoryToday";
+import { StoryArchive } from "./pages/StoryArchive";
+import { StoryEvents } from "./pages/StoryEvents";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
 import { DataSystem } from "./pages/DataSystem";
@@ -49,7 +51,10 @@ export function App() {
           <Route path="/batch" element={<Batch />} />
           <Route path="/ops" element={<Ops />} />
           <Route path="/stories/similar" element={<SimilarMarket />} />
-          <Route path="/stories/*" element={<Stories />} />
+          <Route path="/stories" element={<StoryToday />} />
+          <Route path="/stories/events" element={<StoryEvents />} />
+          <Route path="/stories/archive" element={<StoryArchive />} />
+          <Route path="/stories/*" element={<Navigate to="/stories" replace />} />
           <Route path="/data" element={<DataGate><DataHome /></DataGate>} />
           <Route path="/data/providers" element={<DataGate><DataProviders /></DataGate>} />
           <Route path="/data/collect" element={<DataGate><DataCollect /></DataGate>} />
@@ -103,14 +108,14 @@ function AppFooter() {
   if (isLive) {
     return (
       <footer className="foot">
-        <span className="badge-live">실시세</span> 실시세 조회 전용입니다. 주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.
+        <span className="badge-live">실시세</span> 실시세 조회 전용입니다. 주문·알림·외부 AI 직접 호출 없음. 투자 판단 근거가 아닙니다.
       </footer>
     );
   }
   if (origin === "synthetic") {
     return (
       <footer className="foot">
-        <span className="badge-syn">합성 자료</span> 합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 연결 없음. 투자 판단 근거가 아닙니다.
+        <span className="badge-syn">합성 자료</span> 합성 자료로 동작하는 시험판입니다. 실제 시세·주문·알림·외부 AI 직접 호출 없음. 투자 판단 근거가 아닙니다.
       </footer>
     );
   }

@@ -1,7 +1,7 @@
 // 과거 유사 시장(/stories/similar, STOCK-10·11). 화면을 열 때는 마지막으로 저장된 결과만 읽고, NAS 자료는 '분석 실행'을 눌렀을 때만 읽는다.
 // 화면의 모든 문장·숫자는 서버가 계산한 값이다. 자료가 없으면 이유를 보여 주고 예시 자료를 만들지 않는다.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, signClass, type Envelope, type Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useViewState } from "../hooks";
@@ -49,13 +49,18 @@ export function SimilarMarket() {
 function Main() {
   const { sel } = useSel();
   const opt = useApi<Json>("/api/market-analysis/options");
-  const last = useApi<Json>("/api/market-analysis/latest");
+  // 시장 이야기에서 넘어오면 그 이야기가 쓴 결과(key)와 고른 날(pick)을 연다. 캐시에서 밀려났으면 마지막 결과로
+  const [q] = useSearchParams();
+  const [gone, setGone] = useState(false);
+  const key = gone ? null : q.get("key");
+  const last = useApi<Json>(key ? `/api/market-analysis/result/${encodeURIComponent(key)}` : "/api/market-analysis/latest");
+  useEffect(() => { if (key && last.error) setGone(true); }, [key, last.error]);
   const [f, setF] = useViewState<Form>("similar", INIT);
   const [res, setRes] = useState<Json>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<Error | null>(null);
   const [fail, setFail] = useState<string | null>(null);
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(q.get("pick"));
 
   const run = async () => {
     setBusy(true); setErr(null); setFail(null);

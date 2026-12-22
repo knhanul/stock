@@ -64,18 +64,11 @@ const P = (x: Omit<MenuItem, "show" | "access"> & { access?: Access; show?: bool
 });
 
 export const MENU: MenuItem[] = [
-  // ---------------- 시장 이야기(/stories/*) — 안내 화면만 구현, 나머지는 해당 단계에서
-  P({ id: "stories-home", area: "stories", label: "시장 이야기 안내", icon: "info", path: "/stories", order: 0, status: "ready", desc: "시장 이야기 서비스의 목적과 앞으로 제공될 기능" }),
-  P({ id: "stories-today", area: "stories", label: "오늘의 이야기", icon: "book", path: "/stories/today", order: 10, status: "planned", desc: "간밤 해외 시장과 오늘 국내 시장을 쉬운 문장으로" }),
-  P({ id: "stories-world", area: "stories", label: "세계시장 이야기", icon: "globe", path: "/stories/world", order: 20, status: "planned", desc: "미국·아시아·유럽 증시, 환율·원자재 흐름" }),
-  P({ id: "stories-economy", area: "stories", label: "경제지표 이야기", icon: "gauge", path: "/stories/economy", order: 30, status: "planned", desc: "금리·물가·고용 등 경제지표 발표와 의미(발표 당시 값 기준)" }),
-  P({ id: "stories-on-this-day", area: "stories", label: "과거의 오늘", icon: "calendar", path: "/stories/on-this-day", order: 40, status: "planned", desc: "같은 날짜의 과거 시장" }),
-  P({ id: "stories-flow", area: "stories", label: "시장의 흐름", icon: "flow", path: "/stories/flow", order: 50, status: "planned", desc: "기간별 시장 흐름과 과거 비슷했던 시기" }),
-  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 5, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교(STOCK-10·11)" }),
-  P({ id: "stories-themes", area: "stories", label: "테마 이야기", icon: "tag", path: "/stories/themes", order: 60, status: "planned", desc: "테마별 흐름과 배경" }),
-  P({ id: "stories-symbols", area: "stories", label: "종목 이야기", icon: "building", path: "/stories/symbols", order: 70, status: "planned", desc: "종목별 주요 사건과 흐름" }),
-  P({ id: "stories-events", area: "stories", label: "경제사건 기록관", icon: "archive", path: "/stories/events", order: 80, status: "planned", desc: "과거 주요 경제사건과 그때 시장" }),
-  P({ id: "stories-archive", area: "stories", label: "이야기 보관함", icon: "bookmark", path: "/stories/archive", order: 90, status: "planned", desc: "저장한 이야기 다시 보기" }),
+  // ---------------- 시장 이야기(/stories/*, STOCK-10~13). 자료 이용조건 때문에 내용은 로그인 회원에게만 보인다
+  P({ id: "stories-today", area: "stories", label: "오늘의 시장 이야기", icon: "book", path: "/stories", order: 0, status: "ready", desc: "간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 읽는 시장 이야기(STOCK-13)" }),
+  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교(STOCK-10·11)" }),
+  P({ id: "stories-events", area: "stories", label: "시장 사건 기록", icon: "archive", path: "/stories/events", order: 20, status: "ready", access: "member", desc: "출처를 확인한 과거 시장 사건 찾기와 그 앞뒤 시장 변화(STOCK-12·13)" }),
+  P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", access: "member", desc: "날짜별로 저장한 시장 이야기 다시 보기(STOCK-13)" }),
 
   // ---------------- 투자 분석(기존 경로 그대로)
   P({ id: "market", area: "invest", label: "오늘의 시장", icon: "market", path: "/", order: 10, status: "existing", legacy: "오늘의 시장(/)", desc: "시장 종합, 주도 테마, 시장 한 줄 요약" }),

@@ -1658,6 +1658,16 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now, permitted=_ai_ok,
             cache_keep=st.settings.md_analysis_cache_keep, events=ai_svc.case_events if ai_svc else None))
 
+        # -------------------------------------------------------- 시장 이야기(STOCK-13). GET 은 저장된 이야기만, 외부 AI 호출 없음
+        if st.settings.md_story_enabled:
+            from .autocollect.markets import Calendar as _Calendar
+            from .autocollect.state import calendar_cache as _calendar_cache
+            from .marketstory import routes as _ms_routes
+            from .marketstory.service import MarketStoryService as _MarketStoryService
+
+            app.state.marketstory = _ms_routes.register(app, nocache=_nocache, svc=_MarketStoryService(
+                db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _Calendar(_calendar_cache(st.db)), now=st.clock.now))
+
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
         assets = os.path.join(STATIC_DIR, "assets")

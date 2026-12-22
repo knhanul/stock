@@ -828,15 +828,28 @@ def cmd_md_auto(a) -> int:
 
 
 def _after_collect(s, db):
-    """수집 워커가 대기 작업을 끝낸 뒤 이어서 할 일: 특징값 증분 계산 → 사건·이야기 NAS 보관."""
+    """수집 워커가 대기 작업을 끝낸 뒤 이어서 할 일: 특징값 증분 계산 → 시장 이야기 갱신 → 사건·이야기 NAS 보관."""
     from .aistory import sync
     from .analysis import auto
 
     cfg = auto.load_cfg(s)
 
     def then(nas, _r):
-        return {"sync": sync.push(db, nas)["pushed"]} if s.md_ai_enabled else {}
-    return lambda parts: auto.after_collect(db=db, connect_nas=parts["connect_nas"], cfg=cfg, then=then)
+        out = {}
+        if s.md_story_enabled:
+            from .marketstory import factory
+
+            try:
+                out["story"] = factory.make(s, db, parts_ref[0]).auto()
+            except Exception as e:  # noqa: BLE001 - 이야기 실패가 보관(sync)을 막지 않게
+                out["story"] = {"ok": False, "error": type(e).__name__}
+        return {**out, "sync": sync.push(db, nas)["pushed"]}
+
+    def go(parts):
+        parts_ref[:] = [parts]
+        return auto.after_collect(db=db, connect_nas=parts["connect_nas"], cfg=cfg, then=then)
+    parts_ref: list = []
+    return go
 
 
 def cmd_market_story(a) -> int:

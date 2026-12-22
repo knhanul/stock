@@ -1,0 +1,56 @@
+// 지난 이야기(/stories/archive, STOCK-13): 달력과 목록. 그때 실제로 만든 이야기와 나중에 다시 만든 이야기를 구분한다.
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import type { Json } from "../api";
+import { useSel } from "../ctx";
+import { useApi } from "../hooks";
+import { Chg, day, MemberOnly, when } from "../storyparts";
+import { Card, Empty, ErrorBox, Loading } from "../ui";
+
+const WD = ["월", "화", "수", "목", "금", "토", "일"];
+const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); const t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
+
+export function StoryArchive() {
+  return <MemberOnly title="지난 이야기"><Main /></MemberOnly>;
+}
+
+function Main() {
+  const { link } = useSel();
+  const [month, setMonth] = useState("");
+  const [pick, setPick] = useState("");
+  const r = useApi<Json>(`/api/market-stories/archive${month ? `?month=${month}` : ""}`);
+  const d = r.data;
+  if (!d) return r.error ? <ErrorBox error={r.error} what="지난 이야기" onRetry={r.reload} /> : <Loading />;
+  const go = (m: string) => { setMonth(m); setPick(""); };
+  const shown: Json[] = pick ? d.days.filter((x: Json) => x.date === pick) : d.days;
+  return (
+    <div className="story">
+      <Card title="지난 이야기" sub="날짜를 고르면 그날의 이야기만 보입니다" right={<span className="st-pick">
+        <button type="button" className="ghost small-btn" onClick={() => go(shift(d.month, -1))}>← 이전 달</button>
+        <input type="month" aria-label="달 고르기" value={d.month} onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && go(e.target.value)} />
+        <button type="button" className="ghost small-btn" onClick={() => go(shift(d.month, 1))}>다음 달 →</button></span>}>
+        <div className="st-cal" role="group" aria-label={`${d.month} 달력`}>
+          {WD.map((w) => <b key={w} className="small muted">{w}</b>)}
+          {Array.from({ length: d.grid[0].weekday }, (_, i) => <span key={`b${i}`} />)}
+          {d.grid.map((x: Json) => {
+            const n = x.phases.length;
+            return <button key={x.date} type="button" disabled={!n} aria-pressed={pick === x.date} className={`${n ? "has" : ""} ${pick === x.date ? "on" : ""} ${x.session ? "" : "off"}`} onClick={() => setPick(pick === x.date ? "" : x.date)}
+              aria-label={`${day(x.date)}${n ? `, 이야기 ${n}개` : x.session ? ", 이야기 없음" : ", 휴장"}`}>{Number(x.date.slice(8))}<small>{n ? `${n}개` : x.session ? "" : "휴장"}</small></button>;
+          })}
+        </div>
+      </Card>
+      {shown.length === 0 && <Empty>이 달에 저장된 이야기가 없습니다.{d.first && ` 가장 오래된 이야기는 ${d.first}입니다.`}</Empty>}
+      {shown.map((x) => (
+        <section key={x.date} className="st-day"><h3>{x.date}</h3>
+          <ul>{x.stories.map((s: Json) => (
+            <li key={s.story_id}>
+              <div><span className="muted small">{s.phase_ko}</span> <Link to={link(`/stories?id=${s.story_id}`)}><b>{s.title}</b></Link></div>
+              <div className="small">{s.changes.map((c: Json) => <span key={c.series_id} className="st-chg">{c.name} <Chg v={c.d1} unit={c.change_unit} /></span>)}</div>
+              {s.features.length > 0 && <div className="small muted">특징: {s.features.join(", ")}</div>}
+              {s.events.length > 0 && <div className="small">사건: {s.events.join(", ")}</div>}
+              <div className="muted small"><span className={`st-origin ${s.origin}`}>{s.origin_label}</span> · {when(s.created_at)}{s.version > 1 && ` · ${s.version}번째 버전`}</div>
+            </li>))}</ul>
+        </section>))}
+    </div>
+  );
+}

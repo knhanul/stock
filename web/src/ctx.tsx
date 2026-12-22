@@ -116,7 +116,7 @@ export function SelProvider({ children }: { children: ReactNode }) {
   const returnTo = ((loc.state as { from?: ReturnTo } | null)?.from) || null;
   const backRow = ((loc.state as { backRow?: string } | null)?.backRow) || null;
 
-  const link = useCallback((path: string, patch?: Partial<Sel>) => path + toQuery({ ...sel, ...(patch || {}) }), [sel]);
+  const link = useCallback((path: string, patch?: Partial<Sel>) => { const q = toQuery({ ...sel, ...(patch || {}) }); return path + (path.includes("?") ? q.replace("?", "&") : q); }, [sel]);
   const set = useCallback(
     (patch: Partial<Sel>, opts?: NavOpts) =>
       // 같은 화면 안의 변경: 출발 위치 정보(state)는 유지한다

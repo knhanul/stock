@@ -1,50 +1,50 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-22, STOCK-11 종료 시점
+- 갱신: 2026-12-22, STOCK-13 종료 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
 
-STOCK-10(시장 변화량·분석지표 엔진)·STOCK-11(과거 유사 시장 탐색·비교 화면) **개발 완료(합성 검증)**. STOCK-08·09 는 사용자 지시로 뒤로 미뤘다(미구현). 운영 배포·운영 NAS 적용·실제 공급처 호출·main 병합·외부 AI 호출 없음.
+STOCK-10~13 **개발 완료(합성 검증)**. STOCK-08·09 는 사용자 지시로 보류(미구현). 운영 배포·운영 NAS 적용·실제 공급처 호출·실제 OpenClaw 연결·외부 AI 호출·main 병합 없음.
 
-- 브랜치 `claude/project-thread-wa05bl`(main `6760f10` 위), 단계별 커밋 2개(`git log`).
+- 브랜치 `claude/project-thread-2kignz`(STOCK-11 `4d9ad32` 위), 단계별 커밋 2개(`git log`).
 
 ## 2. 구현 기능
 
-- `src/stockapp/analysis/`: 기준시점(`asof`), 계산(`calc`), 특징값(`features`), NAS 저장·읽기·캐시(`store`), 상태 축·문장(`state`), 유사도(`similar`), 이후 성과(`outcomes`), STOCK-12 전달 자료(`brief`), 서비스·API·CLI. 계산 기준은 [design/11](design/11-MARKET-ANALYSIS.md) 한 곳.
-- 화면 `/stories/similar`(회원 전용): `web/src/pages/SimilarMarket.tsx`, `web/src/PathChart.tsx`. 화면 열기는 캐시만, '분석 실행'만 NAS 읽기.
-- 수정: `api.py`(등록), `auth.py`(로그인 없이 보기 차단), `cli.py`, `mdnas.py`(표 목록·버전 2), `settings.py`, `menu.ts`, `App.tsx`, `styles.css`, 빌드 결과.
+- STOCK-12 `src/stockapp/aistory/`: 작업 대기열(`queue`), 전송 제한(`policy`), 결과 검증(`schema`), 사건·근거 수준(`events`), NAS 보관(`sync`), CLI `market-story`. 관리자 화면 `/data/ai`. 누니맥 프로그램 `deploy/nunimac/`. 분석 보완: 해외 종가 실제 수신시각 우선, 유사도 백분위(calc-v2), 수집 뒤 자동 계산(`analysis/auto.py`).
+- STOCK-13 `src/stockapp/marketstory/`: 이야기 만들기(`build`·`words`), 버전·조회(`service`), 워커·CLI 조립(`factory`). 화면 `/stories`(여덟 장면)·`/stories/events`·`/stories/archive`.
+- 사건 흐름: 조사 요청 → 누니맥이 가져가 이야기톡에 질문 → 서버 검증·저장 → 저장된 분석으로 이야기 새 버전. 상세는 [OPENCLAW-STORY-INTEGRATION](operations/OPENCLAW-STORY-INTEGRATION.md).
 
 ## 3. DB·설정
 
-- NAS: `nas_md/002_feature.sql`(`md_feature_daily`·`md_feature_state`, 추가만). 운영자가 `stockapp nas-md apply --yes`.
-- 운영 DB: `009_market_analysis.sql`(`an_result` 캐시). 웹 시작 때 자동 적용.
-- 설정: `STOCKAPP_MD_ANALYSIS_ENABLED`(기본 켜짐), `STOCKAPP_MD_ANALYSIS_CONFIG`(가정 덮어쓰기 JSON), `STOCKAPP_MD_ANALYSIS_CACHE_KEEP`(60).
+- NAS: `nas_md/003_event_story.sql`(추가만). 002 와 함께 운영자가 적용.
+- 운영 DB: `010_ai_story.sql`(`ai_task`·`ai_task_attempt`·`st_*`). 웹 시작 때 자동 적용.
+- 설정: `STOCKAPP_AI_CLIENT_TOKEN`(연동 토큰), `STOCKAPP_MD_ANALYSIS_AUTO`(기본 0), `STOCKAPP_MD_AI_ENABLED`·`STOCKAPP_MD_STORY_ENABLED`(기본 1), `STOCKAPP_MD_AI_CONFIG`. AI 한도는 `/data/ai`.
 
-## 4. 운영 적용 순서(운영 담당자, 별도 요청 시)
+## 4. 그록봇 적용 순서(별도 요청 시)
 
-1. 웹 교체(009 자동) → `stockapp nas-md plan`·`apply --yes`(002)
-2. `stockapp md-analysis plan` → `build --yes`(첫 실행은 전체, 이후 바뀐 구간만). 자동 수집 뒤 반복은 `build --yes --loop-min N` 또는 호스트 예약(미정)
-3. `/stories/similar` 에서 '분석 실행'
+1. 웹·수집 워커 교체(010 자동) → `stockapp nas-md plan` → `apply --yes`(002·003)
+2. `stockapp md-analysis plan` → `build --yes`(첫 전체 계산)
+3. `stockapp market-story build --yes` → 화면 확인 → `market-story sync --yes`
+4. `md-auto` 워커에 `STOCKAPP_MD_ANALYSIS_AUTO=1`
+5. 이야기톡 연결은 연동 지침 2·4·5절. 자동 조사는 시험 뒤 켠다
 
 ## 5. 최소 검증(2026-12-22)
 
-- 신규 `test_stock10_analysis.py`·`test_stock11_similar.py`, 스키마 버전이 바뀐 `test_stock04_md.py`(기대값을 002 포함으로 갱신)·`test_stock04_api.py`·`test_stock05_extract.py`·`test_stock07_autocollect.py` 통과. 시험용 MySQL 은 5.6.33(Docker Hub 받기 제한으로 우분투 보관소 패키지 사용).
-- `npm run typecheck`·`npm run build` 통과, 합성 자료로 화면 1회 확인(데스크톱·휴대폰 폭).
-- 전체 pytest·e2e·회귀·실제 자료는 하지 않음([FINAL-TEST-CHECKLIST](FINAL-TEST-CHECKLIST.md)).
+- 신규 `test_stock12_aistory.py`·`test_stock13_story.py`, 영향 받은 `test_stock04_md`·`04_api`·`07`·`10`·`11` 통과(시험용 MySQL 5.6.51 포함). `npm run typecheck`·`build` 통과, 합성 자료로 화면 1회 확인(데스크톱·휴대폰 폭).
+- 전체 pytest·e2e·회귀·실제 자료·실제 AI 는 하지 않음([FINAL-TEST-CHECKLIST](FINAL-TEST-CHECKLIST.md)).
 
 ## 6. 알려진 문제·제약
 
-- 특징값을 계산해 두지 않으면 화면은 이유와 함께 빈 상태다. 국내 거래대금·업종지수 미확보, 수급 금액 단위 미확인, 선물 월물 교체 영향, 정정된 과거 값은 정정 뒤 값으로 계산.
-- 장전 분석에 간밤 미국 종가를 쓰려고 분석용 이용 가능 시각을 따로 둔다(D-113, 사용자 확인 필요).
-- 기존 문제(`stock02` e2e /ops 1건, U21~U38)는 그대로.
+- 외부 AI 전송이 허용으로 확인된 공급처가 없어(U8b) AI 가 이야기를 다듬는 기능은 작동하지 않고 규칙 문장만 나온다. 사건 조사는 가능하다.
+- PDF 출처는 자동 확인이 안 되어 관리자가 직접 확인해야 한다. 오래된 이야기는 분석 캐시(최근 60건)에서 밀려나면 조사 결과가 자동으로 들어가지 않고 '다시 만들기'가 필요하다.
+- 국내 거래대금·업종지수 미확보, 수급 금액 단위 미확인. 휴장일 자료가 없으면 평일을 거래일로 본다(U36).
+- `stock02` e2e 는 `/stories` 안내 화면을 기대하므로 최종 통합 테스트 때 고쳐야 한다. 기존 문제(/ops 1건, U21~U38)는 그대로.
 
-## 7. 다음 단계 의존성(STOCK-12)
+## 7. 다음 단계 의존성
 
-- 입력은 `GET /api/market-analysis/brief/{key}?audience=external`(또는 `AnalysisService.brief`). 사례의 `events` 는 빈 목록으로 비워 두었고 사건 자료가 생기면 채운다(화면은 비어 있으면 숨김).
-- 선행: 공급처별 외부 AI 전송 이용조건 확인(U8b, 지금은 미확인이면 전부 차단), AI 작업 대기열(D-025), U17.
-- STOCK-08(실시간 이관)·STOCK-09(데이터 사전)는 요청 받은 뒤.
+- STOCK-14 는 상태 축·사건(`st_event`)·이야기를 그대로 읽어 쓰면 된다. STOCK-08·09 는 요청 받은 뒤.
 
 ## 8. 사용자 결정 상태
 
-D-054·D-055 와 D-117 의 그룹 비중·충족률·간격은 사용자 확정. D-056~D-118 의 나머지는 개발자 제안. 남은 결정: 배포·main 병합 시점, 이용조건, 자동 수집 활성화, n8n 등록, 휴장일 적재(U36), 보관 기간(U23), D-113.
+사용자 확정과 개발자 제안은 [DECISIONS](DECISIONS.md) D-119~D-128 에 나누어 적었다. 남은 결정: 배포·main 병합 시점, 외부 AI 전송 이용조건, 이야기톡 도구 권한, 자동 조사 켜기, 휴장일 적재(U36).
