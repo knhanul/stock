@@ -15,7 +15,7 @@
 | STOCK-07 | 자동 수집·누락 검사·재수집 | **개발 완료(합성 검증)** | 2026-12-21 | n8n 신호 하나 → 판단(외부 0) → `md-auto` 워커(STOCK-06 엔진 상속), 상태 기반 따라잡기, NAS 장애 시 호출 중지·이어받기, 오류 14분류·재시도, `md_gap` 누락 탐색·자동 복구, 달력·서머타임, 시장 이야기 준비 상태, `/data/schedule`·`/data/gaps`, 운영 DB 008. 운영 배포·n8n 등록·활성화 없음([stages/STOCK-07](stages/STOCK-07.md)) |
 | STOCK-08 | 실시간 NAS 이관·로컬 정리 | 예정 | — | U9(NAS 백업), U23(권장 보관 기간) |
 | STOCK-09 | 데이터 사전·도움말 | 예정 | — | |
-| STOCK-10 | 파생지표 | 예정 | — | 발표판 구조는 STOCK-04 `md_economic`(D-030) |
+| STOCK-10 | 시장 변화량·분석지표 엔진 | **개발 완료(합성 검증)** | 2026-12-22 | `src/stockapp/analysis/`(기준시점·변화량·특이성·상대 움직임·상태 축 12개), NAS 002(`md_feature_daily`·`md_feature_state`), 운영 DB 009(`an_result`), CLI `md-analysis`. STOCK-08·09 보다 먼저 진행(사용자 지시). 관련 시험만 실행(MySQL 5.6.33 포함), 운영 미적용([design/11](design/11-MARKET-ANALYSIS.md)) |
 | STOCK-11 | 과거 유사 시장 검색 | 예정 | — | |
 | STOCK-12 | 경제사건·AI 이야기 | 예정 | — | Pull 대기열 확정(D-025). U17, U8b |
 | STOCK-13 | 시장 이야기 서비스 | 예정 | — | 완료 전까지 `/` 유지(D-028) |

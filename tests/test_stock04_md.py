@@ -66,8 +66,8 @@ def applied(env_):
 # ====================================================================== 스키마·마이그레이션
 def test_md_sql_is_mysql56_compatible_and_add_only():
     files = mdnas.md_migration_files()
-    assert [os.path.basename(f) for f in files] == ["001_md_core.sql"]
-    sql = open(files[0], encoding="utf-8").read()
+    assert [os.path.basename(f) for f in files] == ["001_md_core.sql", "002_feature.sql"]
+    sql = "\n".join(open(f, encoding="utf-8").read() for f in files)
     assert archive.check_mysql56(sql) == []
     stmts = archive.split_sql(sql)
     assert len(stmts) == len(mdnas.MD_TABLES)
@@ -90,7 +90,7 @@ def test_md_migrations_are_not_auto_applied_by_existing_jobs():
     assert not any(n.startswith("md_") for n in names)
     assert set(mdnas.EXISTING_TABLES) <= names
     p = mdnas.plan(nas)
-    assert p["schema_version"] == 0 and [x["name"] for x in p["pending"]] == ["001_md_core.sql"] and p["existing_tables_missing"] == []
+    assert p["schema_version"] == 0 and [x["name"] for x in p["pending"]] == ["001_md_core.sql", "002_feature.sql"] and p["existing_tables_missing"] == []
 
 
 def test_apply_repeat_and_existing_tables_preserved(env):
@@ -100,7 +100,7 @@ def test_apply_repeat_and_existing_tables_preserved(env):
     nas.commit()
     before = mdnas.plan(nas)
     r = mdnas.apply(nas)
-    assert r["applied_now"] == ["001_md_core.sql"] and r["after"]["schema_version"] == 1
+    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql"] and r["after"]["schema_version"] == mdnas.SCHEMA_VERSION_LATEST
     assert sorted(r["after"]["md_tables_present"]) == sorted(mdnas.MD_TABLES)
     assert mdnas.apply(nas)["applied_now"] == []                        # 반복 실행 안전
     assert nas.query("SELECT COUNT(*) FROM toss_bars_1m")[0][0] == 1     # 기존 자료 보존
@@ -130,7 +130,7 @@ def test_apply_resumes_after_mid_failure(env):
     mid = mdnas.plan(nas)
     assert mid["schema_version"] == 0 and 0 < len(mid["md_tables_present"]) < len(mdnas.MD_TABLES)  # DDL 은 되돌려지지 않음
     r = mdnas.apply(nas)
-    assert r["applied_now"] == ["001_md_core.sql"] and len(r["after"]["md_tables_present"]) == len(mdnas.MD_TABLES)
+    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql"] and len(r["after"]["md_tables_present"]) == len(mdnas.MD_TABLES)
 
 
 def test_apply_refuses_non_md_statement(tmp_path, monkeypatch):
@@ -466,7 +466,7 @@ def test_service_not_configured_and_offline_keeps_last_success(tmp_path):
     try:
         mdnas.NasStore = lambda c, d="mysql": orig(c, "sqlite")  # type: ignore[assignment]
         ok = svc2.check()
-        assert ok["ok"] and ok["schema_version"] == 1
+        assert ok["ok"] and ok["schema_version"] == mdnas.SCHEMA_VERSION_LATEST
         state["up"] = False
         f1 = svc2.check()
         f2 = svc2.check()
@@ -524,7 +524,7 @@ def test_mysql_server_charset_and_utf8mb4(env):
         pytest.skip("MySQL 전용")
     mdnas.apply(nas)
     st = mdnas.status(nas, killer=conn, limit_s=5)
-    assert st["version"].startswith("5.6") and st["utf8mb4_supported"] and st["schema_version"] == 1
+    assert st["version"].startswith("5.6") and st["utf8mb4_supported"] and st["schema_version"] == mdnas.SCHEMA_VERSION_LATEST
     assert all(t["exists"] for t in st["tables_md"]) and all(t["exists"] for t in st["tables_existing"])
     mdnas.seed(nas, dry_run=False, calendar=False)
     nas.execute("UPDATE md_series SET note=%s WHERE series_id='IDX.KR.KOSPI'", ("한글·이모지 📈 보존",))

@@ -119,6 +119,10 @@ class Settings:
     md_auto_tick_min: int = 15             # 실행 신호 간격(분) — 화면의 '신호 끊김' 판단(3배 넘으면 경고)과 worker 모드 간격
     md_auto_log_days: int = 45             # ac_run(자동 수집 실행 기록) 보관 일수(이 표만 정리, 시세·기존 표 무관)
     md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
+    # ---- 시장 분석·과거 유사 시장(STOCK-10·11). 웹은 '분석 실행' 때만 NAS 를 읽고, 특징값 계산·NAS 쓰기는 CLI stockapp md-analysis build 만
+    md_analysis_enabled: bool = True       # 0 이면 /api/market-analysis/* 를 붙이지 않음
+    md_analysis_config: str = ""           # 분석 가정(임계값·가중치) JSON 파일. 빈 값이면 코드 기본값(analysis/config.py)
+    md_analysis_cache_keep: int = 60       # 운영 DB an_result 에 남길 결과 수(종류별)
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 
     @property
@@ -198,6 +202,8 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
     if not 1 <= s.md_nas_connect_timeout_s <= 60 or not 1 <= s.md_nas_query_timeout_s <= 600 or s.md_nas_cooldown_s < 0 \
             or not 0 <= s.md_nas_retries <= 5 or s.md_temp_max_mb < 16:
         raise ValueError("md_nas_* 설정 범위 오류(connect_timeout 1~60, query_timeout 1~600, cooldown≥0, retries 0~5, temp_max_mb≥16)")
+    if not 1 <= s.md_analysis_cache_keep <= 1000:
+        raise ValueError("md_analysis_cache_keep 은 1~1000")
     if s.hot_retention_days < 1 or s.backup_keep < 1:
         raise ValueError("hot_retention_days·backup_keep 은 1 이상")
     if s.db_backend not in ("sqlite", "postgres"):

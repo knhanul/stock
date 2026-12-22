@@ -1619,6 +1619,25 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         app.state.autocollect = _ac_routes.register(app, db=st.db, bf=app.state.backfill, settings=st.settings, require_admin=_require_admin,
                                                     admin_sub=_admin_sub, nocache=_nocache)
 
+    # ------------------------------------------------------------ 시장 분석(STOCK-10·11). GET 은 저장된 결과만, NAS 읽기는 '분석 실행' 때만
+    if st.settings.md_analysis_enabled:
+        from .analysis import config as _an_config
+        from .analysis import routes as _an_routes
+        from .analysis.service import AnalysisService as _AnalysisService
+
+        def _index_now(as_of: int) -> dict[str, Any] | None:
+            """장중 코스피 진행(수집기 분봉, avail ≤ 기준시각). 합성 지수는 실제 시장 분석에 섞지 않는다."""
+            if not st.live:
+                return None
+            d = date_of(as_of)
+            last = next((x for x in reversed(st.repo.index_day(d)) if x is not None and x[1] <= as_of), None)
+            return None if last is None else {"series_id": "IDX.KR.KOSPI", "name": "코스피", "date": d, "value": last[0], "known_at_kst": kst(last[1]),
+                                              "source": "키움 분봉(장중, 확정 아님)"}
+
+        app.state.analysis = _an_routes.register(app, nocache=_nocache, svc=_AnalysisService(
+            db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now,
+            cache_keep=st.settings.md_analysis_cache_keep))
+
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):
         assets = os.path.join(STATIC_DIR, "assets")

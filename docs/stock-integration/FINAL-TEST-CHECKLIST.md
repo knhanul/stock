@@ -20,3 +20,12 @@ STOCK-07 까지의 합성 시험 결과는 [HANDOFF](HANDOFF.md) 5절과 `stages
 ## STOCK-08 이후
 
 (단계 종료 시 `### STOCK-NN` 으로 추가)
+
+### STOCK-10
+
+- [ ] 운영 NAS 에 `nas-md apply --yes`(002) 뒤 `md-analysis plan` → `build --yes` 실행 시간·행 수, 실제 자료로 `md-analysis state` 확인
+- [ ] 실제 장전(08:30)에 간밤 미국 종가·금리·환율이 기대대로 잡히는지(D-113 시각 규칙과 실제 수신 시각 비교)
+- [ ] 휴장일·서머타임 전환 주·조기 폐장일의 기준시점, ECOS·FRED 경제통계 발표판(실제 자료)
+- [ ] 상태 축 임계값이 실제 분포에서 지나치게 자주·드물게 나오지 않는지
+- [ ] 자동 수집 뒤 특징값 재계산 주기(`--loop-min`) 운영 방식
+- [ ] PostgreSQL 운영 DB 에서 009 적용(이번에는 SQLite 만 시험)
