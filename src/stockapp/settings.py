@@ -120,6 +120,8 @@ class Settings:
     md_auto_log_days: int = 45             # ac_run(자동 수집 실행 기록) 보관 일수(이 표만 정리, 시세·기존 표 무관)
     # ---- 저장공간 관리(STOCK-08). 조회·검증·미리보기는 항상 되고, 로컬 정리(삭제) 실행만 아래를 켜야 한다. 기존 archive-nas 의 정리와 무관
     storage_cleanup_enabled: bool = False  # 1 이면 관리자가 화면에서 'NAS 대조 완료 + 보관기간 밖' 토스 1분봉 정리를 실행할 수 있음
+    # ---- 데이터 사전(STOCK-09). 화면은 집계만 읽고, 집계는 관리자 버튼·CLI·NAS 상태 확인 뒤에 NAS 를 읽기만 한다
+    data_catalog_enabled: bool = True      # 0 이면 /api/data/catalog 를 붙이지 않음
     md_temp_max_mb: int = 512              # 신규 수집 워커의 NAS 이관 전 임시 저장 상한(MB). 기존 백필에는 적용하지 않음
     # ---- 시장 분석·과거 유사 시장(STOCK-10·11). 웹은 '분석 실행' 때만 NAS 를 읽고, 특징값 계산·NAS 쓰기는 CLI stockapp md-analysis build 만
     md_analysis_enabled: bool = True       # 0 이면 /api/market-analysis/* 를 붙이지 않음

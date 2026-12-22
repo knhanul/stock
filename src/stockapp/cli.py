@@ -879,6 +879,27 @@ def _after_collect(s, db):
     return go
 
 
+def cmd_catalog(a) -> int:
+    """데이터 사전 보유 집계(STOCK-09). NAS 는 읽기만 하고 결과는 운영 DB 요약표(dc_*)에 둔다."""
+    from . import sysdiag
+    from .analysis import config as ancfg
+    from .backfill.cli import build
+    from .datacatalog.service import CatalogService
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    try:
+        ctx = build(s, db)
+        svc = CatalogService(db=db, settings=s, md_svc=ctx["md"], hub=ctx["hub"], analysis_cfg=ancfg.load(s.md_analysis_config or None),
+                             paths=sysdiag.file_paths(s, db.path if db.backend == "sqlite" else None))
+        r = svc.refresh(full=a.full, wait=True) if a.action == "refresh" else svc.status()
+        _p(r)
+        return 0 if a.action == "status" or r.get("ok") else 2
+    finally:
+        db.close()
+
+
 def cmd_market_story(a) -> int:
     """시장 사건·이야기(STOCK-12·13). NAS 쓰기는 --yes 일 때만."""
     from .aistory import cli as stcli
@@ -964,6 +985,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("action", choices=["measure", "files", "vacuum"])
     sp.add_argument("--file", choices=["toss", "toss_deep", "quotes"])
     sp.add_argument("--yes", action="store_true")
+    sp = add("catalog", cmd_catalog, "데이터 사전 보유 집계(STOCK-09): status · refresh(NAS 읽기만, 결과는 운영 DB 요약표)")
+    sp.add_argument("action", choices=["status", "refresh"])
+    sp.add_argument("--full", action="store_true", help="바뀐 달만이 아니라 처음부터 다시 집계")
     sp = add("nas-md", cmd_nas_md, "NAS 통합 금융데이터(md_*): status·plan·apply·seed·verify (쓰기는 --yes)")
     sp.add_argument("action", choices=["status", "plan", "apply", "seed", "verify"])
     sp.add_argument("--yes", action="store_true", help="apply·seed 를 실제로 실행(없으면 실행 예정 내용만)")

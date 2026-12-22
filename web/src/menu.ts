@@ -90,7 +90,7 @@ export const MENU: MenuItem[] = [
   // ---------------- 데이터 관리(/data/*, 관리자) — 기존 운영·설정 화면을 그대로 끼워 재사용
   P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기" }),
   P({ id: "data-browse", area: "data", group: "status", label: "데이터 조회", icon: "table", path: "/data/browse", order: 20, status: "existing", access: "admin", legacy: "운영·설정 > DB 보기(/ops#ops-db)", desc: "저장된 DB 표 구조와 내용(읽기 전용)" }),
-  P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/dictionary", order: 30, status: "planned", access: "admin", desc: "지표 정의·단위·출처" }),
+  P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/catalog", order: 30, status: "ready", access: "admin", desc: "지표의 뜻과 활용법, 보유 기간·누락(연도·월·일), 저장·관리 정책 도움말. 화면은 미리 만든 집계만 읽음(STOCK-09)" }),
   P({ id: "data-providers", area: "data", group: "collect", label: "데이터 공급처", icon: "plug", path: "/data/providers", order: 40, status: "ready", access: "admin", legacy: "운영·설정 > 데이터 공급처 연결(/ops#ops-providers, 같은 인증정보 저장소)", desc: "공급처 7곳 상태·인증정보 등록·연결 확인·제공 데이터·이용조건" }),
   P({ id: "data-collect", area: "data", group: "collect", label: "데이터 수집", icon: "download", path: "/data/collect", order: 50, status: "existing", access: "admin", legacy: "운영·설정 > 매크로 데이터·야후 파이낸스(/ops#ops-macro·#ops-yahoo)", desc: "매크로 데이터 추출 시험, 야후 원자재 조회·저장" }),
   P({ id: "data-extract", area: "data", group: "collect", label: "데이터 추출 검증", icon: "check", path: "/data/extract", order: 55, status: "ready", access: "admin", desc: "공급처별 실제 수신·기간·단위·품질·과거 범위 확인과 공급처 비교(조회 전용, 실행 버튼에서만 외부 호출, STOCK-05)" }),

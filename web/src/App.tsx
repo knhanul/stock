@@ -20,6 +20,7 @@ import { SimilarMarket } from "./pages/SimilarMarket";
 import { StoryToday } from "./pages/StoryToday";
 import { StoryArchive } from "./pages/StoryArchive";
 import { StoryEvents } from "./pages/StoryEvents";
+import { DataCatalog } from "./pages/DataCatalog";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
 import { DataSystem } from "./pages/DataSystem";
@@ -67,6 +68,8 @@ export function App() {
           <Route path="/data/schedules" element={<Navigate to="/data/schedule" replace />} />
           <Route path="/data/gaps" element={<DataGate><DataGaps /></DataGate>} />
           <Route path="/data/ai" element={<DataGate><DataAi /></DataGate>} />
+          <Route path="/data/catalog" element={<DataGate><DataCatalog /></DataGate>} />
+          <Route path="/data/dictionary" element={<Navigate to="/data/catalog" replace />} />
           <Route path="/data/retention" element={<DataGate><DataStorage initial="retention" /></DataGate>} />
           <Route path="/data/*" element={<DataGate><DataHome /></DataGate>} />
           <Route path="*" element={<NotFound />} />

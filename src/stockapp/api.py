@@ -1674,6 +1674,40 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         app.state.autocollect = _ac_routes.register(app, db=st.db, bf=app.state.backfill, settings=st.settings, require_admin=_require_admin,
                                                     admin_sub=_admin_sub, nocache=_nocache)
 
+    # ------------------------------------------------------------ 데이터 사전·보유 현황·관리 도움말(STOCK-09). 관리자만. 화면은 운영 DB 집계만 읽음
+    if st.settings.data_catalog_enabled:
+        from .analysis import config as _dc_cfg
+        from .datacatalog import routes as _dc_routes
+        from .datacatalog.service import CatalogService as _CatalogService
+
+        _ac = getattr(app.state, "autocollect", None)
+
+        def _dc_auto() -> dict[str, Any]:
+            o = _ac.overview()
+            return {"enabled": o["summary"]["enabled"], "collectable": o["summary"]["collectable"], "gaps": o["summary"]["gaps"],
+                    "tick": o["last_tick"]["at_kst"], "paused": bool(o["paused"].get("paused")),
+                    "worker": "실행 중" if (o.get("worker") or {}).get("alive") else "꺼짐"}
+
+        def _dc_storage() -> list[dict[str, Any]]:
+            paths = sysdiag.file_paths(_s, st.db.path if st.db.backend == "sqlite" else None)
+            saved = md_svc.saved()
+            return _storage_stores(_storage.local_report(paths=paths, data_dir=_s.data_dir, levels=_s.storage_levels, toss_keep_days=_s.toss_keep_1m_days,
+                                                         hot_keep_days=_s.hot_retention_days, nas_snapshot=saved["last_ok"], temp_max_mb=_s.md_temp_max_mb), saved)
+
+        catalog = app.state.data_catalog = _dc_routes.register(app, require_admin=_require_admin, nocache=_nocache, svc=_CatalogService(
+            db=st.db, settings=_s, md_svc=md_svc, hub=hub, analysis_cfg=_dc_cfg.load(_s.md_analysis_config or None), wall=wall,
+            auto_rows=_ac.plan_rows if _ac is not None and _ac.ready else None, auto_info=_dc_auto if _ac is not None else None, storage=_dc_storage,
+            keep_days=lambda: storage_mgr.policy()["keep_days"], paths=sysdiag.file_paths(_s, st.db.path if st.db.backend == "sqlite" else None),
+            open_db=(lambda: Database("sqlite", path=st.db.path)) if st.db.backend == "sqlite" and st.db.path not in (None, "", ":memory:") else None))
+
+        def _dc_after_check(_r: dict[str, Any]) -> None:
+            try:
+                catalog.refresh()
+            except RuntimeError:
+                pass
+        if st.live:
+            app.state.nas_checked.append(_dc_after_check)      # NAS 상태 확인(매일 이관 뒤 포함)에 이어 바뀐 달만 다시 집계
+
     # ------------------------------------------------------------ AI 시장 사건 조사(STOCK-12). 웹은 AI 를 부르지 않는다(누니맥이 가져감)
     from .backfill.policy import link_datasets as _link_datasets
 

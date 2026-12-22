@@ -239,6 +239,73 @@ INDICATOR_META: dict[str, dict[str, Any]] = {
 }
 
 
+# 지표의 뜻(데이터 사전 화면, STOCK-09). NAS md_series.description 은 바꾸지 않는다
+MEANING: dict[str, str] = {
+    "IDX.KR.KOSPI": "유가증권시장에 상장된 보통주 전체의 시가총액을 1980년 1월 4일 = 100 으로 나타낸 지수",
+    "IDX.KR.KOSDAQ": "코스닥시장 상장 종목 전체의 시가총액을 1996년 7월 1일 = 1,000 으로 나타낸 지수",
+    "IDX.KR.KOSPI200": "유가증권시장 대표 200종목의 지수. 선물·옵션의 기준",
+    "IDX.KR.KOSDAQ150": "코스닥시장 대표 150종목의 지수",
+    "IDX.US.DJI": "미국 대표 기업 30곳의 주가를 평균한 지수",
+    "IDX.US.SPX": "미국 대형주 500종목의 시가총액 가중 지수",
+    "IDX.US.COMP": "나스닥 시장 상장 종목 전체의 시가총액 가중 지수",
+    "IDX.US.NDX": "나스닥 상장 비금융 대형주 100종목의 지수",
+    "IDX.US.SOX": "미국에 상장된 반도체 기업 30종목의 지수",
+    "IDX.US.VIX": "S&P500 옵션 가격에서 계산한 앞으로 30일의 예상 변동성",
+    "IDX.JP.N225": "도쿄증권거래소 대표 225종목의 주가 평균 지수",
+    "IDX.CN.SHCOMP": "상하이증권거래소 상장 종목 전체의 지수",
+    "IDX.HK.HSI": "홍콩 대표 대형주의 지수",
+    "IDX.TW.TAIEX": "대만증권거래소 상장 종목의 시가총액 가중 지수",
+    "IDX.DE.DAX": "독일 대표 40개 기업의 지수(배당 재투자 포함)",
+    "IDX.GB.FTSE": "런던증권거래소 시가총액 상위 100개 기업의 지수",
+    "CMD.WTI": "미국 서부텍사스산 원유의 가장 가까운 만기 선물 가격",
+    "CMD.BRENT": "북해산 브렌트 원유의 가장 가까운 만기 선물 가격",
+    "CMD.NATGAS": "미국 천연가스의 가장 가까운 만기 선물 가격",
+    "CMD.GOLD": "금의 가장 가까운 만기 선물 가격",
+    "CMD.SILVER": "은의 가장 가까운 만기 선물 가격",
+    "CMD.COPPER": "구리의 가장 가까운 만기 선물 가격",
+    "CMD.CORN": "옥수수의 가장 가까운 만기 선물 가격",
+    "CMD.SOYBEAN": "대두의 가장 가까운 만기 선물 가격",
+    "CMD.WHEAT": "밀의 가장 가까운 만기 선물 가격",
+    "FX.USDKRW": "미국 1달러를 사는 데 필요한 원화 금액(시장 환율)",
+    "FX.USDKRW.BOK_BASE": "한국은행이 제공하는 원·달러 매매기준율",
+    "FX.DXY": "유로·엔·파운드 등 6개 통화에 대한 달러 가치(1973년 3월 = 100)",
+    "FX.USD_BROAD": "미국의 주요 무역 상대국 통화 전체에 대한 달러 가치(2006년 1월 = 100)",
+    "FX.USDJPY": "미국 1달러를 사는 데 필요한 엔화 금액",
+    "FX.USDCNY": "미국 1달러를 사는 데 필요한 위안화 금액",
+    "RATE.US.UST2Y": "미국 정부가 발행한 2년 만기 채권의 시장 수익률",
+    "RATE.US.UST10Y": "미국 정부가 발행한 10년 만기 채권의 시장 수익률",
+    "RATE.US.UST30Y": "미국 정부가 발행한 30년 만기 채권의 시장 수익률",
+    "RATE.US.EFFR": "미국 은행끼리 하루 동안 돈을 빌릴 때 실제로 적용된 금리의 가중 중앙값",
+    "RATE.US.FFR_TARGET_UPPER": "미국 연방준비제도가 정한 정책금리 범위의 위쪽 끝",
+    "RATE.US.FFR_TARGET_LOWER": "미국 연방준비제도가 정한 정책금리 범위의 아래쪽 끝",
+    "RATE.US.T10Y2Y": "미국 10년 국채 금리에서 2년 국채 금리를 뺀 값",
+    "RATE.US.T10Y3M": "미국 10년 국채 금리에서 3개월 국채 금리를 뺀 값",
+    "RATE.US.HY_OAS": "신용도가 낮은 미국 회사채 금리가 국채보다 얼마나 높은지 나타낸 값",
+    "RATE.KR.KTB3Y": "한국 정부가 발행한 3년 만기 채권의 시장 수익률",
+    "RATE.KR.KTB10Y": "한국 정부가 발행한 10년 만기 채권의 시장 수익률",
+    "RATE.KR.CORP3Y_AAM": "신용등급 AA- 회사가 발행한 3년 만기 채권의 시장 수익률",
+    "RATE.KR.BASE": "한국은행 금융통화위원회가 정하는 정책금리",
+    "ECO.KR.CPI": "한국 가구가 사는 상품과 서비스의 가격 수준(2020년 = 100)",
+    "ECO.KR.PPI": "한국 기업이 국내에 파는 상품과 서비스의 가격 수준(2020년 = 100)",
+    "ECO.KR.EXPORT": "한 달 동안 해외로 판 상품의 금액",
+    "ECO.KR.IMPORT": "한 달 동안 해외에서 산 상품의 금액",
+    "ECO.KR.M2_AVG": "현금·예금·단기 금융상품을 합한 시중 통화량의 한 달 평균",
+    "ECO.US.CPI": "미국 도시 소비자가 사는 상품과 서비스의 가격 수준(1982~1984년 = 100)",
+    "ECO.US.PCEPI": "미국 개인소비지출에서 계산한 물가 수준",
+    "ECO.US.CORE_PCEPI": "미국 개인소비지출 물가에서 식품과 에너지를 뺀 값",
+    "ECO.US.UNRATE": "일자리를 찾는 사람 가운데 일하지 못하고 있는 사람의 비율",
+    "ECO.US.PAYEMS": "농업을 뺀 미국 전체 일자리 수",
+    "ECO.US.GDP": "미국에서 한 분기 동안 만들어진 상품과 서비스의 금액(연율, 물가 상승 포함)",
+    "ECO.US.GDPC1": "미국에서 한 분기 동안 만들어진 상품과 서비스의 양(연율, 물가 상승 제외)",
+    "ECO.US.M2": "미국의 현금·예금·소액 정기예금·개인 단기자금펀드를 합한 통화량",
+    "ECO.US.ICSA": "한 주 동안 미국에서 실업수당을 처음 신청한 사람 수",
+    "FLOW.KR.KOSPI.FOREIGN_NET": "코스피 시장에서 외국인이 산 금액에서 판 금액을 뺀 값",
+    "FLOW.KR.KOSPI.INSTITUTION_NET": "코스피 시장에서 기관투자자가 산 금액에서 판 금액을 뺀 값",
+    "FLOW.KR.KOSPI.INDIVIDUAL_NET": "코스피 시장에서 개인이 산 금액에서 판 금액을 뺀 값",
+    "FLOW.KR.KOSPI.PENSION_NET": "코스피 시장에서 연기금이 산 금액에서 판 금액을 뺀 값",
+}
+
+
 def indicator_meta(series_id: str) -> dict[str, Any]:
     """지표 해설. 정의가 없으면 '확인 필요'. release_known 이 False 인 경제통계는 과거 시점 분석 불가로 표시."""
     s = SERIES_BY_ID.get(series_id)
@@ -249,6 +316,7 @@ def indicator_meta(series_id: str) -> dict[str, Any]:
     m.setdefault("release_known", s is not None and s.category in ("IDX", "FX", "CMD", "RATE"))
     m.setdefault("revisable", "확인 필요")
     m.setdefault("interpretation", (s.purpose if s else "") or "")
+    m["meaning"] = MEANING.get(series_id, "")
     m["pit_usable"] = bool(m["release_known"])
     m["pit_note"] = ("발표 시점 확인 — 그 시점 발표판·제공 시각으로 과거 시점 분석 가능" if m["release_known"] else
                      "발표일 미상 — 과거 시점 분석에 쓰지 않음(수신일 이후 값으로만 사용)")
