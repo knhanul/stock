@@ -84,6 +84,7 @@ class Repo:
         # 자료가 바뀔 때마다 1씩 오르는 세대 번호. 화면 계산 결과 캐시(스냅샷·테마 상태·발굴 이력)의 열쇠에 넣는다.
         self.generation = 0
         self._stamp: tuple | None = None
+        self.past: Any = None  # 실시세: 로컬 보관 기간 밖의 날을 NAS 에서 읽는 창구(pastdays.PastDays). 없으면 로컬만
 
     @property
     def is_live(self) -> bool:
@@ -243,16 +244,73 @@ class Repo:
                 self._meta_cache["days"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date")]
         return self._meta_cache["days"]
 
+    def past_days(self) -> list[str]:
+        """로컬에는 없고 NAS 에 대조까지 끝나 보관된 거래일(마지막 확인 기준). NAS 에 접속하지 않는다."""
+        if not self.is_live or self.past is None:
+            return []
+        if "past_days" not in self._meta_cache:
+            ds = self.days()
+            self._meta_cache["past_days"] = [d for d in self.past.dates() if (not ds or d < ds[0])]
+        return self._meta_cache["past_days"]
+
+    def all_days(self) -> list[str]:
+        """고를 수 있는 모든 날(NAS 보관 + 로컬)."""
+        return self.past_days() + self.days()
+
+    def is_past(self, d: str) -> bool:
+        return self.past is not None and d in self.past_days()
+
+    def preload(self, dates: list[str], before: int = 5) -> None:
+        """NAS 에 있는 날을 화면 잠금을 잡기 전에 미리 읽는다. 읽지 못하면 PastUnavailable."""
+        for d in dates:
+            if self.is_past(d):
+                self.past.load(d)
+            if d != self.live_date:
+                self.prev_days(d, before)
+
+    def preload_range(self, date_from: str, date_to: str) -> None:
+        """기간 실험·일괄 검증: NAS 에서 읽을 날을 화면 잠금 밖에서 미리 읽는다."""
+        from .pastdays import MAX_RANGE_DAYS
+
+        ds = [d for d in self.all_days() if date_from <= d <= date_to]
+        past = [d for d in ds if self.is_past(d)]
+        if len(past) > MAX_RANGE_DAYS:
+            raise ValueError(f"NAS 에 보관된 날은 한 번에 {MAX_RANGE_DAYS}거래일까지 계산합니다(고른 기간에 {len(past)}일). 기간을 나눠 주세요.")
+        self.preload(ds)
+
+    def _trading_chain(self) -> list[str]:
+        if "chain" not in self._meta_cache:
+            self._meta_cache["chain"] = [r[0] for r in self.db.rows("SELECT date FROM trading_days ORDER BY date")]
+        return self._meta_cache["chain"]
+
     def prev_day(self, d: str) -> str | None:
-        ds = self.days()
-        return ds[ds.index(d) - 1] if d in ds and ds.index(d) > 0 else None
+        p = self.prev_days(d, 1)
+        return p[0] if p else None
 
     def prev_days(self, d: str, n: int) -> list[str]:
         ds = self.days()
-        if d not in ds:
+        i = ds.index(d) if d in ds else None
+        if i is not None and (i >= n or d == self.live_date or not self.past_days()):
+            return ds[max(0, i - n):i]
+        if i is None and not self.is_past(d):
             return []
-        i = ds.index(d)
-        return ds[max(0, i - n):i]
+        # 로컬 창 앞쪽: 거래일 달력을 거슬러 NAS 에 있는 날을 잇는다. 사이가 비면 거기서 멈춘다(엉뚱한 날을 전일로 쓰지 않게)
+        ch = self._trading_chain()
+        if d not in ch:
+            return ds[:i] if i else []
+        out: list[str] = []
+        for x in reversed(ch[max(0, ch.index(d) - n):ch.index(d)]):
+            if x not in ds:
+                if not self.is_past(x):
+                    break
+                try:
+                    self.past.load(x)
+                except Exception:  # noqa: BLE001 - 로컬에 있는 날의 화면은 NAS 가 꺼져도 기존처럼 연다
+                    if i is None:
+                        raise
+                    break
+            out.append(x)
+        return out[::-1]
 
     def symbols(self) -> dict[str, dict]:
         if "symbols" not in self._meta_cache:
@@ -330,9 +388,13 @@ class Repo:
         return inv.get(symbol, [])
 
     def gaps(self, d: str) -> list[dict]:
+        if self.is_past(d):
+            return self.past.load(d).gaps
         return self.db.query("SELECT * FROM feed_gaps WHERE date=? ORDER BY start_m", (d,))
 
     def prev_close(self, symbol: str, d: str) -> int | None:
+        if self.is_past(d):
+            return self.past.load(d).prev_close.get(symbol)
         k = ("pc", d)
         if k not in self._meta_cache:
             self._meta_cache[k] = {r[0]: r[1] for r in self.db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (d,))}
@@ -349,8 +411,9 @@ class Repo:
                 while self._day_cache and sum(len(v) for v in self._day_cache.values()) >= DAY_CACHE_SYMBOL_DAYS:
                     self._day_cache.pop(next(iter(self._day_cache)))
                 out: dict[str, DayBars] = {}
-                for (s, m, o, h, l, c, v, val, av) in self.db.rows(
-                        "SELECT symbol, m, o, h, l, c, volume, value, avail FROM bars_1m WHERE date=? ORDER BY symbol, m", (d,)):
+                src = self.past.load(d).bars if self.is_past(d) else self.db.rows(
+                    "SELECT symbol, m, o, h, l, c, volume, value, avail FROM bars_1m WHERE date=? ORDER BY symbol, m", (d,))
+                for (s, m, o, h, l, c, v, val, av) in src:
                     b = out.get(s)
                     if b is None:
                         b = out[s] = DayBars(*([None] * MINUTES for _ in range(7)))
@@ -366,8 +429,8 @@ class Repo:
         if v is None:
             v = {}
             if self.is_live:
-                for s, m, st in self.db.rows("SELECT symbol, m, strength FROM trade_side_1m WHERE date=? AND strength IS NOT NULL "
-                                              "ORDER BY symbol, m", (d,)):
+                for s, m, st in (self.past.load(d).strength if self.is_past(d) else self.db.rows(
+                        "SELECT symbol, m, strength FROM trade_side_1m WHERE date=? AND strength IS NOT NULL ORDER BY symbol, m", (d,))):
                     if 0 <= m < MINUTES:
                         v.setdefault(s, [None] * MINUTES)[m] = float(st)
             self._meta_cache[k] = v
@@ -377,7 +440,8 @@ class Repo:
         k = ("idx", d)
         if k not in self._meta_cache:
             arr: list = [None] * MINUTES
-            for m, v, av in self.db.rows("SELECT m, value, avail FROM index_1m WHERE date=? ORDER BY m", (d,)):
+            for m, v, av in (self.past.load(d).index if self.is_past(d) else
+                             self.db.rows("SELECT m, value, avail FROM index_1m WHERE date=? ORDER BY m", (d,))):
                 arr[m] = (v, av)
             self._meta_cache[k] = arr
         return self._meta_cache[k]
@@ -437,7 +501,7 @@ class Repo:
         base = day_open_ts(ctx.date)
         close = base + MINUTES * 60
         k = self.market_cutoff(ctx)
-        if ctx.date not in self.days():
+        if ctx.date not in self.days() and not self.is_past(ctx.date):
             return {"state": "데이터 없음", "reason": "거래일 자료 없음", "last_data_kst": None, "age_s": None}
         if ctx.as_of < base + 60 + self.bar_latency_s:
             return {"state": "장 시작 전", "reason": "첫 분봉 완성 전", "last_data_kst": None, "age_s": None}

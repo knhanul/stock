@@ -33,6 +33,7 @@ from stockp0.market_calendar import load_holidays
 
 from ..db import Database
 from ..timeutil import KST, MINUTES, day_open_ts
+from . import dayprofile
 from .toss import Candle, TossClient, TossError
 from .tossstore import TossStore, session_1m
 
@@ -154,7 +155,7 @@ class TossFeed:
         st = {"state": state, "pid": os.getpid(), "updated_at": int(self.wall()), "stats": self.stats, "gate": self.client.gate.stats(),
               "client": self.client.stats, "recent_errors": self.errors[-5:], "last_fill": self.last_fill,
               "last_backfill": self.last_backfill, "last_compact": self.last_compact,
-              "deep": self.deep.last if self.deep is not None else None, **extra}
+              "deep": self.deep.last if self.deep is not None else None, "cleanup_aware": 1, **extra}  # 정리한 날을 다시 받지 않는 판
         self.store.set_meta(STATUS_KEY, json.dumps(st, ensure_ascii=False, default=str))
 
     # ---------------------------------------------------------------- 저장
@@ -269,7 +270,10 @@ class TossFeed:
         for _ in range(max(0, int(self.s.toss_backfill_days))):
             out.append(d)
             d = self.prev_trading_day(d)
-        return sorted(out)
+        # 관리자가 NAS 대조 뒤 로컬에서 정리한 날은 다시 받지 않는다(정리한 적이 없으면 기존과 같음)
+        with self.store._lock:
+            gone = set(dayprofile.purged_dates(self.store.conn))
+        return sorted(x for x in out if x not in gone)
 
     def backfill(self, *, deadline: float | None = None, symbols: list[str] | None = None, days: list[str] | None = None,
                  max_pages: int | None = None) -> dict[str, Any]:

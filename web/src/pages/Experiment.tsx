@@ -6,6 +6,7 @@ import { useSel } from "../ctx";
 import { useApi, useGuest, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, KV, Pill, Stat, Table } from "../ui";
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
+import { DayOptions } from "../DayOptions";
 
 /** 일괄 검증 등에서 쓰는 짧은 요약(기존 화면 호환). 거래 0~1건은 승률을 보이지 않는다. */
 export function SummaryStats({ s }: { s: any }) {
@@ -29,7 +30,8 @@ export function Experiment() {
   const { sel, set, go, backRow, isLive } = useSel();
   const list = useApi<any[]>("/api/strategies");
   const meta = useApi<any>("/api/meta");
-  const days = useApi<any>("/api/context").data?.days || [];
+  const cx = useApi<any>("/api/context").data;
+  const days = cx?.days || [];
   const hist = useApi<any[]>("/api/experiments");
   const sid = sel.sid || "builtin:orb5";
   const [view, setView] = useViewState<{ expId: number | null; row: string | null; form: typeof DEF }>("experiment", { expId: null, row: null, form: DEF });
@@ -98,8 +100,8 @@ export function Experiment() {
             {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
             <label>종목 <input value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} aria-describedby="symname" />
               <span id="symname" className="small muted">{symName || "알 수 없는 종목"}</span></label>
-            <label>시작일 <select value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })}>{days.map((d: string) => <option key={d}>{d}</option>)}</select></label>
-            <label>종료일 <select value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })}>{days.map((d: string) => <option key={d}>{d}</option>)}</select></label>
+            <label>시작일 <select value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })}><DayOptions days={days} past={cx?.past_days} /></select></label>
+            <label>종료일 <select value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })}><DayOptions days={days} past={cx?.past_days} /></select></label>
             {num("capital", "거래당 투입 금액(원)", 1_000_000)}
             <details className="more">
               <summary>비용·유동성 가정 (수수료 {form.commission_bps}bp · 매도세 {form.sell_tax_bps}bp · 슬리피지 {form.slippage_ticks}틱 · 참여 {Math.round(form.max_participation * 100)}%)</summary>

@@ -7,6 +7,7 @@ import { useApi, useGuest, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Table } from "../ui";
 import { SummaryStats } from "./Experiment";
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
+import { DayOptions } from "../DayOptions";
 
 type Tab = "summary" | "compare" | "groups" | "cases" | "detail";
 const TABS: [Tab, string][] = [["summary", "요약"], ["compare", "전략 비교"], ["groups", "시장·시간대별"], ["cases", "사례"], ["detail", "상세"]];
@@ -29,7 +30,9 @@ export function Batch() {
   const guest = useGuest();
   const { sel, set, go, backRow } = useSel();
   const list = useApi<any[]>("/api/strategies");
-  const days: string[] = useApi<any>("/api/context").data?.days || [];
+  const cx = useApi<any>("/api/context").data;
+  const days: string[] = cx?.days || [];
+  const past: string[] = cx?.past_days || [];
   const hist = useApi<any[]>("/api/batch");
   const sid = sel.sid || "builtin:orb5";
   const sv = useApi<any>(`/api/strategy?sid=${encodeURIComponent(sid)}`);
@@ -45,7 +48,7 @@ export function Batch() {
   // 기본 기간: 이용 가능한 날 안에서 앞 60%를 개발, 뒤 40%를 검증(겹치지 않게). 저장된 값이 목록에 없을 때만 다시 정한다.
   useEffect(() => {
     if (days.length < 3) return;
-    const ok = [f.date_from, f.split_date, f.date_to].every((d: string) => days.includes(d));
+    const ok = [f.date_from, f.split_date, f.date_to].every((d: string) => days.includes(d) || past.includes(d));
     if (ok) return;
     const cut = Math.max(1, Math.min(days.length - 1, Math.round(days.length * 0.6)));
     setView({ ...view, f: { ...f, date_from: days[0], split_date: days[cut], date_to: days[days.length - 1] } });
@@ -122,7 +125,7 @@ export function Batch() {
             {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
             {(["date_from", "split_date", "date_to"] as const).map((k) => (
               <label key={k} title={k === "split_date" ? "이 날부터는 조건을 고를 때 보지 않은 날(검증 구간)로만 결과를 봅니다" : undefined}>{k === "date_from" ? "개발 구간 시작일" : k === "date_to" ? "검증 구간 종료일" : "검증 구간 시작일(분리일) ⓘ"}
-                <select value={f[k]} onChange={(e) => setView({ ...view, f: { ...f, [k]: e.target.value } })}>{days.map((d) => <option key={d}>{d}</option>)}</select>
+                <select value={f[k]} onChange={(e) => setView({ ...view, f: { ...f, [k]: e.target.value } })}><DayOptions days={days} past={past} /></select>
               </label>
             ))}
             <div className="small muted">개발 구간에서 조건을 고르고, 분리일 이후 검증 구간(처음 보는 날)에서 같은 조건이 통하는지 확인합니다. 같은 날로 고르고 확인하면 성적이 부풀려집니다.</div>

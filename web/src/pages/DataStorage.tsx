@@ -1,14 +1,15 @@
 // 데이터 관리 > 시스템 관리 > 저장공간 관리(/data/storage, 관리자 전용, STOCK-04).
 // 화면을 열 때는 NAS·외부 공급처에 연결하지 않는다(OVH 파일 크기·운영 DB 에 저장된 마지막 NAS 확인 결과만).
 // NAS 확인은 "지금 확인" 버튼을 눌렀을 때만, 서버 설정의 NAS 한 곳에 읽기 전용으로(제한시간·연속 실패 시 쉬는 시간).
-// 삭제·VACUUM·WAL 정리 버튼은 두지 않는다(정리 후보만 표시, 자동 삭제 꺼짐).
+// 로컬 정리는 "보관·검증·정리" 탭(STOCK-08)에서 미리보기와 실행을 나눠서만 한다. 자동 삭제·VACUUM·WAL 삭제 버튼은 없다.
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, type ApiError } from "../api";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, KV, Loading, Pill, Table, Tabs } from "../ui";
+import { StorageManage } from "./StorageManage";
 
-const bytes = (n: number | null | undefined) => {
+export const bytes = (n: number | null | undefined) => {
   if (n == null) return "—";
   const u = ["B", "KB", "MB", "GB", "TB"];
   let v = n;
@@ -16,8 +17,8 @@ const bytes = (n: number | null | undefined) => {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return i === 0 ? `${v} B` : `${v.toFixed(1)} ${u[i]}`;
 };
-const num = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
-const kst = (t: number | null | undefined) => {
+export const num = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString());
+export const kst = (t: number | null | undefined) => {
   if (!t) return "—";
   const d = new Date((t + 9 * 3600) * 1000);
   return d.toISOString().slice(0, 16).replace("T", " ") + " KST";
@@ -25,9 +26,9 @@ const kst = (t: number | null | undefined) => {
 const RECOLLECT: Record<string, string> = { yes: "재수집 가능", partial: "일부 재수집 가능", no: "재수집 어려움", unknown: "확인 필요" };
 const LEVEL_CLS = ["notice-muted", "notice-warn", "notice-warn", "notice-warn", "notice-bad"];
 
-type TabKey = "stores" | "holdings" | "retention" | "ovh" | "nas";
+type TabKey = "manage" | "stores" | "holdings" | "retention" | "ovh" | "nas";
 const TABS: [TabKey, string][] = [
-  ["stores", "통합 저장 현황"], ["holdings", "금융데이터 보유 현황"], ["retention", "데이터별 보관정책"], ["ovh", "OVH 저장공간"], ["nas", "NAS 연결 상태"],
+  ["stores", "통합 저장 현황"], ["holdings", "금융데이터 보유 현황"], ["retention", "데이터별 보관정책"], ["ovh", "OVH 저장공간"], ["nas", "NAS 연결 상태"], ["manage", "보관·검증·정리"],
 ];
 
 export type { TabKey as StorageTab };
@@ -53,7 +54,7 @@ export function DataStorage({ initial = "stores" }: { initial?: TabKey }) {
   return (
     <div className="data-home sysdiag storage">
       <div className="dstats" aria-label="저장공간 관리 요약">
-        <span className="dstat muted small">조회 전용 · 화면을 열 때 NAS·외부 공급처에 연결하지 않음 · 삭제·VACUUM 버튼 없음(정리 후보만 표시)</span>
+        <span className="dstat muted small">화면을 열 때 NAS·외부 공급처에 연결하지 않음 · 자동 삭제 없음 · 정리는 보관·검증·정리 탭에서 미리보기 뒤에만</span>
         {d && <span className="dstat muted small">계산 {d.generated_kst} KST(서버 시각)</span>}
         <button className="ghost small-btn" onClick={q.reload} disabled={q.loading}>다시 계산</button>
       </div>
@@ -67,6 +68,7 @@ export function DataStorage({ initial = "stores" }: { initial?: TabKey }) {
           {tab === "holdings" && <Holdings d={d} />}
           {tab === "retention" && <Retention d={d} />}
           {tab === "ovh" && <Ovh d={d} />}
+          {tab === "manage" && <StorageManage />}
           {tab === "nas" && <Nas d={d} nas={nas} onNas={checkNas} />}
         </>
       )}
@@ -153,7 +155,7 @@ function Holdings({ d }: { d: any }) {
 function Retention({ d }: { d: any }) {
   return (
     <>
-      <Card title="데이터별 보관정책" sub="현재 정책과 권장 정책을 구분. 권장 정책은 이 단계에서 적용하지 않음(기존 보관 기간·삭제 로직 유지)">
+      <Card title="데이터별 보관정책" sub="현재 정책과 권장 정책을 구분. 권장 정책은 자동으로 적용하지 않음(기존 이관·정리 작업은 그대로)">
         <Table caption="데이터별 보관정책" rows={d.retention} rowKey={(x: any) => x.dataset_key} cols={[
           { k: "category", h: "데이터", r: (x: any) => <b className="small">{x.category}</b> },
           { k: "current_local", h: "현재 로컬", r: (x: any) => <span className="small">{x.current_local}{x.current_setting && <div className="muted xs"><code>{x.current_setting}</code></div>}</span> },
@@ -165,7 +167,7 @@ function Retention({ d }: { d: any }) {
           { k: "basis", h: "근거", r: (x: any) => <span className="xs muted">{x.basis}</span> },
         ]} />
       </Card>
-      <Card title="로컬 보관 기간을 줄일 때 영향" sub="실제 소스 확인. 로컬 5거래일로 줄이면 아래 기능이 깨지거나 품질이 떨어짐(권장: 토스 21일, 키움·지수 20일)">
+      <Card title="로컬 보관 기간을 줄일 때 영향" sub="실제 소스 확인. 5거래일까지 줄였을 때 각 기능이 어떻게 되는지">
         <Table caption="로컬 보관 의존 기능" rows={d.dependencies} rowKey={(x: any) => x.feature} cols={[
           { k: "feature", h: "기능", r: (x: any) => <b className="small">{x.feature}</b> },
           { k: "need", h: "필요한 기간", r: (x: any) => <span className="small">{x.need}</span> },
@@ -223,7 +225,7 @@ function Ovh({ d }: { d: any }) {
           { k: "cand", h: "권장 기준 후보(NAS 대조 완료)", r: (x: any) => <span className="small">{x.recommended_verified_days}일 · {bytes(x.recommended_verified_est_bytes)}</span> },
           { k: "per", h: "날짜당 용량(추정)", num: true, r: (x: any) => <span title={x.basis}>{bytes(x.est_bytes_per_day)}</span> },
         ]} />
-        <p className="muted xs">권장 보관 기간은 아직 적용하지 않았습니다. 적용하려면 설정 변경과 운영 확인이 필요합니다(문서 STORAGE-POLICY.md).</p>
+        <p className="muted xs">보관기간별 예상 절감과 정리 실행은 보관·검증·정리 탭에서 합니다.</p>
       </Card>
     </>
   );

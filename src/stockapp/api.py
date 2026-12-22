@@ -26,7 +26,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, provider_hub, provider_keys, provider_registry, replay, story, sysdiag, yahoo
+from . import __version__, admin, ai, auth, batch, dataarea, dbview, discovery, experiment, lab, macro, monitor, ops, pastdays, provider_hub, provider_keys, provider_registry, replay, story, sysdiag, yahoo
 from .db import Database, open_db
 from .engine.conditions import analyze
 from .engine.evaluate import evaluate_at, symbol_data_state
@@ -130,8 +130,13 @@ class State:
             return Ctx(self.repo.live_date, self.clock.now(), self.feed, "live", scope)
         if not date:
             raise HTTPException(400, "date 필요(fixed·replay)")
-        if date not in self.repo.days():
-            raise HTTPException(404, f"거래일 자료 없음: {date}")
+        if date not in self.repo.days() and not self.repo.is_past(date):
+            days = self.repo.days()
+            older = self.live and days and date < days[0]
+            raise HTTPException(404, f"거래일 자료 없음: {date}" + (
+                " (이 서버의 보관 기간보다 앞선 날입니다. NAS 보관 여부는 데이터 관리 > 저장공간 관리에서 NAS 확인을 하면 알 수 있습니다)" if older else ""))
+        if self.live and date != self.repo.live_date:
+            self.repo.preload([date])   # 화면 잠금 밖에서 NAS 읽기(로컬만으로 충분하면 접속하지 않음)
         try:
             ts = at(date, t or "15:31")
         except ValueError as e:
@@ -268,6 +273,10 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     async def _blocked(_: Request, e: lab.Blocked) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "실행 차단", "reason": e.analysis["label"], "analysis": e.analysis})
 
+    @app.exception_handler(pastdays.PastUnavailable)
+    async def _past_unavailable(_r, exc):
+        return JSONResponse(status_code=503, content={"detail": str(exc), "kind": "nas_unavailable"})
+
     @app.exception_handler(KeyError)
     async def _nf(_: Request, e: KeyError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"error": "찾을 수 없음", "reason": str(e)})
@@ -343,6 +352,12 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             return JSONResponse(status_code=409, content={"ok": False, "job": job, "error": str(e)})
         finally:
             job_lock.release()
+        if job == "archive-nas" and st.live and settings.md_nas_enabled and nas_cfg.configured:
+            # 이관 뒤 NAS 상태를 읽기 전용으로 한 번 확인(화면이 새 이관일·대조 결과를 알도록). 실패해도 이관 결과에는 영향 없음
+            try:
+                _nas_check()
+            except Exception:  # noqa: BLE001
+                pass
         st.repo.invalidate()
         return JSONResponse(status_code=200 if r.get("ok") else 500, content=jsonable(r))
 
@@ -358,7 +373,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     def _context(date: str | None, t: str | None, mode: str | None, scope: str | None) -> dict[str, Any]:
         ctx = C(date, t, mode, scope)
-        return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "live_date": st.repo.live_date,
+        return _ok(st, ctx, {"clock": st.clock.info(), "days": st.repo.days(), "past_days": st.repo.past_days(), "live_date": st.repo.live_date,
                              "feed_scenarios": FEED_SCENARIOS})
 
     @app.get("/api/context")
@@ -369,7 +384,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     @app.get("/api/meta")
     def meta(date: str | None = None) -> dict[str, Any]:
         """화면 표시용 이름표(테마·종목·전략)와 그 날짜의 테마 구성. 선택 요약과 테마 전환 시 선택 규칙에 쓴다."""
-        d = date if date in st.repo.days() else st.repo.live_date
+        d = date if date in st.repo.all_days() else st.repo.live_date
         end = day_open_ts(d) + MINUTES * 60 + 3600
         with st.lock:
             members = {t: st.repo.members(t, d, end) for t in st.repo.themes()}
@@ -678,9 +693,16 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         f = experiment.FillModel(**{k: v for k, v in (body.get("fill") or {}).items() if k in {f.name for f in fields(experiment.FillModel)}})
         return c, f
 
+    def _preload(date_from: str, date_to: str) -> None:
+        try:
+            st.repo.preload_range(date_from, date_to)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
     @app.post("/api/experiments")
     def exp_run(body: dict = Body(...)) -> dict[str, Any]:
         cost, fill = _cost_fill(body)
+        _preload(body["date_from"], body["date_to"])
         with st.lock:
             r = experiment.run(st.repo, symbol=body["symbol"], date_from=body["date_from"], date_to=body["date_to"], strategy_id=body["sid"],
                                version=body.get("version"), capital=float(body.get("capital", 10_000_000)), cost=cost, fill=fill,
@@ -737,12 +759,15 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/replay/record")
     def replay_record(body: dict = Body(...)) -> dict[str, Any]:
+        _preload(body["date"], body["date"])
         with st.lock:
             return _ok(st, None, replay.record(st.repo, body["date"], body["sid"], body["symbols"], version=body.get("version"),
                                                until_m=int(body.get("until_m", MINUTES))))
 
     @app.get("/api/replay/verify/{rec_id}")
     def replay_verify(rec_id: str) -> dict[str, Any]:
+        for d, in st.db.rows("SELECT DISTINCT date FROM recorded_signals WHERE rec_id=?", (rec_id,)):
+            _preload(d, d)
         with st.lock:
             return _ok(st, None, replay.verify(st.repo, rec_id))
 
@@ -757,6 +782,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def batch_run(body: dict = Body(...)) -> dict[str, Any]:
         cost, fill = _cost_fill(body)
         f = _filters(body.get("filters") or {})
+        _preload(body["date_from"], body["date_to"])
         with st.lock:
             r = batch.run(st.repo, strategy_id=body["sid"], version=body.get("version"), date_from=body["date_from"], date_to=body["date_to"],
                           split_date=body["split_date"], universe=body.get("universe", "candidates"), filters=f, cost=cost, fill=fill)
@@ -1245,6 +1271,21 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
                                                 read_timeout=int(_s.md_nas_query_timeout_s) + 5)) if nas_cfg.configured else None,
         gate=mdnas.NasGate(cooldown_s=_s.md_nas_cooldown_s))
     app.state.mdnas = md_svc
+    tbt.nas_read = md_svc.read
+    if st.live:
+        st.repo.past = pastdays.PastDays(st.db, md_svc.read)
+        st.repo.past.remember((md_svc.saved()["last_ok"] or {}).get("archive_days") or [])
+    app.state.nas_checked = []   # NAS 상태 확인이 끝난 뒤 부를 함수(측정 기록 등 신규 모듈)
+
+    def _nas_check() -> dict[str, Any]:
+        r = md_svc.check()
+        if r.get("ok"):
+            if st.repo.past is not None:
+                st.repo.past.remember(r.get("archive_days") or [])
+                st.repo.invalidate()
+            for fn in app.state.nas_checked:
+                fn(r)
+        return r
 
     def _storage_report() -> dict[str, Any]:
         paths = sysdiag.file_paths(_s, st.db.path if st.db.backend == "sqlite" else None)
@@ -1344,12 +1385,26 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         """관리자 버튼: 설정된 NAS 에 읽기 전용으로 접속해 버전·스키마·표 현황·md 보유 현황 확인(제한시간·쉬는 시간 적용). 결과는 운영 DB meta 에 저장."""
         _require_admin(request)
         try:
-            r = md_svc.check()
+            r = _nas_check()
         except mdnas.NasUnavailable as e:
             raise HTTPException(429, str(e)) from None
         st.db.execute("INSERT INTO ops_log (created_at, kind, detail) VALUES (?,?,?)",
                       (int(time.time()), "md-nas-check", "NAS 금융데이터 상태 확인 " + ("성공" if r.get("ok") else f"실패 {r.get('error_kind')}")))
         return _nocache({"result": {k: v for k, v in r.items() if k not in ("archive_recent_toss",)}})
+
+    # ------------------------------------------------------------ 저장공간 관리: 보관기간·상세 대조·로컬 정리(STOCK-08). 관리자만
+    from .storagemgr import routes as _sm_routes
+    from .storagemgr.service import StorageManager as _StorageManager
+
+    _nas_live = st.live and _s.md_nas_enabled and nas_cfg.configured
+    storage_mgr = app.state.storage_mgr = _sm_routes.register(app, db=st.db, md_svc=md_svc, require_admin=_require_admin, admin_sub=_admin_sub, nocache=_nocache,
+        svc=_StorageManager(
+            db=st.db, settings=_s, md_saved=md_svc.saved, tbt_running=lambda: tbt.running, wall=wall,
+            nas_open=(lambda: _archive.NasStore(_archive.connect_mysql(nas_cfg, connect_timeout=_s.md_nas_connect_timeout_s, read_timeout=600), "mysql")) if _nas_live else None,
+            nas_killer=(lambda: _archive.connect_mysql(nas_cfg, connect_timeout=_s.md_nas_connect_timeout_s, read_timeout=15)) if _nas_live else None,
+            open_db=(lambda: Database("sqlite", path=st.db.path)) if st.db.backend == "sqlite" and st.db.path not in (None, "", ":memory:") else None))
+    storage_mgr.recover()
+    app.state.nas_checked.append(lambda _r: storage_mgr.measure())
 
     # ------------------------------------------------------------ 데이터 관리 > 시스템 관리 > 시스템 진단(STOCK-03A). 관리자만·조회 전용
     # 외부 공급처 호출 없음. NAS 접속은 POST nas-check(관리자 버튼)로만, 설정된 NAS 한 곳에만. 임의 명령·파일 탐색·Docker 소켓 없음.

@@ -32,6 +32,7 @@ from datetime import datetime
 from typing import Any
 
 from ..timeutil import KST, day_open_ts
+from . import dayprofile
 
 log = logging.getLogger("stockapp.trend")
 
@@ -124,14 +125,17 @@ def load_day_bars(toss_path: str, date: str) -> dict[str, SymBars]:
 
 
 def ref_days(con, base_date: str, n: int = REF_DAYS) -> list[str]:
-    """base_date 포함 그 이전 1분봉 날짜 n개(오름차순). 인덱스로 하루씩 거슬러 찾는다."""
+    """base_date 포함 그 이전 1분봉 날짜 n개(오름차순). 인덱스로 하루씩 거슬러 찾는다. 로컬에서 정리한 날(요약 보유)도 센다."""
+    purged = dayprofile.purged_dates(con)
     days, d = [], base_date
     while len(days) < n:
         r = con.execute("SELECT MAX(date) FROM toss_bars_1m WHERE date<=?", (d,)).fetchone()
-        if not r or not r[0]:
+        i = bisect_right(purged, d)
+        x = max((r[0] if r and r[0] else ""), purged[i - 1] if i else "")
+        if not x:
             break
-        days.append(r[0])
-        d = datetime.fromordinal(datetime.fromisoformat(r[0]).toordinal() - 1).date().isoformat()
+        days.append(x)
+        d = datetime.fromordinal(datetime.fromisoformat(x).toordinal() - 1).date().isoformat()
     return sorted(days)
 
 
@@ -144,12 +148,20 @@ def compute_ref(con, days: list[str], symbol: str) -> dict[str, Any] | None:
             f"SELECT date, t, o, h, l, c, volume FROM toss_bars_1m WHERE date IN ({','.join('?' * len(days))}) "
             "AND symbol=? AND session='krx' ORDER BY date, t", (*days, symbol)):
         per.setdefault(d, []).append((t, o, h, l, c, v))
-    if not per:
+    pre = dayprofile.load(con, [d for d in days if d not in per], symbol) if len(per) < len(days) else {}  # 로컬에서 정리한 날
+    if not per and not pre:
         return None
-    ds = sorted(per)
+    ds = sorted([*per, *pre])
     prof = array("f", [0.0] * NMIN)
     daily = []
     for d in ds:
+        if d in pre:
+            acc = 0
+            for k, v in enumerate(pre[d][4]):
+                acc += v
+                prof[k] += acc
+            daily.append(pre[d][:4])
+            continue
         bs = per[d]
         acc, i = 0, 0
         for k in range(NMIN):

@@ -238,7 +238,7 @@ def run(repo: Repo, *, symbol: str, date_from: str, date_to: str, strategy_id: s
         return {"status": "차단", "reason": reason, "analysis": an}
     if symbol not in repo.symbols():
         return {"status": "차단", "reason": f"알 수 없는 종목 {symbol}"}
-    days = [d for d in repo.days() if date_from <= d <= date_to]
+    days = [d for d in repo.all_days() if date_from <= d <= date_to]
     trades, skipped = [], []
     for d in days:
         if symbol not in repo.listed_on(d):

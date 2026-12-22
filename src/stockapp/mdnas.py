@@ -993,13 +993,17 @@ def status(nas: NasStore, *, killer: Callable[[], Any] | None = None, limit_s: f
     if "archive_log" in tables:
         r = timed_query(nas, "SELECT MAX(date), MAX(finished_at) FROM archive_log", limit_s=limit_s, killer=killer)[0]
         out["archive_last_date"], out["archive_last_finished_at"] = (str(_norm(r[0])) if r[0] else None), r[1]
+        # 키움 분봉: 대조까지 끝난 날(과거 재생·실험이 고를 수 있는 날)
+        out["archive_days"] = [str(_norm(x[0])) for x in timed_query(
+            nas, "SELECT date FROM archive_log WHERE status='verified' OR hot_purged_at IS NOT NULL ORDER BY date", limit_s=limit_s, killer=killer)]
     if "archive_table_log" in tables:
         out["archive_tables"] = [{"tbl": r[0], "last_date": str(_norm(r[1])) if r[1] else None, "last_finished_at": r[2], "days": int(r[3]),
                                   "verified": int(r[4] or 0), "purged": int(r[5] or 0)}
                                  for r in timed_query(nas, "SELECT tbl, MAX(date), MAX(finished_at), COUNT(*), SUM(status='verified'), "
                                                            "SUM(hot_purged_at IS NOT NULL) FROM archive_table_log GROUP BY tbl", limit_s=limit_s, killer=killer)]
-        out["archive_recent_toss"] = [{"date": str(_norm(r[0])), "status": r[1], "purged": r[2] is not None} for r in timed_query(
-            nas, "SELECT date, status, hot_purged_at FROM archive_table_log WHERE tbl='toss_bars_1m' ORDER BY date DESC LIMIT 60",
+        out["archive_recent_toss"] = [{"date": str(_norm(r[0])), "status": r[1], "purged": r[2] is not None, "rows": int(r[3] or 0),
+                                        "finished_at": r[4], "message": str(r[5] or "")[:200]} for r in timed_query(
+            nas, "SELECT date, status, hot_purged_at, rows_n, finished_at, message FROM archive_table_log WHERE tbl='toss_bars_1m' ORDER BY date DESC LIMIT 60",
             limit_s=limit_s, killer=killer)]
     if holdings and all(t in tables for t in ("md_daily", "md_observation", "md_economic")):
         out["holdings"] = md_holdings(nas, killer=killer, limit_s=limit_s)

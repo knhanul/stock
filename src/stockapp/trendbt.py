@@ -29,7 +29,9 @@ from typing import Any
 
 from .live.trend import KINDS, LAG_MAX, LIQ_MIN, RV_MIN_DAYS, THEME_MIN, T_CLOSE, T_OPEN, SymBars, _z, compute_ref, load_day_bars, \
     raw_regime, ref_days, symbol_trend
+from .live import dayprofile
 from .live.tossfeed import toss_db_path
+from .mdnas import NasUnavailable, timed_query
 from .timeutil import kst
 
 HORIZONS = (30, 60)
@@ -79,10 +81,12 @@ class Params:
         return list(range(self.start, self.end + 1, self.step))
 
 
-def day_features(toss_path: str, main_db, date: str, p: Params, *, kinds: dict[str, str], names: dict[str, str]) -> dict[str, Any]:
-    """하루치: 평가 시각마다 국면과 유동성 통과 종목의 지표·앞으로의 수익률."""
+def day_features(toss_path: str, main_db, date: str, p: Params, *, kinds: dict[str, str], names: dict[str, str],
+                 bars: dict[str, SymBars] | None = None) -> dict[str, Any]:
+    """하루치: 평가 시각마다 국면과 유동성 통과 종목의 지표·앞으로의 수익률. bars 를 주면(NAS 에서 읽은 날) 로컬 분봉 대신 쓴다."""
     t0 = time.monotonic()
-    bars = load_day_bars(toss_path, date)
+    if bars is None:
+        bars = load_day_bars(toss_path, date)
     mem: dict[str, list[str]] = {}
     for th, s in main_db.rows("SELECT theme_id, symbol FROM theme_membership WHERE valid_from<=? AND (valid_to IS NULL OR ?<valid_to)",
                               (date, date)):
@@ -281,9 +285,31 @@ class BusyError(RuntimeError):
     pass
 
 
+NAS_SYMBOLS = 200     # NAS 한 번 조회의 종목 수(응답 크기·제한시간)
+
+
+def load_day_bars_nas(read, date: str, symbols: list[str]) -> dict[str, SymBars]:
+    """로컬에서 정리한 날의 정규장 1분봉을 NAS 에서 종목 묶음으로 읽는다(load_day_bars 와 같은 모양)."""
+    def fn(nas, limit_s, killer) -> dict[str, SymBars]:
+        out: dict[str, SymBars] = {}
+        for i in range(0, len(symbols), NAS_SYMBOLS):
+            part = symbols[i:i + NAS_SYMBOLS]
+            rows = timed_query(nas, "SELECT symbol, t, o, h, l, c, volume, value FROM toss_bars_1m WHERE date=%s AND symbol IN ("
+                               + ", ".join(["%s"] * len(part)) + ") AND session='krx' ORDER BY symbol, t", (date, *part), limit_s=limit_s, killer=killer)
+            for s, t, o, h, l, c, v, val in rows:
+                b = out.get(s)
+                if b is None:
+                    b = out[s] = SymBars()
+                    b.o = o
+                b.t.append(t), b.h.append(h), b.l.append(l), b.c.append(c), b.v.append(v), b.val.append(val)
+        return out
+    return read(fn)
+
+
 class TrendBacktester:
     def __init__(self, settings, db) -> None:
         self.s, self.db = settings, db
+        self.nas_read = None      # MdNasService.read — 로컬에서 정리한 날만 쓴다
         self.path = toss_db_path(settings)
         self._cache: OrderedDict[tuple, dict] = OrderedDict()
         self._runs: OrderedDict[str, dict] = OrderedDict()
@@ -296,9 +322,30 @@ class TrendBacktester:
         con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=5.0)
         try:
             days = ref_days(con, "9999-12-31", 40)
+            gone = set(dayprofile.purged_dates(con))
         finally:
             con.close()
-        return [{"date": d} for d in days]
+        return [{"date": d, **({"store": "nas"} if d in gone else {})} for d in days]
+
+    @property
+    def running(self) -> bool:
+        return any(r["status"] == "running" for r in list(self._runs.values()))
+
+    def _nas_bars(self, date: str) -> dict[str, SymBars] | None:
+        """로컬에서 정리한 날이면 NAS 분봉, 아니면 None(로컬 사용)."""
+        con = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, timeout=5.0)
+        try:
+            if date not in dayprofile.purged_dates(con):
+                return None
+            syms = dayprofile.symbols(con, date)
+        finally:
+            con.close()
+        if self.nas_read is None:
+            raise RuntimeError(f"{date} 분봉은 NAS 에 보관되어 있습니다(이 서버에 NAS 연결 설정 없음)")
+        try:
+            return load_day_bars_nas(self.nas_read, date, syms)
+        except NasUnavailable as e:
+            raise RuntimeError(f"{date} 분봉은 NAS 에 보관되어 있지만 지금 읽지 못했습니다({e}). 자료가 없는 것이 아닙니다") from None
 
     def _day(self, date: str, p: Params, kinds, names) -> dict:
         k = (date, *p.key())
@@ -306,7 +353,7 @@ class TrendBacktester:
             if k in self._cache:
                 self._cache.move_to_end(k)
                 return self._cache[k]
-        d = day_features(self.path, self.db, date, p, kinds=kinds, names=names)
+        d = day_features(self.path, self.db, date, p, kinds=kinds, names=names, bars=self._nas_bars(date))
         if date < datetime.now().date().isoformat():  # 오늘은 아직 자료가 늘어나니 캐시하지 않음
             with self._lock:
                 self._cache[k] = d

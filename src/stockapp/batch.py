@@ -65,7 +65,7 @@ def run(repo: Repo, *, strategy_id: str, version: int | None = None, date_from: 
     s = lab.get(repo, strategy_id, version)
     if s["status"] != "valid":
         return {"status": "차단", "reason": s["analysis"]["label"], "analysis": s["analysis"]}
-    days = [d for d in repo.days() if date_from <= d <= date_to]
+    days = [d for d in repo.all_days() if date_from <= d <= date_to]
     trades: list[dict] = []
     cand_log = []
     biased: list[dict] = []

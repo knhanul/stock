@@ -17,6 +17,7 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp reconcile    당일 분봉 누락 보정 + 품질 대조(장 마감 후)
   stockapp archive-nas  미이관 거래일 NAS MySQL UPSERT + 대조 + OVH 보관 기간 초과분 정리
   stockapp nas-migrate  NAS MySQL 스키마만 적용(접속 확인용, 기존 이관 표만)
+  stockapp storage      저장공간 용량 기록·SQLite 상태·유지보수 VACUUM(STOCK-08, --yes 일 때만 실행)
   stockapp nas-md       NAS 통합 금융데이터(md_*) status·plan·apply·seed·verify (STOCK-04, 쓰기는 --yes 일 때만)
   stockapp diag         시스템 진단 MD/JSON(STOCK-05, 조회 전용)
   stockapp extract      데이터 추출 검증 결과 status·push-nas(STOCK-05, NAS 쓰기는 --yes)
@@ -260,6 +261,32 @@ def cmd_nas_migrate(a) -> int:
     finally:
         nas.close()
     return 0
+
+
+def cmd_storage(a) -> int:
+    """저장공간 관리(STOCK-08): 용량 기록과 SQLite 유지보수. 삭제 실행은 여기 두지 않는다(관리자 화면에서만)."""
+    from .mdnas import LocalState
+    from .storagemgr.service import StorageManager
+
+    s = _settings(a)
+    db = open_db(s)
+    try:
+        ls = LocalState(db)
+        m = StorageManager(db=db, settings=s, md_saved=lambda: {"last": ls.last(), "last_ok": ls.last_ok()}, nas_open=None)
+        if a.action == "measure":
+            r = {"ok": True, "saved": m.measure()}
+        elif a.action == "files":
+            r = {"ok": True, "files": m.sqlite_files()}
+        elif not a.file:
+            r = {"ok": False, "error": "--file toss|toss_deep|quotes 가 필요합니다"}
+        elif not a.yes:
+            r = {"ok": True, "dry_run": True, **m.vacuum_check(a.file), "next": "수집기를 멈춘 뒤 --yes 로 실행"}
+        else:
+            r = m.vacuum(a.file)
+        _p(r)
+        return 0 if r["ok"] else 2
+    finally:
+        db.close()
 
 
 def cmd_nas_md(a) -> int:
@@ -933,6 +960,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--max-pages", type=int, default=10, help="종목당 연속조회 최대 페이지 수(기본 10)")
     add("archive-nas", _job("archive-nas"), "NAS MySQL 이관 + 대조 + OVH 정리(live)")
     add("nas-migrate", cmd_nas_migrate, "NAS MySQL 스키마 적용")
+    sp = add("storage", cmd_storage, "저장공간 관리(STOCK-08): measure(용량 기록)·files(SQLite 상태)·vacuum(유지보수, --yes 없으면 확인만)")
+    sp.add_argument("action", choices=["measure", "files", "vacuum"])
+    sp.add_argument("--file", choices=["toss", "toss_deep", "quotes"])
+    sp.add_argument("--yes", action="store_true")
     sp = add("nas-md", cmd_nas_md, "NAS 통합 금융데이터(md_*): status·plan·apply·seed·verify (쓰기는 --yes)")
     sp.add_argument("action", choices=["status", "plan", "apply", "seed", "verify"])
     sp.add_argument("--yes", action="store_true", help="apply·seed 를 실제로 실행(없으면 실행 예정 내용만)")

@@ -3,6 +3,7 @@ import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useGuest, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, Table } from "../ui";
+import { DayOptions } from "../DayOptions";
 
 const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
 type Reveal = "training" | "review";
@@ -101,7 +102,7 @@ export function Replay() {
             <div className="notice notice-muted" role="status"><b>사전 노출</b> 이 날짜·기법의 전체 복기를 {exposed}에 봤습니다. 지금 모의훈련 판단은 이후를 알고 한 것일 수 있습니다.</div>
           ) : null}
           <div className="replaybar">
-            <select aria-label="재생 날짜" value={date} onChange={(e) => set({ mode: "replay", date: e.target.value })}>{days.map((d) => <option key={d}>{d}</option>)}</select>
+            <select aria-label="재생 날짜" value={date} onChange={(e) => set({ mode: "replay", date: e.target.value })}><DayOptions days={days} past={ctx.data?.past_days} /></select>
             <button onClick={() => setPlaying(!playing)}>{playing ? "❚❚ 멈춤" : "▶ 재생"}</button>
             <button className="ghost" onClick={() => step("prev", "event")}>◀ 이전 사건</button>
             <button className="ghost" onClick={() => step("prev", "bar")}>◀ 이전 봉</button>

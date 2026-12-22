@@ -160,6 +160,7 @@ class TruncatedRepo(Repo):
                          today=base._today)
         self._base, self._date, self._as_of = base, date, as_of
         self._meta_cache = base._meta_cache
+        self.past = base.past
         self.data_version = base.data_version
 
     def day(self, d: str) -> dict[str, DayBars]:

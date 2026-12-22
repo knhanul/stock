@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
 import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
+import { DayOptions } from "./DayOptions";
 
 /** 이전 버전 호환: 직접 주소 목록(화면 이름). 메뉴 정의는 menu.ts 한 곳에서 관리한다. */
 export const NAV: [string, string][] = MENU.filter((m) => m.status !== "planned").flatMap((m) => menuTabs(m));
@@ -116,7 +117,7 @@ export function TopBar() {
           {sel.mode === "fixed" && (
             <span className="fixed-ctrl">
               <select aria-label="날짜" value={sel.date || ""} onChange={(e) => set({ date: e.target.value })}>
-                {(d?.days || []).map((x: string) => <option key={x} value={x}>{x}</option>)}
+                <DayOptions days={d?.days} past={d?.past_days} />
               </select>
               <input aria-label="시각" type="time" step={60} min="09:00" max="15:40" value={(sel.t || "09:30").slice(0, 5)} onChange={(e) => e.target.value && set({ t: e.target.value })} />
             </span>
