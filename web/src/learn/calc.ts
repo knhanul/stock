@@ -348,3 +348,36 @@ export function outcomeAfter(index: number) {
   const up = v.filter((x) => x > SO.flat).length, down = v.filter((x) => x < -SO.flat).length;
   return { phase: SO.phases[phase], h, from, to, cases, n: cases.length, valid: n, up, down, flat: n - up - down, ratio: n ? (up / n) * 100 : null, mean: n ? v.reduce((a, b) => a + b, 0) / n : null, median: n ? (n % 2 ? v[k] : (v[k - 1] + v[k]) / 2) : null, small: n < SO.small, at: n < cases.length ? 0 : 1 };
 }
+
+export const SW = { groups: ["미국 시장", "금리"], A: [90, 40], B: [50, 80], min: 0, max: 100, step: 10, start: 70 };
+/** 두 그룹 점수의 가중합. 비중 합은 늘 100 이고 자료 충족률·비교 가능 비중은 100% 로 둔다. us·rate 는 그룹별 기여. at: A 높음 0, 동점 1, B 높음 2 */
+export function weightRank(us: number) {
+  const rate = 100 - us, one = ([a, b]: number[]) => ({ us: (a * us) / 100, rate: (b * rate) / 100, score: (a * us + b * rate) / 100 });
+  const A = one(SW.A), B = one(SW.B), at = A.score > B.score ? 0 : A.score === B.score ? 1 : 2;
+  return { us, rate, A, B, higher: ["A", "동점", "B"][at], at };
+}
+
+export const SG = {
+  last: 22, rows: [[0, 92], [2, 88], [4, 92], [8, 80], [10, 85], [14, 75], [15, 78], [20, 70], [22, 68]] as [number, number][], maxCases: 30, drop: 10, min: 0, max: 8, step: 1, start: 4,
+};
+export const tday = (pos: number) => `T${String(pos).padStart(2, "0")}`;
+/** 점수 높은 순(같으면 빠른 날)으로 대표를 고르고 이미 고른 대표와 gap 거래일 이내면 건너뛴다(과거 유사 시장과 같은 규칙). members 는 카드의 "비슷한 시기"에 드는 날 */
+export function groupDays(gap: number) {
+  const chosen: [number, number][] = [];
+  for (const r of [...SG.rows].sort((a, b) => b[1] - a[1] || a[0] - b[0])) if (chosen.length < SG.maxCases && !(gap && chosen.some((c) => Math.abs(c[0] - r[0]) <= gap))) chosen.push(r);
+  const near = (pos: number) => [...chosen].sort((a, b) => Math.abs(a[0] - pos) - Math.abs(b[0] - pos) || a[0] - b[0])[0];
+  const reps = chosen.map((c) => {
+    const members = SG.rows.filter(([p, s]) => p === c[0] || (gap > 0 && s >= c[1] - SG.drop && Math.abs(p - c[0]) <= gap && near(p) === c)).map(([p]) => p);
+    return { pos: c[0], score: c[1], members, from: members[0], to: members[members.length - 1], days: members.length };
+  });
+  const skipped = SG.rows.map(([p]) => p).filter((p) => !reps.some((r) => r.pos === p));
+  return { gap, eligible: SG.rows.length, reps, skipped, at: gap ? 1 : 0 };
+}
+
+export const SA = { fixed: [-4, -3, -2, -1, 1, 2], flat: 0.05, small: 10, min: 2, max: 12, step: 1, start: 12 };
+/** 가상 사례 7개의 평균·중앙값·상승 비율(%). 보합은 사례마다 판정하며 평균이 0 인 것과 다르다. at: 평균 음수 0, 0 1, 양수 2 */
+export function meanMedian(last: number) {
+  const xs = [...SA.fixed, last], v = [...xs].sort((a, b) => a - b), n = v.length, k = Math.floor(n / 2), sum = v.reduce((a, b) => a + b, 0);
+  const up = v.filter((x) => x > SA.flat).length, down = v.filter((x) => x < -SA.flat).length;
+  return { xs, n, up, down, flat: n - up - down, ratio: (up / n) * 100, mean: sum / n, median: n % 2 ? v[k] : (v[k - 1] + v[k]) / 2, min: v[0], max: v[n - 1], small: n < SA.small, at: sum < 0 ? 0 : sum === 0 ? 1 : 2 };
+}

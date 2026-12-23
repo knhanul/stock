@@ -9,7 +9,8 @@ export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netb
   | "alloc" | "dupsignal" | "basis"
   | "sharebase" | "leader" | "candidate"
   | "near" | "alertlog" | "quotelag"
-  | "simrank" | "simcover" | "simafter";
+  | "simrank" | "simcover" | "simafter"
+  | "simweight" | "simgap" | "simmean";
 
 export interface Concept {
   term: string;
@@ -295,6 +296,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "이후 기간의 종가 자료가 당시 분석 기준 시각까지 이용 가능했는지에 따라 유효 사례 수가 달라질 수 있습니다. 기준일·종가·유효 사례 수를 함께 이해해야 합니다.",
     hard: "유사도 후보를 선정한 후에만 이후 결과를 계산하는 방식입니다. 과거 집계는 예측 확률이 아니며 거래비용·가상 주문·투자자 수익을 계산한 결과도 아닙니다.",
     article: "similarity-outcome-horizon", match: /이후 수익률/,
+  },
+  simweight: {
+    term: "지표 중요도와 유사 순위",
+    easy: "과거 유사 시장 분석은 각 지표와 지표 그룹에 정해진 중요도 비중을 적용해 종합 점수를 계산합니다. 중요도를 바꾸면 같은 과거 사례의 점수도 달라질 수 있습니다.",
+    why: "어떤 시장 요인을 비교의 중심으로 삼는지에 따라 가장 유사하다고 표시되는 과거 사례가 바뀔 수 있습니다.",
+    hard: "중요도는 사용자가 정한 비교 조건이지 실제 시장 변동의 원인 비율이나 앞으로의 가격 변화 확률이 아닙니다. 데이터 충족률과 비교 제한도 별도로 확인해야 합니다.",
+    article: "similarity-weight-ranking", match: /중요도/,
+  },
+  simgap: {
+    term: "대표 사례와 날짜 묶기",
+    easy: "확인한 스톡은 적격 과거 거래일을 높은 유사도 순으로 정렬하고, 이미 고른 대표와 지정한 거래일 간격 이내에 있는 날짜는 새 대표로 선택하지 않는 묶기 기능을 제공합니다.",
+    why: "여러 인접한 날짜가 지속되는 동일한 시장 분위기를 반복해서 대표 사례 목록에 차지하는 현상을 줄일 수 있습니다.",
+    hard: "가까운 날짜를 묶는 기준은 유사 사례 표시 방법이지 실제 시장 사건이 동일하거나 대표 사례가 통계적으로 독립적임을 입증하는 규칙은 아닙니다. 묶기 전 모집단도 줄어든 것으로 혼동하지 않습니다.",
+    article: "similar-market-date-deduplication", match: /대표 사례|날짜 묶기/,
+  },
+  simmean: {
+    term: "평균과 중앙값",
+    easy: "평균은 유효한 모든 수익률의 합을 유효 사례 수로 나눈 값이고 중앙값은 크기순 가운데 값입니다. 상승 비율은 기준을 넘는 상승 사례가 차지하는 비율입니다.",
+    why: "일부 큰 상승 또는 큰 하락 사례가 평균을 바꾸더라도 중앙값이나 상승·하락 사례 수는 같은 방향으로 움직이지 않을 수 있습니다.",
+    hard: "작은 과거 사례 표본의 평균·중앙값·상승 비율은 미래 수익이나 성공 확률을 보장하지 않습니다. 개별 결과와 비교 모집단에 따라 해석이 달라집니다.",
+    article: "similar-outcome-mean-median", match: /중앙값/,
   },
 };
 

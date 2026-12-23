@@ -38,6 +38,9 @@ import quoteBarDataLag1 from "./comics/quote-bar-data-lag-1.webp";
 import similarityScorePercentile1 from "./comics/similarity-score-percentile-1.webp";
 import similarityDataCoverage1 from "./comics/similarity-data-coverage-1.webp";
 import similarityOutcomeHorizon1 from "./comics/similarity-outcome-horizon-1.webp";
+import similarityWeightRanking1 from "./comics/similarity-weight-ranking-1.webp";
+import similarMarketDateDeduplication1 from "./comics/similar-market-date-deduplication-1.webp";
+import similarOutcomeMeanMedian1 from "./comics/similar-outcome-mean-median-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -450,6 +453,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 장전과 장후의 시작점이 달라.",
         "서연: 결과가 없는 날은 계산에서 빼.",
         "지우: 기준 시각과 사례 수를 봐야겠네!",
+      ] },
+  ],
+  "similarity-weight-ranking": [
+    { src: similarityWeightRanking1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "지표 중요도에 따라 같은 과거 사례의 종합 점수와 순위가 달라질 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 중요도를 바꾸니 유사 순위도 바뀌었어!",
+        "도현: 어떤 지표에 비중을 더 주느냐가 달라졌거든.",
+        "서연: 비교 기준이 다르면 결과도 달라질 수 있어.",
+        "지우: 점수와 비교 기준을 같이 봐야겠네!",
+      ] },
+  ],
+  "similar-market-date-deduplication": [
+    { src: similarMarketDateDeduplication1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "인접한 거래일을 묶어 대표 날짜를 고르고 적격 날짜 수는 따로 확인함을 설명하는 4컷.",
+      lines: [
+        "지우: 비슷한 날이 많은데 사례는 왜 적어?",
+        "도현: 가까운 날짜는 묶어 대표를 고르거든.",
+        "서연: 같은 사건이라고 확정하는 건 아니야.",
+        "지우: 묶기 전 날짜 수도 따로 봐야겠네!",
+      ] },
+  ],
+  "similar-outcome-mean-median": [
+    { src: similarOutcomeMeanMedian1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "큰 상승 사례 때문에 평균이 양수여도 하락 사례 수가 더 많고 중앙값은 음수일 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 평균은 플러스인데 떨어진 날이 더 많아!",
+        "도현: 큰 상승 사례 하나가 평균을 끌어올렸어.",
+        "서연: 중앙값은 가운데 사례의 값이야.",
+        "지우: 분포와 평균을 같이 봐야겠네!",
       ] },
   ],
 };
