@@ -1,10 +1,11 @@
-// 투자 이야기 원고(STOCK-EDU-01-03·04-06·07-09·10-12·13-15·16-18·19-21·22-24·25-27·28-30·31-33 개정 1). 글과 체험 유형만 담는다: 실시간 자료·이동 주소·실행 코드는 넣지 않는다(연결은 Learn.tsx 가 키로 찾아 맡는다).
+// 투자 이야기 원고(STOCK-EDU-01-03·04-06·07-09·10-12·13-15·16-18·19-21·22-24·25-27·28-30·31-33·34-36 개정 1). 글과 체험 유형만 담는다: 실시간 자료·이동 주소·실행 코드는 넣지 않는다(연결은 Learn.tsx 가 키로 찾아 맡는다).
 // 원고 속 숫자는 모두 교육용 가상 사례다. 지표 옆 짧은 설명은 registry.ts 에 있다.
 
 export type LabKind = "breadth" | "vwap" | "breakout" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
   | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar"
   | "alloc" | "dupsignal" | "basis"
-  | "sharebase" | "leader" | "candidate";
+  | "sharebase" | "leader" | "candidate"
+  | "near" | "alertlog" | "quotelag";
 export type TargetKey = "market-numbers" | "story-vwap" | "lab-vwap" | "replay-training" | "story-orb" | "lab-orb"
   | "theme-share" | "market-themes" | "theme-members" | "symbol-find" | "stories-korea"
   | "lab-rsi" | "story-rsi" | "lab-atr" | "symbol-strength" | "theme-strength"
@@ -15,7 +16,8 @@ export type TargetKey = "market-numbers" | "story-vwap" | "lab-vwap" | "replay-t
   | "replay-view" | "batch-biased" | "experiment-sample" | "batch-sample" | "batch-groups"
   | "experiment-cost" | "batch-cost" | "experiment-partial" | "batch-partial" | "experiment-intrabar" | "batch-intrabar"
   | "batch-alloc" | "experiment-curve" | "experiment-signals" | "replay-state" | "batch-basis"
-  | "market-share" | "theme-sharechange" | "theme-leader" | "market-leader" | "symbol-history" | "replay-history";
+  | "market-share" | "theme-sharechange" | "theme-leader" | "market-leader" | "symbol-history" | "replay-history"
+  | "watch-near" | "lab-structure" | "watch-alerts" | "replay-watch" | "watch-data" | "symbol-data" | "replay-data";
 export interface Talk { who: string; text: string }
 export interface Section { heading: string; body: string; formula?: string; table?: { columns: string[]; rows: string[][] } }
 export interface LabText {
@@ -1703,6 +1705,161 @@ export const ARTICLES: Article[] = [
       { to: "replay-history", label: "시장 재생의 당시 후보 이력 보기", purpose: "당시 기준 시각의 후보 편입·탈락·재진입 사건 확인" },
     ],
     related: ["trading-value-rank","relative-volume","market-relative-strength","lookahead-bias"],
+  },
+  {
+    id: "near-is-not-probability", slug: "near-is-not-probability", topic: "투자기법", published: true,
+    title: "근접 상태라면 수익 확률도 높은 걸까?",
+    summary: "관찰 목록에 표시되는 근접 상태와 조건 진행 정도를 확률·성과 예측과 구분합니다.",
+    terms: ["근접","조건 충족","AND","OR","THEN","관찰 목록","진행 정도"],
+    opening: "지우가 관찰 목록의 근접 표시를 보고 높은 수익 확률이라는 뜻인지 묻습니다. 도현과 서연은 남은 조건을 나타내는 상태라는 점을 설명합니다.",
+    talk: [
+      { who: "지우", text: "근접이면 수익 확률도 높은 거야?" },
+      { who: "도현", text: "아니, 남은 조건이 하나라는 뜻이야." },
+      { who: "서연", text: "조건 개수는 확률이 아니야." },
+      { who: "지우", text: "진행 상태로 이해해야겠네!" },
+    ],
+    why: "관찰 목록에서 어떤 조건이 남았는지 이해할 수 있습니다. 조건 개수를 나타내므로 확률이나 가격상 거리와는 다릅니다.",
+    sections: [
+      { heading: "스톡의 근접은 무엇을 셀까요?",
+        body: "동시에 맞아야 하는 조건(AND)이 세 개이고 이 중 두 조건이 충족되면 남은 조건은 한 개입니다. 자료가 정상이고 평가 가능한 간단한 AND 기법을 가정합니다. 확인한 monitor._near는 무효 역할의 조건을 제외하고 남은 조건이 하나인지 판정합니다. 2/3은 현재 충족된 조건의 개수 비율일 뿐 각 조건의 발생 확률, 독립성, 발생 순서 또는 앞으로의 가격 방향을 포함하지 않습니다.",
+        formula: "남은 조건 수 = 판정 대상 조건 중 satisfied_now가 true가 아닌 조건 수",
+        table: { columns: ["가상 동시 조건","조건 A","조건 B","조건 C","남은 개수","근접"], rows: [
+          ["사례 1","충족","미충족","미충족","2","아니오"],
+          ["사례 2","충족","충족","미충족","1","예"],
+          ["사례 3","충족","충족","충족","0","아니오(이미 충족)"],
+          ["사례 4","충족","충족","자료 없음","—","판정 안 함"],
+        ] } },
+      { heading: "순서 조건의 마지막 단계",
+        body: "THEN은 지정한 단계의 순서, 기간, 유지·무효 규칙을 포함할 수 있습니다. 3단계 중 2단계를 완료했고 형성 중이라면 근접으로 표시할 수 있습니다. 하지만 같은 진행 수라도 무효 상태에서는 근접이 아닙니다. 이전 단계가 완료되었다는 것과 현재의 가격 조건이 모두 만족한다는 것은 다릅니다. 예시의 단계 값은 가상 평가기 출력이며 실제 여러 봉의 기법 평가 자체를 모사하지 않습니다." },
+      { heading: "남은 한 조건이 얼마나 어려운지는 알 수 없습니다",
+        body: "서로 다른 기법 A와 B가 각각 조건 3개 중 2개를 충족했다고 가정합니다. A와 B의 나머지 조건은 지표, 값의 거리, 허용 기간, 변동성, 발생 빈도가 다를 수 있습니다. 2/3=66.67%라는 산술값으로 충족될 확률이나 수익 확률을 얻을 수 없습니다. OR(하나 이상 충족)나 단일 조건은 이 시스템에서 근접 판단이 적용되지 않습니다. 실제 수익 확률을 추정하려면 결과의 정의와 독립된 과거 검증 자료 등이 필요하며 그 추정 역시 미래 성과를 보장하지 않습니다." },
+      { heading: "관찰 목록과 기법 연구소에서 확인할 항목",
+        body: "확인한 스톡 엔진은 near.applicable, near.near, near.left 및 evaluation.conditions, progress, remaining을 반환합니다. 실제 관찰 목록의 요약 분류(bucket)는 별도 우선순위로 하나만 부여되며 근접 표시와 현재 평가 상태가 항상 같은 것은 아닙니다. 자료 보류, 현재 상태, 조건별 현재값 및 무효 사유를 함께 보여야 합니다. 본 체험에서 near는 순수 근접 계산 결과만 보여 주고 실제 버킷이나 알림을 만들지 않습니다." },
+    ],
+    lab: { kind: "near", label: "기법 구조와 진행 상태 비교하기", input: "가상 평가 사례",
+      notice: "교육용 가상 평가 출력 10개. 실제 기법을 실행하거나 투자 판단·수익 확률을 계산하지 않습니다.",
+      description: "가상의 동시·순서·선택·단일 조건 사례를 선택해 남은 조건 수와 근접 여부를 확인합니다. AND 예는 무효 역할 조건이 없는 단순 3조건, 자료 누락은 missing=true로 가정합니다. THEN은 별도 순서 평가기의 가상 상태와 완료 단계 수를 사용합니다. 모든 상태에서 수익 확률은 미계산입니다.",
+      states: [
+        "남은 조건이 하나인 구조입니다. 수익 확률을 계산한 결과는 아닙니다.",
+        "이 가상 평가 출력은 근접 조건에 해당하지 않습니다.",
+        "이 가상 사례에서는 근접을 판정하지 않습니다.",
+      ] },
+    limits: { body: "남은 하나가 끝내 충족되지 않거나 완료한 단계가 무효화될 수도 있습니다. 근접은 상태 요약이며 미래 사건 발생이나 수익을 보장하지 않습니다.",
+      talk: [
+        { who: "지우", text: "남은 조건 수는 가능성의 숫자가 아니구나." },
+        { who: "서연", text: "맞아. 근거와 무효 조건도 함께 확인하는 진행 상태야." },
+      ] },
+    takeaway: "근접은 남은 조건 또는 단계의 수를 설명하는 표시입니다. 수익 확률, 매수 신호와 구분합니다.",
+    links: [
+      { to: "watch-near", label: "관찰 화면의 진행 상태와 남은 조건 보기", purpose: "near_rule, near, progress, remaining, conditions, hold_reason 확인" },
+      { to: "lab-structure", label: "기법 연구소에서 조건 구조 보기", purpose: "AND, OR, THEN 및 단일 조건 정의와 무효 조건 확인" },
+    ],
+    related: ["win-rate-sample-size","candidate-entry-exit","signal-vs-fill"],
+  },
+  {
+    id: "alert-cooldown-history", slug: "alert-cooldown-history", topic: "투자기법", published: true,
+    title: "조건이 충족됐는데 왜 알림이 또 오지 않을까?",
+    summary: "관찰 상태의 전환 횟수와 쿨다운에 의해 남는 신규 로컬 알림 기록 수를 구분합니다.",
+    terms: ["상태 전환","쿨다운","반복 억제","로컬 알림","알림 이력","자료 보류","재생"],
+    opening: "지우가 이미 관찰 중인 종목에서 충족과 무효가 반복되었는데 신규 알림 기록이 적은 이유를 묻습니다. 도현과 서연은 반복 억제와 상태 이력의 차이를 설명합니다.",
+    talk: [
+      { who: "지우", text: "조건이 맞았는데 알림이 또 안 왔어!" },
+      { who: "도현", text: "같은 상태는 일정 시간 반복을 줄여." },
+      { who: "서연", text: "알림이 적다고 사건도 적은 건 아니야." },
+      { who: "지우", text: "전환 이력과 함께 봐야겠네!" },
+    ],
+    why: "상태가 여러 차례 바뀌어도 신규 알림 기록 수는 적을 수 있으므로 알림만으로 모든 상태 전환 수나 매매 횟수를 알 수 없습니다.",
+    sections: [
+      { heading: "관찰 상태 전환과 알림은 다른 기록",
+        body: "관찰 엔진은 평가 결과에서 상태가 바뀐 시점을 전환 이력으로 구성합니다. 충족·무효 전환이 로컬 알림의 대상이며 형성 중·관찰·결과 추적 등 모든 전환에 새 알림을 붙이는 것은 아닙니다. 같은 충족이 계속 유지되는 것과 새로 충족으로 전환된 것도 구분합니다. 이 원고의 체험은 이미 발생한 충족·무효 전환 7개를 입력으로 사용하며 조건 평가 및 결과 추적 엔진 자체는 재계산하지 않습니다." },
+      { heading: "같은 관찰, 같은 상태에 쿨다운 적용",
+        body: "확인한 monitor._alerts_for는 같은 watch_id 안에서 같은 상태의 마지막으로 억제되지 않은 기록 시각과 비교합니다. 기본 쿨다운은 30분입니다. 새 전환 시각과 마지막 기록 시각의 차이가 30분 미만이면 신규 알림으로 세지 않고 반복 억제 기록을 남깁니다. 정확히 30분이면 미만 조건이 아니므로 신규 기록 대상입니다. 충족과 무효는 서로 별도의 상태이므로 마지막 기록 시각도 따로 추적합니다.",
+        formula: "해당 상태 반복 억제 = 이전 신규 기록이 있고 (현재 전환 시각 - 마지막 해당 상태 신규 기록 시각) < 쿨다운",
+        table: { columns: ["가상 전환 시각","전환 상태","30분 쿨다운 결과"], rows: [
+          ["10:00","충족","신규 로컬 기록"],
+          ["10:04","무효","신규 로컬 기록"],
+          ["10:12","충족","반복 억제"],
+          ["10:19","무효","반복 억제"],
+          ["10:30","충족","신규 로컬 기록"],
+          ["10:34","무효","신규 로컬 기록"],
+          ["10:42","충족","반복 억제"],
+        ] } },
+      { heading: "반복 억제가 사건 또는 실패를 지우는 것은 아닙니다",
+        body: "가상 사례에서는 7개의 전환 가운데 4개의 신규 기록과 3개의 억제 기록이 생깁니다. 억제된 이벤트는 마지막 신규 기록 시각을 갱신하지 않습니다. 실제 확인한 소스는 suppressed_repeats를 기존 이력에 더하고 상태 이름에 (억제)를 표시한 별도 행을 남깁니다. 따라서 이력 화면의 전체 행 수, 신규 기록 수, 반복 억제 횟수를 서로 혼용하지 않습니다. 거래 신호의 유효성·체결·수익은 알림 기록 개수로 측정할 수 없습니다." },
+      { heading: "실시간·과거 조회와 데이터 보류",
+        body: "monitor는 live 모드에서만 새 로컬 알림을 생성하고 과거·시각 고정 조회에서는 기준 시각까지 기존 알림을 읽습니다. _alerts_for는 동일 watch_id·상태·전환 시각의 alert_key로 중복 기록을 방지하며, 자료 보류 중에는 새 충족 알림을 만들지 않습니다. 보류 중의 무효 기록까지 모두 차단하는 규칙은 아닙니다. 전환 시각은 자료 이용 가능 시각을 사용하며 단순 봉 라벨이나 실제 외부 발송 시각과 같다고 보지 않습니다. 현재 소스의 channel=local, delivered=0이므로 스마트폰 알림 발송을 의미하지 않습니다." },
+    ],
+    lab: { kind: "alertlog", label: "반복 알림 억제 시간 바꿔 보기", input: "가상 반복 억제 시간",
+      notice: "가상 관찰 1건의 충족·무효 전환 7개, 초기 기록 없음·자료 정상·실시간 모드로 가정. 실제 알림 설정 변경이나 전송 없음.",
+      description: "0~40분의 교육용 쿨다운을 선택해 전체 전환과 신규 로컬 기록, 억제 기록을 비교합니다. 시간은 가상의 전환 이용 가능 시각입니다. 상태별 마지막 신규 기록을 별도로 유지하며 억제 시에는 갱신하지 않습니다. 이미 저장된 실제 알림 이력의 재처리, 자료 보류, watch_id 간 상호작용은 체험 범위에 포함하지 않습니다.",
+      states: [
+        "같은 상태의 쿨다운 억제가 없습니다. 가상 7개 전환 모두 신규 로컬 기록입니다.",
+        "같은 관찰·같은 상태의 마지막 신규 기록과 비교해 일부 반복이 억제될 수 있습니다. 실제 발송은 없습니다.",
+      ] },
+    limits: { body: "알림 대상이 아닌 전환, 같은 상태 반복 억제, 자료 보류에 따른 신규 충족 생성 보류가 있을 수 있습니다. 상태 전환 이력과 기록 정책을 함께 확인합니다.",
+      talk: [
+        { who: "지우", text: "알림 개수와 사건 개수는 같지 않구나." },
+        { who: "서연", text: "맞아. 알림은 전환을 보여 주는 별도의 기록 정책이야." },
+      ] },
+    takeaway: "알림 기록 수와 상태 전환 수는 다릅니다. 기록 정책과 기준 시각을 함께 이해합니다.",
+    links: [
+      { to: "watch-alerts", label: "관찰 목록의 전환 및 알림 이력 보기", purpose: "transitions, alerts, suppressed_repeats, alert_policy, alerts_generated 확인" },
+      { to: "replay-watch", label: "시장 재생에서 해당 시각 상태 보기", purpose: "당시 상태·자료 시각 비교" },
+    ],
+    related: ["duplicate-signal-position","near-is-not-probability","candidate-entry-exit"],
+  },
+  {
+    id: "quote-bar-data-lag", slug: "quote-bar-data-lag", topic: "시장 이해", published: true,
+    title: "현재가는 변했는데 분봉은 왜 그대로일까?",
+    summary: "현재가 갱신 시각과 완성 분봉의 이용 가능 시각, 피드 상태를 구분하여 관찰 화면의 자료 보류를 이해합니다.",
+    terms: ["현재가","분봉","이용 가능 시각","무체결","분봉 늦음","수신 공백","지연","끊김"],
+    opening: "지우가 현재가 표시가 바뀌었는데 분봉 차트에는 새 봉이 없음을 발견합니다. 도현과 서연은 현재가와 완성 분봉의 이용 가능 시각 및 자료 상태 차이를 설명합니다.",
+    talk: [
+      { who: "지우", text: "현재가는 변했는데 분봉은 왜 그대로야?" },
+      { who: "도현", text: "체결과 분봉의 도착 시각이 다를 수 있어." },
+      { who: "서연", text: "자료가 늦으면 판단을 보류해." },
+      { who: "지우", text: "값과 자료 상태를 같이 봐야겠네!" },
+    ],
+    why: "오래된 분봉을 현재 시세로 오해하거나 누락된 값을 0으로 해석하지 않도록, 자료 상태·시각·판정 근거를 구분합니다.",
+    sections: [
+      { heading: "현재가와 완성 분봉의 시간",
+        body: "현재가는 가장 최근 이용 가능한 가격 정보입니다. 1분봉은 해당 분의 시가·고가·저가·종가 및 거래량 등 집계 데이터입니다. 예를 들어 교육용 가상 10:10 현재 전체 시장은 10:09 라벨의 봉까지 이용 가능하지만 X종목의 마지막 이용 가능 봉은 10:06(10:07 종료)라고 합시다. X의 현재가 힌트가 마지막 봉 종료 이후의 가격 시각을 가진다면 분봉 업데이트가 뒤처졌을 수 있습니다. 봉 라벨·봉 종료·가격 시각·수신·이용 가능 시각은 서로 같을 필요가 없습니다. 가격의 변화만으로 봉의 고가, 저가, 거래량 등은 알 수 없습니다." },
+      { heading: "같은 차트 정체라도 자료 상태는 다를 수 있습니다",
+        body: "확인한 engine/evaluate.symbol_data_state의 분류는 피드 전체 상태를 먼저 확인합니다. 피드가 정상이고 종목 이용 가능 분봉 수가 시장보다 적으면 관련 공백 기록의 종류 및 현재가 힌트를 확인합니다. halt 기록은 무체결, subscription_gap 기록은 수신 공백, 마지막 봉 종료 이상 시각의 가격 힌트가 있으면 분봉 늦음으로 분류합니다. 별도 근거가 없으면 무체결로 표시할 수 있으나 실제 거래정지·무체결이 확정되었다고 확대 해석하지 않습니다. 피드가 지연 또는 끊김이라면 우선 해당 상태입니다.",
+        table: { columns: ["교육용 입력","자료 상태","의미"], rows: [
+          ["전체·종목 동일 이용 가능 봉, 피드 정상","정상","이 사례에서 자료 보류 없음"],
+          ["종목 뒤처짐, halt 기록","무체결","개별 무체결 단서"],
+          ["종목 뒤처짐, subscription_gap 기록","수신 공백","구독 공백 단서"],
+          ["종목 뒤처짐, 최근 가격 힌트","분봉 늦음","체결 단서와 분봉 최신 시각 차이"],
+          ["피드 자체 지연","지연","전체 자료 지연"],
+          ["피드 자체 끊김","끊김","전체 연결 상태 문제"],
+          ["종목 뒤처짐, 추가 단서 없음","무체결","엔진 추정, 확정 아님"],
+        ] } },
+      { heading: "자료 보류와 조건 미충족은 다릅니다",
+        body: "자료 지연·끊김·수신 공백·분봉 늦음인 경우 확인한 watch_view는 hold_reason과 데이터 부족 상태를 표시합니다. evaluate_at도 일부 평가 상태를 알 수 없음으로 돌리며, 자료 보류 중 신규 충족 알림을 만들지 않습니다. 무체결의 경우 watch_view는 무체결 사유를 별도 표시하고 보류 이유가 존재하나 모든 상태를 일률적으로 데이터 부족으로 덮지 않습니다. 정상 수신이라고 해서 모든 지표의 자료가 충분하거나 기법이 충족되었다는 뜻도 아닙니다. 정상은 이 사례에서 자료 상태에 의한 신규 충족 알림 제약이 없다는 뜻일 뿐입니다." },
+      { heading: "관찰 화면에서 함께 읽을 정보",
+        body: "현재가·분봉 각각의 기준 시각, data_state.state/reason/cutoff, hold_reason, evaluation.status를 구분해서 봅니다. 확인한 코드의 요약 버킷에는 지연·끊김·수신 공백이 지연으로 우선 분류되나 분봉 늦음은 그 목록에 직접 들어가지 않으므로 요약 버킷만으로 모든 보류 현상을 판단하지 않습니다. 실제 사용자 화면에서 기존 버킷을 임의 수정하지 않고 보류 이유를 별도 확인하도록 연결합니다. 누락 분봉에 0 또는 마지막 가격을 임의 대입해 다시 평가하지 않습니다." },
+    ],
+    lab: { kind: "quotelag", label: "현재가·분봉 수신 상황 바꿔 보기", input: "가상 자료 상태 사례",
+      notice: "교육용 가상 자료 수신 사례 7개. 각 시나리오는 독립적입니다. 실제 시세·수신 상태가 아닙니다.",
+      description: "시장 이용 가능 분봉 수, 종목 이용 가능 분봉 수, 피드 상태, 관련 공백 기록, 최신 가격 힌트 조합을 비교합니다. 09:00 첫 분봉 라벨 가정; cutoff=k는 k개 이용 가능 봉, 마지막 봉 라벨은 09:00+(k-1)분. quoteNewer=true는 마지막 이용 가능 봉의 종료 시각 이상인 가격 힌트를 가정합니다. 관련 공백 선별 과정과 실시간 피드 상태 계산 자체는 이미 완료한 가상 입력입니다. 실제 시스템의 지연 기준을 추측하지 않습니다.",
+      states: [
+        "이 사례는 종목과 시장의 이용 가능 분봉 수가 같고 피드가 정상입니다.",
+        "개별 무체결 분류입니다. 관련 기록이 없는 경우 확정적 해석을 피합니다.",
+        "자료가 늦거나 비어 있으므로 신규 충족 판단과 자료 상태를 분리합니다.",
+      ] },
+    limits: { body: "가상 ‘현재가만 더 최근’ 사례처럼 더 최근 가격 힌트가 있다면 새 체결의 단서가 있으면서 완성 분봉은 늦을 수 있습니다. 단서가 없다면 실제 거래가 없었는지 또는 수신이 문제인지 확실하지 않을 수 있습니다.",
+      talk: [
+        { who: "지우", text: "차트가 정체된 이유를 먼저 확인해야겠네." },
+        { who: "서연", text: "응. 가격 정보와 수신 상태, 평가 가능 시각을 같이 봐야 해." },
+      ] },
+    takeaway: "분봉이 늦은 상태와 무체결·수신 공백은 다릅니다. 가격 정보와 자료 이용 가능 시각을 함께 읽습니다.",
+    links: [
+      { to: "watch-data", label: "관찰 상세의 자료 상태와 판단 보류 보기", purpose: "data_state, cutoff, hold_reason, evaluation.status, last_change_kst 확인" },
+      { to: "symbol-data", label: "종목과 시장의 분봉·시각 비교", purpose: "현재가와 이용 가능한 마지막 봉의 기준 시각 비교" },
+      { to: "replay-data", label: "시장 재생에서 당시 자료 확인", purpose: "현재의 정정·최종 자료와 당시 이용 가능 자료 구분" },
+    ],
+    related: ["lookahead-bias","signal-vs-fill","alert-cooldown-history"],
   },
 ];
 

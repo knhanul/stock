@@ -32,6 +32,9 @@ import comparableBacktestBasis1 from "./comics/comparable-backtest-basis-1.webp"
 import marketShareVsAmount1 from "./comics/market-share-vs-amount-1.webp";
 import recentVsCumulativeLeader1 from "./comics/recent-vs-cumulative-leader-1.webp";
 import candidateEntryExit1 from "./comics/candidate-entry-exit-1.webp";
+import nearIsNotProbability1 from "./comics/near-is-not-probability-1.webp";
+import alertCooldownHistory1 from "./comics/alert-cooldown-history-1.webp";
+import quoteBarDataLag1 from "./comics/quote-bar-data-lag-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -384,6 +387,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 정해진 조건을 다시 확인하거든.",
         "서연: 조건을 되찾으면 재진입할 수도 있어.",
         "지우: 편입 이유와 변화 이력을 봐야겠네!",
+      ] },
+  ],
+  "near-is-not-probability": [
+    { src: nearIsNotProbability1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "남은 조건 또는 단계 하나를 뜻하는 근접 표시는 수익 확률이 아님을 설명하는 4컷.",
+      lines: [
+        "지우: 근접이면 수익 확률도 높은 거야?",
+        "도현: 아니, 남은 조건이 하나라는 뜻이야.",
+        "서연: 조건 개수는 확률이 아니야.",
+        "지우: 진행 상태로 이해해야겠네!",
+      ] },
+  ],
+  "alert-cooldown-history": [
+    { src: alertCooldownHistory1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "같은 상태의 알림 기록은 일정 시간 반복 억제될 수 있으므로 전체 상태 전환과 구분함을 설명하는 4컷.",
+      lines: [
+        "지우: 조건이 맞았는데 알림이 또 안 왔어!",
+        "도현: 같은 상태는 일정 시간 반복을 줄여.",
+        "서연: 알림이 적다고 사건도 적은 건 아니야.",
+        "지우: 전환 이력과 함께 봐야겠네!",
+      ] },
+  ],
+  "quote-bar-data-lag": [
+    { src: quoteBarDataLag1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "현재가와 분봉의 가격·자료 이용 시간은 다를 수 있으므로 자료 상태와 함께 읽어야 함을 설명하는 4컷.",
+      lines: [
+        "지우: 현재가는 변했는데 분봉은 왜 그대로야?",
+        "도현: 체결과 분봉의 도착 시각이 다를 수 있어.",
+        "서연: 자료가 늦으면 판단을 보류해.",
+        "지우: 값과 자료 상태를 같이 봐야겠네!",
       ] },
   ],
 };

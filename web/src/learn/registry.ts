@@ -7,7 +7,8 @@ import { PUBLISHED, type Article } from "./articles";
 export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
   | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar"
   | "alloc" | "dupsignal" | "basis"
-  | "sharebase" | "leader" | "candidate";
+  | "sharebase" | "leader" | "candidate"
+  | "near" | "alertlog" | "quotelag";
 
 export interface Concept {
   term: string;
@@ -251,6 +252,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "후보 목록은 고정된 종목 추천 목록이 아니라 자료 상태·시장 변동·선택 필터에 따라 바뀔 수 있습니다. 이력과 근거를 확인하면 변경 이유를 이해할 수 있습니다.",
     hard: "확인한 discovery-v1 조건은 시스템 초기 예시이며 최적 매매 조건이 아닙니다. 판단 보류, 자료 지연·제외 상태, 조건 미달을 구분합니다. 후보 편입은 주문·매매 신호·향후 성과와 동일하지 않습니다.",
     article: "candidate-entry-exit", match: /후보 편입|재진입/,
+  },
+  near: {
+    term: "근접(남은 조건 하나)",
+    easy: "스톡의 근접은 동시 조건(AND)에서 남은 조건이 하나이거나, 순서 조건(THEN)에서 형성 중이며 마지막 단계만 남은 경우를 표시하는 규칙입니다.",
+    why: "관찰 목록에서 어떤 조건이 남았는지 이해할 수 있습니다. 조건 개수를 나타내므로 확률이나 가격상 거리와는 다릅니다.",
+    hard: "기법 조건 구조, 평가 가능 여부 및 자료 상태에 따라 근접을 계산하지 않을 수 있습니다. 근접은 거래 성공률이나 수익 확률을 나타내지 않습니다.",
+    article: "near-is-not-probability", match: /근접/,
+  },
+  alertlog: {
+    term: "알림 기록과 반복 억제",
+    easy: "스톡의 관찰 알림은 충족·무효 상태 전환을 로컬 이력에 기록하며 같은 관찰과 같은 상태의 반복을 쿨다운 시간 안에서 억제합니다.",
+    why: "상태가 여러 차례 바뀌어도 신규 알림 기록 수는 적을 수 있으므로 알림만으로 모든 상태 전환 수나 매매 횟수를 알 수 없습니다.",
+    hard: "확인한 소스는 실제 푸시·문자 발송을 구현한 것이 아니라 로컬 이력만 기록합니다. 자료 보류 중 신규 충족 알림도 생성하지 않으며 과거 재생 조회는 새 알림을 만들지 않습니다.",
+    article: "alert-cooldown-history", match: /쿨다운|반복 억제/,
+  },
+  quotelag: {
+    term: "현재가와 분봉의 시각",
+    easy: "현재가와 분봉은 데이터 종류와 이용 가능 시각이 다를 수 있습니다. 현재가가 갱신되더라도 완성 분봉의 최신 이용 가능 구간이 뒤처질 수 있습니다.",
+    why: "오래된 분봉을 현재 시세로 오해하거나 누락된 값을 0으로 해석하지 않도록, 자료 상태·시각·판정 근거를 구분합니다.",
+    hard: "확인한 스톡은 마지막 분봉·시장 전체 수신·공백 기록·현재가 힌트 등을 비교해 자료 상태를 분류합니다. 일부 무체결 분류는 추정이며 거래정지나 실제 다음 상태를 보장하지 않습니다.",
+    article: "quote-bar-data-lag", match: /분봉 늦음|수신 공백/,
   },
 };
 

@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -44,6 +44,9 @@ export function Lab({ t }: { t: LabText }) {
     case "sharebase": return <ShareBaseLab t={t} />;
     case "leader": return <LeaderLab t={t} />;
     case "candidate": return <CandidateLab t={t} />;
+    case "near": return <NearLab t={t} />;
+    case "alertlog": return <AlertLab t={t} />;
+    case "quotelag": return <QuoteLab t={t} />;
   }
 }
 
@@ -896,6 +899,84 @@ function CandidateLab({ t }: { t: LabText }) {
         <thead><tr><th scope="col">봉</th><th scope="col">상태</th><th scope="col">변화</th><th scope="col">이유</th></tr></thead>
         <tbody>{hist.map((h) => <tr key={h.time}><th scope="row">{h.time}</th><td>{h.status}</td><td>{h.event || "—"}</td><td>{h.reason}</td></tr>)}</tbody></table>
       <p className="small muted">고른 봉 뒤의 판정은 보여 주지 않습니다. 봉 이름은 5분 간격의 가상 눈금이고 실제 자료가 도착한 시각이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+const OPS = { AND: "모두 만족(AND)", THEN: "순서대로(THEN)", OR: "하나 이상(OR)", LEAF: "단일 조건" };
+function NearLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(NR.start);
+  const v = nearCase(n), o = nearCase(NR.start), unit = v.op === "THEN" ? "단계" : "개";
+  const near = (x: typeof v) => (x.applicable ? (x.near ? "예" : "아니오") : "판정 안 함"), left = (x: typeof v) => (x.left === null ? "—" : `${x.left}${x.op === "THEN" ? "단계" : "개"}`);
+  const res = (c: boolean | null) => (v.status === "평가 불가" ? "평가하지 않음" : c === null ? "자료 없음" : v.op === "THEN" ? (c ? "✓ 완료" : "아직") : c ? "✓ 충족" : "✗ 미충족");
+  return (
+    <Frame t={t} changed={n !== NR.start} reset={() => setN(NR.start)}
+      control={<Slider label={t.input} value={n} text={v.label} min={NR.min} max={NR.max} step={NR.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["조건 구조", OPS[o.op], OPS[v.op]], ["평가 상태", o.status, v.status], ["근접", near(o), near(v)], ["남은 조건·단계", left(o), left(v)], ["수익 확률", "미계산", "미계산"]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">근접</span><b>{near(v)}</b><span className="small">{v.applicable ? (v.near ? `남은 ${unit === "단계" ? "단계" : "조건"}가 하나` : v.status === "무효" ? "무효라서 근접이 아님" : v.left === 0 ? "이미 모두 충족" : `아직 ${left(v)} 남음`) : v.conds.includes(null) ? "필요한 자료가 없음" : v.status === "평가 불가" ? "평가할 수 없는 기법" : "'하나만 남음'을 정할 수 없는 구조"}</span></div>
+        <div className="lab-big"><span className="small muted">평가 상태</span><b>{v.status}</b><span className="small">{OPS[v.op]}</span></div>
+        <div className="lab-big"><span className="small muted">수익 확률</span><b>미계산</b><span className="small">조건 개수로는 알 수 없음</span></div>
+      </div>
+      <h4>{v.op === "THEN" ? "단계별 진행" : "조건별 상태"}</h4>
+      <table className="lab-cmp small"><caption className="sr-only">{v.label}</caption>
+        <thead><tr><th scope="col">{v.op === "THEN" ? "단계" : "조건"}</th><th scope="col">상태</th></tr></thead>
+        <tbody>{v.conds.map((c, i) => <tr key={i}><th scope="row">{v.op === "THEN" ? `${i + 1}단계` : `조건 ${ABC[i]}`}</th><td>{res(c)}</td></tr>)}</tbody></table>
+      <p className="small muted">남은 하나가 얼마나 어려운 조건인지, 언제 맞을지는 이 개수로 알 수 없습니다. 여기서는 근접 계산만 보여 주며 관찰 목록의 분류나 알림을 만들지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function AlertLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(AL.start);
+  const v = alertCooldown(n), o = alertCooldown(AL.start), at = (m: number) => minuteAt(m), list = (x: typeof v.rows) => x.map((r) => at(r.minute)).join(", ") || "없음";
+  const x = (m: number) => 70 + m * 10, y = { 충족: 44, 무효: 104 };
+  return (
+    <Frame t={t} changed={n !== AL.start} reset={() => setN(AL.start)}
+      control={<Slider label={t.input} value={n} text={`${n}분`} min={AL.min} max={AL.max} step={AL.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["상태 전환(고정)", `${o.rows.length}번`, `${v.rows.length}번`], ["신규 로컬 기록", list(o.made), list(v.made)], ["반복 억제", list(o.held), list(v.held)], ["외부 발송", "0건", "0건"]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">상태 전환</span><b>{v.rows.length}번</b><span className="small">억제해도 줄지 않음</span></div>
+        <div className="lab-big"><span className="small muted">신규 로컬 기록</span><b>{v.made.length}건</b><span className="small">외부 발송 0건</span></div>
+        <div className="lab-big"><span className="small muted">반복 억제</span><b>{v.held.length}건</b><span className="small">같은 상태끼리 {n}분 미만</span></div>
+      </div>
+      <h4>전환과 기록</h4>
+      <p className="lab-key small"><span><i style={{ background: "#1c64d1", borderRadius: "50%" }} />신규 기록</span><span><i style={{ background: "#fff", border: "2px dashed #c2570c", borderRadius: "50%" }} />반복 억제</span></p>
+      <svg viewBox="0 0 520 124" className="lab-svg" role="img" aria-label={v.rows.map((r) => `${at(r.minute)} ${r.state} ${r.suppressed ? "반복 억제" : "신규 기록"}`).join(", ")}>
+        {(["충족", "무효"] as const).map((k) => <g key={k}><text x={0} y={y[k] + 5} className="lab-ax strong">{k}</text><line x1={50} x2={515} y1={y[k]} y2={y[k]} stroke="#dfe3ea" strokeWidth={2} /></g>)}
+        {v.rows.map((r) => <g key={r.minute}><circle cx={x(r.minute)} cy={y[r.state]} r={9} fill={r.suppressed ? "#fff" : "#1c64d1"} stroke={r.suppressed ? "#c2570c" : "#1c64d1"} strokeWidth={2} strokeDasharray={r.suppressed ? "4 3" : undefined} /><text x={x(r.minute)} y={y[r.state] - 18} textAnchor="middle" className="lab-ax">{at(r.minute)}</text></g>)}
+      </svg>
+      <table className="lab-cmp small"><caption className="sr-only">전환별 기록 결과</caption>
+        <thead><tr><th scope="col">시각</th><th scope="col">상태</th><th scope="col">결과</th><th scope="col">비교한 기록</th></tr></thead>
+        <tbody>{v.rows.map((r) => <tr key={r.minute}><th scope="row">{at(r.minute)}</th><td>{r.state}</td><td>{r.suppressed ? "반복 억제" : "신규 기록"}</td><td>{r.prev === null ? "같은 상태의 첫 기록" : `${at(r.prev)} 기록에서 ${r.minute - r.prev}분 뒤`}</td></tr>)}</tbody></table>
+      <p className="small muted">충족과 무효는 따로 비교하고, 억제된 전환은 비교 기준 시각을 바꾸지 않습니다. 간격이 억제 시간과 정확히 같으면 새로 기록합니다. 실제 알림 설정과 기록은 바뀌지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function QuoteLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(QB.start);
+  const v = quoteBar(n), o = quoteBar(QB.start), from = 65, to = 70, cw = 74;
+  const gap = (g: typeof v.gap) => (g === "halt" ? "체결 없음 기록" : g ? "구독 공백 기록" : "없음"), quote = (q: boolean) => (q ? "있음" : "없음"), fresh = (f: boolean) => (f ? "자료 제한 없음" : "만들지 않음");
+  const why = v.feed !== "정상" ? "종목보다 피드 전체 상태를 먼저 봄" : v.state === "정상" ? "종목과 시장의 마지막 봉이 같음" : v.gap ? `${gap(v.gap)}이 있음` : v.quote ? "마지막 봉이 끝난 뒤의 가격 단서가 있음" : "다른 근거가 없는 추정, 거래정지 확정 아님";
+  const row = (l: string, k: number, y: number) => <g><text x={0} y={y + 23} className="lab-ax strong">{l}</text>{Array.from({ length: to - from + 1 }, (_, i) => { const has = from + i <= k; return <rect key={i} x={62 + i * cw} y={y} width={cw - 8} height={36} rx={4} fill={has ? "#8fb4ea" : "#fff"} stroke={has ? "#8fb4ea" : "#c2570c"} strokeWidth={1.5} strokeDasharray={has ? undefined : "5 4"} />; })}</g>;
+  return (
+    <Frame t={t} changed={n !== QB.start} reset={() => setN(QB.start)}
+      control={<Slider label={t.input} value={n} text={v.label} min={QB.min} max={QB.max} step={QB.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["피드 상태", o.feed, v.feed], ["관련 공백 기록", gap(o.gap), gap(v.gap)], ["더 최근 현재가 단서", quote(o.quote), quote(v.quote)], ["자료 상태", o.state, v.state], ["보류 안내", o.hold, v.hold], ["새 충족 기록", fresh(o.fresh), fresh(v.fresh)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">자료 상태</span><b>{v.state}{v.guess ? "(추정)" : ""}</b><span className="small">{why}</span></div>
+        <div className="lab-big"><span className="small muted">종목의 마지막 봉</span><b>{v.symbolBar}</b><span className="small">시장 전체는 {v.marketBar}</span></div>
+        <div className="lab-big"><span className="small muted">보류 안내</span><b>{v.at === 2 ? "판단 보류" : v.at === 1 ? "무체결" : "없음"}</b><span className="small">{v.hold}</span></div>
+      </div>
+      <h4>이용 가능한 1분봉</h4>
+      <p className="lab-key small"><span><i style={{ background: "#8fb4ea" }} />도착한 봉</span><span><i style={{ background: "#fff", border: "1.5px dashed #c2570c" }} />아직 없는 봉</span></p>
+      <svg viewBox="0 0 520 120" className="lab-svg" role="img" aria-label={`시장 전체의 마지막 봉 ${v.marketBar}, 종목의 마지막 봉 ${v.symbolBar}. 더 최근 현재가 단서 ${quote(v.quote)}`}>
+        {row("시장", v.market, 4)}{row("종목", v.symbol, 50)}
+        {Array.from({ length: to - from + 1 }, (_, i) => <text key={i} x={62 + i * cw + (cw - 8) / 2} y={110} textAnchor="middle" className="lab-ax">{minuteAt(from + i - 61)}</text>)}
+      </svg>
+      <p className="small">더 최근 현재가 단서: <b>{quote(v.quote)}</b>{v.quote ? " · 종목의 마지막 봉이 끝난 뒤에 갱신된 가격 시각이 있습니다. 가격만으로 빠진 봉의 고가, 저가, 거래량을 채우지 않습니다." : ""}</p>
+      <p className="small muted">봉 이름은 그 1분이 시작한 시각입니다. 정상은 자료가 늦지 않았다는 뜻일 뿐 기법이 충족됐다는 뜻이 아닙니다.</p>
     </Frame>
   );
 }

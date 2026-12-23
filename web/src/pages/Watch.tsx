@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
+import { ConceptButton } from "../learn/Concept";
 import { useApi, useGuest, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
 import { EvalView } from "./Symbol";
@@ -194,7 +195,7 @@ export function Watch() {
             onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
             onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
             : !narrow && items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
-          <Card title="알림 이력" sub={d.alert_policy?.channel}>
+          <Card title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub={d.alert_policy?.channel}>
             <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
             <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
             {d.alerts?.length ? (
@@ -242,12 +243,12 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
       </div>
       {w.data_state.state !== "정상" && (
         <div className="notice notice-warn small" role="status">
-          <b>자료 {w.data_state.state}</b>{w.data_state.reason ? ` — ${w.data_state.reason}` : ""}.
+          <b>자료 {w.data_state.state}</b> <ConceptButton k="quotelag" />{w.data_state.reason ? ` — ${w.data_state.reason}` : ""}.
           {" "}아래 가격·조건 값은 {w.data_state.cutoff ? `${lastBarLabel(w.data_state.cutoff)} 마지막 분봉` : "이용 가능한 분봉"} 기준이라 지금 시세와 다를 수 있습니다.
           {w.data_state.state === "분봉 늦음" ? " 분봉이 채워지면 자동으로 다시 판단합니다." : w.data_state.state === "무체결" ? " 체결이 생기면 자동으로 이어서 판단합니다." : ""}
         </div>
       )}
-      {w.bucket !== "충족" && w.bucket !== "무효" && <p className="small">{w.near?.applicable ? (w.near.near ? "근접: 남은 조건이 하나입니다." : `남은 조건 ${w.near.left ?? "-"}개`) : "이 기법은 근접 판단을 하지 않습니다."}</p>}
+      {w.bucket !== "충족" && w.bucket !== "무효" && <p className="small">{w.near?.applicable ? (w.near.near ? "근접: 남은 조건이 하나입니다." : `남은 조건 ${w.near.left ?? "-"}개`) : "이 기법은 근접 판단을 하지 않습니다."} <ConceptButton k="near" /></p>}
       <h4>가격(기준 시각까지)</h4>
       {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? (
         <LineChart height={140} xLabels={bars.map((r) => r.t)} yFmt={(v) => v.toLocaleString("ko-KR")}

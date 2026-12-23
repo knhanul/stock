@@ -172,7 +172,7 @@ export function Symbol() {
               <KV items={[
                 ["테마", S.themes.length ? S.themes.map((t: any) => <button key={t.theme_id} className="link" onClick={() => go("/theme", { theme: t.theme_id })}>{t.name}&nbsp;</button>) : "테마 없음"],
                 ["상장", `${S.symbol.listed_date}${S.symbol.delisted_date ? ` · 폐지 ${S.symbol.delisted_date}` : ""}${S.listed ? "" : " (기준일에 존재하지 않음)"}`],
-                ["자료 상태", `${S.data_state.state}${S.data_state.reason ? ` — ${S.data_state.reason}` : ""}`],
+                [<>자료 상태 <ConceptButton k="quotelag" /></>, `${S.data_state.state}${S.data_state.reason ? ` — ${S.data_state.reason}` : ""}`],
               ]} />
               <div className="actions">
                 <label className="small">기법

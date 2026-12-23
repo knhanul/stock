@@ -270,3 +270,45 @@ export function candidateHistory(checkpoint: number) {
     return { time, rank, vol, str, conds, candidate, status: candidate === null ? "판단 보류" : candidate ? "후보" : "미선정", event, reason, at: candidate === null ? 2 : candidate ? 0 : 1 };
   });
 }
+
+export const NR = {
+  min: 0, max: 9, step: 1, start: 1,
+  rows: [
+    ["동시 조건: 1개 충족", "AND", [true, false, false], "미충족"], ["동시 조건: 2개 충족", "AND", [true, true, false], "미충족"], ["동시 조건: 3개 충족", "AND", [true, true, true], "충족"],
+    ["동시 조건: 필수값 누락", "AND", [true, true, null], "알 수 없음"], ["순서 조건: 1단계 완료", "THEN", [true, false, false], "형성 중"], ["순서 조건: 2단계 완료", "THEN", [true, true, false], "형성 중"],
+    ["순서 조건: 무효", "THEN", [true, true, false], "무효"], ["선택 조건 OR", "OR", [true, false, false], "충족"], ["단일 조건", "LEAF", [false], "미충족"], ["평가 불가", "AND", [true, true, false], "평가 불가"],
+  ] as [string, "AND" | "THEN" | "OR" | "LEAF", (boolean | null)[], string][],
+};
+/** 관찰 목록의 근접 판정과 같은 규칙: 순서 조건은 형성 중이고 한 단계만 남았을 때, 동시 조건은 자료 누락 없이 하나만 남았을 때. 그 밖은 판정하지 않는다(left=null). 확률은 계산하지 않는다. at: 근접 0, 근접 아님 1, 판정 안 함 2 */
+export function nearCase(index: number) {
+  const [label, op, conds, status] = NR.rows[index];
+  const no = { label, op, conds, status, applicable: false, near: false, left: null as number | null, at: 2 };
+  if (status === "평가 불가" || (op !== "AND" && op !== "THEN") || conds.includes(null)) return no;
+  const left = conds.filter((c) => c !== true).length, near = left === 1 && (op === "AND" || status === "형성 중");
+  return { ...no, applicable: true, near, left, at: near ? 0 : 1 };
+}
+
+export const AL = { events: [[0, "충족"], [4, "무효"], [12, "충족"], [19, "무효"], [30, "충족"], [34, "무효"], [42, "충족"]] as [number, "충족" | "무효"][], min: 0, max: 40, step: 5, start: 30 };
+/** 전환마다 같은 상태의 마지막 신규 기록과 비교한다. 간격이 억제 시간보다 짧으면 억제하고 마지막 기록 시각은 그대로 둔다(정확히 같으면 신규). at: 억제 없음 0, 그 밖 1 */
+export function alertCooldown(cooldown: number) {
+  const last: Record<string, number> = {};
+  const rows = AL.events.map(([minute, state]) => {
+    const prev = last[state] ?? null, suppressed = prev !== null && minute - prev < cooldown;
+    if (!suppressed) last[state] = minute;
+    return { minute, state, prev, suppressed };
+  });
+  const made = rows.filter((r) => !r.suppressed), held = rows.filter((r) => r.suppressed);
+  return { rows, made, held, at: cooldown === 0 ? 0 : 1 };
+}
+
+export const QB = {
+  min: 0, max: 6, step: 1, start: 3,
+  rows: [["정상 수신", "정상", 70, 70, null, false], ["명시적 무체결 기록", "정상", 67, 70, "halt", false], ["분봉 구독 공백 기록", "정상", 67, 70, "subscription_gap", false], ["현재가만 더 최근", "정상", 67, 70, null, true], ["피드 전체 지연", "지연", 67, 67, null, false], ["피드 끊김", "끊김", 67, 67, null, false], ["개별 정체, 추가 근거 없음", "정상", 67, 70, null, false]] as [string, string, number, number, "halt" | "subscription_gap" | null, boolean][],
+};
+/** 종목 자료 상태 분류: 피드 상태를 먼저 보고, 종목 봉이 시장보다 적으면 공백 기록, 현재가 단서 순서로 나눈다. 근거가 없으면 무체결로 추정한다. 봉 수 k 의 마지막 봉은 09:00 부터 k-1 분 뒤. at: 정상 0, 무체결 1, 보류 2 */
+export function quoteBar(index: number) {
+  const [label, feed, symbol, market, gap, quote] = QB.rows[index], bar = (k: number) => `${String(9 + Math.floor((k - 1) / 60)).padStart(2, "0")}:${String((k - 1) % 60).padStart(2, "0")}`;
+  const state = feed !== "정상" ? feed : symbol >= market ? "정상" : gap === "halt" ? "무체결" : gap === "subscription_gap" ? "수신 공백" : quote ? "분봉 늦음" : "무체결";
+  const hold = state === "정상" ? "보류 사유 없음" : state === "무체결" ? "무체결 안내" : `판단 보류: 자료 ${state}`;
+  return { label, feed, symbol, market, gap, quote, state, hold, symbolBar: bar(symbol), marketBar: bar(market), guess: state === "무체결" && !gap, fresh: state === "정상", at: state === "정상" ? 0 : state === "무체결" ? 1 : 2 };
+}
