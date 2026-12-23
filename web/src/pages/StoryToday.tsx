@@ -1,16 +1,21 @@
 // 오늘의 시장 이야기(/stories, STOCK-13). 저장된 이야기를 읽기만 한다: 화면을 열 때 NAS·외부 AI 를 부르지 않는다.
 // 상단 기준 시각(시점 고정·재생)을 따르며, 그 시각보다 뒤에 만든 기준의 이야기는 보이지 않는다.
-import { useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi } from "../hooks";
 import { PathChart, type Line as PLine } from "../PathChart";
 import { rankText } from "./SimilarMarket";
+import { useViewer } from "../SideNav";
+import { StoryDiag } from "../StoryDiag";
 import { Chg, chg, day, EventItem, Line, MemberOnly, num, PHASES, when } from "../storyparts";
 import { Empty, ErrorBox, Loading, Pill, Stat, Table, Tabs } from "../ui";
 
 const SCENES: [string, string][] = [["summary", "한마디로"], ["overnight", "간밤"], ["world", "세계시장"], ["korea", "우리 시장"], ["similar", "비슷했던 과거"], ["then", "그때의 사건"], ["after", "그 뒤 시장"], ["watch", "주목할 것"]];
+/** 이번 이야기에서 보여 줄 장면(순서대로). 자료가 없는 장면은 빈 카드 대신 맨 아래에 한 번만 알린다. 예전 이야기에는 scene_status 가 없어 모두 보여 준다. */
+const shown = (o: Json) => SCENES.filter(([k]) => !["no_data", "error"].includes(o.scene_status?.[k]?.state));
+const Order = createContext<string[]>([]);
 const C1 = "#1c64d1", C2 = "#c2570c", MED = "#c2570c", REST = "#c3c9d3";
 
 export function StoryToday() {
@@ -19,6 +24,7 @@ export function StoryToday() {
 
 function Main() {
   const { sel, link } = useSel();
+  const { admin } = useViewer();
   const [q, setQ] = useSearchParams();
   const fixed = sel.mode !== "live";
   const id = q.get("id"), sd = q.get("sd"), sp = q.get("sp");
@@ -51,7 +57,7 @@ function Main() {
       <header className="st-head">
         <div>
           <h2>{o.empty ? "시장 이야기" : `${date.slice(0, 4)}년 ${day(date)} ${o.phase_ko} 이야기`}</h2>
-          {!o.empty && <div className="muted small">{o.as_of_kst} 기준 · {when(o.created_at)}에 갱신 <Pill s={o.readiness.label} /> 자료 {o.readiness.ok}/{o.readiness.total}</div>}
+          {!o.empty && <div className="muted small">{o.as_of_kst} 기준 · {when(o.created_at)}에 갱신 <Pill s={o.readiness.level_text || o.readiness.label} /> 자료 {o.readiness.ok}/{o.readiness.total}</div>}
         </div>
         <div className="st-pick">
           <button type="button" className="ghost small-btn" onClick={() => pick({ sd: nav.prev })} aria-label={`이전 거래일 ${nav.prev}`}>← {day(nav.prev)}</button>
@@ -69,9 +75,10 @@ function Main() {
       {o.empty ? (
         <Empty action={o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(target.phase, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty>
       ) : <>
+        {o.readiness.notice && <div className="notice notice-muted" role="status">{o.readiness.notice}</div>}
         {o.fresh?.text && <div className="notice notice-warn" role="status">{o.fresh.text}</div>}
         {o.warning && <div className="notice notice-warn">{o.warning}</div>}
-        <nav className="st-toc" aria-label="이야기 장면 바로가기">{SCENES.map(([k, l], i) => <a key={k} href={`#st-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`st-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{i + 1}. {l}</a>)}</nav>
+        <nav className="st-toc" aria-label="이야기 장면 바로가기">{shown(o).map(([k, l], i) => <a key={k} href={`#st-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`st-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{i + 1}. {l}</a>)}</nav>
         <Body o={o} reload={r.reload} similarLink={(d) => link(`/stories/similar?${new URLSearchParams({ key: o.sim_key, pick: d })}`)} />
         <footer className="st-foot">
           <div className="actions">
@@ -80,18 +87,25 @@ function Main() {
           </div>
           <p className="muted small">{o.origin_label}. 다시 만들어도 이전 버전은 남습니다.</p>
           <details className="more"><summary>자료와 한계</summary>
+            {o.session && <p className="small">국내 거래일 판단: {o.session.label}({o.session.basis})</p>}
+            {(o.source_changes || []).map((x: string) => <p key={x} className="small">{x} 산출 기준이 달라 값이 조금 다를 수 있습니다.</p>)}
+            {o.basis?.length > 0 && <Table caption="이 이야기에 쓴 지표의 기준일" rows={o.basis} rowKey={(x: Json) => x.series_id} cols={[{ k: "name", h: "지표" }, { k: "obs_date", h: "자료 기준일" },
+              { k: "k", h: "알 수 있게 된 시각", r: (x: Json) => <span className="small">{x.known_at_kst}{x.estimated ? " (추정)" : ""}</span> }, { k: "status_ko", h: "최신성", r: (x: Json) => <span className="small">{x.status_ko}{x.holiday ? " · 사이에 휴장일 있음" : ""}</span> },
+              { k: "p", h: "출처·산출", r: (x: Json) => <span className="small">{o.provider_names[x.provider_id] || x.provider_id} · {x.method_ko} · {x.certainty}</span> }]} />}
             <p className="small">쓴 자료: {o.sources.map((s: string) => o.provider_names[s] || s).join(", ")} · NAS 자료 확인 {o.data_checked_kst || "—"}</p>
             {o.readiness.excluded.length > 0 && <ul className="small">{o.readiness.excluded.map((x: Json) => <li key={x.name}>{x.name}: {x.reason}</li>)}</ul>}
             {o.readiness.notes.map((x: string) => <p key={x} className="muted small">{x}</p>)}
           </details>
         </footer>
       </>}
+      {admin && (o.empty || (o.readiness.level && o.readiness.level !== "FULL")) && <StoryDiag />}
     </div>
   );
 }
 
 function Scene({ k, title, sub, children }: { k: string; title: string; sub?: ReactNode; children: ReactNode }) {
-  const n = SCENES.findIndex(([x]) => x === k) + 1;
+  const n = useContext(Order).indexOf(k) + 1;
+  if (n === 0) return null;
   return <section id={`st-${k}`} className="st-scene"><h3><span className="st-n" aria-hidden="true">{n}</span>{title}</h3>{sub && <p className="muted small st-sub">{sub}</p>}{children}</section>;
 }
 
@@ -101,8 +115,10 @@ function Figures({ rows }: { rows: Json[] }) {
 
 function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similarLink: (d: string) => string }) {
   const s = o.scenes, names = o.provider_names;
+  const left = SCENES.filter(([k]) => ["no_data", "error"].includes(o.scene_status?.[k]?.state));
+  const why = [...new Set(left.map(([k]) => o.scene_status[k].reason as string))];
   return (
-    <>
+    <Order.Provider value={shown(o).map(([k]) => k)}>
       <section id="st-summary" className="st-hero">
         <div className="muted small">오늘 시장을 한마디로{o.ai && " · AI 가 다듬은 글(근거 문장은 아래)"}</div>
         <h3>{o.ai ? o.ai.title : s.summary.title}</h3>
@@ -126,7 +142,7 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
 
       <Scene k="korea" title="그래서 우리 시장은" sub={s.korea.stale || s.korea.basis}>
         {s.korea.rows.length ? <div className="stats st-figs">
-          {s.korea.rows.map((r: Json) => <Stat key={r.series_id} label={r.name} value={<Chg v={r.d1} />} sub={`${num(r.value)} · ${r.obs_date.slice(5)}`} />)}
+          {s.korea.rows.map((r: Json) => <Stat key={r.series_id} label={r.name} value={<Chg v={r.d1} />} sub={`${num(r.value)} · ${r.obs_date.slice(5)}${r.method === "minute" ? " · 분봉 집계" : ""}`} />)}
           {s.korea.flows.map((r: Json) => <Stat key={r.series_id} label={`${r.name}(코스피)`} value={<span className={r.direction === "순매수" ? "up" : "down"}>{r.direction}</span>} sub={`${r.streak}거래일 연속 · ${r.obs_date.slice(5)}`} />)}
         </div> : <Empty>국내 지수 자료가 없습니다.</Empty>}
         {s.korea.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
@@ -146,7 +162,8 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
         <h4>예정된 일정</h4>
         {s.watch.schedule.length ? <ul className="st-evs">{s.watch.schedule.map((e: Json) => <EventItem key={e.event_id} e={e} />)}</ul> : <p className="muted small">{s.watch.schedule_note}</p>}
       </Scene>
-    </>
+      {left.length > 0 && <div className="notice notice-muted small">이번에는 뺀 장면: {left.map(([, l]) => l).join(", ")}. {why.join(" ")}</div>}
+    </Order.Provider>
   );
 }
 
@@ -184,10 +201,10 @@ function Similar({ o, reload, names, similarLink }: { o: Json; reload: () => voi
   };
   return (
     <>
-      <Scene k="similar" title="비슷한 때가 있었을까" sub={`${s.population.text}과 비교했습니다. ${s.note}`}>
+      <Scene k="similar" title="비슷한 때가 있었을까" sub={s.population.text ? `${s.population.text}과 비교했습니다. ${s.note}` : s.note}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
         {s.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
-        {s.cases.length === 0 && <Empty>자료가 모자라 비교할 수 있는 과거를 찾지 못했습니다.</Empty>}
+        {s.cases.length === 0 && !s.query_note && <Empty>자료가 모자라 비교할 수 있는 과거를 찾지 못했습니다.</Empty>}
         <ol className="st-cases">{s.cases.map((c: Json) => (
           <li key={c.date}>
             <h4>{c.title}</h4>

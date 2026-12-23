@@ -40,11 +40,32 @@ def _d(x: Any) -> str:
     return str(mdnas._norm(x))[:10]
 
 
+OBSERVED = "실거래 기록(달력 미반영)"
+
+
 def load_calendar(q: Callable[..., list[tuple]]) -> Calendar:
+    """거래일 달력. md_market_calendar 에 아직 없는 국내 거래일은 trading_days(실거래 기록)로 채워 본다(쓰지 않음, 공식 휴장 표시는 덮지 않음)."""
     ids = [m.id for m in MARKETS]
     rows = q(f"SELECT market_id, trade_date, is_open, close_local, early_close, verify_status FROM md_market_calendar WHERE market_id IN ({', '.join(['%s'] * len(ids))})",
              tuple(ids))
-    return Calendar(calendar_rows_to_cache(rows))
+    data = calendar_rows_to_cache(rows)
+    krx = data.setdefault("KRX", {})
+    try:
+        extra = q("SELECT date FROM trading_days")
+    except Exception as e:  # noqa: BLE001 - 표가 없는 NAS(시험·새 환경)면 공식 달력만
+        if mdnas.classify(e) not in ("sql", "schema"):
+            raise
+        extra = []
+    for (d,) in extra:
+        krx.setdefault(_d(d), {"o": 1, "c": None, "v": OBSERVED})
+    return Calendar(data)
+
+
+def sync_calendar(nas: Any, now: int) -> int:
+    """trading_days 에만 있는 거래일을 달력 표에 이어 붙인다(이미 있는 행은 그대로). 오늘 이후로 미리 등록된 날은 아직 실제 거래일이 아니므로 뺀다."""
+    if not {"trading_days", "md_market_calendar"} <= set(mdnas.list_tables(nas)):
+        return 0
+    return int(mdnas.seed_krx_calendar(nas, dry_run=False, now=now, before=datetime.fromtimestamp(now, KST).date().isoformat())["insert"])
 
 
 # ====================================================================== 계산·적재(CLI)
@@ -72,6 +93,7 @@ def build(nas: Any, *, margin_min: int, receipt_h: float = 12, series: list[str]
     if dry_run:
         return {"dry_run": True, "items": items}
     mdnas.strict_session(nas)
+    synced = sync_calendar(nas, now)
     cal = load_calendar(nas.query)
     done = {"new": 0, "changed": 0, "full": 0, "same": 0}
     written = 0
@@ -83,7 +105,7 @@ def build(nas: Any, *, margin_min: int, receipt_h: float = 12, series: list[str]
             written += n
             if say:
                 say(f"{it['series_id']}@{it['provider_id']}: {act} {n}행")
-    return {"dry_run": False, "calc_ver": CALC_VER, "counts": done, "written": written, "items": len(items)}
+    return {"dry_run": False, "calc_ver": CALC_VER, "counts": done, "written": written, "items": len(items), "calendar_added": synced}
 
 
 def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min: int, now: int, receipt_h: float = 12) -> int:
@@ -112,10 +134,10 @@ def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min
                       (sid, pid, changed[0] if changed else "9999-12-31"))
         start = _d(r[0][0]) if r else start
     cols = "c, volume" if daily else "value, NULL"
-    raw = nas.query(f"SELECT {dcol}, {cols}, quality, revision, fetched_at FROM {table} WHERE series_id=%s AND provider_id=%s{adj} AND {dcol} >= %s ORDER BY {dcol}",
+    raw = nas.query(f"SELECT {dcol}, {cols}, quality, revision, fetched_at{', is_final' if daily else ', 1'} FROM {table} WHERE series_id=%s AND provider_id=%s{adj} AND {dcol} >= %s ORDER BY {dcol}",
                     (sid, pid, start))
     src = [(_d(r[0]), r[1], r[2], str(r[3] or ""), int(r[4] or 0), r[5]) for r in raw
-           if features.usable(sid, r[1]) and not asof.provisional(cal, sid, _d(r[0]), r[5])]
+           if features.usable(sid, r[1]) and str(r[3] or "") != "partial" and (r[6] is None or int(r[6])) and not asof.provisional(cal, sid, _d(r[0]), r[5])]
     dates = [r[0] for r in src]
     rng = features.dirty_ranges(dates, changed) if act == "changed" else [(0, len(dates))]
     rows: dict[str, dict[str, Any]] = {}
@@ -148,7 +170,7 @@ def _build_one(nas: Any, cal: Calendar, it: dict[str, Any], act: str, margin_min
 class Track:
     """한 지표·한 공급처의 특징값 열. 결측은 NaN(0 아님)."""
 
-    __slots__ = ("series_id", "provider_id", "kind", "dates", "ords", "avail", "f", "revised", "suspect")
+    __slots__ = ("series_id", "provider_id", "kind", "dates", "ords", "avail", "f", "revised", "suspect", "read_time")
 
     def __init__(self, sid: str, pid: str, kind: str) -> None:
         self.series_id, self.provider_id, self.kind = sid, pid, kind
@@ -158,6 +180,7 @@ class Track:
         self.f = {c: array("d") for c in FLOATS}
         self.revised: set[int] = set()
         self.suspect: set[int] = set()
+        self.read_time = False                # True = 저장된 특징값이 아니라 보유 원본을 읽을 때 계산한 열(legacy)
 
     def add(self, d: str, avail: int, state: str, vals: list[Any]) -> None:
         i = len(self.dates)
@@ -185,15 +208,22 @@ class Bundle:
 
     def __init__(self, version: str, cal: Calendar, loaded_at: int) -> None:
         self.version, self.cal, self.loaded_at = version, cal, loaded_at
+        self.stored_version = version                    # 저장된 특징값만의 버전(다시 읽을지 판단용). version 은 보유 원본까지 포함
         self.tracks: dict[str, list[Track]] = {}
         self.ohlc: dict[tuple[str, str], dict[str, tuple[Any, Any, Any]]] = {}      # (지표, 공급처) → 날짜 → (시가, 고가, 저가)
         self.checked_at = loaded_at
+        self.priority: dict[str, list[str]] = {}        # 지표 → 공급처 우선순위(config.source_priority). 없는 지표는 이력이 긴 쪽
+        self.min_history = 0
+        self.legacy: list[dict[str, Any]] = []          # 기존 보유 자료를 붙인 결과(진단용)
+        self.signature: str | None = None
 
     def add(self, t: Track) -> None:
         self.tracks.setdefault(t.series_id, []).append(t)
 
     def pick(self, sid: str, as_of: int, stale_days: int) -> tuple[Track | None, int, str | None]:
-        """기준시각에 쓸 공급처 하나: 최근 자료가 있는 것 중 이력이 가장 긴 것(같으면 이름순). 공급처를 이어 붙이지 않는다."""
+        """기준시각에 쓸 공급처 하나. 공급처를 이어 붙이지 않는다.
+        우선순위가 정해진 지표(국내 지수): 최근 자료가 있고 이력이 min_history 이상인 것 중 앞선 공급처(공식 일봉 → 공급처 일봉 → 분봉 집계).
+        이력이 충분한 것이 없거나 우선순위가 없으면 이력이 가장 긴 것(같으면 이름순)."""
         ts = self.tracks.get(sid) or []
         if not ts:
             return None, -1, "저장된 자료 없음"
@@ -204,8 +234,36 @@ class Bundle:
         fresh = [(t, i) for t, i in c if day - t.ords[i] <= stale_days]
         if not fresh:
             return None, -1, f"최근 자료 없음(마지막 {max(t.dates[i] for t, i in c)})"
-        t, i = min(fresh, key=lambda x: (x[0].dates[0], x[0].provider_id))
+        rank = self.priority.get(sid)
+        if rank and (deep := [(t, i) for t, i in fresh if i + 1 >= self.min_history and t.provider_id in rank]):
+            t, i = min(deep, key=lambda x: rank.index(x[0].provider_id))
+        else:
+            t, i = min(fresh, key=lambda x: (x[0].dates[0], x[0].provider_id))
         return t, i, None
+
+    def newer(self, sid: str, as_of: int, obs: str) -> tuple[Track, int] | None:
+        """고른 공급처보다 더 최근 관측이 있는 다른 공급처(가장 최근, 같으면 우선순위 순). 이어 붙이지 않고 따로 보여 줄 때만 쓴다."""
+        rank = self.priority.get(sid) or []
+        c = [(t, i) for t in self.tracks.get(sid) or [] if (i := t.upto(as_of)) >= 0 and t.dates[i] > obs]
+        return max(c, key=lambda x: (x[0].dates[x[1]], -(rank.index(x[0].provider_id) if x[0].provider_id in rank else 99))) if c else None
+
+    def overlay(self, tracks: list[Track], ohlc: dict[tuple[str, str], dict[str, tuple]], info: list[dict[str, Any]]) -> None:
+        """보유 원본으로 계산한 열을 붙인다. 같은 공급처의 저장된 특징값이 있으면 더 최근이고 이력도 덮는 경우에만 바꾼다."""
+        self.legacy = info
+        used = []
+        for t in tracks:
+            key = (t.series_id, t.provider_id)
+            old = next((x for x in self.tracks.get(t.series_id, []) if x.provider_id == t.provider_id), None)
+            if old is not None:
+                if t.dates[-1] <= old.dates[-1] or t.dates[0] > old.dates[0]:
+                    continue
+                self.tracks[t.series_id].remove(old)
+            self.add(t)
+            if key in ohlc:
+                self.ohlc[key] = ohlc[key]
+            used.append([*key, len(t.dates), t.dates[0], t.dates[-1], round(sum(t.f["value"]), 6)])
+        if used:
+            self.version = digest([self.stored_version, used])
 
 
 def data_version(q: Callable[..., list[tuple]]) -> tuple[str, list[tuple]]:

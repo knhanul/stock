@@ -42,11 +42,14 @@ def run(a: Any, s: Any, db: Any) -> int:
     def connect() -> Any:
         return connect_mysql(nc, connect_timeout=s.md_nas_connect_timeout_s, read_timeout=int(s.md_nas_query_timeout_s) + 120)
     if a.action == "state":
+        from ..backfill.cli import build as build_parts
+        from ..marketstory.factory import legacy_source
         from .service import AnalysisService, NotReady
 
         md = mdnas.MdNasService(enabled=True, configured=True, connect=connect, db=db, query_limit_s=max(30.0, s.md_nas_query_timeout_s))
         try:
-            _p(AnalysisService(db=db, md=md, cfg=cfg, now=time.time).run_state({"phase": a.phase, "date": a.date, "time": a.time}))
+            parts = build_parts(s, db)
+            _p(AnalysisService(db=db, md=md, cfg=cfg, now=time.time, legacy=legacy_source(s, db, parts["hub"], parts["yahoo_path"])).run_state({"phase": a.phase, "date": a.date, "time": a.time}))
         except NotReady as e:
             _p({"ok": False, "code": e.code, "error": str(e)})
             return 2

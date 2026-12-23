@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
-from .. import mdcatalog
+from .. import mdcatalog, mdnas
 from ..extract.sources import registered
 from . import nasview
 from . import plan as P
@@ -311,6 +311,22 @@ class BackfillService:
         snap = self._nas_read(lambda nas, ls, k: nas_snapshot(nas, killer=k, limit_s=ls))
         S.save_meta(self.db, S.META_NAS, snap)
         return {"ok": True, "links": len(snap["links"]), "at_kst": kst(snap["at"])}
+
+    # ------------------------------------------------------------ 보유 분봉 → 일별 집계(STOCK-FIX-02). 웹은 미리보기(읽기)와 대기열 만들기만
+    def convert_preview(self, req: dict[str, Any]) -> dict[str, Any]:
+        from . import convert as C
+
+        C.check_request(req)
+        now = int(self.wall())
+        r = self._nas_read(lambda nas, ls, k: C.preview(lambda sql, p=(): mdnas.timed_query(nas, sql, p, limit_s=ls, killer=k), db=self.db, hub=self.hub, now=now,
+                                                        code=str(self.settings.get("index_code") or "001"), req=req))
+        return {**r, "generated_kst": kst(now)}
+
+    def convert_enqueue(self, req: dict[str, Any], by: str | None) -> dict[str, Any]:
+        from . import convert as C
+
+        self._check()
+        return C.enqueue(self.db, self.hub, req, by=by, now=int(self.wall()), today=self.today())
 
     # ------------------------------------------------------------ 야후 이관(미리보기·검증은 읽기만)
     def yahoo_preview(self, *, with_nas: bool = True) -> dict[str, Any]:

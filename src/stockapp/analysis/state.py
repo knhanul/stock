@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from .. import mdcatalog
 from ..autocollect.markets import local_day
-from . import asof, calc
+from . import asof, calc, legacy
 from .store import Bundle, Track
 
 KST = ZoneInfo("Asia/Seoul")
@@ -117,7 +117,9 @@ def indicator(v: View, sid: str) -> dict[str, Any]:
                            "value": val[i], "prev": val[i - 1] if i else None, "changes": ch, "reasons": reasons, "streak": calc.streak(t.kind, val, i),
                            "known_at_kst": datetime.fromtimestamp(t.avail[i], KST).strftime("%Y-%m-%d %H:%M"), "source_revised": i in t.revised,
                            "known_basis": (kb := asof.basis(v.b.cal, sid, t.dates[i], t.avail[i], int(v.cfg["market_margin_min"]))), "known_estimated": kb != "received",
-                           "suspect": i in t.suspect}
+                           "suspect": i in t.suspect, "method": (m := legacy.method_of(sid, t.provider_id)), "method_ko": legacy.METHOD[m], "read_time": t.read_time,
+                           "fresh": (fr := asof.freshness(v.b.cal, sid, t.provider_id, t.dates[i], v.as_of, int(v.cfg["market_margin_min"])))
+                           | {"old": fr["sessions"] > int(v.cfg["story_max_sessions"].get(s.category, 5))}}
     lim = []
     if t.kind == "flow":
         w = [val[k] for k in range(max(0, i - 4), i + 1)]
@@ -431,6 +433,19 @@ def economics(read_as_of: Callable[[str, str], dict[str, Any]] | None, as_of: in
     return out
 
 
+def newer_index(v: View) -> list[dict[str, Any]]:
+    """국내 지수에서 고른 공급처보다 더 최근 거래일이 있는 다른 공급처의 값(그 공급처 안에서만 계산, 이어 붙이지 않음)."""
+    out = []
+    for sid in ("IDX.KR.KOSPI", "IDX.KR.KOSDAQ"):
+        t, i, _ = v.get(sid)
+        if t is None or (n := v.b.newer(sid, v.as_of, t.dates[i])) is None:
+            continue
+        one = View(v.b, v.as_of, v.cfg)
+        one._c[sid] = (*n, None)
+        out.append(indicator(one, sid))
+    return out
+
+
 def snapshot(b: Bundle, when: dict[str, Any], cfg: dict[str, Any], *, eco: list[dict[str, Any]] | None = None, intraday: dict[str, Any] | None = None) -> dict[str, Any]:
     v = View(b, when["as_of"], cfg)
     groups, inds = [], []
@@ -441,7 +456,7 @@ def snapshot(b: Bundle, when: dict[str, Any], cfg: dict[str, Any], *, eco: list[
     rel = relations(v)
     ax = axes(v, rel)
     ok = [x for x in inds if x["ok"]]
-    return {"when": when, "sentences": sentences(ax, inds), "axes": ax, "groups": groups, "relations": rel, "economics": eco or [], "intraday": intraday,
+    return {"when": when, "sentences": sentences(ax, inds), "axes": ax, "groups": groups, "relations": rel, "economics": eco or [], "intraday": intraday, "newer": newer_index(v),
             "coverage": {"ok": len(ok), "total": len(inds), "pct": round(len(ok) / len(inds) * 100)},
             "excluded": [{"series_id": x["series_id"], "name": x["name"], "reason": x["reason"]} for x in inds if not x["ok"]],
             "not_available": NOT_AVAILABLE,

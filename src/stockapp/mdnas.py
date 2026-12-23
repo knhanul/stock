@@ -518,8 +518,9 @@ def session_bounds(trade_date: str, tz: str, open_local: str, close_local: str) 
     return int(o.timestamp()), int(c.timestamp())
 
 
-def seed_krx_calendar(nas: NasStore, *, dry_run: bool = True, now: int | None = None) -> dict[str, Any]:
-    """기존 NAS trading_days(실제 거래 기록) → md_market_calendar KRX 개장일. 휴장일 행은 만들지 않는다(공식 확인 전 = 미확인)."""
+def seed_krx_calendar(nas: NasStore, *, dry_run: bool = True, now: int | None = None, before: str | None = None) -> dict[str, Any]:
+    """기존 NAS trading_days(실제 거래 기록) → md_market_calendar KRX 개장일. 휴장일 행은 만들지 않는다(공식 확인 전 = 미확인).
+    before 를 주면 그 날짜 전까지만(그날 아침에 미리 등록된 행은 아직 실거래 기록이 아님)."""
     now = int(now or time.time())
     tables = list_tables(nas)
     if "trading_days" not in tables:
@@ -530,7 +531,7 @@ def seed_krx_calendar(nas: NasStore, *, dry_run: bool = True, now: int | None = 
     rows = []
     for d, o, c, note in src:
         ds = str(_norm(d))
-        if ds in have:
+        if ds in have or (before is not None and ds >= before):
             continue
         ol, cl = local_times(ds, m.tz, o, c)
         rows.append(("KRX", ds, 1, ol or m.open_local, cl or m.close_local, int(o) if o else None, int(c) if c else None, 0,

@@ -22,7 +22,7 @@ def register(app: Any, *, db: Any, hub: Any, xsvc: Any, md_svc: Any, settings: A
              admin_sub: Callable[[Request], str | None], nocache: Callable[[Any], JSONResponse], yahoo_path: str | None) -> BackfillService:
     svc = BackfillService(db=db, xsvc=xsvc, hub=hub, md_svc=md_svc, yahoo_path=yahoo_path, enabled=bool(getattr(settings, "md_backfill_enabled", True)),
                           settings={"intensity": getattr(settings, "md_backfill_intensity", "normal"), "quiet": getattr(settings, "md_backfill_quiet", ""),
-                                    "enabled": bool(getattr(settings, "md_backfill_enabled", True))})
+                                    "enabled": bool(getattr(settings, "md_backfill_enabled", True)), "index_code": getattr(settings, "live_index_code", "001")})
 
     def log(kind: str, detail: str) -> None:
         try:
@@ -114,6 +114,23 @@ def register(app: Any, *, db: Any, hub: Any, xsvc: Any, md_svc: Any, settings: A
     def bf_yahoo_verify(request: Request) -> JSONResponse:
         require_admin(request)
         return call(svc.yahoo_verify)
+
+    @app.post("/api/data/backfill/convert/preview")
+    def bf_convert_preview(request: Request, body: dict[str, Any] = Body(default={})) -> JSONResponse:
+        """보유 분봉 → 일별 집계 미리보기(NAS·운영 DB 읽기 전용)."""
+        require_admin(request)
+        return call(lambda: svc.convert_preview(body or {}))
+
+    @app.post("/api/data/backfill/convert/run")
+    def bf_convert_run(request: Request, body: dict[str, Any] = Body(default={})) -> JSONResponse:
+        """변환 대기 작업 만들기(NAS 쓰기는 수집 워커). 장기 저장이 막힌 공급처면 이유와 함께 거절."""
+        who = admin_sub(request)
+
+        def run() -> dict[str, Any]:
+            r = svc.convert_enqueue(body or {}, who)
+            log("md-backfill", f"보유 분봉 변환 요청 {r['job_id']} task {r['tasks']}개")
+            return r
+        return call(run)
 
     # ------------------------------------------------------------ 이용조건 일괄 관리(데이터 공급처 화면)
     @app.get("/api/data/terms/candidates")

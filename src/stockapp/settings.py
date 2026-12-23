@@ -127,6 +127,7 @@ class Settings:
     md_analysis_enabled: bool = True       # 0 이면 /api/market-analysis/* 를 붙이지 않음
     md_analysis_config: str = ""           # 분석 가정(임계값·가중치) JSON 파일. 빈 값이면 코드 기본값(analysis/config.py)
     md_analysis_cache_keep: int = 60       # 운영 DB an_result 에 남길 결과 수(종류별)
+    md_analysis_legacy: bool = True        # 1 이면 저장된 특징값에 더해 기존 보유 자료(토스·키움 지수 분봉, yahoo.db)를 읽을 때 집계해 쓴다(원본·NAS 쓰기 없음, 실시세 모드만)
     md_analysis_auto: bool = False         # 1 이면 수집 워커(md-auto)가 대기 작업을 끝낸 뒤 바뀐 지표의 특징값을 이어서 계산(처음 전체 계산은 CLI)
     # ---- AI 시장 사건 조사(STOCK-12). 웹은 AI 를 부르지 않고 대기열만 둔다. 누니맥 연동 토큰은 환경변수 STOCKAPP_AI_CLIENT_TOKEN
     md_ai_enabled: bool = True             # 0 이면 AI 작업·사건 API 를 붙이지 않음

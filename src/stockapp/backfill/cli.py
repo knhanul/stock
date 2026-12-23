@@ -6,6 +6,8 @@
   enqueue        대기 작업 만들기(--yes 일 때만). 실제 수신은 워커
   control        작업 일시정지·이어받기·중지·실패 재시도
   snapshot       NAS 보유 요약 새로고침(NAS 읽기 전용)
+  convert-preview  보유 분봉(토스·키움 지수) → 일별 집계 미리보기(읽기 전용) [--mode new|full] [--start --end] [--links IDX.KR.KOSPI@toss,…]
+  convert        같은 조건으로 변환 대기 작업 만들기(--yes 일 때만). NAS 쓰기는 worker. 장기 저장이 막힌 공급처는 이유를 알리고 만들지 않음
   yahoo-preview  yahoo.db → NAS 이관 미리보기(yahoo.db·NAS 읽기 전용, 야후 요청 없음)
   yahoo-verify   이관 검증(건수·기간·중복·NULL·날짜별 값)
 """
@@ -70,16 +72,18 @@ def make_worker(s: Any, db: Any, parts: dict[str, Any], *, intensity: str | None
     class _Y:   # 야후 이관은 파일 경로만 쓴다(YahooStore 를 열지 않음 — 열면 파일을 만들기 때문)
         path = parts["yahoo_path"]
 
-    return Worker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
+    w = Worker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
                   intensity=intensity or s.md_backfill_intensity, quiet=s.md_backfill_quiet if quiet is None else quiet, poll_s=s.md_backfill_poll_s,
                   yahoo_store=_Y())
+    w.index_code = s.live_index_code
+    return w
 
 
 def service(s: Any, db: Any, parts: dict[str, Any]) -> Any:
     from .service import BackfillService
 
     return BackfillService(db=db, xsvc=parts["xsvc"], hub=parts["hub"], md_svc=parts["md"], yahoo_path=parts["yahoo_path"], enabled=s.md_backfill_enabled,
-                           settings={"intensity": s.md_backfill_intensity, "quiet": s.md_backfill_quiet})
+                           settings={"intensity": s.md_backfill_intensity, "quiet": s.md_backfill_quiet, "index_code": s.live_index_code})
 
 
 def run(a: Any, s: Any, db: Any) -> int:
@@ -117,6 +121,19 @@ def run(a: Any, s: Any, db: Any) -> int:
     if a.action == "snapshot":
         _p(svc.refresh_snapshot())
         return 0
+    if a.action in ("convert-preview", "convert"):
+        req = {"mode": "full" if a.mode == "full" else "new", "start": a.start, "end": a.end, "links": [x for x in (a.links or "").split(",") if x]}
+        if a.action == "convert" and a.yes:
+            _p(svc.convert_enqueue(req, "cli"))
+            return 0
+        from ..mdnas import NasUnavailable
+
+        try:
+            _p({**({"dry_run": True, "note2": "작업을 만들려면 --yes"} if a.action == "convert" else {}), **svc.convert_preview(req)})
+        except NasUnavailable as e:
+            _p({"ok": False, "error_kind": e.kind, "error": str(e)})
+            return 1
+        return 0
     if a.action == "yahoo-preview":
         _p(svc.yahoo_preview(with_nas=not a.no_nas))
         return 0
@@ -153,15 +170,15 @@ def add_parser(add: Any) -> None:
     from . import plan as P
 
     sp = add("md-backfill", None, "과거 데이터 수집·NAS 적재(STOCK-06): worker · status · targets · plan · enqueue(--yes) · control · snapshot · "
-                                  "yahoo-preview · yahoo-verify")
-    sp.add_argument("action", choices=["worker", "status", "targets", "plan", "enqueue", "control", "snapshot", "yahoo-preview", "yahoo-verify"])
+                                  "convert-preview · convert(--yes) · yahoo-preview · yahoo-verify")
+    sp.add_argument("action", choices=["worker", "status", "targets", "plan", "enqueue", "control", "snapshot", "convert-preview", "convert", "yahoo-preview", "yahoo-verify"])
     sp.add_argument("--once", action="store_true", help="worker: 대기 작업이 빌 때까지 한 번 돌고 끝")
     sp.add_argument("--max-loops", dest="max_loops", type=int)
     sp.add_argument("--intensity", choices=["normal", "low"])
     sp.add_argument("--quiet", help="쉬는 시간(한국 시각 평일 HH:MM-HH:MM). 빈 값 '' 이면 없음")
     sp.add_argument("--scope", default="selected", choices=["selected", "collectable", "missing", "gaps", "failed"])
     sp.add_argument("--period", default="all", choices=list(P.PERIODS))
-    sp.add_argument("--mode", default="full", choices=list(P.MODES))
+    sp.add_argument("--mode", default="full", choices=[*P.MODES, "new"], help="convert: new=마지막 저장일 뒤만(기본 full)")
     sp.add_argument("--start")
     sp.add_argument("--end")
     sp.add_argument("--links", help="SERIES@PROVIDER,… (예 IDX.US.SPX@kis,RATE.US.UST10Y@fred)")

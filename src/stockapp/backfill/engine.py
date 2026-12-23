@@ -136,6 +136,7 @@ class Worker:
         self.today = today or (lambda: datetime.now(KST).date())
         self.caps = daily_caps or {p: pr.daily_cap for p, pr in P.PROFILES.items()}
         self.yahoo = yahoo_store
+        self.index_code = "001"               # 키움 지수 분봉의 업종코드(설정 live_index_code, 구성할 때 바꿈)
         self.stop_event = threading.Event()
         self.owner: str | None = None
         self.nas_down_until = 0.0
@@ -297,6 +298,11 @@ class Worker:
                 from .yahoo_migrate import run_task as _ym
 
                 _ym(self, t)
+                return
+            from . import convert
+
+            if convert.is_convert(t):
+                convert.run_task(self, t)
                 return
             self._run_collect(t)
         except Pause as p:

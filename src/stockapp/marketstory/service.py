@@ -24,11 +24,15 @@ from ..analysis.similar import kst_ts
 from ..analysis.state import KST, PHASE_KO, name
 from ..autocollect.markets import Calendar, market_for
 from ..provider_registry import BY_ID
+from . import cal as story_cal
 from .build import build, slim_event
 
 log = logging.getLogger("stockapp.marketstory")
 LIVE_S = 3 * 3600                       # 기준시각 뒤 이 시간 안에 만들면 '그때 실제로 만든 이야기'
 PRE_FROM, PRE_FORCE = "06:00", "08:30"  # 자동 생성: 이 전에는 장전 이야기를 만들지 않음 / 이 뒤에는 미국 종가가 없어도 만든다
+POST_FORCE = "18:30"                    # 장후 이야기는 이때까지만 코스피 종가를 기다리고, 그 뒤에는 있는 자료로 만든다
+EASY = {"not_built": "시장 이야기에 쓸 자료를 준비하고 있습니다. 준비가 끝나면 이 화면에 이야기가 나타납니다.", "schema": "시장 이야기에 쓸 저장 공간을 준비하고 있습니다.",
+        "no_data": "이 시점에 쓸 수 있는 최근 자료가 아직 없습니다. 자료가 들어오면 이야기를 만들 수 있습니다."}      # 회원용 쉬운 안내(자세한 이유는 관리자 진단에서)
 ORIGIN_KO = {"live": "그때 실제로 만든 이야기", "rebuilt": "나중에 그 시점 자료로 다시 만든 이야기"}
 ASIA = {"KR", "JP", "CN", "HK", "TW"}
 MARKET_SERIES = {"us_equity": ("IDX.US.SPX", "IDX.US.COMP"), "kr_equity": ("IDX.KR.KOSPI", "IDX.KR.KOSDAQ"), "global_equity": ("IDX.JP.N225", "IDX.DE.DAX"), "semis": ("IDX.US.SOX",),
@@ -76,15 +80,21 @@ class MarketStoryService:
         """분석을 실행해(NAS 읽기) 이야기를 만든다. 내용이 같으면 저장된 이야기를 그대로 돌려준다."""
         q = {k: req.get(k) for k in ("date", "phase", "time")}
         self._session(self.an.when(q)["date"])
-        r = self.an.run_similar(q)
+        try:
+            r = self.an.run_story(q)
+        except NotReady as e:
+            raise NotReady(e.code, EASY.get(e.code, str(e))) from None
         return self.save(r["state"], r["similar"], by=by)
 
     def save(self, state: dict[str, Any], sim: dict[str, Any], *, by: str | None = None, ai_result: str | None = None) -> dict[str, Any]:
         w, now = state["when"], self.now()
         body = build(state, sim, events=self._events(state, sim), expect=self._expect(w))
+        if body["readiness"]["level"] == "NO_DATA":
+            raise NotReady("no_data", EASY["no_data"])
         ai = self._ai_text(ai_result) if ai_result else None
         payload = {**body, "ai": ai, "sim_key": sim["cache"]["key"], "warning": sim.get("warning"), "data_checked_kst": sim["data_checked_kst"], "as_of_kst": w["as_of_kst"], "time": w["time"],
-                   "calc_ver": sim["calc_ver"], "sim_ver": sim["algorithm"]["version"], "intraday": state.get("intraday")}
+                   "calc_ver": sim["calc_ver"], "sim_ver": sim["algorithm"]["version"], "intraday": state.get("intraday"),
+                   "session": story_cal.basis(self.cal(), date.fromisoformat(w["date"])), "source_changes": self._source_changes(body, int(w["as_of"]))}
         h = sha([body["base_hash"], ai_result], 40)
         with self.db.tx():
             last = self.db.one("SELECT * FROM st_story WHERE story_date=? AND phase=? ORDER BY version DESC LIMIT 1", (w["date"], w["phase"]))
@@ -97,6 +107,16 @@ class MarketStoryService:
                    "payload": json.dumps(payload, ensure_ascii=False), "created_at": now, "created_by": by}
             self.db.execute(f"INSERT INTO st_story ({', '.join(STORY)}) VALUES ({', '.join('?' * len(STORY))})", [{**row, "updated_at": now, "row_hash": sha(row, 40)}[c] for c in STORY])
         return {"created": True, "story_id": sid, "version": v}
+
+    def _source_changes(self, body: dict[str, Any], as_of: int) -> list[str]:
+        """바로 앞 이야기와 국내 지수의 공급처가 달라졌으면 적는다(산출 기준이 달라 값이 조금 다를 수 있음)."""
+        prev = self.db.one("SELECT payload FROM st_story WHERE as_of<? ORDER BY as_of DESC, version DESC LIMIT 1", (as_of,))
+        old = {x["series_id"]: x for x in (json.loads(prev["payload"]).get("basis") or [])} if prev else {}
+
+        def who(x: dict[str, Any]) -> str:
+            return f"{BY_ID[x['provider_id']].name if x['provider_id'] in BY_ID else x['provider_id']} {x['method_ko']}"
+        return [f"{x['name']} 자료 출처가 {who(o)}에서 {who(x)}로 바뀌었습니다." for x in body["basis"]
+                if x["series_id"].startswith("IDX.KR.") and (o := old.get(x["series_id"])) and o["provider_id"] != x["provider_id"]]
 
     def auto(self) -> dict[str, Any]:
         """자료가 새로 들어온 뒤 수집 워커가 부른다(일정 주체는 워커 하나). 지금 구분(장전·장중·장후)의 이야기를 자료가 바뀐 때만 만든다."""
@@ -114,7 +134,7 @@ class MarketStoryService:
                 return {"ok": True, "state": "unchanged", "story_id": last["story_id"]}
             want = self._expect(w)
             t = lambda s: next(iter(x.dates[i] for x in b.tracks.get(s, []) if (i := x.upto(w["as_of"])) >= 0 and x.dates[i] >= want["us" if ".US." in s else "kr"]), None)  # noqa: E731
-            if w["phase"] == "post" and t("IDX.KR.KOSPI") is None:
+            if w["phase"] == "post" and w["time"] < POST_FORCE and t("IDX.KR.KOSPI") is None:
                 return {"ok": True, "state": "waiting", "note": "오늘 코스피 종가 대기"}
             if w["phase"] == "pre" and w["time"] < PRE_FORCE and t("IDX.US.SPX") is None:
                 return {"ok": True, "state": "waiting", "note": "간밤 미국 종가 대기"}
@@ -249,6 +269,8 @@ class MarketStoryService:
             return None
         st, sim = r["state"], r["similar"]
         body = build(st, sim, events=self._events(st, sim), expect=self._expect(st["when"]))
+        if body["readiness"]["level"] == "NO_DATA":
+            return None
         return {**self._public(body), "sim_key": sim["cache"]["key"], "stored": False, "as_of_kst": st["when"]["as_of_kst"], "created_at": sim["cache"]["created_at"], "origin": None, "origin_label": "저장하지 않은 임시 이야기(마지막 분석 결과로 엮음)",
                 "versions": [], "research": self._research(body), "warning": sim.get("warning"), "ai": None, "fresh": self._fresh({"story_date": body["date"], "phase": body["phase"]})}
 

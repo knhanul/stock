@@ -171,6 +171,7 @@ export function DataBackfill() {
       </Card>
 
       <Jobs jobs={d.jobs || []} ctl={ctl} />
+      <ConvertCard onDone={ov.reload} />
       <YahooCard onDone={ov.reload} />
       <Profiles p={d.profiles} calls={d.calls_today} />
       {pick && <Detail r={pick} onClose={() => setPick(null)} nasOk={d.nas_configured} />}
@@ -216,6 +217,49 @@ function Jobs({ jobs, ctl }: { jobs: any[]; ctl: (j: string, a: string) => void 
             {["failed", "partial"].includes(j.state) && <button className="ghost small-btn" onClick={() => ctl(j.id, "retry")}>실패 재시도</button>}
           </span> }]}
         rows={jobs} />
+    </Card>
+  );
+}
+
+function ConvertCard({ onDone }: { onDone: () => void }) {
+  const [f, setF] = useState({ mode: "new", start: "", end: "" });
+  const [pv, setPv] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState<Error | null>(null);
+  const go = async (what: "preview" | "run") => {
+    setBusy(what); setErr(null); setMsg("");
+    try {
+      const r = (await api<any>(`/api/data/backfill/convert/${what}`, { method: "POST", body: { mode: f.mode, start: f.start || null, end: f.end || null } })).data;
+      if (what === "preview") setPv(r);
+      else { setMsg(`변환 작업 ${r.tasks}개를 대기열에 넣었습니다. ${r.worker?.alive ? "" : "수집 워커가 꺼져 있어 켜면 시작합니다. "}${r.after}`); onDone(); }
+    } catch (e) { setErr(e as Error); }
+    setBusy("");
+  };
+  const set = (k: string) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setPv(null); };
+  return (
+    <Card title="보유 분봉 → 일별 집계" sub="이미 저장된 토스·키움 지수 1분봉을 하루 한 값으로 모읍니다. 새로 받지 않고 원본 분봉은 그대로 둡니다. 시장 분석과 시장 이야기는 저장하지 않아도 이 집계를 씁니다">
+      <div className="actions">
+        <label className="small">방식 <select value={f.mode} onChange={set("mode")}><option value="new">마지막 저장일 뒤만</option><option value="full">기간 전체(다시 실행 포함)</option></select></label>
+        <label className="small">시작 <input type="date" value={f.start} onChange={set("start")} /></label>
+        <label className="small">끝 <input type="date" value={f.end} onChange={set("end")} /></label>
+        <button className="ghost" onClick={() => go("preview")} disabled={!!busy}>{busy === "preview" ? "확인 중…" : "변환 미리보기"}</button>
+        <button onClick={() => go("run")} disabled={!!busy || !pv?.storage_ok}>{busy === "run" ? "요청 중…" : "NAS 저장 요청"}</button>
+      </div>
+      <ErrorBox error={err} what="분봉 변환" />
+      {msg && <div className="notice notice-muted" role="status">{msg}</div>}
+      {pv && <>
+        {!pv.storage_ok && <div className="notice notice-warn">저장할 수 있는 항목이 없습니다. {[...new Set(pv.items.flatMap((x: any) => x.storage_reasons))].join(" / ")} {pv.use_note}</div>}
+        <Table caption="분봉 변환 미리보기" rowKey={key} rows={pv.items} cols={[
+          { k: "n", h: "지표", r: (r) => <>{r.name}<div className="muted small">{prov(r.provider_id)} · {r.source}</div></> },
+          { k: "p", h: "변환 기간", r: (r) => (r.ok ? <>{r.from} ~ {r.to}<div className="muted small">원본 {r.source_first} ~ {r.source_last}</div></> : r.reason) },
+          { k: "d", h: "거래일", num: true, r: (r) => n0(r.days) }, { k: "f", h: "확정", num: true, r: (r) => n0(r.final) }, { k: "g", h: "종가만", num: true, r: (r) => n0(r.gaps) },
+          { k: "x", h: "미완성(제외)", num: true, r: (r) => <span title={(r.partial_dates || []).join(", ")}>{n0(r.partial)}</span> },
+          { k: "w", h: "새로 저장", num: true, r: (r) => n0(r.new) }, { k: "s", h: "같은 값", num: true, r: (r) => n0(r.same) }, { k: "c", h: "다른 값", num: true, r: (r) => n0(r.changed) },
+          { k: "o", h: "공식·공급처 일봉", r: (r) => <span className="small">{(r.official || []).map((o: any) => `${prov(o.provider_id)} ${n0(o.rows)}행(~${o.last})${o.max_diff_pct != null ? `, 최대 차이 ${o.max_diff_pct}%` : ""}`).join(", ") || "없음"}</span> },
+          { k: "t", h: "장기 저장", r: (r) => <Pill s={r.storage_ok ? "가능" : "제한"} title={(r.storage_reasons || []).join(" / ")} /> }]} />
+        <div className="muted small">{pv.generated_kst} 확인 · {pv.note}</div>
+      </>}
     </Card>
   );
 }

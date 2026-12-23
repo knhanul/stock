@@ -71,9 +71,11 @@ def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: 
         path = parts["yahoo_path"]
 
     tick = (lambda: svc.tick(trigger="worker")) if s.md_auto_scheduler == "worker" else None
-    return AutoWorker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
+    w = AutoWorker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
                       intensity=intensity or s.md_backfill_intensity, quiet=s.md_backfill_quiet if quiet is None else quiet, poll_s=s.md_backfill_poll_s,
                       yahoo_store=_Y(), after_task=lambda: svc.reconcile(), tick=tick, tick_every_s=s.md_auto_tick_min * 60 if tick else 0, after_idle=after_idle)
+    w.index_code = s.live_index_code
+    return w
 
 
 def run(a: Any, s: Any, db: Any, *, after_idle: Any = None) -> int:

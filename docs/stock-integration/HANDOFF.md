@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-23, STOCK-FIX-01 종료 시점
+- 갱신: 2026-12-23, STOCK-FIX-02 종료 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -21,6 +21,37 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 - 합성 자료 기준 수집 가능 연결 0 → 12(ECOS 10, 공공데이터포털 2). FRED 20(약관의 저장 금지)과 야후 9(제한)는 차단, 한투 32·키움·토스는 장기 저장 근거 확인 필요.
 - 알려진 문제: 배포하면 운영에서 허용으로 적어 둔 FRED 신규 적재가 멈춘다(저장된 값은 유지). 공공데이터포털 값을 다른 로그인 회원에게 보이는 것이 제3자 제공인지 확인 필요. `STOCK-06-DEPLOY` 5절·`BACKFILL-GUIDE` 의 이용조건 등록 절차는 더 이상 필요 없음.
 - 최소 검증: `tests/test_fix01_policy.py` 와 관련 시험 선별, 타입 검사·빌드. e2e 는 미실행(기대값 갱신 필요).
+
+### STOCK-FIX-02 시장 이야기 생성 구조 개선(2026-12-23, 브랜치 `claude/project-thread-4o5x9k`, STOCK-FIX-01 `b5119be` 위)
+
+- 생성 조건: `analysis/service.run_story` 가 시장 상태를 먼저 만들고 유사 시장은 따로 시도한다. 유효한 지표 묶음이 하나라도 있으면 이야기를 만든다. 장면 상태는 `scene_status`, 확보 수준은 `readiness.level`(D-144).
+- 기존 자료: `analysis/legacy.py` 가 토스·키움 지수 분봉과 `yahoo.db` 를 읽을 때 집계해 분석에 붙인다(NAS 쓰기·외부 호출 없음, 실시세 모드만, D-141~D-143). 공급처의 '내부 통계 계산'이 막히면 읽지 않는다.
+- 달력·최신성: `marketstory/cal.py`(네 가지 판단), `asof.freshness`(지표별 기준일·늦어짐), `store.sync_calendar`(D-145).
+- 변환: `backfill/convert.py`, 화면 `/data/backfill` 의 '보유 분봉 → 일별 집계'. 진단: `/api/data/story-readiness`, `/data/schedule` 와 `/stories`(관리자)에 표시.
+- DB·설정: 새 표 없음(meta `an.calendar`·`an.sources` 만 추가). 새 설정 `STOCKAPP_MD_ANALYSIS_LEGACY`(기본 1, 0 이면 예전처럼 저장된 특징값만).
+
+운영 적용(별도 요청이 있을 때 운영 담당자, 웹·수집 워커 이미지 교체 뒤). 5번은 저장이 허용된 뒤에만 필요하다.
+
+```
+# 1) 읽기 전용 확인: 보유 분봉의 기간·확정일·미완성일·중복·공식 일봉과의 차이
+stockapp md-backfill convert-preview --mode full
+stockapp md-backfill convert-preview --mode full --start 2026-12-01 --end 2026-12-18 --links IDX.KR.KOSPI@toss
+stockapp md-backfill yahoo-preview
+# 2) 거래일 달력 이어 붙이기 + 바뀐 특징값만 계산(NAS 쓰기: md_market_calendar·md_feature_*)
+stockapp md-analysis plan
+stockapp md-analysis build --yes
+# 3) 시장 이야기 만들기(NAS 읽기, 운영 DB 저장). 화면의 '이 시점의 이야기 만들기'와 같음
+stockapp market-story build --yes --phase pre
+# 4) 관리자 진단 확인: /data/schedule 의 '시장 이야기 준비 진단'
+# 5) 일별 집계를 NAS 에 저장(지금은 토스·키움 장기 저장이 막혀 있어 이유를 알리고 거절한다)
+stockapp md-backfill convert --yes --mode full      # 처음. 다시 실행해도 같은 값은 쓰지 않음
+stockapp md-backfill convert --yes --mode new       # 이후 새 날짜만
+stockapp md-backfill worker --once                  # md-auto 워커가 켜져 있으면 그 워커가 처리
+stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
+```
+
+- 알려진 제약: 미국 지수와 수급은 자료가 없어 장면이 빠진다. 지금 자료로는 유사도 충족률이 70% 에 못 미쳐 닮은 때는 '일부' 상태로 남을 것으로 예상(합성 확인, 운영 미확인). 자동 갱신은 `md-auto` 워커와 `STOCKAPP_MD_ANALYSIS_AUTO=1` 이 켜져 있어야 하고, 꺼져 있으면 3번이나 화면 버튼으로 만든다.
+- 최소 검증: `tests/test_fix02_story.py`(요청 시나리오)와 STOCK-04·06~13·FIX-01 관련 시험, MySQL 5.6.51, 타입 검사·빌드. 730거래일 토스 분봉 집계 읽기 약 1.6초(시험용 MySQL).
 
 ## 2. 구현 기능(STOCK-08·09)
 

@@ -1733,6 +1733,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from .analysis import config as _an_config
         from .analysis import routes as _an_routes
         from .analysis.service import AnalysisService as _AnalysisService
+        from .marketstory.factory import legacy_source as _legacy_source
+        from .yahoo import DB_FILE as _YAHOO_FILE
 
         def _index_now(as_of: int) -> dict[str, Any] | None:
             """장중 코스피 진행(수집기 분봉, avail ≤ 기준시각). 합성 지수는 실제 시장 분석에 섞지 않는다."""
@@ -1745,17 +1747,26 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
         app.state.analysis = _an_routes.register(app, nocache=_nocache, svc=_AnalysisService(
             db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now, permitted=_ai_ok,
-            cache_keep=st.settings.md_analysis_cache_keep, events=ai_svc.case_events if ai_svc else None))
+            cache_keep=st.settings.md_analysis_cache_keep, events=ai_svc.case_events if ai_svc else None,
+            legacy=_legacy_source(st.settings, st.db, hub, os.path.join(st.settings.data_dir, _YAHOO_FILE))))
 
         # -------------------------------------------------------- 시장 이야기(STOCK-13). GET 은 저장된 이야기만, 외부 AI 호출 없음
         if st.settings.md_story_enabled:
-            from .autocollect.markets import Calendar as _Calendar
-            from .autocollect.state import calendar_cache as _calendar_cache
+            from .marketstory import cal as _ms_cal
             from .marketstory import routes as _ms_routes
             from .marketstory.service import MarketStoryService as _MarketStoryService
 
             app.state.marketstory = _ms_routes.register(app, nocache=_nocache, svc=_MarketStoryService(
-                db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _Calendar(_calendar_cache(st.db)), now=st.clock.now))
+                db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _ms_cal.load(st.db), now=st.clock.now))
+
+            @app.get("/api/data/story-readiness")
+            def data_story_readiness(request: Request) -> JSONResponse:
+                """시장 이야기 준비 진단(관리자, 운영 DB 기록만 — NAS·외부 호출 없음)."""
+                from .marketstory import diag as _ms_diag
+
+                _require_admin(request)
+                ms = app.state.marketstory
+                return _nocache(_ms_diag.report(db=st.db, catalog=xsvc.catalog(), analysis=app.state.analysis, ai=ai_svc, cal_basis=_ms_cal.basis(ms.cal(), ms.today()), now=ms.now()))
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

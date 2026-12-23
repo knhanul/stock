@@ -5,7 +5,7 @@ from __future__ import annotations
 # 세계시장 이야기: (키, 제목, 설명, 대표 지표, 숫자 표 지표, 그래프 지표, 방향별 '우리 시장으로 이어지는 길')
 THEMES: tuple[dict[str, object], ...] = (
     {"key": "rates", "title": "돈의 가격: 금리", "what": "금리는 돈을 빌리는 값입니다. 미국 10년 금리는 세계 여러 자산 가격의 기준으로 쓰입니다.",
-     "lead": ("RATE.US.UST10Y",), "items": ("RATE.US.UST10Y", "RATE.US.UST2Y", "RATE.KR.KTB3Y", "RATE.KR.KTB10Y"), "chart": ("RATE.US.UST10Y", "RATE.KR.KTB3Y"),
+     "lead": ("RATE.US.UST10Y", "RATE.KR.KTB3Y", "RATE.US.UST2Y", "RATE.KR.KTB10Y"), "items": ("RATE.US.UST10Y", "RATE.US.UST2Y", "RATE.KR.KTB3Y", "RATE.KR.KTB10Y", "RATE.KR.BASE"), "chart": ("RATE.US.UST10Y", "RATE.KR.KTB3Y"),
      "up": "금리가 오르면 보통 기업의 이자 부담이 커지고, 먼 미래의 이익을 보고 사는 성장주의 매력이 줄어듭니다. 미국 금리가 더 빨리 오르면 원화에도 부담이 될 수 있습니다.",
      "down": "금리가 내리면 보통 기업의 이자 부담이 줄고 성장주에 숨통이 트입니다. 다만 경기 걱정으로 내리는 경우도 있어 다른 지표와 함께 봐야 합니다.",
      "flat": "금리가 크게 움직이지 않으면 보통 주식시장은 기업 실적이나 수급 같은 다른 재료에 더 반응합니다."},
@@ -38,6 +38,17 @@ FACTORS: dict[str, tuple[int, str, str]] = {
     "metals": (1, "구리 가격이 오르면 보통 제조업 수요가 살아 있다는 신호로 읽힙니다.", "구리 가격이 내리면 보통 제조업 수요가 약하다는 신호로 읽힙니다."),
     "haven": (-1, "안전자산을 찾는 움직임은 보통 주식에 부담입니다.", "안전자산을 찾는 움직임이 약해지면 보통 주식에는 부담이 줄어듭니다."),
 }
+
+# 크게 튀는 움직임이 없을 때 볼 것(가지고 있는 지표만, 앞이 먼저)
+WATCH_BASE: tuple[tuple[str, str], ...] = (
+    ("FX.USDKRW", "환율은 외국인 투자자의 손익과 수입 물가에 바로 이어져 매일 확인할 만합니다."),
+    ("FX.USDKRW.BOK_BASE", "환율은 외국인 투자자의 손익과 수입 물가에 바로 이어져 매일 확인할 만합니다."),
+    ("RATE.US.UST10Y", "미국 10년 금리는 세계 여러 자산 가격의 기준이라 방향이 바뀌는지 볼 만합니다."),
+    ("RATE.KR.KTB3Y", "국고채 3년 금리는 국내 대출과 채권 가격의 기준이라 방향이 바뀌는지 볼 만합니다."),
+    ("IDX.KR.KOSPI", "코스피가 최근 흐름을 이어 가는지 볼 만합니다."),
+    ("CMD.WTI", "유가는 한국의 비용과 물가에 이어져 방향이 바뀌는지 볼 만합니다."),
+    ("IDX.US.SPX", "미국 증시의 방향은 다음 날 국내 증시의 분위기에 영향을 주는 편입니다."),
+)
 
 # 오늘 주목할 것: 축 → (볼 것, 이유)
 WATCH: dict[str, tuple[str, str]] = {

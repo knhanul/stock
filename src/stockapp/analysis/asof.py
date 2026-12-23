@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from .. import mdcatalog
 from ..autocollect import rules
-from ..autocollect.markets import MARKET_BY_ID, Calendar, market_for
+from ..autocollect.markets import MARKET_BY_ID, Calendar, expected_latest, local_day, market_for
 
 
 @lru_cache(maxsize=512)
@@ -74,3 +74,36 @@ def provisional(cal: Calendar, series_id: str, d: str, fetched_at: int | None) -
     if s.category != "FLOW" and not is_market_price(series_id):
         return False
     return fetched_at is not None and int(fetched_at) < close_ts(cal, series_id, d)
+
+
+FRESH_KO = {"current": "최신", "lag": "공개 시차(공급처가 아직 내지 않음)", "delayed": "늦어짐"}
+
+
+def freshness(cal: Calendar, series_id: str, provider_id: str, d: str, as_of: int, margin_min: int) -> dict[str, Any]:
+    """관측일 d 가 기준시각에 얼마나 최근 값인지. sessions = 그 뒤로 이미 끝난 그 시장 거래일 수(정상 휴장은 세지 않음).
+    current: 끝난 거래일이 더 없음 · lag: 끝난 날이 있지만 공급처 공개 규칙상 아직 나올 때가 아님 · delayed: 나왔어야 하는데 없음."""
+    mk = market_for(series_id)
+    tz, day, n, last, holiday = MARKET_BY_ID[mk].tz, date.fromisoformat(d), 0, None, False
+    x = local_day(as_of, tz)
+    if is_market_price(series_id):
+        def out(y: date) -> bool:
+            return cal.close_ts(mk, y) + margin_min * 60 <= as_of
+    else:
+        def out(y: date) -> bool:
+            return cal.close_ts(mk, y) <= as_of
+    while x > day and n < 60:
+        if not cal.is_session(mk, x):
+            holiday = holiday or x.weekday() < 5
+        elif out(x):
+            n += 1
+            last = last or x
+        x -= timedelta(days=1)
+    st = "current"
+    if n:
+        st = "delayed"
+        if not is_market_price(series_id):
+            r = _rule(series_id, provider_id)
+            want, _ = expected_latest(cal, mk, as_of, lag_sessions=int(r["lag_sessions"]), avail_local=r["avail_local"], delay_min=int(r["delay_min"]))
+            if want is not None and day >= want:
+                st = "lag"
+    return {"status": st, "label": FRESH_KO[st], "sessions": n, "latest_session": (last or day).isoformat(), "holiday_between": holiday}

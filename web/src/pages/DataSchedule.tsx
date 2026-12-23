@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { api, type ApiError } from "../api";
 import { useApi } from "../hooks";
+import { StoryDiag } from "../StoryDiag";
 import { Card, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
 const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후(기존 자료)" };
@@ -108,6 +109,8 @@ export function DataSchedule() {
             { k: "p", h: "공급처", r: (r) => (r.provider_id ? prov(r.provider_id) : "—") }, { k: "w", h: "사유", r: (r) => <span className="small">{r.reason}</span> }]}
           rows={rd.items || []} />
       </Card>
+
+      <StoryDiag />
 
       <Card title="관리" sub="전체 활성화는 인증정보가 있고 실제 수신이 확인된 지표만 켭니다. 공급처가 저장·수집을 제한한 지표는 켜지지 않습니다">
         <div className="actions">

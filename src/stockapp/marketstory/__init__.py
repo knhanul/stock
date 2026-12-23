@@ -4,4 +4,4 @@
 - service: 생성·버전 보관·조회·지난 이야기·사건 기록. routes: /api/market-stories/*
 """
 
-VERSION = "story-v1"
+VERSION = "story-v2"

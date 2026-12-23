@@ -88,3 +88,14 @@ STOCK-07 까지의 합성 시험 결과는 [HANDOFF](HANDOFF.md) 5절과 `stages
 - [ ] e2e 기대값 갱신: `stock03.mjs` 의 '이용조건' 탭, `stock06.mjs` 의 `.bulk-terms` 적용 흐름, `stock07.mjs`·`stock07_server.py` 의 ECOS 꺼짐 기대(입력 화면이 없어지고 ECOS 는 기본 수집 가능)
 - [ ] `/data/providers` 이용안내 표와 `/data/catalog` 정책 칸 휴대폰 폭
 - [ ] PostgreSQL 운영 DB 에서 같은 판정
+
+### STOCK-FIX-02
+
+- [ ] 운영 자료로 이야기 생성: 환율·금리 5개 + 토스 KOSPI·KOSDAQ + 야후 원자재 9종에서 확보 수준 '일부 자료 확보', 자료마다 기준일 표시
+- [ ] 운영 NAS 에서 `toss_index_1m` 전체 집계 읽기 시간(제한시간 10초 안), 웹 동시 사용 영향
+- [ ] 토스 일별 집계와 공식 일봉(공공데이터·한투) 차이, 수능일·연초 개장 지연일, 15:30 뒤 봉 존재 여부
+- [ ] 키움 `index_1m` 의 하루 마지막 분과 충족률, 토스와 겹치는 날의 차이
+- [ ] `convert` 작업의 일시정지·이어받기, 장기 저장 허용 뒤 실제 NAS 저장
+- [ ] `/stories` 장면 숨김·안내, `/data/schedule` 진단, `/data/backfill` 변환 카드 e2e 와 휴대폰 폭. 예전 이야기(`scene_status` 없음) 표시
+- [ ] 휴장일 목록 파일(`STOCKAPP_HOLIDAYS_FILE`)과 공식 달력이 어긋날 때의 거래일 판단
+- [ ] PostgreSQL 운영 DB 선택 시 분봉 읽기·진단

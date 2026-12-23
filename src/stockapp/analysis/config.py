@@ -21,6 +21,12 @@ DEFAULTS: dict[str, Any] = {
     # 기준 시각에서 이만큼(달력일)보다 오래된 자료는 현재 값으로 쓰지 않는다
     "stale_days": 12,
     "stale_days_by_series": {"FX.USD_BROAD": 21},
+    # 공급처 우선순위(앞이 먼저): 확정 공식 일봉 → 검증된 공급처 일봉 → 분봉 집계. 장중 실시간 값은 여기 넣지 않는다(장중 숫자로만 따로 표시).
+    # 최근 자료가 있고 관측이 min_history 이상인 공급처 중에서만 고른다(이력이 짧으면 표준화·유사도 비교를 못 하므로). 목록에 없는 지표는 이력이 가장 긴 공급처
+    "source_priority": {"IDX.KR.KOSPI": ["datago", "kis", "toss", "kiwoom"], "IDX.KR.KOSDAQ": ["datago", "kis", "toss", "kiwoom"]},
+    "min_history": 270,
+    # 시장 이야기에서 '최근 값'으로 볼 수 있는 한도(그 시장 거래일 수). 넘으면 이야기 문장에서 빼고 오래된 자료로만 알린다
+    "story_max_sessions": {"IDX": 5, "CMD": 5, "FX": 5, "RATE": 5, "FLOW": 3},
     "windows": [1, 3, 5, 10, 20, 60, 120, 250],
     "anomaly_windows": {"20": 15, "60": 40, "250": 120, "750": 400},     # 비교 기간(거래일) → 최소 표본
     "corr_window": 60,
@@ -66,7 +72,7 @@ DEFAULTS: dict[str, Any] = {
 
 
 def _merge(base: dict[str, Any], over: dict[str, Any], path: str = "") -> dict[str, Any]:
-    free = {"stale_days_by_series", "anomaly_windows", "groups", "types", "substitutes"}      # 키를 자유롭게 늘릴 수 있는 항목
+    free = {"stale_days_by_series", "anomaly_windows", "groups", "types", "substitutes", "source_priority"}      # 키를 자유롭게 늘릴 수 있는 항목
     for k, v in over.items():
         p = f"{path}{k}"
         if k not in base and path.rstrip(".").split(".")[0] not in free:
