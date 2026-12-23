@@ -161,7 +161,7 @@ function Result({ r, saved, count, pick, setPick }: { r: Json; saved: boolean; c
         {s.when.note && <span>{s.when.note}</span>}{s.warning && <span>{s.warning}</span>}
       </div>
       {st && <Now st={st} />}
-      <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
+      <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /> <span className="small muted">상대 순위 <ConceptButton k="simrank" /> 충족률 <ConceptButton k="simcover" /></span></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
         {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.{s.population && ` 상대 순위는 ${s.population.text} 전체에서 셉니다.`}</p>}
         {cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>
@@ -268,7 +268,7 @@ function After({ s, cases, count }: { s: Json; cases: Json[]; count: number }) {
   const rows = [["open_close", "당일 시가→종가"], ["prev_close", "전일 종가→당일 종가"], ...HS.map(([k, l]) => [k, `이후 ${l}`])].map(([k, l]) => ({ k, l, a: top[k], b: mk.baseline[k] }));
   const few = top.d5.valid < 10;
   return (
-    <Card title="과거에는 어떻게 움직였을까" sub={`${s.measure.text} 지난 기록의 집계이며 앞으로의 확률이 아닙니다`} right={<Tabs value={id} options={ids.map((k) => [k, s.markets[k].name] as [string, string])} onChange={setM} />}>
+    <Card id="sim-after" title={<>과거에는 어떻게 움직였을까 <ConceptButton k="simafter" /></>} sub={`${s.measure.text} 지난 기록의 집계이며 앞으로의 확률이 아닙니다`} right={<Tabs value={id} options={ids.map((k) => [k, s.markets[k].name] as [string, string])} onChange={setM} />}>
       {few && <div className="notice notice-warn">계산할 수 있는 사례가 {top.d5.valid}개뿐이라 우연의 영향이 큽니다.</div>}
       <PathChart lines={lines} label={`비슷했던 ${cases.length}개 시기 이후 20거래일 ${mk.name} 흐름, 시작점 100`} unit="" legend={[["가운데 값(중앙값)", PAST], ["사례 하나하나", REST]]} />
       <Table rows={rows} rowKey={(x) => x.k} cols={[

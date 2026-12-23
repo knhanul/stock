@@ -8,7 +8,8 @@ export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netb
   | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar"
   | "alloc" | "dupsignal" | "basis"
   | "sharebase" | "leader" | "candidate"
-  | "near" | "alertlog" | "quotelag";
+  | "near" | "alertlog" | "quotelag"
+  | "simrank" | "simcover" | "simafter";
 
 export interface Concept {
   term: string;
@@ -273,6 +274,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "오래된 분봉을 현재 시세로 오해하거나 누락된 값을 0으로 해석하지 않도록, 자료 상태·시각·판정 근거를 구분합니다.",
     hard: "확인한 스톡은 마지막 분봉·시장 전체 수신·공백 기록·현재가 힌트 등을 비교해 자료 상태를 분류합니다. 일부 무체결 분류는 추정이며 거래정지나 실제 다음 상태를 보장하지 않습니다.",
     article: "quote-bar-data-lag", match: /분봉 늦음|수신 공백/,
+  },
+  simrank: {
+    term: "유사도와 상대 순위",
+    easy: "스톡의 유사도 점수는 현재와 특정 과거 시점의 지표 특징이 얼마나 닮았는지를 0~100점으로 요약한 값입니다. 백분위는 그 점수가 검색 조건을 충족한 모든 비교일에서 어느 정도 위치인지 보여 줍니다.",
+    why: "동일한 두 시점과 계산 조건이라면 점수는 같아도 비교할 과거 날짜의 범위가 바뀌면 상대적 위치는 달라질 수 있습니다.",
+    hard: "유사도와 백분위는 상승 확률·적중률이 아닙니다. 적격 비교일 수가 적거나 자료 부족, 비교 조건 변경 등이 있으면 단순 비교가 어려울 수 있습니다.",
+    article: "similarity-score-percentile", match: /백분위|상대 순위/,
+  },
+  simcover: {
+    term: "자료 충족률",
+    easy: "스톡은 전체 선택 지표 비중 중 현재와 과거에 실제 비교한 비중을 자료 충족률로 표시합니다. 현재에 사용할 수 있는 지표 비중을 분모로 한 비교 가능 비중과 다릅니다.",
+    why: "일부 비교 가능한 지표만 높은 유사도를 보인다면 원점수는 높을 수 있습니다. 비교 범위·제외 자료 및 핵심 지표의 유무를 함께 보면 점수의 한계를 이해할 수 있습니다.",
+    hard: "확인한 스톡은 비교 가능한 비중으로 원점수를 50점 쪽으로 조정하고 자료 기준에 맞지 않는 경우 비교 제한 또는 자료 부족으로 분류합니다. 높은 점수 자체가 충분한 자료나 미래 예측 신뢰도를 뜻하지 않습니다.",
+    article: "similarity-data-coverage", match: /충족률/,
+  },
+  simafter: {
+    term: "이후 수익률의 시작점",
+    easy: "확인한 스톡의 유사 시장 이후 결과는 장전·장중이면 직전 거래일 종가를, 장후이면 해당일 종가를 기준으로 계산합니다. 동일한 이후 1거래일이라도 끝점이 다릅니다.",
+    why: "이후 기간의 종가 자료가 당시 분석 기준 시각까지 이용 가능했는지에 따라 유효 사례 수가 달라질 수 있습니다. 기준일·종가·유효 사례 수를 함께 이해해야 합니다.",
+    hard: "유사도 후보를 선정한 후에만 이후 결과를 계산하는 방식입니다. 과거 집계는 예측 확률이 아니며 거래비용·가상 주문·투자자 수익을 계산한 결과도 아닙니다.",
+    article: "similarity-outcome-horizon", match: /이후 수익률/,
   },
 };
 

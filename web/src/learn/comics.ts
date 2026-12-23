@@ -35,6 +35,9 @@ import candidateEntryExit1 from "./comics/candidate-entry-exit-1.webp";
 import nearIsNotProbability1 from "./comics/near-is-not-probability-1.webp";
 import alertCooldownHistory1 from "./comics/alert-cooldown-history-1.webp";
 import quoteBarDataLag1 from "./comics/quote-bar-data-lag-1.webp";
+import similarityScorePercentile1 from "./comics/similarity-score-percentile-1.webp";
+import similarityDataCoverage1 from "./comics/similarity-data-coverage-1.webp";
+import similarityOutcomeHorizon1 from "./comics/similarity-outcome-horizon-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -417,6 +420,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 체결과 분봉의 도착 시각이 다를 수 있어.",
         "서연: 자료가 늦으면 판단을 보류해.",
         "지우: 값과 자료 상태를 같이 봐야겠네!",
+      ] },
+  ],
+  "similarity-score-percentile": [
+    { src: similarityScorePercentile1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "같은 유사도 점수라도 비교 모집단 분포에 따라 상대 순위가 달라질 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 유사도는 같은데 순위가 왜 달라?",
+        "도현: 비교하는 과거 날짜가 달라졌거든.",
+        "서연: 점수와 상대 순위는 다른 값이야.",
+        "지우: 상승 확률도 아니구나!",
+      ] },
+  ],
+  "similarity-data-coverage": [
+    { src: similarityDataCoverage1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "일부 지표가 누락되면 남은 비교 비중과 원점수·조정 점수·비교 제한을 같이 읽도록 설명하는 4컷.",
+      lines: [
+        "지우: 지표가 빠졌는데 점수가 높네?",
+        "도현: 남은 지표만 많이 닮았을 수 있어.",
+        "서연: 비교한 자료의 비중도 중요해.",
+        "지우: 충족률과 점수를 같이 봐야겠네!",
+      ] },
+  ],
+  "similarity-outcome-horizon": [
+    { src: similarityOutcomeHorizon1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "장전·장중 및 장후의 수익률 시작점이 다르고 이후 결과가 없는 사례는 유효 수에서 제외함을 설명하는 4컷.",
+      lines: [
+        "지우: 이후 하루는 언제부터 계산해?",
+        "도현: 장전과 장후의 시작점이 달라.",
+        "서연: 결과가 없는 날은 계산에서 빼.",
+        "지우: 기준 시각과 사례 수를 봐야겠네!",
       ] },
   ],
 };

@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -47,6 +47,9 @@ export function Lab({ t }: { t: LabText }) {
     case "near": return <NearLab t={t} />;
     case "alertlog": return <AlertLab t={t} />;
     case "quotelag": return <QuoteLab t={t} />;
+    case "simrank": return <SimRankLab t={t} />;
+    case "simcover": return <SimCoverLab t={t} />;
+    case "simafter": return <SimAfterLab t={t} />;
   }
 }
 
@@ -977,6 +980,80 @@ function QuoteLab({ t }: { t: LabText }) {
       </svg>
       <p className="small">더 최근 현재가 단서: <b>{quote(v.quote)}</b>{v.quote ? " · 종목의 마지막 봉이 끝난 뒤에 갱신된 가격 시각이 있습니다. 가격만으로 빠진 봉의 고가, 저가, 거래량을 채우지 않습니다." : ""}</p>
       <p className="small muted">봉 이름은 그 1분이 시작한 시각입니다. 정상은 자료가 늦지 않았다는 뜻일 뿐 기법이 충족됐다는 뜻이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function SimRankLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SP.start);
+  const v = scoreRank(n), o = scoreRank(SP.start), p2 = (x: number) => x.toFixed(2);
+  const parts = [["72점 미만", v.below, "#8fb4ea"], ["72점 동점", v.equal, "#c2570c"], ["72점 초과", v.above, "#c3c9d3"]] as const;
+  let x = 0;
+  return (
+    <Frame t={t} changed={n !== SP.start} reset={() => setN(SP.start)}
+      control={<Slider label={t.input} value={n} text={v.label} min={SP.min} max={SP.max} step={SP.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["유사도(고정)", `${SP.score}점`, `${SP.score}점`], ["적격 비교일", `${o.n}일`, `${v.n}일`], ["미만 · 동점 · 초과", `${o.below} · ${o.equal} · ${o.above}`, `${v.below} · ${v.equal} · ${v.above}`], ["백분위(계산값)", p2(o.percentile), p2(v.percentile)], ["상위 비율(계산값)", `${p2(o.top)}%`, `${p2(v.top)}%`], ["상대 순위 해석", o.reliable ? "가능" : "보류", v.reliable ? "가능" : "보류"]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">유사도</span><b>{SP.score}점</b><span className="small">모집단이 바뀌어도 그대로</span></div>
+        <div className="lab-big"><span className="small muted">상대 순위</span><b>{v.reliable ? `상위 ${p2(v.top)}%` : "순위 판단 어려움"}</b><span className="small">{v.reliable ? `백분위 ${p2(v.percentile)}` : `비교일이 ${SP.need}일보다 적음`}</span></div>
+        <div className="lab-big"><span className="small muted">적격 비교일</span><b>{v.n}일</b><span className="small">상대 순위는 {SP.need}일부터 표시</span></div>
+      </div>
+      <h4>비교일의 점수 분포</h4>
+      <svg viewBox="0 0 520 44" className="lab-svg" role="img" aria-label={parts.map(([l, c]) => `${l} ${c}일`).join(", ")}>
+        {parts.map(([l, c, f]) => { const w = (c / v.n) * 520, at = x; x += w; return c > 0 && <rect key={l} x={Math.min(at, 517)} y={4} width={Math.max(3, w - 1)} height={36} fill={f} />; })}
+      </svg>
+      <p className="lab-key small" style={{ flexWrap: "wrap" }}>{parts.map(([l, c, f]) => <span key={l}><i style={{ background: f }} />{l} {c}일</span>)}</p>
+      <p className="small muted">막대 전체가 적격 비교일입니다. 동점은 절반만 아래로 셉니다. 유사도와 상위 비율은 앞으로 오를 확률이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function SimCoverLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SC.start);
+  const v = similarCoverage(n), o = similarCoverage(SC.start), p = (x: number | null) => (x === null ? "—" : `${x.toFixed(2)}%`), pt = (x: number | null) => (x === null ? "—" : `${x}점`), why = (x: typeof v) => x.reasons.join(", ") || "없음";
+  return (
+    <Frame t={t} changed={n !== SC.start} reset={() => setN(SC.start)}
+      control={<Slider label={t.input} value={n} text={v.label} min={SC.min} max={SC.max} step={SC.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["현재 자료 충족률", `${o.have}%`, `${v.have}%`], ["사례 자료 충족률", `${o.got}%`, `${v.got}%`], ["비교 가능 비중", p(o.comparable), p(v.comparable)], ["원점수", pt(o.raw), pt(v.raw)], ["조정 점수", pt(o.score), pt(v.score)], ["분류", o.kind, v.kind], ["제한 이유", why(o), why(v)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">조정 점수</span><b>{v.score === null ? "점수 없음" : pt(v.score)}</b><span className="small">{v.raw === null ? "0점이 아니라 계산하지 않음" : `원점수 ${pt(v.raw)}`}</span></div>
+        <div className="lab-big"><span className="small muted">비교 가능 비중</span><b>{p(v.comparable)}</b><span className="small">{v.comparable === null ? `함께 비교한 비중이 ${SC.minScore}%보다 작음` : `${v.got}% ÷ ${v.have}%`}</span></div>
+        <div className="lab-big"><span className="small muted">분류</span><b>{v.kind === "자료 부족·점수 없음" ? "자료 부족" : v.kind}</b><span className="small">{v.reasons.length ? why(v) : v.at === 2 ? "제한 이유 없음" : "점수를 만들지 않음"}</span></div>
+      </div>
+      <h4>처음 고른 지표 비중 가운데</h4>
+      <Bars label="지표 비중" max={100} rows={[{ l: "선택 전체", v: 100, text: "100%" }, { l: "현재 있음", v: v.have, text: `${v.have}%`, hot: v.have }, { l: "함께 비교", v: v.got, text: `${v.got}%`, hot: v.got }]} />
+      <h4>점수(0~100점, 가운데 50점)</h4>
+      {v.raw === null || v.score === null ? <p className="small">비교한 자료가 너무 적어 원점수와 조정 점수를 계산하지 않습니다.</p>
+        : <Bars label="점수" max={100} rows={[{ l: "원점수", v: v.raw, text: pt(v.raw) }, { l: "조정 점수", v: v.score, text: pt(v.score), hot: v.score }]} />}
+      <p className="small muted">조정은 빠진 만큼 50점 쪽으로 당기는 계산이라, 원점수가 50점보다 낮으면 오히려 올라갑니다. 점수와 충족률은 예측의 정확도가 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function SimAfterLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SO.start);
+  const v = outcomeAfter(n), o = outcomeAfter(SO.start), ph = Math.floor(n / 3), hz = n % 3;
+  const p = (x: number | null) => (x === null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(2)}%`), ratio = (x: number | null) => (x === null ? "—" : `${x.toFixed(2)}%`), span = (x: typeof v) => `${SO.days[x.from]} 종가에서 ${SO.days[x.to]} 종가`;
+  const x = (i: number) => 40 + i * 73;
+  const seg = (label: string, names: string[], on: number, pick: (i: number) => void) => <div className="lab-s"><p style={{ margin: "0 0 6px" }}>{label} <b>{names[on]}</b></p><div className="seg-r" role="radiogroup" aria-label={label}>{names.map((l, i) => <button key={l} type="button" role="radio" aria-checked={on === i} className={on === i ? "on" : ""} onClick={() => pick(i)}>{l}</button>)}</div></div>;
+  return (
+    <Frame t={t} changed={n !== SO.start} reset={() => setN(SO.start)}
+      control={<>{seg("분석 시점", SO.phases, ph, (i) => setN(i * 3 + hz))}{seg("이후 기간", SO.horizons.map((h) => `${h}거래일`), hz, (i) => setN(ph * 3 + i))}</>} text={`${t.states[v.at]}${v.small ? ` ${t.states[2]}` : ""}`}
+      compare={[["계산 구간", span(o), span(v)], ["유효 사례", `${o.valid}/${o.n}`, `${v.valid}/${v.n}`], ["상승 · 하락 · 보합", `${o.up} · ${o.down} · ${o.flat}`, `${v.up} · ${v.down} · ${v.flat}`], ["상승 비율", ratio(o.ratio), ratio(v.ratio)], ["평균", p(o.mean), p(v.mean)], ["중앙값", p(o.median), p(v.median)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">유효 사례</span><b>{v.valid}/{v.n}</b><span className="small">{v.small ? `${SO.small}개 미만이라 표본이 작음` : ""}</span></div>
+        <div className="lab-big"><span className="small muted">상승 비율</span><b>{ratio(v.ratio)}</b><span className="small">상승 {v.up}, 하락 {v.down}, 보합 {v.flat}</span></div>
+        <div className="lab-big"><span className="small muted">중앙값</span><b>{p(v.median)}</b><span className="small">평균 {p(v.mean)}</span></div>
+      </div>
+      <h4>시작과 끝</h4>
+      <svg viewBox="0 0 520 84" className="lab-svg" role="img" aria-label={`${v.phase} 기준 이후 ${v.h}거래일: ${span(v)}까지`}>
+        <line x1={x(0)} x2={x(6)} y1={40} y2={40} stroke="#dfe3ea" strokeWidth={3} /><line x1={x(v.from)} x2={x(v.to)} y1={40} y2={40} stroke="#1c64d1" strokeWidth={5} />
+        {SO.days.map((d, i) => { const on = i === v.from || i === v.to; return <g key={d}><circle cx={x(i)} cy={40} r={on ? 9 : 5} fill={on ? "#1c64d1" : "#c3c9d3"} /><text x={x(i)} y={72} textAnchor="middle" className={`lab-ax ${on ? "strong" : ""}`}>{d}</text>{on && <text x={x(i)} y={20} textAnchor="middle" className="lab-ax strong">{i === v.from ? "시작" : "끝"}</text>}</g>; })}
+      </svg>
+      <table className="lab-cmp small"><caption className="sr-only">사례별 이후 결과</caption>
+        <thead><tr><th scope="col">가상 사례</th><th scope="col">{SO.days[v.from]} 종가</th><th scope="col">{SO.days[v.to]} 종가</th><th scope="col">변화</th></tr></thead>
+        <tbody>{v.cases.map((c) => <tr key={c.name}><th scope="row">{c.name}</th><td>{c.a ?? "—"}</td><td>{c.b ?? "아직 없음"}</td><td>{c.pct === null ? "계산하지 않음" : p(c.pct)}</td></tr>)}</tbody></table>
+      <p className="small muted">D는 비교한 과거의 그날입니다. 변화가 ±{SO.flat}% 안이면 보합으로 셉니다. 끝 종가가 아직 없는 사례는 0%로 채우지 않고 뺍니다. 지난 기록의 집계이며 앞으로의 확률이나 매매 수익률이 아닙니다.</p>
     </Frame>
   );
 }

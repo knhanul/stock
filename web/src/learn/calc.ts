@@ -312,3 +312,39 @@ export function quoteBar(index: number) {
   const hold = state === "정상" ? "보류 사유 없음" : state === "무체결" ? "무체결 안내" : `판단 보류: 자료 ${state}`;
   return { label, feed, symbol, market, gap, quote, state, hold, symbolBar: bar(symbol), marketBar: bar(market), guess: state === "무체결" && !gap, fresh: state === "정상", at: state === "정상" ? 0 : state === "무체결" ? 1 : 2 };
 }
+
+export const SP = {
+  score: 72, need: 250, min: 0, max: 8, step: 1, start: 0,
+  rows: [["비교 기간 A", 260, 2, 38], ["비교 기간 B", 270, 2, 228], ["같은 비교일 수, 동점 많음", 250, 22, 28], ["소규모 비교 기간", 80, 1, 19], ["신뢰 표시 기준 직전", 200, 1, 48], ["신뢰 표시 기준 도달", 200, 1, 49], ["가상 전체 동점", 0, 300, 0], ["가상 최고점", 299, 1, 0], ["가상 최저점", 0, 1, 299]] as [string, number, number, number][],
+};
+/** 고정 점수의 백분위(동점은 절반)와 상위 비율(%). 비교일이 need 보다 적으면 상대 순위로 읽지 않는다(과거 유사 시장과 같은 규칙). at: 순위 보류 0, 표시 1 */
+export function scoreRank(index: number) {
+  const [label, below, equal, above] = SP.rows[index], n = below + equal + above, p = ((below + equal / 2) / n) * 100;
+  const reliable = n >= SP.need;
+  return { label, below, equal, above, n, percentile: +p.toFixed(2), top: +(100 - p).toFixed(2), reliable, at: reliable ? 1 : 0 };
+}
+
+export const SC = {
+  neutral: 50, minCoverage: 70, minComparable: 85, minScore: 30, min: 0, max: 9, step: 1, start: 2,
+  rows: [["모두 비교 가능", 100, 100, 80, false], ["현재 일부 누락, 과거 비교는 모두 가능", 80, 80, 80, false], ["현재·과거 일부 누락, 기준 충족", 80, 70, 80, false], ["같은 충족률, 비교 가능 비중 부족", 100, 70, 80, false], ["최소 충족률 미달", 70, 60, 80, false], ["핵심 지표 누락", 80, 70, 80, true], ["비교 범위 너무 작음", 80, 20, 80, false], ["낮은 원점수와 누락", 100, 80, 40, false], ["원점수 50, 일부 누락", 80, 70, 50, false], ["현재 지표가 전부 없음", 0, 0, null, false]] as [string, number, number, number | null, boolean][],
+};
+/** have = 현재 쓸 수 있는 비중, got = 과거와 함께 비교한 비중(원래 선택 100 기준 %). got 이 30 미만이면 점수가 없고(0 이 아니다), 그 밖은 원점수를 50 점 쪽으로 당긴다. at: 점수 없음 0, 비교 제한 1, 적격 2 */
+export function similarCoverage(index: number) {
+  const [label, have, got, raw, coreMissing] = SC.rows[index];
+  if (got < SC.minScore || raw === null) return { label, have, got, comparable: null, raw: null, score: null, kind: "자료 부족·점수 없음", reasons: [] as string[], at: 0 };
+  const comp = got / have, reasons = [...(got < SC.minCoverage ? ["최소 충족률 미달"] : []), ...(comp * 100 < SC.minComparable ? ["현재 지표 대비 비교 가능 비중 부족"] : []), ...(coreMissing ? ["핵심 지표 누락"] : [])];
+  return { label, have, got, comparable: +(comp * 100).toFixed(2), raw, score: +(SC.neutral + (raw - SC.neutral) * Math.min(1, comp)).toFixed(2), kind: reasons.length ? "비교 제한" : "적격 비교일", reasons, at: reasons.length ? 1 : 2 };
+}
+
+export const SO = {
+  phases: ["장전", "장중", "장후"], horizons: [1, 3, 5], days: ["D-1", "D", "D+1", "D+2", "D+3", "D+4", "D+5"], flat: 0.05, small: 10, min: 0, max: 8, step: 1, start: 7,
+  rows: [["A", [100, 102, 103, 104, 101, 100, 98]], ["B", [100, 99, 100, 101, 104, 105, 106]], ["C", [100, 100, 102, 101, null, null, null]]] as [string, (number | null)[]][],
+};
+/** 장전·장중은 전일 종가, 장후는 당일 종가에서 시작해 n 거래일 뒤 종가까지의 변화(%). 끝 종가가 아직 없으면 null 이고 집계에서 뺀다. at: 빠진 사례 있음 0, 모두 있음 1 */
+export function outcomeAfter(index: number) {
+  const phase = Math.floor(index / 3), h = SO.horizons[index % 3], from = phase === 2 ? 1 : 0, to = from + h;
+  const cases = SO.rows.map(([name, c]) => { const a = c[from], b = c[to]; return { name, a, b, pct: a && b ? (b / a - 1) * 100 : null }; });
+  const v = cases.map((c) => c.pct).filter((x): x is number => x !== null).sort((a, b) => a - b), n = v.length, k = Math.floor(n / 2);
+  const up = v.filter((x) => x > SO.flat).length, down = v.filter((x) => x < -SO.flat).length;
+  return { phase: SO.phases[phase], h, from, to, cases, n: cases.length, valid: n, up, down, flat: n - up - down, ratio: n ? (up / n) * 100 : null, mean: n ? v.reduce((a, b) => a + b, 0) / n : null, median: n ? (n % 2 ? v[k] : (v[k - 1] + v[k]) / 2) : null, small: n < SO.small, at: n < cases.length ? 0 : 1 };
+}
