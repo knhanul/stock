@@ -79,7 +79,7 @@ export function DataGaps() {
       </div>
       <ul className="small muted">{Object.values(d.rules || {}).map((t: any, i) => <li key={i}>{t}</li>)}</ul>
 
-      <Card title="탐색·복구" sub="탐색은 NAS 에 저장된 자료와 거래일 달력만 대조합니다(공급처 호출 없음). 재수집은 이용조건·중복 작업 검사를 거쳐 누락 복구(4단계 우선순위)로 대기열에 들어갑니다">
+      <Card title="탐색·복구" sub="탐색은 NAS 에 저장된 자료와 거래일 달력만 대조합니다(공급처 호출 없음). 재수집은 공급처 제한·중복 작업 검사를 거쳐 누락 복구(4단계 우선순위)로 대기열에 들어갑니다">
         <div className="filters">
           <label>탐색 시작 <input type="date" aria-label="탐색 시작일" value={range.start} onChange={(e) => setRange({ ...range, start: e.target.value })} /></label>
           <label>탐색 끝 <input type="date" aria-label="탐색 종료일" value={range.end} onChange={(e) => setRange({ ...range, end: e.target.value })} /></label>

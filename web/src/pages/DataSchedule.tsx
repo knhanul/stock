@@ -103,13 +103,13 @@ export function DataSchedule() {
       <Card title="오늘의 시장 이야기 준비 현황" sub="장전 시장 이야기 핵심 지표의 자료 확보 상태(일부가 없어도 서비스는 계속 동작합니다)">
         <div className="rd-summary" aria-label="준비 현황 요약"><strong>{rd.summary}</strong></div>
         <Table caption="핵심 지표 준비 상태" rowKey={(r) => r.series_id} empty="핵심 지표 없음"
-          cols={[{ k: "l", h: "지표", r: (r) => r.label }, { k: "s", h: "상태", r: (r) => <><Pill s={RD_PILL[r.state] || "대기"} /> <span className="small">{r.label_state || ({ fresh: "최신 자료 확보", holiday: "정상 휴장", waiting: "공급처 발표 대기", stale: "이전 자료만 보유", failed: "수집 실패", lacking: "자료 부족", terms: "이용조건 미확인" } as any)[r.state]}</span></> },
+          cols={[{ k: "l", h: "지표", r: (r) => r.label }, { k: "s", h: "상태", r: (r) => <><Pill s={RD_PILL[r.state] || "대기"} /> <span className="small">{r.label_state || ({ fresh: "최신 자료 확보", holiday: "정상 휴장", waiting: "공급처 발표 대기", stale: "이전 자료만 보유", failed: "수집 실패", lacking: "자료 부족", terms: "이용 제한·확인 필요" } as any)[r.state]}</span></> },
             { k: "d", h: "보유 최종일", r: (r) => r.last_date || "—" }, { k: "e", h: "기대 최신일", r: (r) => r.expected_date || "—" },
             { k: "p", h: "공급처", r: (r) => (r.provider_id ? prov(r.provider_id) : "—") }, { k: "w", h: "사유", r: (r) => <span className="small">{r.reason}</span> }]}
           rows={rd.items || []} />
       </Card>
 
-      <Card title="관리" sub="전체 활성화는 이용조건(장기 저장·자동 수집)·인증정보·실제 수신 검증이 된 지표만 켭니다. 미확인·미지원 지표는 켜지지 않습니다">
+      <Card title="관리" sub="전체 활성화는 인증정보가 있고 실제 수신이 확인된 지표만 켭니다. 공급처가 저장·수집을 제한한 지표는 켜지지 않습니다">
         <div className="actions">
           <button onClick={() => enable(true, { scope: "all" }, "전체")} disabled={!!busy}>전체 활성화</button>
           <button className="ghost" onClick={() => post("pause", "/api/data/autocollect/pause", { paused: !paused }, (r) => (r.paused ? "전체 일시정지" : "전체 재개") + `(대기 작업 ${r.tasks_changed}개)`)} disabled={!!busy}>{paused ? "전체 재개" : "전체 일시정지"}</button>

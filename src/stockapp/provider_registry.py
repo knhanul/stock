@@ -1,6 +1,6 @@
 """금융데이터 공급처 공통 레지스트리(STOCK-03).
 
-공급처 정의(이름·인증 방식·관리 주체·공식 문서·제공 데이터·이용조건 항목)를 이 파일 한 곳에 둔다.
+공급처 정의(이름·인증 방식·관리 주체·공식 문서·제공 데이터·이용조건 항목 이름)를 이 파일 한 곳에 둔다. 공급처별 기본 이용 정책은 provider_policy.py.
 화면(web)은 이 정의를 /api/data/providers 응답으로 받아 그리므로 공급처 목록을 프런트에 다시 적지 않는다.
 새 공급처(예: Open DART)는 PROVIDERS 에 한 줄 추가 + (키가 있으면) provider_keys.PROVIDERS 에 항목 추가 + (연결 확인이 있으면) provider_hub 에 확인 함수 추가.
 
@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from . import macro
@@ -102,7 +102,6 @@ class ProviderDef:
     docs: tuple[Doc, ...] = ()
     services: tuple[Service, ...] = ()
     terms_note: str = ""
-    terms_defaults: dict[str, tuple[str, str]] = field(default_factory=dict)  # item → (status, basis)
     unverified: tuple[str, ...] = ()       # 확인 필요 항목(화면 안내)
 
 
@@ -253,11 +252,9 @@ DATASETS: dict[str, list[Dataset]] = {
         Dataset("toss_investor", "투자자별 매매", "투자자 수급", None, None, None, None, SUP_UNKNOWN, note="미확인 U5"),
     ],
     "yahoo": [Dataset(sym, name, "원자재", sym, std, "일별", None, SUP_EXISTING, "기존 구현(버튼 조회·yahoo.db 저장)", "2000~ 저장(사용자 확인)",
-                      basis="src/stockapp/yahoo.py", note="이용조건 미확인(U15) — 신규 자동 수집 금지") for sym, name, std in YAHOO_SYMBOLS],
+                      basis="src/stockapp/yahoo.py", note="비공식 경로 — 신규 자동 수집 안 함(기존 저장분만 조회)") for sym, name, std in YAHOO_SYMBOLS],
 }
 
-_T_UNK = ("unknown", "확인 전(D-032: 임의 확정 금지)")
-YAHOO_POLICY = "사용자 결정 D-029: 야후 원본 외부 공개·외부 AI 전송 제외"
 
 PROVIDERS: list[ProviderDef] = [
     ProviderDef(
@@ -309,7 +306,6 @@ PROVIDERS: list[ProviderDef] = [
             Service("listed", "금융위원회 KRX 상장종목정보", "https://www.data.go.kr/data/15094775/openapi.do", None, False, SUP_OFFICIAL,
                     "서비스 페이지 확인(2026-12-21). 오퍼레이션 이름 추정 — 추출 검증에서 확인"),
         ),
-        terms_defaults={"personal_view": ("conditional", "공공누리 제1유형(출처표시) — 지수·주식시세 서비스 페이지(analysis/04, 2026-12-19)")},
         unverified=("서비스별 활용 신청 승인 상태(포털 마이페이지)", "일일 트래픽 한도(서비스 페이지에 없음)")),
     ProviderDef(
         "fred", "FRED", "API Key(주소의 api_key, API v1)", "keys", "web",
@@ -320,34 +316,24 @@ PROVIDERS: list[ProviderDef] = [
               Doc("series/observations", _FRED_API + "series_observations.html", "2026-12-20 확인: api_key·series_id·file_type·sort_order·limit"),
               Doc("오류 코드·호출 한도", _FRED_API + "errors.html", "2026-12-20 확인: 분당 120회 초과 시 429"),
               Doc("ALFRED", _FRED_API + "alfred.html", "2026-12-20 링크 확인"),
-              Doc("API 이용약관", "https://fred.stlouisfed.org/docs/api/terms_of_use.html", "analysis/04(2026-12-19)")),
-        terms_defaults={"public": ("conditional", "FRED API 이용약관: 제3자 저작권 시리즈는 개인 용도 외 사용 시 소유자 허락, FRED API 사용 표시 의무(analysis/04)"),
-                        "redistribute": ("conditional", "위와 같음(시리즈별 저작권 확인 필요)")},
+              Doc("API 이용약관", "https://fred.stlouisfed.org/docs/api/terms_of_use.html", "2026-12-23 확인"),
+              Doc("FRED 이용약관(저장 금지 조항)", "https://fred.stlouisfed.org/legal/terms/", "2026-12-23 확인: Prohibitions (p), API (l)")),
         unverified=("API 키 보유 여부(U12)", "API v2 인증 방식(이번 단계는 v1 만 사용)", "시리즈별 저작권(DGS·DFF 는 연준 자료로 보이나 확인 필요)")),
     ProviderDef(
         "yahoo", "Yahoo Finance", "인증키 없음(비공식 공개 조회)", "none", "stored",
         "원자재 선물 일별 시세 9종(yahoo.db)",
         "외부에 새로 요청하지 않습니다. yahoo.db 의 저장 결과(마지막 저장 시각·성공 여부·건수)만 읽습니다. 새 조회는 데이터 수집 화면의 기존 버튼으로만 합니다.",
         (),
-        docs=(Doc("야후 파이낸스(비공식 경로)", "https://finance.yahoo.com", "공식 API 아님 — 이용조건 미확인(U15)"),),
-        terms_defaults={"external_ai": ("policy_block", YAHOO_POLICY), "public": ("policy_block", YAHOO_POLICY),
-                        "redistribute": ("policy_block", YAHOO_POLICY),
-                        "personal_view": ("unknown", "D-029: 개인 내부 조회·분석용으로 사용 중이나 약관 확인 전")},
+        docs=(Doc("야후 파이낸스(비공식 경로)", "https://finance.yahoo.com", "공식 API 아님(기존 저장분만 조회)"),),
         unverified=("자동 수집·원본 저장·장기 보관 허용 범위(U15)",),
         terms_note="인증키가 필요 없다는 것은 연결 성공을 뜻하지 않습니다."),
 ]
 BY_ID: dict[str, ProviderDef] = {p.id: p for p in PROVIDERS}
 
 
-def terms_default(pid: str, item: str) -> tuple[str, str]:
-    return BY_ID[pid].terms_defaults.get(item, _T_UNK)
-
-
 def definition(pid: str) -> dict[str, Any]:
     p = BY_ID[pid]
-    d = asdict(p)
-    d.pop("terms_defaults")
-    return d
+    return asdict(p)
 
 
 def catalog() -> dict[str, Any]:

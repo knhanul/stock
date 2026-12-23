@@ -161,7 +161,7 @@ def _hm(t: str) -> str:
 # ------------------------------------------------------------------ 오류 분류(11절)
 ERROR_CLASSES: dict[str, tuple[str, bool]] = {
     # 분류 → (한국어, 자동 재시도 여부)
-    "cred_missing": ("인증정보 미등록", False), "auth_expired": ("인증 만료·인증 실패", False), "terms": ("이용조건 미승인", False),
+    "cred_missing": ("인증정보 미등록", False), "auth_expired": ("인증 만료·인증 실패", False), "terms": ("공급처 이용 제한", False),
     "rate_limit": ("호출 한도 초과", True), "provider_server": ("공급처 서버 오류", True), "network": ("네트워크 오류", True),
     "no_data": ("조회 결과 없음", True), "format": ("데이터 형식 변경", False), "quality": ("품질 검사 오류", False),
     "nas_conn": ("NAS 연결 오류", True), "nas_write": ("NAS 저장 오류", False), "duplicate": ("중복 작업", True),

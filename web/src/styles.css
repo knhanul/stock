@@ -528,8 +528,6 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .pv-drawer-b .card { margin-top: var(--sp-3); }
 .pv-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 10px; font-size: var(--fs-sm); }
 .pv-kv > div { display: contents; } .pv-kv dt { color: var(--text2); } .pv-kv dd { margin: 0; word-break: break-word; }
-.pv-terms input { width: 100%; min-width: 90px; } .pv-terms select { max-width: 150px; }
-.pv-ex { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .pv-ds td, .pv-svc td { vertical-align: top; }
 @media (max-width: 860px) {
   .pv-drawer { width: 100vw; }

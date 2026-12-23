@@ -345,12 +345,12 @@ class Worker:
 
     def _permission(self, t: dict[str, Any]) -> None:
         if self.hub is None:
-            raise TaskError("terms", "이용조건 확인 불가(공급처 정보 없음)", retryable=False)
+            raise TaskError("terms", "공급처 이용 정책을 읽을 수 없음(공급처 정보 없음)", retryable=False)
         from .policy import collect_permission
 
         p = collect_permission(self.hub, t["series_id"], t["provider_id"], need_collect=True)
         if not p["ok"]:
-            raise TaskError("terms", "이용조건 확인 필요: " + " / ".join(p["reasons"]), retryable=False)
+            raise TaskError("terms", "공급처 이용 정책으로 막힘: " + " / ".join(p["reasons"]), retryable=False)
 
     def _run_collect(self, t: dict[str, Any]) -> None:
         tid = int(t["id"])

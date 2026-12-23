@@ -178,23 +178,23 @@ def test_terms_items_and_status_labels():
     assert [R.TERMS_STATUS[k] for k in ("allowed", "conditional", "forbidden", "unknown")] == ["허용", "조건부 허용", "금지", "미확인"]
 
 
-def test_unknown_terms_block_and_candidates_never_auto_applied(live):
+def test_restricted_default_policy_blocks_and_writes_nothing(live):
     s, db, _ = live
     app, c, w = make(s, db)
     run(c, {"keys": ["RATE.US.UST10Y|fred|DGS10"], "period": "5d"})
     app.state.extract._hold_cache = None
     hub = app.state.hub
-    assert hub.terms_effective("fred", "long_term", "DGS10")["status"] == "unknown"
+    assert hub.terms_effective("fred", "long_term", "DGS10")["status"] == "forbidden"         # FRED 약관의 저장 금지(기본 정책)
     cand = c.get("/api/data/terms/candidates").json()["data"]
     assert {p["provider"] for p in cand["providers"]} >= {"fred", "ecos", "datago", "kis", "yahoo"}
-    assert hub.terms_effective("fred", "long_term", "DGS10")["status"] == "unknown"           # 후보 조회는 쓰기 없음
+    assert db.scalar("SELECT COUNT(*) FROM provider_terms") == 0                              # 기본 정책 조회는 쓰기 없음
     row = next(r for r in c.get("/api/data/backfill/overview").json()["data"]["rows"] if r["series_id"] == "RATE.US.UST10Y" and r["provider_id"] == "fred")
     assert not row["collectable"] and any("장기 데이터 저장" in b for b in row["blocked"])
     r = c.post("/api/data/backfill/jobs", json={"links": [FRED10], "period": "1y"})
     assert r.status_code == 400 and "이용조건" in r.text or "장기" in r.text
-    # 후보의 미확인 항목은 미확인 그대로(허용으로 바꾸지 않음)
+    # 근거를 찾지 못한 항목은 미확인 그대로(허용으로 바꾸지 않음)
+    assert next(x for x in POL.candidate_changes("kis") if x["item"] == "long_term")["status"] == "unknown"
     ch = POL.candidate_changes("fred")
-    assert next(x for x in ch if x["item"] == "external_ai")["status"] == "unknown"
     assert all(x.get("dataset") in ("",) for x in ch)                                      # 개별 검토 예외는 기본 제외
     assert any(x["dataset"] == "VIXCLS" for x in POL.candidate_changes("fred", include_review=True))
 
@@ -204,12 +204,12 @@ def test_preview_token_apply_and_tally(live):
     app, c, _ = make(s, db)
     run(c, {"keys": ["RATE.US.UST10Y|fred|DGS10"], "period": "5d"})
     app.state.extract._hold_cache = None
-    ch = POL.candidate_changes("fred", items=["long_term", "auto_collect"])
+    ch = [{"provider": "fred", "item": i, "status": "conditional", "basis": "시험: 서면 동의 받음", "restriction": "동의 범위 안에서만"} for i in ("long_term", "auto_collect")]
     p = c.post("/api/data/terms/preview", json={"changes": ch}).json()["data"]
     assert p["count"] == 2 and p["token"]
     assert p["tally_after"].get("READY", 0) >= p["tally_before"].get("READY", 0) + 1
     assert any(x["series_id"] == "RATE.US.UST10Y" and x["after"] == "READY" for x in p["ready_changes"])
-    assert app.state.hub.terms_effective("fred", "long_term", "DGS10")["status"] == "unknown"   # 미리보기는 쓰기 없음
+    assert app.state.hub.terms_effective("fred", "long_term", "DGS10")["status"] == "forbidden"   # 미리보기는 쓰기 없음
     bad = c.post("/api/data/terms/apply", json={"changes": ch, "token": "0" * 24})
     assert bad.status_code == 400
     ok = c.post("/api/data/terms/apply", json={"changes": ch, "token": p["token"]})

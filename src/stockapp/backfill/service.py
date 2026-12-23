@@ -134,8 +134,8 @@ class BackfillService:
                 "nas_at_kst": kst(snap.get("at")),
             },
             "summary_rules": {
-                "collectable": "수집 가능 = 수집 방식 지원(한투·공공데이터·ECOS·FRED 외부 수집, 야후는 기존 자료 이관) + 적재 준비 READY(장기 저장 허용 포함) "
-                               "+ 외부 수집이면 '자동 수집' 허용·조건부 허용(제한 사항 기록)",
+                "collectable": "수집 가능 = 수집 방식 지원(한투·공공데이터·ECOS·FRED 외부 수집, 야후는 기존 자료 이관) + 적재 준비 READY "
+                               "+ 공급처 기본 이용 정책이 저장·수집을 막지 않음(관리자 입력 불필요)",
                 "nas_rows": "NAS 저장 건수 = 수집 워커·관리자 새로고침이 마지막으로 센 md_* 건수(화면을 열 때 NAS 에 연결하지 않음)",
                 "nas_bytes": "NAS 저장 용량 = md_* 표 information_schema 추정(InnoDB)",
                 "count_basis": "목록은 표준 지표 × 공급처 연결 단위(같은 지표도 공급처마다 따로 저장, 덮어쓰지 않음)",

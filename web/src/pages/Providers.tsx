@@ -232,7 +232,7 @@ export function ProvidersPanel() {
   const onData = (d: any) => { setData(d); window.dispatchEvent(new Event("stockapp:providers")); };
   return (
     <div className="pk">
-      {D.unified_note && <div className="note small">◆ {D.unified_note} <a href="/data/providers">데이터 관리 &gt; 데이터 공급처</a>(관리자)에서 상태·제공 데이터·이용조건까지 볼 수 있습니다.</div>}
+      {D.unified_note && <div className="note small">◆ {D.unified_note} <a href="/data/providers">데이터 관리 &gt; 데이터 공급처</a>(관리자)에서 상태·제공 데이터·이용안내까지 볼 수 있습니다.</div>}
       <div className="note small">
         우선순위: <b>① 이 화면에서 등록한 키</b> → <b>② 서버 환경변수</b>. 저장된 키 원문은 다시 보여 주지 않습니다(입력란의 ‘보기’는 지금 입력 중인 값만).
         서버 환경변수 파일은 이 화면에서 바꾸지 않습니다.

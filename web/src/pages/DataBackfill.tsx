@@ -98,7 +98,7 @@ export function DataBackfill() {
 
       <div className="stats" aria-label="수집 요약">
         {([["series_total", "전체 지표"], ["collectable", "수집 가능"], ["queued", "대기"], ["running", "진행 중"], ["done", "완료"], ["partial", "부분 완료"],
-          ["failed", "오류"], ["terms_needed", "이용조건 확인 필요"]] as [string, string][]).map(([k, l]) => (
+          ["failed", "오류"], ["terms_needed", "이용 제한·확인 필요"]] as [string, string][]).map(([k, l]) => (
           <div className="stat" key={k} title={d.summary_rules?.[k] || ""}><div className="stat-l">{l}</div><div className="stat-v">{sm[k] ?? 0}</div></div>
         ))}
         <div className="stat" title={d.summary_rules?.nas_rows}><div className="stat-l">NAS 저장 건수</div><div className="stat-v">{n0(sm.nas_rows)}</div></div>
@@ -193,7 +193,7 @@ function PlanView({ p, onGo, busy, enabled }: { p: any; onGo: () => void; busy: 
           { k: "r", h: "기간", r: (r) => `${r.target_from} ~ ${r.target_to}${r.probe_end ? " (시작일 이전은 빈 구간으로 제공 범위 끝 판정)" : ""}` },
           { k: "s", h: "구간", num: true, r: (r) => r.estimate?.segments }, { k: "c", h: "호출", num: true, r: (r) => r.estimate?.calls },
           { k: "w", h: "예상 행", num: true, r: (r) => n0(r.estimate?.rows_est) },
-          { k: "cd", h: "이용조건 조건", r: (r) => <span className="small">{(r.conditions || []).join(" · ") || "—"}{r.note ? ` · ${r.note}` : ""}</span> }]}
+          { k: "cd", h: "지킬 조건", r: (r) => <span className="small">{(r.conditions || []).join(" · ") || "—"}{r.note ? ` · ${r.note}` : ""}</span> }]}
         rows={p.items} />
       {p.blocked.length > 0 && <details><summary>수집 불가 {p.blocked.length}개(사유)</summary>
         <ul className="small">{p.blocked.map((b: any) => <li key={`${b.series_id}|${b.provider_id}`}>{b.name}({prov(b.provider_id)}): {(b.reasons || []).join(" / ")}</li>)}</ul></details>}
@@ -240,10 +240,10 @@ function YahooCard({ onDone }: { onDone: () => void }) {
         <button className="ghost" onClick={() => go("preview")} disabled={!!busy}>{busy === "preview" ? "확인 중…" : "이관 미리보기"}</button>
         <button className="ghost" onClick={() => go("verify")} disabled={!!busy}>{busy === "verify" ? "검증 중…" : "이관 검증(건수·기간·값 비교)"}</button>
       </div>
-      <div className="muted small">실행은 위 '수집 대상'에서 공급처 '야후(기존 자료)' 항목을 골라 계획 → 요청합니다. 이용조건 '장기 데이터 저장'이 허용·조건부 허용일 때만 가능합니다.</div>
+      <div className="muted small">실행은 위 '수집 대상'에서 공급처 '야후(기존 자료)' 항목을 골라 계획 → 요청합니다. 야후는 장기 저장이 제한되어 지금은 이관하지 않습니다.</div>
       <ErrorBox error={err} what="야후 이관" />
       {pv && <>
-        <div className="small">미리보기 {pv.generated_kst} · {pv.nas_checked ? "NAS 기존 건수 확인함" : `NAS 확인 안 함${pv.nas_error ? `(${pv.nas_error})` : ""}`} · 이용조건 {pv.terms_ok ? <Pill s="허용" /> : <Pill s="이용조건 확인 필요" />}</div>
+        <div className="small">미리보기 {pv.generated_kst} · {pv.nas_checked ? "NAS 기존 건수 확인함" : `NAS 확인 안 함${pv.nas_error ? `(${pv.nas_error})` : ""}`} · 장기 저장 {pv.terms_ok ? <Pill s="가능" /> : <Pill s="제한" />}</div>
         <Table caption="야후 이관 미리보기" rowKey={(r) => r.symbol}
           cols={[{ k: "s", h: "종목", r: (r) => `${r.series_id} (${r.symbol})` }, { k: "n", h: "원본 건수", num: true, r: (r) => n0(r.source_rows) },
             { k: "r", h: "원본 기간", r: (r) => `${r.source_first || "—"} ~ ${r.source_last || "—"}` }, { k: "h", h: "NAS 기존", num: true, r: (r) => n0(r.nas_rows) },
@@ -300,7 +300,7 @@ function Detail({ r, onClose, nasOk }: { r: any; onClose: () => void; nasOk: boo
       {l && <>
         <KV items={[["설명", l.series.purpose || l.series.description || "—"], ["가격 기준", l.series.price_type || "—"], ["참고", l.series.note || "—"],
           ["출처", `${prov(r.provider_id)} ${r.code || ""}${r.dataset ? ` (항목 ${r.dataset})` : ""}`],
-          ["이용조건", r.terms_ok ? `확인됨${(r.conditions || []).length ? ` — 조건: ${r.conditions.join(" · ")}` : ""}` : (r.terms_reasons || []).join(" / ") || "—"],
+          ["공급처 이용 정책", r.terms_ok ? `저장·수집 가능${(r.conditions || []).length ? `. 지킬 조건: ${r.conditions.join(" · ")}` : ""}` : (r.terms_reasons || []).join(" / ") || "—"],
           ["NAS 보유(마지막 요약)", r.nas_rows ? `${r.nas_first} ~ ${r.nas_last}, ${n0(r.nas_rows)}건, 열린 누락 ${r.gaps_open ?? 0}개 (${r.nas_at_kst})` : "없음·확인 전"],
           ["마지막 정상 수집", l.last_ok_kst || "—"], ["공급처 제공 범위 끝(판정)", r.provider_end || "—"]]} />
         <h4>수집 이력</h4>

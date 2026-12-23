@@ -157,12 +157,12 @@ def run_task(w: Any, t: dict[str, Any]) -> None:
     from .engine import TaskError
 
     if w.hub is None:
-        raise TaskError("terms", "이용조건 확인 불가", retryable=False)
+        raise TaskError("terms", "공급처 이용 정책을 읽을 수 없음", retryable=False)
     from .policy import collect_permission
 
     p = collect_permission(w.hub, t["series_id"], PID, need_collect=False)
     if not p["ok"]:
-        raise TaskError("terms", "이용조건 확인 필요: " + " / ".join(p["reasons"]), retryable=False)
+        raise TaskError("terms", "공급처 이용 정책으로 막힘: " + " / ".join(p["reasons"]), retryable=False)
     path = getattr(w.yahoo, "path", None) if w.yahoo is not None else None
     sym = {v: k for k, v in symbol_map().items()}.get(t["series_id"])
     if not sym:

@@ -12,7 +12,7 @@ from . import rules as R
 
 READY = {
     "fresh": "최신 자료 확보", "holiday": "정상 휴장", "waiting": "공급처 발표 대기", "stale": "이전 자료만 보유", "failed": "수집 실패",
-    "lacking": "자료 부족", "terms": "이용조건 미확인",
+    "lacking": "자료 부족", "terms": "이용 제한·확인 필요",
 }
 
 
@@ -41,10 +41,10 @@ def series_state(links: list[dict[str, Any]]) -> dict[str, Any]:
         return _out("stale", old, exp, f"마지막 자료 {old['last_date']}(기대 {exp or '—'})")
     if all((x.get("status") in ("blocked", "unsupported")) and any(("이용조건" in b or "장기 데이터 저장" in b or "자동 수집" in b)
                                                                     for b in (x.get("blocked") or [])) for x in links):
-        return _out("terms", links[0], exp, "이용조건(장기 저장·자동 수집) 미확인 — 수집하지 않음")
+        return _out("terms", links[0], exp, next(b for b in links[0]["blocked"] if "이용조건" in b or "장기 데이터 저장" in b or "자동 수집" in b))
     if any(x.get("status") in ("blocked", "unsupported") for x in links) and not any(x.get("collectable") for x in links):
         b = next((x for x in links if x.get("blocked")), links[0])
-        return _out("terms" if any("이용조건" in y or "허용" in y for y in (b.get("blocked") or [])) else "lacking", b, exp,
+        return _out("terms" if any("장기 데이터 저장" in y or "자동 수집" in y for y in (b.get("blocked") or [])) else "lacking", b, exp,
                     "; ".join((b.get("blocked") or [])[:2]) or "자동 수집 가능한 공급처 없음")
     return _out("lacking", links[0], exp, "아직 수집한 자료 없음")
 

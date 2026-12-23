@@ -117,7 +117,7 @@ class AutoService:
             "now_kst": kst(now), "markets": [{"id": m.id, "name": m.name, "tz": m.tz, "close_local": m.close_local} for m in MARKETS],
             "rules": {
                 "no_external_on_view": "이 화면은 외부 공급처·NAS 에 연결하지 않습니다(운영 DB 상태와 수집 워커가 남긴 요약만).",
-                "terms": "이용조건(장기 저장·자동 수집)이 허용·조건부 허용이 아닌 지표는 전체 활성화로도 켜지지 않습니다.",
+                "terms": "공급처가 저장이나 자동 수집을 제한하는 지표는 전체 활성화로도 켜지지 않습니다. 따로 입력할 이용조건은 없습니다.",
                 "catchup": "실행 신호가 빠져도 NAS 최종일과 받을 수 있어야 하는 날의 차이로 다음 실행에서 자동으로 따라잡습니다.",
             },
         }
@@ -257,7 +257,7 @@ class AutoService:
                     n["failed"] += 1
                 else:
                     upd.update(next_retry_at=None, hold_until=now + 7 * 86400, cred_rev=A.cred_rev(self.db, pid),
-                               hold_reason=f"{R.ERROR_CLASSES[cls][0]} — 자동 재시도하지 않음(인증정보·이용조건·코드 확인 뒤 '실패 항목 다시 수집')")
+                               hold_reason=f"{R.ERROR_CLASSES[cls][0]} — 자동 재시도하지 않음(인증정보·공급처 제한·코드 확인 뒤 '실패 항목 다시 수집')")
                     n["hold"] += 1
             else:   # stopped·skipped(관리자 중지 등)
                 upd.update(last_error_class="aborted" if t["state"] == "stopped" else None)

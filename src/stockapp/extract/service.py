@@ -20,6 +20,8 @@ from typing import Any, Callable
 from stockp0.secrets import REDACTOR
 
 from .. import mdcatalog
+from .. import provider_policy as PP
+from .. import provider_registry as PR
 from ..timeutil import KST, kst
 from . import allowlist as AL
 from . import compare as CMP
@@ -437,7 +439,13 @@ class ExtractService:
                 return bool(self.hub.terms_allow(pid, item, ds)) if self.hub else False
             except Exception:  # noqa: BLE001
                 return False
-        out = RD.candidates(cat, allow or _allow)
+
+        def _reason(pid: str, item: str, ds: str | None) -> str | None:
+            try:
+                return PP.block_reason(self.hub.terms_effective(pid, item, ds)) if self.hub else None
+            except Exception:  # noqa: BLE001
+                return None
+        out = RD.candidates(cat, allow or _allow, None if allow else _reason)
         out["counts"], out["count_rules"] = cat["counts"], cat["count_rules"]
         out["now_kst"] = cat["now_kst"]
         return out
@@ -903,7 +911,7 @@ class ExtractService:
             items = {i["item"]: i["status_label"] for i in t["items"]}
         except Exception:  # noqa: BLE001
             items = {}
-        blocked = items.get("personal_view") in ("금지 확인",)
+        blocked = items.get("personal_view") in (PR.TERMS_STATUS["forbidden"], PR.TERMS_STATUS["policy_block"])
         return {"personal_view": items.get("personal_view", "미확인"), "public": items.get("public", "미확인"), "external_ai": items.get("external_ai", "미확인"),
                 "download_allowed": not blocked,
                 "note": "내려받기는 개인 내부 활용 범위(외부 공개·재배포·외부 AI 전송 금지)" + (" — 야후 원본은 D-029 로 외부 공개·외부 AI 전송 금지" if pid == "yahoo" else "")}

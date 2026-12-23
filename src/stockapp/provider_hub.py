@@ -19,6 +19,7 @@ from stockp0.http import Transport, UrllibTransport
 from stockp0.secrets import REDACTOR
 
 from . import fred, macro, provider_keys
+from . import provider_policy as PP
 from . import provider_registry as R
 from .timeutil import kst
 
@@ -371,8 +372,7 @@ class ProviderHub:
             x["received"] = got
             x["status"] = R.SUP_RECEIVED if got else ds.support
             x["connection"] = "확인됨(" + (row.get("checked_kst") or "")[:16] + ")" if got else ("연결 확인 대상" if ds.probe else "연결 확인 대상 아님")
-            ex = [t for t in terms["exceptions"] if t["dataset"] == ds.id]
-            x["terms"] = "데이터별 예외 있음" if ex else terms["overall"]
+            x["terms"] = self.collect_state(pid, ds.id, terms=terms)
             out.append(x)
         return out
 
@@ -561,6 +561,9 @@ class ProviderHub:
             for r in self.db.query("SELECT id, dataset, item, status, url, checked_on, basis, note, updated_at FROM provider_terms WHERE provider=? ORDER BY id",
                                    (pid,)):
                 stored[(r["dataset"], r["item"])] = r
+        ignored = [k for k, r in stored.items() if PP.unverified(r)]
+        for k in ignored:
+            del stored[k]
         det: dict[int, dict[str, Any]] = {}
         if stored and self._has_detail():
             ids = [int(r["id"]) for r in stored.values()]
@@ -572,11 +575,10 @@ class ProviderHub:
         items = []
         for key, label in R.TERMS_ITEMS:
             r = stored.get(("", key))
-            st, basis = (r["status"], r["basis"]) if r else R.terms_default(pid, key)
-            d = det.get(int(r["id"])) if r else None
-            items.append({"item": key, "label": label, "status": st, "status_label": R.TERMS_STATUS.get(st, st),
-                          "url": r["url"] if r else None, "checked_on": r["checked_on"] if r else None, "basis": basis,
-                          "restriction": (d or {}).get("restriction"), "source_ref": (d or {}).get("source_ref"),
+            x = det.get(int(r["id"]), {}) if r else {}
+            row = ({"status": r["status"], "url": r["url"], "checked_on": r["checked_on"], "basis": r["basis"], "restriction": x.get("restriction"),
+                    "source_ref": x.get("source_ref")} if r else PP.default_item(pid, key))
+            items.append({**row, "item": key, "label": label, "status_label": R.TERMS_STATUS.get(row["status"], row["status"]),
                           "note": r["note"] if r else None, "updated_kst": kst(int(r["updated_at"])) if r else None, "default": r is None})
         exceptions = []
         for (ds, it), r in stored.items():
@@ -586,12 +588,28 @@ class ProviderHub:
             exceptions.append({"dataset": ds, "item": it, "label": dict(R.TERMS_ITEMS).get(it, it), "status": r["status"],
                                "status_label": R.TERMS_STATUS.get(r["status"], r["status"]), "basis": r["basis"], "checked_on": r["checked_on"],
                                "url": r["url"], "note": r["note"], "restriction": d.get("restriction"), "series_id": d.get("series_id"),
-                               "source_ref": d.get("source_ref"), "updated_kst": kst(int(r["updated_at"]))})
-        sts = {i["status"] for i in items}
-        overall = "미확인" if sts == {"unknown"} else ("일부 확인" if "unknown" in sts else "확인됨")
-        return {"items": items, "exceptions": exceptions, "overall": overall, "note": R.BY_ID[pid].terms_note,
-                "rule": "확인되지 않은 조건은 미확인으로 둡니다. '허용'이 아닌 항목은 신규 자동 수집·외부 AI 전달 대상으로 켜지 않습니다. "
-                        "장기 데이터 저장·자동 수집만 '조건부 허용'에 제한 사항을 적은 경우 그 조건 안에서 허용으로 봅니다."}
+                               "source_ref": d.get("source_ref"), "updated_kst": kst(int(r["updated_at"])), "default": False})
+        for x in PP.default_exceptions(pid):
+            if (x["dataset"], x["item"]) not in stored:
+                exceptions.append({**x, "label": dict(R.TERMS_ITEMS).get(x["item"], x["item"]), "status_label": R.TERMS_STATUS.get(x["status"], x["status"]),
+                                   "note": None, "updated_kst": None, "default": True})
+        out = {"items": items, "exceptions": exceptions, "note": R.BY_ID[pid].terms_note, "summary": (PP.DEFAULTS.get(pid) or {}).get("summary"), "ignored_records": len(ignored),
+               "rule": "공급처별로 확인한 이용 범위를 프로그램이 기본으로 적용합니다. 따로 입력하거나 승인할 필요가 없습니다. "
+                       "제한되거나 확인이 필요한 항목은 그 자료만 막습니다. 외부 공개와 제3자 재배포는 기본으로 막습니다."}
+        for i in items:
+            i["use"] = PP.use_label(self.terms_effective(pid, i["item"], terms=out))
+        for e in exceptions:
+            e["use"] = PP.use_label(self.terms_effective(pid, e["item"], e["dataset"], terms=out))
+        out["overall"] = self.collect_state(pid, None, terms=out)
+        return out
+
+    def collect_state(self, pid: str, dataset: str | None, *, terms: dict[str, Any] | None = None) -> str:
+        """장기 저장·자동 수집 정책만 본 판정(인증정보·실제 수신은 따로): 저장·수집 가능 / 저장·수집 제한 / 확인 필요."""
+        t = terms or self.terms(pid)
+        es = [self.terms_effective(pid, k, dataset, terms=t) for k in ("long_term", "auto_collect")]
+        if all(e["permitted"] for e in es):
+            return "저장·수집 가능"
+        return "저장·수집 제한" if any(e["status"] in PP.BLOCKING for e in es) else "확인 필요"
 
     def terms_summary(self, pid: str) -> dict[str, Any]:
         t = self.terms(pid)
@@ -601,25 +619,26 @@ class ProviderHub:
         return {"overall": t["overall"], "counts": cnt}
 
     def terms_effective(self, pid: str, item: str, dataset: str | None = None, *, terms: dict[str, Any] | None = None) -> dict[str, Any]:
-        """한 항목의 실제 적용 상태: 데이터별 예외 → 공급처 기본 → 코드 기본값 순서. permitted 는 켜도 되는지(조건부 규칙 포함)."""
+        """한 항목의 실제 적용 상태: 지표별 기록 → 지표별 기본 정책 → 공급처 기록 → 공급처 기본 정책(provider_policy) 순서. permitted 는 켜도 되는지(조건부 규칙 포함)."""
         t = terms or self.terms(pid)
-        src, row = "provider", None
-        if dataset:
-            row = next((e for e in t["exceptions"] if e["dataset"] == dataset and e["item"] == item), None)
-            if row:
-                src = "exception"
+        row = next((e for e in t["exceptions"] if e["dataset"] == dataset and e["item"] == item), None) if dataset else None
+        prov = next((i for i in t["items"] if i["item"] == item), None)
+        src = "exception"
+        if row is not None and row.get("default"):
+            src = "default_exception"
+            if prov and not prov.get("default") and prov["status"] in PP.BLOCKING:      # 공급처 전체를 금지로 기록했으면 그 기록이 우선
+                row = None
         if row is None:
-            row = next((i for i in t["items"] if i["item"] == item), None)
-            if row and row.get("default"):
-                src = "default"
+            row = prov
+            src = "default" if row and row.get("default") else "provider"
         st = (row or {}).get("status") or "unknown"
         restr = (row or {}).get("restriction")
         permitted = st in R.TERMS_ENABLING or (st == "conditional" and item in R.TERMS_CONDITIONAL_OK and bool(str(restr or "").strip()))
         review = R.TERMS_INDIVIDUAL_REVIEW.get((pid, dataset or ""))
         if review and src != "exception":
-            permitted = False   # 개별 검토 대상: 공급처 기본 정책을 물려받지 않음
+            permitted = False   # 개별 검토 대상: 지표별 기록이 있어야만 허용
         return {"individual_review": review, "item": item, "status": st, "status_label": R.TERMS_STATUS.get(st, st), "restriction": restr, "source": src,
-                "source_label": {"exception": "지표별 예외", "provider": "공급처 기본 정책", "default": "코드 기본값(미등록)"}[src],
+                "source_label": {"exception": "지표별 기록", "default_exception": "지표별 기본 정책", "provider": "공급처 기록", "default": "공급처 기본 정책"}[src],
                 "basis": (row or {}).get("basis"), "url": (row or {}).get("url"), "checked_on": (row or {}).get("checked_on"), "permitted": permitted}
 
     def terms_allow(self, pid: str, item: str, dataset: str | None = None) -> bool:
@@ -662,7 +681,7 @@ class ProviderHub:
             basis = str(c.get("basis") or "").strip()[:500] or None
             note = str(c.get("note") or "").strip()[:500] or None
             restriction = str(c.get("restriction") or "").strip()[:500] or None
-            if st in ("allowed", "conditional", "forbidden") and not (basis or url):
+            if st in ("allowed", "conditional", "forbidden") and not url and (not basis or basis.startswith(PP.PLACEHOLDER)):
                 raise ValueError("허용·조건부 허용·금지로 바꿀 때는 확인 근거나 약관 URL 을 함께 적어야 합니다")
             if st == "conditional" and item in R.TERMS_CONDITIONAL_OK and not restriction:
                 raise ValueError("장기 데이터 저장·자동 수집을 '조건부 허용'으로 둘 때는 제한 사항(지켜야 할 조건)을 적어야 합니다")

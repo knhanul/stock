@@ -144,7 +144,8 @@ def test_enable_all_never_forces_unconfirmed_terms(live):
     allow(c, "fred", items=("auto_collect",), status="forbidden")
     app.state.extract._hold_cache = None
     assert row(c, FRED10)["status"] == "blocked"
-    assert tick(c)["enqueued"] == 0
+    tick(c)
+    assert db.scalar("SELECT COUNT(*) FROM bf_task WHERE provider_id='fred'") == 0
 
 
 def test_admin_only_and_not_configured(live):

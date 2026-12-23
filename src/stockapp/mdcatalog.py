@@ -411,7 +411,7 @@ STORAGE: tuple[Stored, ...] = (
     Stored("kr.quotes.snapshot", "ovh_sqlite", "quotes.db:quotes·trend_*", "국내 종목 현재가", "전 종목 현재가·장중 추세 표", cache=True, recollectable="no",
            used_by="오늘의 시장", note="추세 엔진이 5일만 두고 스스로 정리. 추세 기록은 NAS trend_market·trend_theme", file="quotes", table="quotes"),
     Stored("cmd.yahoo_daily", "ovh_sqlite", "yahoo.db:yahoo_daily", "원자재", "야후 원자재 9종 일봉(2000~)", origin=True, recollectable="yes",
-           used_by="데이터 수집(야후)", note="현재 유일한 원본(NAS 미이관). 이관은 이용조건(U15) 확인 후 STOCK-06. 외부 공개·외부 AI 전송 금지(D-029)",
+           used_by="데이터 수집(야후)", note="현재 유일한 원본(NAS 미이관). 장기 저장 제한으로 이관 보류(provider_policy). 외부 공개·외부 AI 전송 금지(D-029)",
            file="yahoo", table="yahoo_daily", date_col="trade_date"),
     # ---- NAS MySQL(장기 원본) — 기존 표 재사용
     Stored("kr.stock.toss_bars_1m", "nas_mysql", "nuni_stock:toss_bars_1m", "국내 종목 분봉", "토스 전 종목 1분봉 장기 원본(3년 백필 + 매일 이관)", origin=True,
@@ -475,7 +475,7 @@ RETENTION: tuple[Retention, ...] = (
     Retention("global.index.daily", "해외지수 일봉", "없음(버튼 조회만)", "없음", "최근 1년 또는 캐시", "전체(md_daily)", "yes", False, "정책 없음", "STOCK-05~06 수집"),
     Retention("flow.investor", "투자자별 수급", "없음", "없음", "최근 20거래일", "전체(md_flow, STOCK-07 이후)", "partial", False, "정책 없음", "공급처 미확정(U5)"),
     Retention("cmd.yahoo_daily", "원자재", "yahoo.db 전체(2000~, 유일 원본)", "없음", "최근 조회 캐시", "전체(md_daily)", "yes", True, "현재 적용 중(기존 로직)",
-              "이관 전 이용조건 확인(U15). 이관 확인 전 yahoo.db 삭제 금지(D-014)"),
+              "장기 저장 제한으로 이관 보류. 이관 확인 전 yahoo.db 삭제 금지(D-014)"),
     Retention("fx.daily", "환율", "없음(버튼 조회만)", "없음", "최근 조회 캐시", "전체(md_daily·md_observation)", "yes", False, "정책 없음", ""),
     Retention("rate.daily", "금리", "없음(버튼 조회만)", "없음", "최근 조회 캐시", "전체(md_observation)", "yes", False, "정책 없음", ""),
     Retention("eco.release", "경제통계", "없음", "없음", "필요시 캐시", "전체 + 발표판(md_economic)", "partial", False, "정책 없음", "발표 당시 값은 재수집이 어려울 수 있음"),

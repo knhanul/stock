@@ -16,7 +16,7 @@ from typing import Any
 
 JOB_STATES = {"queued": "대기", "running": "진행 중", "paused": "일시정지", "stopped": "중지", "done": "완료", "partial": "부분 완료", "failed": "오류"}
 TASK_STATES = {"queued": "수집 대기", "running": "수집 진행 중", "paused": "일시정지", "waiting_nas": "NAS 연결 대기(재연결 후 이어받기)",
-               "stopped": "중지", "done": "수집 완료", "partial": "부분 완료", "failed": "오류", "skipped": "건너뜀(이용조건·지원 안 함)"}
+               "stopped": "중지", "done": "수집 완료", "partial": "부분 완료", "failed": "오류", "skipped": "건너뜀(이용 제한·지원 안 함)"}
 ACTIVE = ("queued", "running", "paused", "waiting_nas")
 FINAL = ("stopped", "done", "partial", "failed", "skipped")
 LOCK_NAME = "md-backfill-worker"

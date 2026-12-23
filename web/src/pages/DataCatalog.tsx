@@ -289,11 +289,15 @@ function Detail({ id, onBack, onItem }: { id: string; onBack: () => void; onItem
           ["저장 위치", m.location], ["보관기간", r.now_nas ? <>NAS {r.now_nas}<br />OVHCloud {r.now_ovh}<br /><span className="small muted">권장: NAS {r.reco_nas} · OVHCloud {r.reco_ovh}</span></> : "정해진 기간 없음"], ["다시 받기", m.recollect], ["NAS 이관", m.transfer],
           ["삭제 조건", m.delete_rule], ["장기 저장 조건", m.long_term], ["외부 AI 활용", m.ai_rule],
         ]} />
-        {series ? <Table caption="공급처별 수집과 이용조건" rows={d.sources} rowKey={(x) => x.provider_id} cols={[
+        {series ? <Table caption="공급처별 수집 상태와 외부 제공" rows={d.sources} rowKey={(x) => x.provider_id} cols={[
           { k: "provider", h: "공급처" }, { k: "auto", h: "자동 수집", r: (x) => (x.auto === null ? "—" : x.auto ? "켜짐" : "꺼짐") }, { k: "auto_state", h: "상태", r: (x) => <span title={x.blocked.join(" / ")}>{dash(x.auto_state)}</span> },
-          { k: "next_kst", h: "다음 예정", r: (x) => <span className="small">{x.next_kst || dash(x.schedule)}</span> }, { k: "terms", h: "이용조건", r: (x) => <span className="small">{x.terms.map((t: any) => `${t.item} ${t.label}`).join(" · ") || "—"}</span> },
+          { k: "next_kst", h: "다음 예정", r: (x) => <span className="small">{x.next_kst || dash(x.schedule)}</span> }, { k: "can", h: "수집 가능", r: (x) => (x.collectable === null ? "—" : x.collectable ? "가능" : <span className="small">불가: {x.blocked[0] || "조건 미충족"}</span>) },
+          { k: "ext", h: "외부 제공", r: (x) => <span className="small">{dash(x.external)}</span> },
         ]} /> : <p className="small">수집 방법: {d.sources[0].supply}</p>}
-        <p className="small"><Link to="/data/schedule">자동 수집 관리</Link> · <Link to="/data/retention">보관정책</Link> · <Link to="/data/providers">공급처 이용조건</Link></p>
+        {series && <ul className="small">{d.sources.filter((x: any) => x.guide).map((x: any) => <li key={x.provider_id}><b>{x.provider}</b> {x.guide}
+          {x.conditions.length > 0 && <div className="muted">저장할 때 지킬 조건: {x.conditions.join(" · ")}</div>}
+          {x.restricted.map((t: string) => <div key={t}>{t}</div>)}{x.to_confirm.map((t: string) => <div key={t}>{t}</div>)}</li>)}</ul>}
+        <p className="small"><Link to="/data/schedule">자동 수집 관리</Link> · <Link to="/data/retention">보관정책</Link> · <Link to="/data/providers">공급처 이용안내</Link></p>
       </Card>
       <details className="card dc-tech">
         <summary>기술 정보 펼치기</summary>

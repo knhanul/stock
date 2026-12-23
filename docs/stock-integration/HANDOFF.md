@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-22, STOCK-09 종료 시점
+- 갱신: 2026-12-23, STOCK-FIX-01 종료 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -12,6 +12,15 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 | `39d562e` | STOCK-12 보완: 조사 에이전트를 `stock-research` 로 고정(서버·브리지가 각각 확인) |
 | `71cede5` | STOCK-08 저장공간 최적화 |
 | `acef29c` | STOCK-09 데이터 사전·관리 도움말 |
+
+### STOCK-FIX-01 공급처 이용조건 관리 간소화(2026-12-23, 브랜치 `claude/project-thread-whremr`, `6c0f5ad` 위)
+
+- 기능: 공급처 기본 이용 정책(`src/stockapp/provider_policy.py`)을 프로그램이 적용. `provider_terms` 가 비어 있어도 확인된 공급처는 수집 가능. 이용조건 입력 탭 제거, '이용안내·도움말' 탭(읽기 전용). 막힌 이유를 지표마다 표시.
+- 판정 함수: `backfill/policy.collect_permission`(이름·인자·반환 키 그대로) → `provider_hub.terms_effective`. 화면용 요약은 `provider_hub.collect_state`.
+- DB·설정: 새 표·새 설정 없음. 기존 표와 기록은 그대로. 근거 없는 허용 기록은 적용하지 않음(D-140).
+- 합성 자료 기준 수집 가능 연결 0 → 12(ECOS 10, 공공데이터포털 2). FRED 20(약관의 저장 금지)과 야후 9(제한)는 차단, 한투 32·키움·토스는 장기 저장 근거 확인 필요.
+- 알려진 문제: 배포하면 운영에서 허용으로 적어 둔 FRED 신규 적재가 멈춘다(저장된 값은 유지). 공공데이터포털 값을 다른 로그인 회원에게 보이는 것이 제3자 제공인지 확인 필요. `STOCK-06-DEPLOY` 5절·`BACKFILL-GUIDE` 의 이용조건 등록 절차는 더 이상 필요 없음.
+- 최소 검증: `tests/test_fix01_policy.py` 와 관련 시험 선별, 타입 검사·빌드. e2e 는 미실행(기대값 갱신 필요).
 
 ## 2. 구현 기능(STOCK-08·09)
 

@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
 from .. import mdcatalog as M
+from .. import provider_policy as PP
 from .. import provider_registry as R
 from .. import sysdiag
 from ..analysis import state as AS
@@ -311,6 +312,16 @@ class CatalogService:
             out.append({"label": "오늘의 시장 이야기", "path": "/stories", "kind": "screen"})
         return out
 
+    @staticmethod
+    def _guide(pid: str, t: dict[str, Any] | None) -> dict[str, Any]:
+        """공급처 기본 이용안내와 이 지표에 걸린 저장 조건·제한·확인할 항목(읽기 전용)."""
+        d = PP.DEFAULTS.get(pid) or {}
+        t = t or {}
+        why = [x for x in (PP.block_reason(t[k]) for k in RESTRICT_ITEMS if k in t) if x]
+        return {"guide": d.get("summary"), "guide_url": d.get("url"), "conditions": [t[k]["restriction"] for k in RESTRICT_ITEMS if k in t and t[k]["permitted"] and t[k]["restriction"]],
+                "restricted": [x for x in why if " 제한:" in x], "to_confirm": [x for x in why if " 확인 필요:" in x],
+                "external": " · ".join(f"{TERMS_KO[k]} {PP.use_label(t[k])}" for k in ("external_ai", "public") if k in t)}
+
     def _series_detail(self, sid: str, ctx: dict[str, Any]) -> dict[str, Any]:
         s, meta = self.series[sid], M.indicator_meta(sid)
         up, down, rel, caution = H.HELP[sid]
@@ -321,7 +332,8 @@ class CatalogService:
             srcs.append({"provider_id": m["provider_id"], "provider": _prov(m["provider_id"]), "code": " / ".join(str(m[k]) for k in ("table_code", "item_code", "provider_code") if m[k]) or None,
                          "verify": m["verify_status"], "supply": m["supply_status"], "auto": bool(p.get("enabled")) if p else None, "auto_state": p.get("status_label"),
                          "schedule": p.get("schedule_text"), "next_kst": p.get("next_run_kst") if p.get("enabled") else None, "blocked": p.get("blocked") or [],
-                         "terms": [{"item": TERMS_KO[k], "label": t[k]["status_label"], "permitted": t[k]["permitted"], "restriction": t[k]["restriction"]} for k in t] if t else []})
+                         "terms": [{"item": TERMS_KO[k], "label": PP.use_label(t[k]), "permitted": t[k]["permitted"], "restriction": t[k]["restriction"]} for k in t] if t else [],
+                         "collectable": bool(p.get("collectable")) if p else None, **self._guide(m["provider_id"], t)})
         table, _ = I.MD_TABLE[s.store_kind]
         tabs = [("NAS MySQL", table)] + ([("OVHCloud SQLite(yahoo.db)", "yahoo_daily")] if any(x["provider_id"] == "yahoo" for x in srcs) else [])
         used = self._used(sid)
@@ -333,7 +345,7 @@ class CatalogService:
             "management": {"location": "NAS(장기 원본). 야후 자료는 OVHCloud yahoo.db 에도 있음" if len(tabs) > 1 else "NAS(장기 원본)", "retention": {**self._policy(I.retention_key(s)), "now_nas": "받은 자료 전체 보관(기간 제한 없음)",
                                          "now_ovh": "야후 원본 전체(yahoo.db)" if len(tabs) > 1 else "두지 않음(화면용 분석 결과만)"},
                            "recollect": M.RECOLLECT[s.recollectable], "transfer": "해당 없음. 수집 프로그램이 NAS 에 바로 저장", "delete_rule": "이 서비스는 NAS 자료를 지우지 않습니다.",
-                           "long_term": "공급처 이용조건에서 장기 저장이 허용된 연결만 저장", "ai_rule": "외부 AI 전달이 허용된 연결의 값만 보냄" + ("" if any(x["external_ai"]["permitted"] for x in ctx["terms"].values()) else "(지금은 허용된 연결이 없어 보내지 않음)")},
+                           "long_term": "공급처 기본 이용 정책이 저장을 막지 않는 연결만 저장. 관리자가 따로 승인하지 않음", "ai_rule": "외부 AI 전달이 허용된 연결의 값만 보냄" + ("" if any(x["external_ai"]["permitted"] for x in ctx["terms"].values()) else "(지금은 허용된 연결이 없어 보내지 않음)")},
             "tech": self._tech(tabs, "", True, ["extract/", "backfill/", "autocollect/"] + (["yahoo.py"] if len(tabs) > 1 else []),
                                (["analysis/state.py", "analysis/features.py"] if used else []) + (["analysis/similar.py"] if any("유사" in u["label"] for u in used) else []))}
 

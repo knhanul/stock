@@ -331,7 +331,7 @@ function ItemDetail({ jid, k, running, onClose }: { jid: string; k: string; runn
         ["상태", <Status key="s" it={it} />], ["요청 기간", it.range ? "과거 범위 표본 조회(아래 표)" : `${it.from}~${it.to} (${it.period_label})`], ["실제 수신 기간", it.first ? `${it.first}~${it.last}` : "—"],
         ["건수", it.n ?? "—"], ["단위(등록)", it.unit || "미확인"], ["단위(응답)", it.unit_source || "응답에 없음"], ["단위 판정", it.unit_state || "—"],
         ["가격·값 기준", it.basis?.price_basis || "—"], ["상품·정의", [it.basis?.instrument, it.basis?.definition].filter(Boolean).join(" · ") || "—"],
-        ["조정 여부", it.basis?.adjust || "—"], ["이용조건", `${x.terms.note}`],
+        ["조정 여부", it.basis?.adjust || "—"], ["이용 범위", `${x.terms.note}`],
         ...(it.message ? [["메시지", it.message] as [string, string]] : []),
         ...((it.notes || []).length ? [["참고", (it.notes || []).join(" / ")] as [string, string]] : []),
       ]} />
@@ -466,7 +466,7 @@ function Candidates({ groups, narrow }: { groups: { id: string; label: string }[
   const rows: any[] = (d?.rows || []).filter((x: any) => (!g || x.group === g) && (!core || x.core) && (!missing || !(x.received || x.db_range)) && (!ready || x.ready === "READY"));
   const f = fold(fs, rows, narrow ? 10 : 30);
   return (
-    <Card title="수집 대상 현황 · NAS 적재 준비" sub="지표별 주·보조 공급처, 수신 상태, 보유 기간, 장기 저장 허용, NAS 적재 준비 상태. 외부 호출·NAS 접속 없음(운영 DB 검증 이력만)">
+    <Card title="수집 대상 현황 · NAS 적재 준비" sub="지표별 주·보조 공급처, 수신 상태, 보유 기간, 장기 저장 가능 여부, NAS 적재 준비 상태. 외부 호출·NAS 접속 없음(운영 DB 검증 이력만)">
       {!open ? <button className="ghost" onClick={() => setOpen(true)}>현황 보기</button> : <>
         {r.loading && !d && <Loading />}
         <ErrorBox error={r.error} what="수집 대상 현황" onRetry={r.reload} />
@@ -489,7 +489,7 @@ function Candidates({ groups, narrow }: { groups: { id: string; label: string }[
             ...(narrow ? [] : [
               { k: "d", h: "첫 성공 · 최근 확인", r: (x: any) => <span className="small">{x.first_checked_kst || "—"}<div className="muted xs">{x.last_checked_kst || "—"}</div></span> },
               { k: "h", h: "DB 보유 기간", r: (x: any) => <span className="small">{x.db_range || "—"}{x.sample_from && <div className="muted xs">표본 {x.sample_from}~{x.sample_to}</div>}</span> },
-              { k: "lt", h: "장기 저장", r: (x: any) => <Pill s={x.long_term ? "허용 확인" : "이용조건 확인 필요"} /> },
+              { k: "lt", h: "장기 저장", r: (x: any) => <Pill s={x.long_term ? "가능" : "제한·확인 필요"} /> },
             ]),
             { k: "rd", h: "NAS 적재", r: (x: any) => <span><Pill s={x.ready} title={x.ready_label} /><div className="muted xs">{x.ready_label}</div></span> },
             { k: "why", h: "미확인 사유", r: (x: any) => <span className="small">{(x.reasons || []).join(" · ") || "—"}{x.pit_usable === false && <div className="muted xs">{x.pit_note || "발표일 미확인 — 과거 시점 분석 제외"}</div>}</span> },

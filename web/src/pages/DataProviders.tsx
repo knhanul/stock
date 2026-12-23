@@ -2,8 +2,8 @@
 // 공급처 목록·상태는 서버 레지스트리(/api/data/providers)에서 받는다(이 파일에 공급처 목록을 적지 않음).
 // 화면을 열거나 새로고침해도 외부 공급처에 연결하지 않는다. 외부 연결은 '연결 확인' 버튼을 눌렀을 때만.
 // 인증정보 원문은 서버가 돌려주지 않는다. 입력 중인 값만 브라우저에 있고 저장 후 지운다(localStorage 에 저장하지 않음).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, Loading, Pill, Table, Tabs } from "../ui";
@@ -21,14 +21,15 @@ type Svc = { id: string; name: string; page: string | null; endpoint: string | n
 type Result = { outcome: string; outcome_label: string; auth: string; data: string; auth_state: string; data_state: string; message: string; hint?: string;
   error_type: string | null; requested_at: number; responded_at: number; duration_ms: number; detail?: any; service?: string };
 
-const TABS = [["info", "기본 정보"], ["cred", "인증정보"], ["data", "제공 데이터"], ["check", "연결 확인"], ["history", "최근 이력"], ["terms", "이용조건"], ["docs", "문서·도움말"]] as const;
+const TABS = [["info", "기본 정보"], ["cred", "인증정보"], ["data", "제공 데이터"], ["check", "연결 확인"], ["history", "최근 이력"], ["docs", "이용안내·도움말"]] as const;
 type TabKey = (typeof TABS)[number][0];
 const tkst = (t?: number | null) => (t ? new Date(t * 1000).toLocaleString("ko-KR", { hour12: false, timeZone: "Asia/Seoul" }) : "—");
 
 function useProviderLink() {
   const [sp, setSp] = useSearchParams();
   const pid = sp.get("p");
-  const tab = (sp.get("tab") as TabKey) || "info";
+  const raw = sp.get("tab");
+  const tab = (raw === "terms" ? "docs" : raw as TabKey) || "info";     // 예전 이용조건 탭 주소는 이용안내로
   const open = (id: string | null, t: TabKey = "info") => {
     const n = new URLSearchParams(sp);
     if (id) { n.set("p", id); n.set("tab", t); } else { n.delete("p"); n.delete("tab"); }
@@ -150,7 +151,6 @@ function ProviderDrawer({ pid, tab, onTab, onClose, onChanged }: { pid: string; 
           {D && tab === "data" && <DataTab d={D} />}
           {D && tab === "check" && <CheckTab d={D} onData={update} />}
           {D && tab === "history" && <HistoryTab rows={D.history} />}
-          {D && tab === "terms" && <TermsTab d={D} onData={(t) => update({ ...D, terms: t })} />}
           {D && tab === "docs" && <DocsTab d={D} />}
         </div>
       </div>
@@ -179,7 +179,7 @@ function InfoTab({ d }: { d: any }) {
         ["종합 판정", <><Pill s={r.verdict_label} /> <span className="small muted">{r.note}</span></>],
         ["마지막 확인", r.checked_kst ? `${r.checked_kst} KST (${r.age_label})${r.stale ? " · 현재 설정 이전 결과" : ""}` : "없음"],
         ["주요 오류", r.error_type ? <><b className="bad-text">{r.error_type}</b> <span className="small muted">{r.error}</span></> : "—"],
-        ["이용조건", <><Pill s={r.terms.overall} /> <span className="small muted">{Object.entries(r.terms.counts).map(([k, v]) => `${k} ${v}`).join(" · ")}</span></>],
+        ["이용안내", <Pill s={r.terms.overall} />],
       ]} />
       {w && (
         <Card title="워커 상태" sub="워커가 남긴 기록(웹 서버는 이 공급처 토큰을 발급하지 않음)">
@@ -291,7 +291,7 @@ function DataTab({ d }: { d: any }) {
       <div className="tablewrap">
         <table className="tbl pv-ds">
           <caption className="sr-only">제공 데이터 목록</caption>
-          <thead><tr><th>분류</th><th>한글명</th><th>공급처 코드</th><th>표준 ID</th><th>주기·단위</th><th>지원 상태</th><th>연결 확인</th><th>추출 구현</th><th>과거 범위</th><th>이용조건</th></tr></thead>
+          <thead><tr><th>분류</th><th>한글명</th><th>공급처 코드</th><th>표준 ID</th><th>주기·단위</th><th>지원 상태</th><th>연결 확인</th><th>추출 구현</th><th>과거 범위</th><th>저장·수집 정책</th></tr></thead>
           <tbody>
             {rows.map((x) => (
               <tr key={x.id}>
@@ -416,137 +416,31 @@ function HistoryTab({ rows }: { rows: any[] }) {
   );
 }
 
-const TSTAT: [string, string][] = [["unknown", "미확인"], ["allowed", "허용"], ["conditional", "조건부 허용"], ["forbidden", "금지"], ["policy_block", "운영 정책상 금지"]];
-
-function TermsTab({ d, onData }: { d: any; onData: (t: any) => void }) {
-  const t = d.terms;
-  const pid = d.definition.id;
-  const [edit, setEdit] = useState<Record<string, any>>({});
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<Error | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => { setEdit({}); setMsg(null); setErr(null); }, [pid]);
-  const val = (it: any, k: string) => (edit[it.item]?.[k] ?? it[k] ?? "");
-  const set = (it: string, k: string, v: string) => setEdit((e) => ({ ...e, [it]: { ...(e[it] || {}), [k]: v } }));
-  async function save(changes: any[]) {
-    setBusy(true); setErr(null); setMsg(null);
-    try {
-      const r = (await api<any>(`/api/data/providers/${pid}/terms`, { method: "PUT", body: { changes } })).data;
-      setEdit({}); setMsg("저장했습니다. 이전 값은 이력으로 남습니다."); onData(r.terms);
-    } catch (e: any) { setErr(e); } finally { setBusy(false); }
-  }
-  const changed = Object.entries(edit).map(([item, v]) => {
-    const cur = t.items.find((i: any) => i.item === item);
-    return { item, status: v.status ?? cur.status, basis: v.basis ?? cur.basis, url: v.url ?? cur.url, checked_on: v.checked_on ?? cur.checked_on,
-      note: v.note ?? cur.note, restriction: v.restriction ?? cur.restriction };
-  });
+function PolicyView({ t }: { t: any }) {
+  const known = t.items.filter((i: any) => i.basis !== "조사하지 않은 항목");
+  const confirm = [...t.items, ...t.exceptions].filter((i: any) => i.use === "확인 필요");
   return (
     <>
-      <div className="note small">{t.rule} 개인 용도라는 이유로 자동 수집·장기 보관을 허용으로 보지 않습니다. '조건부 허용'은 제한 사항을 적어야 하고,
-        장기 데이터 저장·자동 수집에서만 수집 가능으로 셉니다.{t.note ? ` ${t.note}` : ""}</div>
-      <div className="tablewrap">
-        <table className="tbl pv-terms">
-          <caption className="sr-only">이용조건 항목(공급처 기본 정책)</caption>
-          <thead><tr><th>항목</th><th>상태</th><th>확인 근거</th><th>제한 사항</th><th>공식 URL</th><th>확인일</th><th>관리자 메모</th></tr></thead>
-          <tbody>
-            {t.items.map((it: any) => (
-              <tr key={it.item}>
-                <td>{it.label}{it.default && <div className="xs muted">기본값</div>}</td>
-                <td><select aria-label={`${it.label} 상태`} value={val(it, "status")} onChange={(e) => set(it.item, "status", e.target.value)}>
-                  {TSTAT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
-                <td><input aria-label={`${it.label} 근거`} value={val(it, "basis")} onChange={(e) => set(it.item, "basis", e.target.value)} placeholder="근거(필수: 허용·조건부·금지)" /></td>
-                <td><input aria-label={`${it.label} 제한 사항`} value={val(it, "restriction")} onChange={(e) => set(it.item, "restriction", e.target.value)} placeholder="조건부 허용이면 필수" /></td>
-                <td><input aria-label={`${it.label} 약관 URL`} value={val(it, "url")} onChange={(e) => set(it.item, "url", e.target.value)} placeholder="https://" /></td>
-                <td><input aria-label={`${it.label} 확인일`} value={val(it, "checked_on")} onChange={(e) => set(it.item, "checked_on", e.target.value)} placeholder="YYYY-MM-DD" size={10} /></td>
-                <td><input aria-label={`${it.label} 메모`} value={val(it, "note")} onChange={(e) => set(it.item, "note", e.target.value)} placeholder="메모" /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="pk-actions"><button disabled={!changed.length || busy} onClick={() => save(changed)}>{busy ? "저장 중…" : `바뀐 ${changed.length}개 저장`}</button>
-        {changed.length > 0 && <button className="ghost" onClick={() => setEdit({})}>취소</button>}</div>
-      {msg && <div className="note ok-text small" role="status">{msg}</div>}
-      <ErrorBox error={err} what="이용조건" />
-      <h4>지표별 예외</h4>
-      {t.exceptions.length ? (
-        <ul className="small">{t.exceptions.map((e: any, i: number) => <li key={i}><code>{e.dataset}</code>{e.series_id ? ` (${e.series_id})` : ""} {e.label}: <Pill s={e.status_label} /> {e.basis}
-          {e.restriction ? <span className="muted"> — 제한: {e.restriction}</span> : null}</li>)}</ul>
-      ) : <div className="muted small">없음(공급처 기본 정책을 따름). 개별 검토 대상(예: FRED VIXCLS·BAMLH0A0HYM2)은 기본 정책을 물려받지 않습니다.</div>}
-      <BulkTerms pid={pid} items={t.items} onApplied={(m) => { setMsg(m); api<any>(`/api/data/providers/${pid}`).then((r) => onData(r.data.terms)).catch(() => undefined); }} />
+      <h4>이용안내 <Pill s={t.overall} /></h4>
+      <p>{t.summary}</p>
+      <div className="note small">{t.rule}{t.note ? ` ${t.note}` : ""}</div>
+      <Table caption="공급처 기본 이용안내" rows={known} rowKey={(i: any) => i.item} cols={[
+        { k: "l", h: "항목", r: (i: any) => <>{i.label}{!i.default && <div className="xs muted">기존 기록 적용</div>}</> },
+        { k: "u", h: "적용", r: (i: any) => <Pill s={i.use} /> },
+        { k: "b", h: "근거와 지킬 조건", r: (i: any) => <span className="small">{i.basis || "—"}{i.restriction && <div className="muted">조건: {i.restriction}</div>}</span> },
+        { k: "c", h: "확인", r: (i: any) => <span className="small">{i.checked_on || "—"}{i.url && <div><a href={i.url} target="_blank" rel="noreferrer noopener">공식 안내</a></div>}</span> },
+      ]} />
+      {t.ignored_records > 0 && <p className="small">근거 없이 허용으로만 적힌 예전 기록 {t.ignored_records}건은 보관만 하고 적용하지 않습니다.</p>}
+      {t.exceptions.length > 0 && <>
+        <h4>따로 적용하는 자료</h4>
+        <ul className="small">{t.exceptions.map((e: any) => <li key={`${e.dataset}|${e.item}`}><code>{e.dataset}</code> {e.label}: <Pill s={e.use} /> {e.basis}{e.restriction ? <span className="muted"> 조건: {e.restriction}</span> : null}</li>)}</ul>
+      </>}
+      {confirm.length > 0 && <>
+        <h4>확인이 필요한 이용 항목</h4>
+        <p className="small">{Array.from(new Set(confirm.map((i: any) => (i.dataset ? `${i.dataset} ${i.label}` : i.label)))).join(", ")}</p>
+      </>}
+      <p className="small">자동 수집은 <Link to="/data/schedule">자동 수집 관리</Link>에서 지표마다 켜고 끕니다.</p>
     </>
-  );
-}
-
-// 여러 지표에 같은 예외를 한 번에(62개 지표를 하나씩 입력하지 않게), 그록봇 조사 후보 불러오기. 언제나 미리보기 → 확인 값으로 적용.
-function BulkTerms({ pid, items, onApplied }: { pid: string; items: any[]; onApplied: (msg: string) => void }) {
-  const links = useApi<any>("/api/data/backfill/overview");
-  const cand = useApi<any>("/api/data/terms/candidates");
-  const series = useMemo(() => ((links.data?.rows || []) as any[]).filter((r) => r.provider_id === pid), [links.data, pid]);
-  const cp = (cand.data?.providers || []).find((p: any) => p.provider === pid);
-  const [pick, setPick] = useState<Record<string, boolean>>({});
-  const [ex, setEx] = useState({ item: "long_term", status: "unknown", basis: "", restriction: "", url: "", checked_on: "" });
-  const [withReview, setWithReview] = useState(false);
-  const [changes, setChanges] = useState<any[] | null>(null);
-  const [pv, setPv] = useState<any>(null);
-  const [busy, setBusy] = useState("");
-  const [err, setErr] = useState<Error | null>(null);
-  useEffect(() => { setPick({}); setChanges(null); setPv(null); }, [pid]);
-  const ids = Object.keys(pick).filter((k) => pick[k]);
-  const preview = async (ch: any[]) => {
-    setBusy("pv"); setErr(null); setPv(null);
-    try { setPv((await api<any>("/api/data/terms/preview", { method: "POST", body: { changes: ch } })).data); setChanges(ch); } catch (e) { setErr(e as Error); }
-    setBusy("");
-  };
-  const fromCandidates = async () => {
-    setBusy("cand"); setErr(null);
-    try { const r = (await api<any>("/api/data/terms/candidate-changes", { method: "POST", body: { provider: pid, include_review: withReview } })).data; await preview(r.changes); } catch (e) { setErr(e as Error); }
-    setBusy("");
-  };
-  const apply = async () => {
-    if (!changes || !pv) return;
-    setBusy("apply"); setErr(null);
-    try { const r = (await api<any>("/api/data/terms/apply", { method: "POST", body: { changes, token: pv.token } })).data; setPv(null); setChanges(null); setPick({}); onApplied(`일괄 적용 ${r.applied}건. 이전 값은 이력으로 남습니다.`); } catch (e) { setErr(e as Error); }
-    setBusy("");
-  };
-  const tally = (t: any) => Object.entries(t || {}).map(([k, v]) => `${k} ${v}`).join(" · ");
-  return (
-    <div className="bulk-terms">
-      <h4>여러 지표에 예외 한 번에 적용</h4>
-      <div className="muted small">표준 지표를 고르면 그 지표의 공급처 데이터 항목으로 바꿔 기록합니다. 적용 전에 바뀌는 항목과 NAS 적재 준비 상태 변화를 미리 봅니다.</div>
-      <div className="chips small" role="group" aria-label="예외 적용 지표">
-        {series.map((r) => <label className="chk" key={r.series_id}><input type="checkbox" checked={!!pick[r.series_id]} onChange={(e) => setPick((p) => ({ ...p, [r.series_id]: e.target.checked }))} />{r.name}</label>)}
-        {!series.length && <span className="muted">이 공급처와 연결된 표준 지표 없음</span>}
-      </div>
-      <div className="pv-ex">
-        <select aria-label="일괄 예외 항목" value={ex.item} onChange={(e) => setEx({ ...ex, item: e.target.value })}>{items.map((i: any) => <option key={i.item} value={i.item}>{i.label}</option>)}</select>
-        <select aria-label="일괄 예외 상태" value={ex.status} onChange={(e) => setEx({ ...ex, status: e.target.value })}>{TSTAT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <input aria-label="일괄 예외 근거" placeholder="근거" value={ex.basis} onChange={(e) => setEx({ ...ex, basis: e.target.value })} />
-        <input aria-label="일괄 예외 제한 사항" placeholder="제한 사항(조건부면 필수)" value={ex.restriction} onChange={(e) => setEx({ ...ex, restriction: e.target.value })} />
-        <input aria-label="일괄 예외 URL" placeholder="공식 URL" value={ex.url} onChange={(e) => setEx({ ...ex, url: e.target.value })} />
-        <input aria-label="일괄 예외 확인일" placeholder="YYYY-MM-DD" size={10} value={ex.checked_on} onChange={(e) => setEx({ ...ex, checked_on: e.target.value })} />
-        <button className="ghost small-btn" disabled={!ids.length || !!busy} onClick={() => preview([{ provider: pid, series_ids: ids, ...ex }])}>선택 {ids.length}개 미리보기</button>
-      </div>
-      {cp && <details className="small"><summary>정책 후보(그록봇 조사 {cp.checked_on}, 검토용 — 자동 적용 안 함)</summary>
-        <div>{cp.summary} {cp.url && <a href={cp.url} target="_blank" rel="noreferrer noopener">공식 문서</a>}</div>
-        <ul>{cp.items.map((i: any) => <li key={i.item}>{i.label}: 후보 <Pill s={i.status_label} /> · 현재 {i.current_label || "미확인"}{i.restriction ? ` · 제한: ${i.restriction}` : ""} <span className="muted">— {i.basis}</span></li>)}</ul>
-        {cp.exceptions.map((e: any) => <div key={e.dataset}><code>{e.dataset}</code> {e.review && <Pill s="확인 필요" title={e.review_reason || ""} />} {e.review_reason}</div>)}
-        <label className="chk"><input type="checkbox" checked={withReview} onChange={(e) => setWithReview(e.target.checked)} />개별 검토 대상 예외도 넣기</label>
-        <button className="ghost small-btn" disabled={!!busy} onClick={fromCandidates}>후보로 미리보기</button>
-      </details>}
-      <ErrorBox error={err} what="이용조건 일괄 적용" />
-      {pv && <div className="plan" aria-label="이용조건 적용 미리보기">
-        <div className="small">바뀌는 항목 {pv.changes.filter((c: any) => c.changed).length}개 / 전체 {pv.count}개 · NAS 적재 준비: {tally(pv.tally_before)} → <b>{tally(pv.tally_after)}</b></div>
-        <Table caption="이용조건 변경 미리보기" rowKey={(c) => `${c.dataset}|${c.item}`}
-          cols={[{ k: "d", h: "대상", r: (c) => c.dataset }, { k: "i", h: "항목", r: (c) => c.item_label }, { k: "b", h: "전", r: (c) => `${c.before}(${c.before_source})` },
-            { k: "a", h: "후", r: (c) => <Pill s={c.after} /> }, { k: "r", h: "제한 사항", r: (c) => <span className="small">{c.restriction || ""}</span> },
-            { k: "n", h: "영향 지표", num: true, r: (c) => c.affected_count }]} rows={pv.changes} />
-        {pv.ready_changes.length > 0 && <div className="small">준비 상태가 바뀌는 지표: {pv.ready_changes.map((x: any) => `${x.name} ${x.before}→${x.after}`).join(", ")}</div>}
-        <div className="muted small">{pv.note}</div>
-        <div className="pk-actions"><button disabled={busy === "apply"} onClick={apply}>{busy === "apply" ? "적용 중…" : "미리보기 내용대로 적용"}</button>
-          <button className="ghost" onClick={() => { setPv(null); setChanges(null); }}>취소</button></div>
-      </div>}
-    </div>
   );
 }
 
@@ -554,6 +448,7 @@ function DocsTab({ d }: { d: any }) {
   const def = d.definition;
   return (
     <>
+      <PolicyView t={d.terms} />
       <h4>공식 문서</h4>
       <ul className="small">{def.docs.map((x: any) => <li key={x.url}><a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a> <span className="muted">— {x.checked}</span></li>)}</ul>
       <h4>환경변수(값은 화면·문서·Git 에 쓰지 않음)</h4>
