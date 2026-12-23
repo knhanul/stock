@@ -12,9 +12,9 @@ function ComicView({ c }: { c: Comic }) {
     <figure className="comic">
       {split && !whole ? cuts.map((k, i) => (
         <div key={i} className="comic-cut" style={{ aspectRatio: `${k.w} / ${k.h}` }}>
-          <img src={c.src} alt={c.alt[i] || ""} loading={load} style={{ width: `${(c.w / k.w) * 100}%`, left: `${(-k.x / k.w) * 100}%`, top: `${(-k.y / k.h) * 100}%` }} />
+          <img src={c.src} alt={c.lines?.[i] || (i ? "" : c.alt)} loading={load} style={{ width: `${(c.w / k.w) * 100}%`, left: `${(-k.x / k.w) * 100}%`, top: `${(-k.y / k.h) * 100}%` }} />
         </div>
-      )) : <img className="comic-all" src={c.src} width={c.w} height={c.h} alt={c.alt.join(" ")} loading={load} />}
+      )) : <img className="comic-all" src={c.src} width={c.w} height={c.h} alt={c.alt} loading={load} />}
       {split && <button type="button" className="ghost small-btn" onClick={() => setWhole(!whole)}>{whole ? "한 컷씩 크게 보기" : "한 장으로 보기"}</button>}
     </figure>
   );

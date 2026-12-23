@@ -15,7 +15,7 @@ import { Empty, ErrorBox, Loading } from "../ui";
 
 const PARTS: [string, string][] = [["ask", "궁금증"], ["talk", "짧은 대화"], ["why", "왜 보는가"], ["try", "직접 바꿔 보기"], ["limits", "항상 그럴까?"], ["one", "한 문장으로"], ["real", "실제 화면에서 확인하기"]];
 
-/** 도입부 만화가 있으면 글 대화 대신 만화를 보인다 */
+/** 도입부 만화가 있으면 글 대화는 대본 보기로 접어 둔다 */
 const hasIntro = (id: string) => comicsAt(id, "intro").length > 0;
 const partName = (id: string, [k, l]: [string, string]) => (k === "talk" && hasIntro(id) ? "만화" : l);
 
@@ -84,7 +84,8 @@ function Detail({ a }: { a: Article }) {
         <button type="button" className="ghost fav" aria-pressed={on} aria-label="즐겨찾기" title={on ? "즐겨찾기 해제" : "즐겨찾기"} onClick={() => toggleFav(a.id)}>{on ? "★" : "☆"}</button></div>
       <nav className="st-toc" aria-label="이야기 바로가기">{PARTS.map((x) => <a key={x[0]} href={`#${x[0]}`} onClick={(e) => { e.preventDefault(); jump(x[0]); }}>{partName(a.id, x)}</a>)}</nav>
       <section id="ask"><p className="learn-q">{a.opening}</p></section>
-      {hasIntro(a.id) ? <section id="talk" aria-label="만화"><Comics id={a.id} at="intro" /></section>
+      {hasIntro(a.id) ? <section id="talk" aria-label="만화"><Comics id={a.id} at="intro" />
+          <details className="learn-script"><summary>대본 보기</summary><p className="small muted">만화의 바탕이 된 대화 원문입니다. 숫자는 교육용 가상 사례입니다.</p><Says talk={a.talk} /></details></section>
         : <section id="talk"><h2>짧은 대화 <span className="pill pill-warn">교육용 가상 사례</span></h2><Says talk={a.talk} /></section>}
       <section id="why"><h2>왜 보는가</h2><p>{a.why}</p>{a.sections.map((x, i) => (
         <div key={x.heading}><h3>{x.heading}</h3><p>{x.body}</p>{x.formula && <p className="learn-f">{x.formula}</p>}

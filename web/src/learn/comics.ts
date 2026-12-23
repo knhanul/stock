@@ -1,9 +1,11 @@
 /// <reference types="vite/client" />
 // 콘텐츠별 완성 만화 등록표. 그림은 고치지 않고 받은 파일 그대로 comics/ 에 둔다.
-// 추가하는 법: ① comics/ 에 '<원고 id>-<번호>.png' 를 넣고 ② 아래에서 가져와 ③ 그 원고의 목록에 한 줄 더한다(화면 코드는 고치지 않는다).
-import indexAndMyStock1 from "./comics/index-and-my-stock-1.png";
+// 추가하는 법: ① comics/ 에 '<원고 id>-<번호>.webp'(웹용: 긴 변 1200px) 를 넣고 ② 아래에서 가져와 ③ 그 원고의 목록에 한 줄 더한다(화면 코드는 고치지 않는다).
+import afterFirstRange1 from "./comics/after-first-range-1.webp";
+import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
+import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
-/** 넣을 자리. intro: 도입부(글 대화를 대신한다), why:2: 원리 설명의 두 번째 소제목 뒤, 나머지: 그 부분의 끝 */
+/** 넣을 자리. intro: 도입부(글 대화는 대본 보기로 접힌다), why:2: 원리 설명의 두 번째 소제목 뒤, 나머지: 그 부분의 끝 */
 export type Spot = "intro" | `why:${number}` | "try" | "limits" | "one";
 /** 한 컷의 위치(원본 픽셀) */
 export interface Cut { x: number; y: number; w: number; h: number }
@@ -14,8 +16,10 @@ export interface Comic {
   w: number;
   h: number;
   at: Spot;
-  /** 화면 읽기용 설명. 컷이 있으면 읽는 순서대로 컷마다 하나 */
-  alt: string[];
+  /** 화면 읽기용 설명(그림 전체) */
+  alt: string;
+  /** 컷마다의 대사. 한 컷씩 보여 줄 때 화면 읽기에 쓴다. 읽는 순서 */
+  lines?: string[];
   /** 좁은 화면에서 한 컷씩 크게 보여 줄 나눔: [가로 칸, 세로 칸] 또는 컷마다의 위치. 없으면 늘 한 장으로 보인다 */
   cuts?: [cols: number, rows: number] | Cut[];
 }
@@ -23,12 +27,34 @@ export interface Comic {
 /** 원고 ID → 만화 목록. 같은 자리에 여러 장이면 적은 순서대로 나온다 */
 const COMICS: Record<string, Comic[]> = {
   "index-and-my-stock": [
-    { src: indexAndMyStock1, w: 1536, h: 1024, at: "intro", cuts: [2, 2], alt: [
-      "지우가 모니터를 가리키며: 코스피는 올랐는데 왜 내 종목은 내리지?",
-      "도현이 지우에게: 지수는 종목마다 비중이 달라.",
-      "서연이 태블릿을 보여 주며: 상승 종목 수는 하나씩 세는 거야.",
-      "지우가 모니터를 가리키며: 두 숫자를 같이 보면 되겠네!",
-    ] },
+    { src: indexAndMyStock1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "지수는 종목별 비중이 다르고 상승 종목 수는 각 종목을 하나씩 세므로 함께 확인하는 이야기.",
+      lines: [
+        "지우: 코스피는 올랐는데 왜 내 종목은 내리지?",
+        "도현: 지수는 종목마다 비중이 달라.",
+        "서연: 상승 종목 수는 하나씩 세는 거야.",
+        "지우: 두 숫자를 같이 보면 되겠네!",
+      ] },
+  ],
+  "vwap-and-volume": [
+    { src: vwapAndVolume1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "거래량이 많은 가격이 가중평균에 더 큰 영향을 준다는 이야기.",
+      lines: [
+        "지우: 두 가격의 평균은 가운데 아닌가?",
+        "도현: 거래된 수량이 다르면 평균도 달라져.",
+        "서연: 많이 거래된 가격 쪽으로 평균이 움직여.",
+        "지우: 그래서 거래량도 같이 보는 거구나!",
+      ] },
+  ],
+  "after-first-range": [
+    { src: afterFirstRange1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "첫 5분 고점 돌파와 이후 유지 여부가 다를 수 있다는 이야기.",
+      lines: [
+        "지우: 첫 5분 고점을 넘었어!",
+        "도현: 고점을 넘는 것과 유지하는 건 달라.",
+        "서연: 다음 봉에서 다시 내려올 수도 있어.",
+        "지우: 돌파한 뒤의 움직임도 봐야겠네!",
+      ] },
   ],
 };
 

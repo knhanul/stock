@@ -763,3 +763,4 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .comic { margin: 8px 0 14px; }
 .comic-all { display: block; width: 100%; height: auto; border-radius: var(--r); }
 .comic-cut { position: relative; overflow: hidden; margin-bottom: 6px; } .comic-cut img { position: absolute; max-width: none; height: auto; }
+.learn-script > summary { cursor: pointer; color: var(--accent-2); font-size: var(--fs-sm); min-height: 32px; display: list-item; }
