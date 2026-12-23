@@ -81,3 +81,26 @@ export function failedBreakout(t: number) {
   const closes = Array.from({ length: t + 2 }, (_, i) => ({ m: i - 1, c: i === 0 || i === t + 1 ? FB.below : FB.above }));
   return { time: `09:${String(10 + t).padStart(2, "0")}`, seen: t <= FB.window, closes, at: t < FB.window ? 0 : t === FB.window ? 1 : 2 };
 }
+
+export const VR = { others: [70, 40, 20], returns: [-2, 3, 1, 0], min: 0, max: 120, step: 10, start: 100 };
+/** 가상 4종목 안에서 A 의 거래대금 순위(동점은 종목코드가 앞선 A 가 먼저). 등락률 순위는 금액과 무관하게 따로 센다. at: 1위 0, 아니면 1 */
+export function valueRank(a: number) {
+  const rank = 1 + VR.others.filter((x) => x > a).length;
+  return { total: a + VR.others.reduce((x, y) => x + y, 0), rank, returnRank: 1 + VR.returns.filter((x) => x > VR.returns[0]).length, at: rank === 1 ? 0 : 1 };
+}
+
+export const TV = { prev: 100, earlier: 20, recent: 100, line: 60, min: 20, max: 100, step: 4, start: 80 };
+/** 다섯 종목의 최근 10분과 오늘 누적(억 원). 배수는 오늘 누적 합 ÷ 전일 동시간 누적 합이라 분포가 바뀌어도 같다. conc 는 최근 10분, cumMax 는 오늘 누적의 최대 종목 비중(%). at: 모두 같음 0, 60% 이상 1, 그 사이 2 */
+export function themeConcentration(a: number) {
+  const recent = [a, ...Array(4).fill((TV.recent - a) / 4)] as number[], today = recent.map((x) => x + TV.earlier), total = today.reduce((x, y) => x + y, 0);
+  const conc = (Math.max(...recent) * 100) / TV.recent;
+  return { recent, today, total, ratio: total / TV.prev, conc, cumMax: (Math.max(...today) * 100) / total, met: conc >= TV.line, at: a === TV.min ? 0 : conc >= TV.line ? 1 : 2 };
+}
+
+export const TB = { others: [-1, -2, -1, -1], market: -1, min: -5, max: 15, step: 1, start: 10 };
+/** 유효 5종목의 평균 등락률(%)·상승 종목 비율(%)·시장 대비(%p). 0% 는 보합이며 상승으로 세지 않는다. at: 상승 없음 0, A 만 오르고 평균은 0% 이하 1, 평균도 상승 2 */
+export function themeAverage(a: number) {
+  const all = [a, ...TB.others], n = all.length, sum = all.reduce((x, y) => x + y, 0), count = (f: (x: number) => boolean) => all.filter(f).length;
+  const up = count((x) => x > 0);
+  return { all, n, avg: sum / n, up, down: count((x) => x < 0), flat: count((x) => x === 0), pct: (up / n) * 100, rel: (sum - TB.market * n) / n, at: up === 0 ? 0 : sum <= 0 ? 1 : 2 };
+}

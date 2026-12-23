@@ -124,7 +124,7 @@ export function Symbol() {
             <>
               <div className="highlights small">
                 {D.highlights.top_gain && <div>상승률 1위: <button className="link" onClick={() => set({ symbol: D.highlights.top_gain.symbol })}>{D.highlights.top_gain.name}</button> {fmt.pct(D.highlights.top_gain.change_pct)} <span className="muted">— {D.highlights.top_gain.why}</span></div>}
-                {D.highlights.top_value && <div>거래대금 1위: <button className="link" onClick={() => set({ symbol: D.highlights.top_value.symbol })}>{D.highlights.top_value.name}</button> {fmt.big(D.highlights.top_value.value_cum)} <span className="muted">— {D.highlights.top_value.why}</span></div>}
+                {D.highlights.top_value && <div>거래대금 1위 <ConceptButton k="valuerank" />: <button className="link" onClick={() => set({ symbol: D.highlights.top_value.symbol })}>{D.highlights.top_value.name}</button> {fmt.big(D.highlights.top_value.value_cum)} <span className="muted">— {D.highlights.top_value.why}</span></div>}
                 {D.highlights.first_movers?.length > 0 && <div>먼저 움직인 종목: {D.highlights.first_movers.map((x: any) => `${x.name}(${x.at})`).join(", ")}</div>}
               </div>
               <Tabs value={tab} onChange={(t) => setView({ ...view, tab: t })} options={[["cand", `후보 ${filt(D.candidates).length}`], ["not", `미선정 ${filt(D.not_selected).length}`], ["ex", `제외 ${D.excluded.length}`], ["hist", `이력 ${D.history.length}`]]} />

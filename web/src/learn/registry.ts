@@ -4,7 +4,7 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth";
 
 export interface Concept {
   term: string;
@@ -23,7 +23,7 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     easy: "상승 종목 비율은 등락률을 확인할 수 있는 관측 종목 중 전일 대비 오른 종목의 비중입니다. 보합 종목도 분모에 포함합니다.",
     why: "지수가 오를 때 상승이 많은 종목에 퍼졌는지, 일부 종목에 그쳤는지 구분하는 데 도움이 됩니다.",
     hard: "지수와 관측 종목의 범위·기준 시각이 다를 수 있습니다. 이 숫자만으로 특정 종목의 하락 이유나 향후 방향을 알 수는 없습니다.",
-    article: "index-and-my-stock", match: /상승 종목|adv_ratio|theme_breadth/,
+    article: "index-and-my-stock", match: /(?<!테마 )상승 종목|adv_ratio/,
   },
   vwap: {
     term: "VWAP(거래량 가중 평균 가격)",
@@ -101,6 +101,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "돌파 발생과 이후 가격 유지 실패를 별도 사건으로 관찰하고, 어느 시점에 조건이 확인됐는지 구분합니다.",
     hard: "실패 판정의 기준선, 봉 단위, 시간 조건은 기법마다 다릅니다. 창 안에 실패가 관측되지 않았다고 향후 가격 상승이나 성공을 보장하지 않습니다.",
     article: "failed-breakout", match: /돌파 실패|실패 패턴|failed_breakout/,
+  },
+  valuerank: {
+    term: "거래대금 순위",
+    easy: "거래대금은 성립한 각 거래의 가격과 수량을 곱한 금액의 합입니다. 누적 거래대금 순위는 같은 기준 시각까지의 금액을 비교한 순위입니다.",
+    why: "어떤 종목에서 거래가 많이 이루어졌는지 금액 기준으로 비교할 수 있습니다. 같은 수량도 거래 가격에 따라 금액은 다릅니다.",
+    hard: "거래대금은 매수와 매도 중 한 방향만의 자금 유입액이 아닙니다. 높은 순위가 높은 상승률 또는 이후 가격 상승을 뜻하지 않습니다.",
+    article: "trading-value-rank", match: /거래대금 순위|거래대금 상위|value_rank/,
+  },
+  valueratio: {
+    term: "테마 거래대금 배수(전일 동시간)",
+    easy: "테마 거래대금 배수는 같은 구성 종목의 오늘 기준 시각까지 누적 거래대금을 직전 거래일의 같은 시각까지 누적 거래대금으로 나눈 값입니다.",
+    why: "테마 단위에서 거래 규모가 직전 거래일에 비해 달라졌는지 비교합니다. 최근 구간의 거래 집중도와 함께 보면 합계 안의 분포도 관찰할 수 있습니다.",
+    hard: "배수가 커도 일부 종목에만 거래가 몰렸을 수 있습니다. 가격 상승 여부나 미래 수익은 별개이며 비교 표본과 시간 범위에 주의합니다.",
+    article: "theme-value-ratio", match: /테마 거래대금 (증가|전일)|theme_value_ratio/,
+  },
+  themebreadth: {
+    term: "테마 상승 종목 비율",
+    easy: "테마 평균 등락률은 등락률이 유효한 구성 종목의 산술평균입니다. 상승 종목 비율은 그 유효 종목 중 등락률이 0보다 큰 종목의 수를 유효 종목 수로 나눈 값입니다.",
+    why: "평균이 몇 %인지와 상승이 얼마나 넓게 분포하는지는 각각 다른 정보를 제공합니다. 시장 대비 상대강도는 평균 등락률과 시장 등락률의 차이입니다.",
+    hard: "평균 상승이 다수 종목 상승을 의미하지 않습니다. 등락률 미확인 종목을 0%나 하락으로 처리하지 않으며 테마의 실제 투자 수익률과도 다릅니다.",
+    article: "theme-breadth", match: /테마 상승 종목|테마 동반 상승|theme_breadth/,
   },
 };
 

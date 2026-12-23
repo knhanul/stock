@@ -11,6 +11,9 @@ import marketRelativeStrength1 from "./comics/market-relative-strength-1.webp";
 import executionStrength1 from "./comics/execution-strength-1.webp";
 import pullbackRebound1 from "./comics/pullback-rebound-1.webp";
 import failedBreakout1 from "./comics/failed-breakout-1.webp";
+import tradingValueRank1 from "./comics/trading-value-rank-1.webp";
+import themeValueRatio1 from "./comics/theme-value-ratio-1.webp";
+import themeBreadth1 from "./comics/theme-breadth-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -153,6 +156,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 넘은 뒤에도 그 위에 있는지 봐야 해.",
         "서연: 다시 내려오면 돌파가 실패할 수 있어.",
         "지우: 돌파 순간과 이후 조건은 다르구나!",
+      ] },
+  ],
+  "trading-value-rank": [
+    { src: tradingValueRank1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "지우·도현·서연이 거래대금 1위와 등락률이 다른 측정값임을 설명하는 대화.",
+      lines: [
+        "지우: 거래대금 1위인데 주가는 왜 내려?",
+        "도현: 거래대금은 거래된 돈의 크기야.",
+        "서연: 많이 거래되면서 내릴 수도 있어.",
+        "지우: 순위와 등락률은 따로 봐야겠네!",
+      ] },
+  ],
+  "theme-value-ratio": [
+    { src: themeValueRatio1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "전일 동시간 거래대금 배수와 일부 종목의 거래 집중을 구분하는 대화.",
+      lines: [
+        "지우: 테마 거래대금이 두 배래!",
+        "도현: 어제 같은 시각과 비교한 거야.",
+        "서연: 한 종목에 거래가 몰릴 수도 있어.",
+        "지우: 종목마다 얼마나 거래됐는지도 봐야겠네!",
+      ] },
+  ],
+  "theme-breadth": [
+    { src: themeBreadth1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "한 종목의 큰 상승이 평균을 높여도 상승 종목 비율은 낮을 수 있음을 설명하는 대화.",
+      lines: [
+        "지우: 테마 평균은 올랐는데 대부분 내렸어!",
+        "도현: 한 종목이 크게 오르면 평균이 달라져.",
+        "서연: 오른 종목의 비율은 별도야.",
+        "지우: 평균과 상승 종목 수를 함께 보는 거네!",
       ] },
   ],
 };

@@ -111,6 +111,7 @@ const FROM = { from: "투자 이야기" };
 function Real({ a }: { a: Article }) {
   return <>{a.links.map((l) => l.to === "story-rsi" ? <RsiStory key={l.to} l={l} /> : <div key={l.to} className="learn-to"><p>{l.purpose}</p>
     {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" || l.to === "replay-failed" ? <ToReplay l={l} failed={l.to === "replay-failed"} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
+      : l.to === "lab-themebreadth" ? <><p className="small">{l.label}: 비율(%) 조건과 시장 대비(%p) 조건은 서로 다른 기법이라 따로 엽니다.</p><p><ToLab l={{ ...l, label: "테마 동반 상승 조건 보기" }} k="themebreadth" first={false} /></p><p><ToLab l={{ ...l, label: "테마 상대강도 조건 보기" }} k="themers" first={false} /></p></>
       : STORY[l.to] ? <ToStory l={l} by={STORY[l.to]!} /> : <ToLab l={l} k={l.to.replace("lab-", "") as TechKey} first={l === a.links[0]} />}</div>)}</>;
 }
 
@@ -126,6 +127,10 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "symbol-strength": { path: "/symbol", note: "종목 발굴의 '시장 대비(%p)' 조건과 종목별 판정 이유에 나오는 값입니다. 비교 지수는 코스피이고 코스닥 종목도 같습니다. 조건과 고른 종목은 바꾸지 않습니다." },
   "symbol-exec": { path: "/symbol", note: "체결강도는 키움 실시간 체결을 구독한 종목에만 있습니다. 자료가 없으면 0이 아니라 '자료 없음'입니다. 빠른 필터 '체결강도 증가'는 120% 이상이면서 5분 전보다 높은 종목을 찾습니다. 필터와 고른 종목은 바꾸지 않습니다." },
   "theme-strength": { path: "/theme", hash: "theme-numbers", note: "테마 화면의 '시장 대비'는 구성 종목의 평균 등락률에서 지수 등락률을 뺀 값입니다. 고른 테마가 없으면 첫 테마가 열립니다." },
+  "symbol-rank": { path: "/symbol", note: "종목 발굴의 '상승률 1위·거래대금 1위'는 지금 고른 종목 유형과 거래정지 제외 조건 안에서 뽑고, 후보 표의 '대금순위'는 그날 상장된 보통주 전체의 순위입니다. 조건과 고른 종목은 바꾸지 않습니다." },
+  "theme-roles": { path: "/theme", hash: "theme-roles", note: "역할 카드의 거래대금 1위와 상승률 1위는 이 테마의 구성 종목 안에서만 비교합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
+  "theme-ratio": { path: "/theme", hash: "theme-numbers", note: "배수는 그날 장 시작 때의 구성 종목으로, 최근 10분 비중은 기준 시각의 구성 종목으로 계산합니다. 일부 종목만 관측하는 설정이거나 직전 거래일 분봉이 없는 종목이 있으면 배수 대신 '—'로 표시합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
+  "theme-average": { path: "/theme", hash: "theme-numbers", note: "'상승 종목'의 분모는 등락률이 확인된 종목 수입니다. 확인하지 못한 종목은 넣지 않고 관측 종목 수를 따로 적습니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
 };
 
@@ -136,13 +141,13 @@ function ToScreen({ l, first }: { l: Link1; first: boolean }) {
 }
 
 /** 이름·설명이 이 개념인 기법 */
-const isTech = (k: ConceptKey) => (s: any) => CONCEPTS[k].match.test(`${s.name} ${s.description || ""}`);
+const isTech = (k: ConceptKey | "themers") => (s: any) => (k === "themers" ? /테마 상대강도|theme_rel_strength/ : CONCEPTS[k].match).test(`${s.name} ${s.description || ""}`);
 const isOrb = isTech("orb");
 /** 이야기 차트로 열 수 있는 기법 */
 const isBy: Record<"vwap" | "orb" | "rsi" | "pullback", (s: any) => boolean> = { vwap: () => true, orb: isOrb, pullback: isTech("pullback"), rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
 
 /** 개념에 맞는 기법: 보던 기법이 같은 개념이면 그 버전 그대로, 아니면 이름을 밝힌 기본 기법. 체결강도는 자료가 없는 날에도 조건은 볼 수 있게 한다 */
-const TECH = { vwap: "vwap_cross", orb: "orb_story", exec: "exec_strength", pullback: "pullback_rebound", failed: "failed_breakout" } as const;
+const TECH = { vwap: "vwap_cross", orb: "orb_story", exec: "exec_strength", pullback: "pullback_rebound", failed: "failed_breakout", valuerank: "value_top", valueratio: "theme_value_up", themebreadth: "theme_corise", themers: "theme_rs" } as const;
 type TechKey = keyof typeof TECH;
 function useTech(k: TechKey) {
   const { sel } = useSel();

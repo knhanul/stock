@@ -47,12 +47,12 @@ export function Theme() {
               </div>
               {d.current_state && <div className="small">현재 단계 <b>{d.current_state.state}</b> · {d.current_state.since}부터 {d.current_state.minutes}분째 · 전환 이유: {d.current_state.reason}</div>}
               {d.leader_changes.length > 1 && <div className="small">주도주 교체: {d.leader_changes.map((l: any) => `${l.t} ${l.from ? `${l.from} → ` : ""}${l.name}`).join(" · ")}</div>}
-              <div className="roles" style={{ marginTop: 10 }}>
+              <div className="roles" id="theme-roles" style={{ marginTop: 10 }}>
                 {([["first_mover", "먼저 움직인 종목"], ["top_value", "거래대금 1위"], ["top_gain", "상승률 1위"]] as const).map(([k, l]) => {
                   const r = d.roles[k];
                   return (
                     <div key={k} className="role">
-                      <div className="rl">{l}</div>
+                      <div className="rl">{l}{k === "top_value" && <> <ConceptButton k="valuerank" /></>}</div>
                       {r ? <><button className="link rn" onClick={() => openSym(r.symbol)}>{r.name}</button>
                         <div className="xs muted">{k === "first_mover" ? `${r.at} · ` : k === "top_value" ? `${fmt.big(r.value_cum)} · ` : `${fmt.pct(r.change_pct)} · `}{r.why}</div></> : <div className="muted small">해당 없음(기준 미충족)</div>}
                     </div>
@@ -68,10 +68,10 @@ export function Theme() {
               </div>
               <KV items={[
                 [<>거래대금 점유율 <ConceptButton k="share" /></>, `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p)`],
-                ["상승 종목", `${d.theme.up}/${d.theme.members_priced ?? d.theme.members_observed}${d.theme.members_priced != null && d.theme.members_priced !== d.theme.members_observed ? `(등락 확인 종목 기준, 관측 구성 ${d.theme.members_observed})` : ""} · 2% 이상 ${d.theme.up2}개`],
+                [<>상승 종목 <ConceptButton k="themebreadth" /></>, `${d.theme.up}/${d.theme.members_priced ?? d.theme.members_observed}${d.theme.members_priced != null && d.theme.members_priced !== d.theme.members_observed ? `(등락 확인 종목 기준, 관측 구성 ${d.theme.members_observed})` : ""} · 2% 이상 ${d.theme.up2}개`],
                 ["평균 등락률", <span className={signClass(d.theme.avg_change_pct)}>{fmt.pct(d.theme.avg_change_pct)}</span>],
                 [<>시장 대비 <ConceptButton k="relstrength" /></>, d.theme.rel_strength_pp == null ? "—" : `${d.theme.rel_strength_pp > 0 ? "+" : ""}${d.theme.rel_strength_pp.toFixed(2)}%p`],
-                ["전일 동시간 거래대금", fmt.x(d.theme.value_ratio_prev_day)],
+                [<>전일 동시간 거래대금 <ConceptButton k="valueratio" /></>, fmt.x(d.theme.value_ratio_prev_day)],
                 ["대장주", <>{d.theme.leader_name}{d.theme.leader_changed && <> (10분 전 {d.theme.leader_10m_ago}에서 교체)</>}</>],
                 ["최근 10분 한 종목 비중", <span className={d.theme.single_stock_concentration ? "warn-text" : ""}>{fmt.ratio(d.theme.concentration_10m)}{d.theme.single_stock_concentration ? " (한 종목 쏠림)" : ""}</span>],
                 ["상위 3위 진입", d.theme.top3_since || "—"],

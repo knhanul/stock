@@ -1,8 +1,8 @@
 // 직접 바꿔 보기. 값을 바꾸면 숫자·그림·설명이 바로 바뀐다. 맞히기·점수·다음 단계 잠금은 없다.
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { ATR, BO, breadth, BREADTH, breakout, EX, execStrength, failedBreakout, FB, firstRsi, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, themeShare, trueRange, VW, vwap } from "./calc";
+import { ATR, BO, breadth, BREADTH, breakout, EX, execStrength, failedBreakout, FB, firstRsi, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -23,6 +23,9 @@ export function Lab({ t }: { t: LabText }) {
     case "exec": return <ExecLab t={t} />;
     case "pullback": return <PullbackLab t={t} />;
     case "failed": return <FailedLab t={t} />;
+    case "valuerank": return <ValueRankLab t={t} />;
+    case "valueratio": return <ValueRatioLab t={t} />;
+    case "themebreadth": return <ThemeBreadthLab t={t} />;
   }
 }
 
@@ -347,6 +350,83 @@ function FailedLab({ t }: { t: LabText }) {
         </svg>
       </div>
       <p className="small muted">하향 교차 뒤의 봉은 그리지 않습니다. 시간 조건에 해당하지 않는다고 돌파가 성공했다는 뜻은 아닙니다.</p>
+    </Frame>
+  );
+}
+
+const ABC = ["A", "B", "C", "D", "E"];
+
+/** 종목별 등락률 막대: 0% 기준선 양쪽으로 그리고, 평균선은 점선으로 따로 표시한다. 방향은 색이 아니라 위치와 부호로 읽는다 */
+function Returns({ label, rows, min, max, avg }: { label: string; rows: number[]; min: number; max: number; avg?: number }) {
+  const at = (x: number) => ((x - min) / (max - min)) * 100, zero = at(0);
+  return (
+    <div className="hbars dbars plain" role="img" aria-label={`${label}: ${rows.map((x, i) => `${ABC[i]} ${plus(x, "%")}`).join(", ")}. 0% 기준선${avg === undefined ? "" : `, 평균선 ${plus(avg, "%")}`}`}>
+      {rows.map((x, i) => <div key={ABC[i]}><span>{ABC[i]}</span>
+        <span className="dbar"><i className={x < 0 ? "d" : "u"} style={{ left: `${Math.min(at(x), zero)}%`, width: `${Math.abs(at(x) - zero)}%` }} /><em style={{ left: `${zero}%` }} />{avg !== undefined && <em className="avg" style={{ left: `${at(avg)}%` }} />}</span>
+        <strong>{plus(x, "%")}</strong></div>)}
+      <div aria-hidden><span /><span className="dbar-n"><span style={{ left: 0 }}>{min}%</span><span style={{ left: `${zero}%` }}>0%</span><span style={{ left: "100%" }}>+{max}%</span></span><strong /></div>
+    </div>
+  );
+}
+
+function ValueRankLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(VR.start);
+  const v = valueRank(n), o = valueRank(VR.start), ret = plus(VR.returns[0], "%");
+  return (
+    <Frame t={t} changed={n !== VR.start} reset={() => setN(VR.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={VR.min} max={VR.max} step={VR.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["A 누적 거래대금", eok(VR.start), eok(n)], ["네 종목 거래대금 합", eok(o.total), eok(v.total)], ["A 거래대금 순위", `${o.rank}위`, `${v.rank}위`], ["A 등락률(고정)", ret, ret], ["A 등락률 순위", `${o.returnRank}위`, `${v.returnRank}위`]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">A 거래대금 순위</span><b>{v.rank}위</b><span className="small">등락률 순위 {v.returnRank}위({ret})</span><span className="small muted">가상 네 종목 안에서의 순위</span></div>
+        <div className="lab-panels">
+          <div><h4>누적 거래대금</h4><Bars label="누적 거래대금" max={VR.max} rows={[n, ...VR.others].map((x, i) => ({ l: ABC[i], v: x, text: eok(x), hot: i === 0 ? x : 0 }))} /></div>
+          <div><h4>등락률(고정)</h4><Returns label="등락률" rows={VR.returns} min={-3} max={3} /></div>
+        </div>
+      </div>
+      <p className="small muted">금액이 같으면 종목코드가 앞선 A를 먼저 둡니다.</p>
+    </Frame>
+  );
+}
+
+function ValueRatioLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(TV.start);
+  const v = themeConcentration(n), o = themeConcentration(TV.start);
+  const pair = (x: { today: number[] }) => `${eok(x.today[0])} · ${eok(x.today[1])}`;
+  return (
+    <Frame t={t} changed={n !== TV.start} reset={() => setN(TV.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={TV.min} max={TV.max} step={TV.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["전일 동시간 배수", `${o.ratio}배`, `${v.ratio}배`], ["최근 10분 최대 종목 비중", `${o.conc}%`, `${v.conc}%`], ["오늘 누적 최대 종목 비중", `${o.cumMax}%`, `${v.cumMax}%`], ["오늘 누적 A · 나머지 각각", pair(o), pair(v)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">전일 동시간 배수</span><b>{v.ratio}배</b><span className="small">오늘 {eok(v.total)} ÷ 직전 거래일 {eok(TV.prev)}</span></div>
+        <div className="lab-panels">
+          <div><h4>최근 10분(09:50~10:00) · 합계 {eok(TV.recent)}</h4>
+            <div className="refbars" style={{ "--ref": TV.line / TV.recent } as CSSProperties}><Bars label={`최근 10분 거래대금. 점선은 합계의 ${TV.line}%`} max={TV.recent} rows={v.recent.map((x, i) => ({ l: ABC[i], v: x, text: eok(x), hot: x }))} /></div>
+            <p className="small">최대 종목 비중 <b>{v.conc}%</b>{v.at === 0 && "(다섯 종목 동률)"} <span className="muted">· 점선은 집중도 기준 {TV.line}%({v.met ? "이상" : "미달"}). 매매 신호가 아닙니다.</span></p></div>
+          <div><h4>오늘 10:00까지 누적 · 합계 {eok(v.total)}</h4>
+            <Bars label="오늘 누적 거래대금" max={TV.earlier + TV.recent} rows={v.today.map((x, i) => ({ l: ABC[i], v: x, text: eok(x), hot: v.recent[i] }))} />
+            <p className="small">최대 종목 비중 <b>{v.cumMax}%</b> <span className="muted">· 위의 최근 10분 비중과 분모가 다릅니다.</span></p></div>
+          <div className="lab-key small"><span><i className="hot" />최근 10분</span><span><i className="rest" />09:50까지(각 {eok(TV.earlier)})</span></div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function ThemeBreadthLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(TB.start);
+  const v = themeAverage(n), o = themeAverage(TB.start);
+  const cnt = (x: typeof v) => `${x.up} · ${x.flat} · ${x.down}`;
+  return (
+    <Frame t={t} changed={n !== TB.start} reset={() => setN(TB.start)}
+      control={<Slider label={t.input} value={n} text={plus(n, "%")} min={TB.min} max={TB.max} step={TB.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["테마 평균 등락률", plus(o.avg, "%"), plus(v.avg, "%")], ["상승 · 보합 · 하락", cnt(o), cnt(v)], ["상승 종목 비율", `${o.pct}%`, `${v.pct}%`], ["시장 등락률(고정)", plus(TB.market, "%"), plus(TB.market, "%")], ["시장 대비 상대강도", plus(o.rel, "%p"), plus(v.rel, "%p")]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">테마 평균 등락률</span><b>{plus(v.avg, "%")}</b><span className="small">유효 {v.n}/{v.n}종목의 산술평균</span></div>
+        <div className="lab-big"><span className="small muted">상승 종목 비율</span><b>{v.pct}%</b><span className="small">상승 {v.up} · 보합 {v.flat} · 하락 {v.down}</span></div>
+        <div className="lab-big"><span className="small muted">시장 대비 상대강도</span><b>{plus(v.rel, "%p")}</b><span className="small">{plus(v.avg, "%")} - ({plus(TB.market, "%")})</span></div>
+      </div>
+      <div className="lab-panels"><div><h4>종목별 등락률</h4><Returns label="종목별 등락률" rows={v.all} min={TB.min} max={TB.max} avg={v.avg} />
+        <div className="lab-key small"><span><i className="avg" />테마 평균 {plus(v.avg, "%")}</span></div></div></div>
     </Frame>
   );
 }

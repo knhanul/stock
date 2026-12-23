@@ -129,14 +129,14 @@ async function main() {
     await p.at("/home"); const homePics = (await webp0(p)).length;
     await p.at("/learn");
     check("홈·목록에서는 만화를 받지 않음", homePics === 0 && (await webp0(p)).length === 0);
-    check("목록 12편, 기존 9편이 먼저", (await p.locator(".learn-list a").evaluateAll((x) => x.map((e) => new URL(e.href).pathname.split("/").pop()).join())) === "index-and-my-stock,vwap-and-volume,after-first-range,theme-value-share,relative-volume,foreign-net-buy,rsi,atr,market-relative-strength,execution-strength,pullback-rebound,failed-breakout");
-    for (const [w, t] of [["중복 테마", "100%를 넘을까"], ["RVOL", "두 배라는"], ["외국인 수급", "순매수했는데"], ["과매수", "70을 넘으면"], ["True Range", "ATR은 왜"], ["초과 등락률", "플러스일까"], ["FID 228", "120%면"], ["눌림목", "모두 눌림목"], ["실패 돌파", "돌파 실패라고"]]) { await p.locator(".learn-find input").fill(w); check(`검색: ${w}`, (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes(t)); }
+    check("목록 15편, 기존 12편이 먼저", (await p.locator(".learn-list a").evaluateAll((x) => x.map((e) => new URL(e.href).pathname.split("/").pop()).join())) === "index-and-my-stock,vwap-and-volume,after-first-range,theme-value-share,relative-volume,foreign-net-buy,rsi,atr,market-relative-strength,execution-strength,pullback-rebound,failed-breakout,trading-value-rank,theme-value-ratio,theme-breadth");
+    for (const [w, t] of [["중복 테마", "100%를 넘을까"], ["RVOL", "두 배라는"], ["외국인 수급", "순매수했는데"], ["과매수", "70을 넘으면"], ["True Range", "ATR은 왜"], ["초과 등락률", "플러스일까"], ["FID 228", "120%면"], ["눌림목", "모두 눌림목"], ["실패 돌파", "돌파 실패라고"], ["상승률 순위", "주가는 내렸을까"], ["한 종목 쏠림", "모든 종목이 활발할까"], ["동반 상승", "대부분 종목은"]]) { await p.locator(".learn-find input").fill(w); check(`검색: ${w}`, (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes(t)); }
     await p.locator(".learn-find input").fill("오프닝레인지"); check("별칭으로 검색", (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes("첫 5분"));
     await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
     check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
     await p.at("/learn/index-and-my-stock");
     // 도입부 만화: 넓은 화면은 받은 그림 한 장, 글 대화는 만화가 대신한다. 만화가 없는 편은 글 대화 그대로
-    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["theme-value-share", "중복 소속", "도현", "여러 테마에"], ["relative-volume", "이전 5거래일", "도현", "같은 시각과"], ["foreign-net-buy", "지수 하락이", "도현", "매도를 뺀"], ["rsi", "RSI가 70이어도", "도현", "하락 폭을 비교"], ["atr", "TR과 방향을", "도현", "이전 종가와의"], ["market-relative-strength", "덜 하락하면", "도현", "덜 내려도"], ["execution-strength", "방향별 체결량", "도현", "수량의 비율"], ["pullback-rebound", "추가 하락 가능성", "도현", "거래량은 줄었는지"], ["failed-breakout", "하향 교차가", "도현", "그 위에 있는지"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
+    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["theme-value-share", "중복 소속", "도현", "여러 테마에"], ["relative-volume", "이전 5거래일", "도현", "같은 시각과"], ["foreign-net-buy", "지수 하락이", "도현", "매도를 뺀"], ["rsi", "RSI가 70이어도", "도현", "하락 폭을 비교"], ["atr", "TR과 방향을", "도현", "이전 종가와의"], ["market-relative-strength", "덜 하락하면", "도현", "덜 내려도"], ["execution-strength", "방향별 체결량", "도현", "수량의 비율"], ["pullback-rebound", "추가 하락 가능성", "도현", "거래량은 줄었는지"], ["failed-breakout", "하향 교차가", "도현", "그 위에 있는지"], ["trading-value-rank", "다른 측정값", "도현", "거래된 돈의 크기"], ["theme-value-ratio", "거래 집중을", "도현", "어제 같은 시각"], ["theme-breadth", "평균을 높여도", "도현", "한 종목이 크게"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
       await p.at(`/learn/${s}`);
       const pic = await p.locator(".comic-all").evaluate((e) => ({ src: e.src, nw: e.naturalWidth, nh: e.naturalHeight, w: e.clientWidth, h: e.clientHeight, alt: e.alt, load: e.loading })), got = await webp0(p);
       check(`${s} 만화: 제 그림, 원본 비율, 대체 설명, 한 번만 받음`, pic.src.includes(`/${s}-1-`) && pic.nw === 1200 && pic.nh === 800 && pic.w >= 800 && Math.abs(pic.w / pic.h - 1.5) < 0.01 && pic.alt.includes(say) && pic.load === "eager" && got.length === 1 && got[0][1] < 200000, JSON.stringify([pic, got]));
@@ -297,7 +297,50 @@ async function main() {
     await p.getByRole("button", { name: "시장 다시보기에서 교차 흐름 관찰하기" }).click(); await p.waitForTimeout(1500);
     check("12편 → 다시보기: 보던 날·시각·종목, 그 기법, 모의훈련", p.u().pathname === "/replay" && p.u().searchParams.get("mode") === "replay" && p.u().searchParams.get("date") === D && p.u().searchParams.get("sid") === "builtin:failed_breakout" && kept() && (await text()).includes("이후 사건은 모의훈련에서 미리 보여주지 않습니다"), p.url());
     check("12편 연결: 기록·실험·관찰을 자동 실행하지 않음", (await get("/api/replay/records")).data.length === recs0 && p.reqs.every((r) => r.startsWith("GET ")), p.reqs.join(","));
-    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range", "/theme-value-share", "/relative-volume", "/foreign-net-buy", "/rsi", "/atr", "/market-relative-strength", "/execution-strength", "/pullback-rebound", "/failed-breakout"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
+    // ---- 13~15편: 원고(STOCK-EDU-13-15)의 검증값 19개와 화면 연결
+    const press = async (name) => { await p.getByRole("button", { name, exact: true }).click(); await p.waitForTimeout(1300); }, sid = () => p.u().searchParams.get("sid");
+    await p.at(`/learn/trading-value-rank?${S0}&sid=builtin:orb5`);
+    check("13편: 처음 값 100, 가상 표시", (await p.locator(".lab input[type=range]").inputValue()) === "100" && (await text(".lab")).includes("교육용 가상 사례") && (await text(".lab")).includes("가상 네 종목 안에서의 순위"));
+    for (const [v, rank, total] of [[0, 4, 130], [20, 3, 150], [40, 2, 170], [60, 2, 190], [70, 1, 200], [120, 1, 250]]) {
+      l = await slide(v); check(`13편 검증값 A ${v}억 → 거래대금 ${rank}위, 등락률 4위`, l.includes(`A 거래대금 순위 ${rank}위 등락률 순위 4위(-2%)`) && l.includes(`230억 원 ${total}억 원`) && l.includes(rank === 1 ? "거래대금 1위이지만 등락률은 여전히" : "순위는 바뀌었지만 등락률은 고정"), l);
+    }
+    check("13편: 처음 값으로", await lab0("100"));
+    await press("종목 발굴의 거래대금 순위와 상승률 비교");
+    check("13편 → 종목 발굴: 종목·조건 유지, 두 1위", p.u().pathname === "/symbol" && kept() && /거래대금 15위 이내 · 15분 상대 거래량 ≥ 2배/.test(await text()) && /상승률 1위[\s\S]*거래대금 1위/.test(await text(".highlights")));
+    await p.locator(".highlights button.cb").click(); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    check("종목 발굴의 거래대금 순위 설명 → 13편", p.u().pathname === "/learn/trading-value-rank");
+    await press("테마 안에서 두 대표 종목 비교");
+    check("13편 → 테마 역할 카드: 고른 테마 그대로", p.u().pathname === "/theme" && kept() && (await top("theme-roles")) >= 0 && (await top("theme-roles")) < 600 && /거래대금 1위[\s\S]*상승률 1위/.test(await text("#theme-roles")), `${p.url()} ${await top("theme-roles")}`);
+    await p.at(`/learn/trading-value-rank?${S0}&sid=builtin:orb5`); await press("기법 연구소의 거래대금 상위 조건");
+    check("13편 → 연구소의 거래대금 상위 기법과 지표 설명", p.u().pathname === "/lab" && sid() === "builtin:value_top" && kept() && (await text("#lab-inds")).includes("실제 무거래를 뜻하지는 않습니다"), p.url());
+    await p.at(`/learn/theme-value-ratio?${S0}&sid=builtin:orb5`);
+    check("14편: 처음 값 80, 가상 표시", (await p.locator(".lab input[type=range]").inputValue()) === "80" && (await text(".lab")).includes("교육용 가상 사례"));
+    for (const [v, each, a, b, cum, say] of [[20, 20, 40, 40, 20, "금액이 같습니다"], [40, 15, 60, 35, 30, "기준에는 미달"], [56, 11, 76, 31, 38, "기준에는 미달"], [60, 10, 80, 30, 40, "기준 이상입니다"], [80, 5, 100, 25, 50, "기준 이상입니다"], [100, 0, 120, 20, 60, "기준 이상입니다"]]) {
+      l = await slide(v); const bars = await p.locator(".lab .hbars").evaluateAll((x) => x.map((e) => e.getAttribute("aria-label")));
+      check(`14편 검증값 최근 A ${v}억 → 10분 ${v}%, 누적 ${cum}%, 2배`, l.includes("전일 동시간 배수 2배 오늘 200억 원 ÷ 직전 거래일 100억 원") && l.includes(`최대 종목 비중 ${v}%`) && l.includes(`최대 종목 비중 ${cum}%`) && l.includes(say) && l.includes(v >= 60 ? "60%(이상)" : "60%(미달)") && l.includes("다섯 종목 동률") === (v === 20)
+        && bars[0].includes(`A ${v}억 원, B ${each}억 원`) && bars[1].includes(`A ${a}억 원, B ${b}억 원`), `${l} ${bars}`);
+    }
+    check("14편: 처음 값으로", await lab0("80"));
+    await press("테마 탐색에서 전일 동시간 배수와 쏠림 확인");
+    check("14편 → 테마 숫자: 배수와 최근 10분 비중", p.u().pathname === "/theme" && kept() && (await top("theme-numbers")) >= 0 && (await top("theme-numbers")) < 500 && /전일 동시간 거래대금[\s?]*[\d.]+배/.test(await text("#theme-numbers")) && /최근 10분 한 종목 비중\s*\d+%/.test(await text("#theme-numbers")), await text("#theme-numbers"));
+    await p.locator('#theme-numbers button.cb[aria-label^="테마 거래대금 배수"]').click(); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    check("테마 숫자의 배수 설명 → 14편", p.u().pathname === "/learn/theme-value-ratio");
+    await press("기법 연구소의 테마 거래대금 증가");
+    check("14편 → 연구소의 테마 거래대금 증가 기법", p.u().pathname === "/lab" && sid() === "builtin:theme_value_up" && kept(), p.url());
+    await p.at(`/learn/theme-breadth?${S0}&sid=builtin:orb5`);
+    check("15편: 처음 값 10, 가상 표시", (await p.locator(".lab input[type=range]").inputValue()) === "10" && (await text(".lab")).includes("교육용 가상 사례"));
+    for (const [v, avg, pct, cnt, rel, say] of [[-5, "-2", 0, "상승 0 · 보합 0 · 하락 5", "-1", "상승 종목이 없습니다"], [0, "-1", 0, "상승 0 · 보합 1 · 하락 4", "0", "보합으로 분류"], [1, "-0.8", 20, "상승 1 · 보합 0 · 하락 4", "+0.2", "평균 등락률은 0% 이하"], [5, "0", 20, "상승 1 · 보합 0 · 하락 4", "+1", "평균 등락률은 0% 이하"], [6, "+0.2", 20, "상승 1 · 보합 0 · 하락 4", "+1.2", "평균은 상승했지만"], [10, "+1", 20, "상승 1 · 보합 0 · 하락 4", "+2", "평균은 상승했지만"], [15, "+2", 20, "상승 1 · 보합 0 · 하락 4", "+3", "평균은 상승했지만"]]) {
+      l = await slide(v); check(`15편 검증값 A ${v}% → 평균 ${avg}%, 상승 ${pct}%, ${rel}%p`, l.includes(`테마 평균 등락률 ${avg}% 유효 5/5종목`) && l.includes(`상승 종목 비율 ${pct}% ${cnt}`) && l.includes(`시장 대비 상대강도 ${rel}%p ${avg}% - (-1%)`) && l.includes(say), l);
+    }
+    check("15편: 처음 값으로", await lab0("10"));
+    await press("테마 탐색의 평균과 상승 종목 비율 확인");
+    check("15편 → 테마 숫자: 평균·상승 종목", p.u().pathname === "/theme" && kept() && (await top("theme-numbers")) < 500 && /상승 종목[\s?]*\d+\/\d+/.test(await text("#theme-numbers")));
+    await p.locator('#theme-numbers button.cb[aria-label^="테마 상승 종목 비율"]').click(); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    check("테마 숫자의 상승 종목 설명 → 15편", p.u().pathname === "/learn/theme-breadth");
+    p.reqs = []; await press("테마 동반 상승 조건 보기"); const sid1 = sid(), kept1 = kept();
+    await p.at(`/learn/theme-breadth?${S0}&sid=builtin:orb5`); await press("테마 상대강도 조건 보기");
+    check("15편 → 연구소: 두 기법을 따로 열고 실행·저장 없음", sid1 === "builtin:theme_corise" && kept1 && sid() === "builtin:theme_rs" && kept() && p.reqs.every((r) => /^GET |^POST \/api\/(lab\/check|story\/)/.test(r)) /* 연구소가 열릴 때 늘 하는 조건 계산만 */, `${sid1} ${p.url()} ${p.reqs}`);
+    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range", "/theme-value-share", "/relative-volume", "/foreign-net-buy", "/rsi", "/atr", "/market-relative-strength", "/execution-strength", "/pullback-rebound", "/failed-breakout", "/trading-value-rank", "/theme-value-ratio", "/theme-breadth"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
     check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText.replace(/움직임을 예고하는 정답은 아닙니다|매매의 정답이 아닙니다|미래 방향의 정답처럼 보지 않습니다/g, "")));
     check("정식 등장인물만 나옴", ["지우", "도현", "서연"].every((x) => learnText.includes(x)) && !/하나\n|두리|세찬/.test(learnText));
 
@@ -340,7 +383,7 @@ async function main() {
     await Promise.all([[1440, 900], [1366, 768], [390, 844], [360, 800]].map(async ([w, hh]) => {
       const q = await open({ viewport: { width: w, height: hh }, deviceScaleFactor: 2, hasTouch: w < 600 });
       const bad = [];
-      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/learn/theme-value-share", "/learn/relative-volume", "/learn/foreign-net-buy", "/learn/rsi", "/learn/atr", "/learn/market-relative-strength", "/learn/execution-strength", "/learn/pullback-rebound", "/learn/failed-breakout", "/symbol?symbol=900402", "/lab?sid=builtin:orb5", "/market"]) {
+      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/learn/theme-value-share", "/learn/relative-volume", "/learn/foreign-net-buy", "/learn/rsi", "/learn/atr", "/learn/market-relative-strength", "/learn/execution-strength", "/learn/pullback-rebound", "/learn/failed-breakout", "/learn/trading-value-rank", "/learn/theme-value-ratio", "/learn/theme-breadth", "/symbol?symbol=900402", "/lab?sid=builtin:orb5", "/market"]) {
         await q.at(u);
         if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(u);
         if (u !== "/market" && !/^\/(lab|symbol)/.test(u) && !(await q.locator("nav.areas").evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.clientHeight > 0))) bad.push(`${u} 메뉴 잘림`);
@@ -369,7 +412,7 @@ async function main() {
       if (w === 1440 || w === 390) await q.screenshot({ path: path.join(SHOTS, `home-${w}.png`), fullPage: true });
       if (w === 1440) {
         await q.at("/market"); await q.locator("button.cb").first().click(); await q.screenshot({ path: path.join(SHOTS, "concept-desktop.png") });
-        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"], ["theme-value-share", "lab-share"], ["relative-volume", "lab-relvol"], ["foreign-net-buy", "lab-netbuy"], ["rsi", "lab-rsi"], ["atr", "lab-atr"], ["market-relative-strength", "lab-relstrength"], ["execution-strength", "lab-exec"], ["pullback-rebound", "lab-pullback"], ["failed-breakout", "lab-failed"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
+        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"], ["theme-value-share", "lab-share"], ["relative-volume", "lab-relvol"], ["foreign-net-buy", "lab-netbuy"], ["rsi", "lab-rsi"], ["atr", "lab-atr"], ["market-relative-strength", "lab-relstrength"], ["execution-strength", "lab-exec"], ["pullback-rebound", "lab-pullback"], ["failed-breakout", "lab-failed"], ["trading-value-rank", "lab-valuerank"], ["theme-value-ratio", "lab-valueratio"], ["theme-breadth", "lab-themebreadth"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
       }
       await q.context().close();
     }));
