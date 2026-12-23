@@ -60,3 +60,24 @@ export const RS = { market: -3, min: -6, max: 4, step: 1, start: -1 };
 export function relStrength(stock: number) {
   return { pp: stock - RS.market, at: stock < RS.market ? 0 : stock === RS.market ? 1 : stock < 0 ? 2 : stock === 0 ? 3 : 4 };
 }
+
+export const EX = { total: 2_200, min: 0, max: 2_200, step: 100, start: 1_200 };
+/** 체결강도(%) = 매수 방향 ÷ 매도 방향 × 100. 매도 방향이 0이면 계산할 수 없음(null). share 는 두 방향 합계 중 매수 방향 비중으로 다른 숫자다. at: 계산 불가 0, 매도 방향이 많음 1, 같음 2, 매수 방향이 많음 3 */
+export function execStrength(buy: number) {
+  const sell = EX.total - buy;
+  return { sell, pct: sell > 0 ? (100 * buy) / sell : null, share: (100 * buy) / EX.total, at: sell === 0 ? 0 : buy < sell ? 1 : buy === sell ? 2 : 3 };
+}
+
+export const PB = { high: 10_250, step2: 10_000, ref: 10_000, stop: 9_840, rebound: 10_080, min: 9_700, max: 10_200, step: 10, start: 10_080 };
+/** 09:25 종가의 단계. 무효(고점 대비 -4%)를 먼저 보고 그다음 3분 +0.8% 를 본다. 경계는 가격(원)으로 비교한다. at: 무효 0, 형성 중 1, 충족 2 */
+export function pullback(close: number) {
+  const at = close <= PB.stop ? 0 : close >= PB.rebound ? 2 : 1;
+  return { drawdown: (close / PB.high - 1) * 100, change3m: (close / PB.ref - 1) * 100, at, state: ["무효", "형성 중", "충족"][at] };
+}
+
+export const FB = { line: 10_000, below: 9_950, above: 10_050, window: 10, min: 1, max: 15, step: 1, start: 7 };
+/** 상향 교차(09:10) 뒤 t분째에 하향 교차. 10분째까지 포함한다. closes 는 -1분부터 t분까지의 종가만(그 뒤 봉은 만들지 않는다). at: 10분 전 0, 10분째 1, 지난 뒤 2 */
+export function failedBreakout(t: number) {
+  const closes = Array.from({ length: t + 2 }, (_, i) => ({ m: i - 1, c: i === 0 || i === t + 1 ? FB.below : FB.above }));
+  return { time: `09:${String(10 + t).padStart(2, "0")}`, seen: t <= FB.window, closes, at: t < FB.window ? 0 : t === FB.window ? 1 : 2 };
+}

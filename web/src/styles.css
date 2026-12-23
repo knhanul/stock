@@ -768,7 +768,7 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .hbars { display: grid; gap: 10px; } .hbars > div { display: grid; grid-template-columns: 96px minmax(0, 1fr) 118px; gap: 10px; align-items: center; font-size: var(--fs-sm); }
 .hbar { height: 26px; border-bottom: 0; border-left: 2px solid #c3c9d3; } .hbar i { display: block; height: 100%; background: #b9cff0; border-radius: 0 4px 4px 0; overflow: hidden; } .hbar b { display: block; height: 100%; background: var(--accent); }
 .hbars strong { font-variant-numeric: tabular-nums; }
-.lab-key .hot { background: var(--accent); } .lab-key .rest { background: #b9cff0; }
+.lab-key .hot, .sbar .hot { background: var(--accent); } .lab-key .rest, .sbar .rest { background: #b9cff0; }
 @media (max-width: 860px) { .hbars > div { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .hbars .hbar { grid-column: 1 / -1; grid-row: 2; } }
 /* 투자 이야기 체험: RSI 눈금, 0% 기준 양방향 막대 */
 .gauge { margin-top: 16px; padding: 0 10px 0 2px; } .gauge-t { font-size: var(--fs-sm); }
@@ -782,3 +782,4 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 @media (max-width: 860px) { .dists .hbars > div { grid-template-columns: minmax(0, 1fr) auto; } }
 .ind-guide { margin: 0; } .ind-guide > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line-2); } .ind-guide > div:first-child { border-top: 0; } .ind-guide dd { margin: 0; line-height: 1.6; }
 @media (max-width: 600px) { .ind-guide > div { grid-template-columns: minmax(0, 1fr); } }
+.lab-ax.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 6px; }

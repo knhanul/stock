@@ -4,7 +4,7 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed";
 
 export interface Concept {
   term: string;
@@ -80,6 +80,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "종목의 등락률이 지수보다 얼마나 높거나 낮았는지 비교해 절대 방향과 시장에 대한 상대적 움직임을 구분합니다.",
     hard: "양수여도 종목 가격은 하락할 수 있습니다. 비교지수와 기준일·시각이 다르면 값의 의미가 달라집니다. RSI와 다른 지표이며 이후 수익률을 보장하지 않습니다.",
     article: "market-relative-strength", match: /rel_strength|상대강도(?!지수)/,
+  },
+  exec: {
+    term: "체결강도",
+    easy: "체결강도는 공급처가 매수 방향과 매도 방향으로 분류한 체결량의 비율입니다. 키움 기준으로 당일 누적 매수체결량을 당일 누적 매도체결량으로 나누어 100을 곱합니다.",
+    why: "분류된 체결 중 매수 방향과 매도 방향의 수량이 얼마나 차이 나는지 관찰할 수 있습니다.",
+    hard: "매수·매도 투자자 수, 전체 거래량 중 매수 비중, 투자자별 순매수, 향후 가격 방향과 다른 숫자입니다. 매도체결량이 0이거나 체결 분류 자료가 없으면 단순 산식을 적용할 수 없습니다.",
+    article: "execution-strength", match: /체결강도|exec_strength/,
+  },
+  pullback: {
+    term: "눌림목 반등",
+    easy: "눌림목은 일반적으로 상승 흐름 중 나타나는 조정을 가리키는 말입니다. 이 서비스의 눌림목 반등 후보는 상승, 고점 대비 조정 및 거래량 감소, 이후 짧은 구간의 반등을 정해진 시간 안에 순차적으로 관찰합니다.",
+    why: "같은 가격 하락이라도 앞선 상승과 후속 조건을 구분하여 현재 어느 관찰 단계인지 설명할 수 있습니다.",
+    hard: "눌림목의 정의는 하나로 정해져 있지 않습니다. 조정이나 조건 충족만으로 추세 지속·수익을 보장하지 않습니다. 임계값은 서비스의 실험용 예시입니다.",
+    article: "pullback-rebound", match: /눌림목|pullback_rebound/,
+  },
+  failed: {
+    term: "고점 돌파 실패",
+    easy: "이 서비스의 고점 돌파 실패 예시는 완료 봉 종가가 전일 고가를 상향 교차한 후 정해진 시간 내 다시 하향 교차한 흐름입니다.",
+    why: "돌파 발생과 이후 가격 유지 실패를 별도 사건으로 관찰하고, 어느 시점에 조건이 확인됐는지 구분합니다.",
+    hard: "실패 판정의 기준선, 봉 단위, 시간 조건은 기법마다 다릅니다. 창 안에 실패가 관측되지 않았다고 향후 가격 상승이나 성공을 보장하지 않습니다.",
+    article: "failed-breakout", match: /돌파 실패|실패 패턴|failed_breakout/,
   },
 };
 

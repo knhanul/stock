@@ -117,7 +117,7 @@ async function main() {
     check("투자 이야기는 시장 자료를 반복해서 부르지 않고 출발 시점을 알림", p.u().pathname === "/learn/index-and-my-stock" && p.reqs.length === 0 && (await text("header.topbar")).includes("10:30"), p.reqs.join(","));
     await p.locator("button.back").click(); await p.waitForTimeout(900);
     check("원래 분석 화면으로: 주소·정렬·스크롤 복원", p.url() === url0 && (await p.locator('select[aria-label="테마 정렬"]').inputValue()) === "breadth" && Math.abs((await p.evaluate(() => scrollY)) - 260) < 3);
-    for (const [u, k] of [["/theme?theme=T04", "상승 종목 비율"], ["/theme?theme=T04", "테마 거래대금 점유율"], ["/theme?theme=T04", "동시간 상대 거래량"], ["/market", "테마 거래대금 점유율"], ["/market", "시장 대비 상대강도"], ["/theme?theme=T04", "시장 대비 상대강도"], ["/symbol?symbol=900402&sid=builtin:orb5", "시장 대비 상대강도"], ["/lab?sid=builtin:orb5", "RSI"], ["/lab?sid=builtin:orb5", "ATR"], ["/lab?sid=builtin:orb5", "시장 대비 상대강도"], ["/symbol?symbol=900402&sid=builtin:vwap_cross", "VWAP"], ["/watch", "첫 범위 돌파"], ["/story?symbol=900402&sid=builtin:orb5", "VWAP"], ["/lab?sid=builtin:orb5", "첫 범위 돌파"], ["/experiment?sid=builtin:orb5&symbol=900402", "첫 범위 돌파"]]) {
+    for (const [u, k] of [["/theme?theme=T04", "상승 종목 비율"], ["/theme?theme=T04", "테마 거래대금 점유율"], ["/theme?theme=T04", "동시간 상대 거래량"], ["/market", "테마 거래대금 점유율"], ["/market", "시장 대비 상대강도"], ["/theme?theme=T04", "시장 대비 상대강도"], ["/symbol?symbol=900402&sid=builtin:orb5", "시장 대비 상대강도"], ["/lab?sid=builtin:orb5", "RSI"], ["/lab?sid=builtin:orb5", "체결강도"], ["/symbol?symbol=900402&sid=builtin:orb5", "체결강도"], ["/symbol?symbol=900402&sid=builtin:pullback_rebound", "눌림목 반등"], ["/lab?sid=builtin:pullback_rebound", "눌림목 반등"], ["/lab?sid=builtin:failed_breakout", "고점 돌파 실패"], ["/lab?sid=builtin:orb5", "ATR"], ["/lab?sid=builtin:orb5", "시장 대비 상대강도"], ["/symbol?symbol=900402&sid=builtin:vwap_cross", "VWAP"], ["/watch", "첫 범위 돌파"], ["/story?symbol=900402&sid=builtin:orb5", "VWAP"], ["/lab?sid=builtin:orb5", "첫 범위 돌파"], ["/experiment?sid=builtin:orb5&symbol=900402", "첫 범위 돌파"]]) {
       await p.at(u);
       const c = await p.locator(`main button.cb[aria-label^="${k}"]`).count();
       check(`${u.split("?")[0]} 에 '${k}' 설명 한 번`, c === 1, String(c));
@@ -129,14 +129,14 @@ async function main() {
     await p.at("/home"); const homePics = (await webp0(p)).length;
     await p.at("/learn");
     check("홈·목록에서는 만화를 받지 않음", homePics === 0 && (await webp0(p)).length === 0);
-    check("목록 9편, 기존 6편이 먼저", (await p.locator(".learn-list a").evaluateAll((x) => x.map((e) => new URL(e.href).pathname.split("/").pop()).join())) === "index-and-my-stock,vwap-and-volume,after-first-range,theme-value-share,relative-volume,foreign-net-buy,rsi,atr,market-relative-strength");
-    for (const [w, t] of [["중복 테마", "100%를 넘을까"], ["RVOL", "두 배라는"], ["외국인 수급", "순매수했는데"], ["과매수", "70을 넘으면"], ["True Range", "ATR은 왜"], ["초과 등락률", "플러스일까"]]) { await p.locator(".learn-find input").fill(w); check(`검색: ${w}`, (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes(t)); }
+    check("목록 12편, 기존 9편이 먼저", (await p.locator(".learn-list a").evaluateAll((x) => x.map((e) => new URL(e.href).pathname.split("/").pop()).join())) === "index-and-my-stock,vwap-and-volume,after-first-range,theme-value-share,relative-volume,foreign-net-buy,rsi,atr,market-relative-strength,execution-strength,pullback-rebound,failed-breakout");
+    for (const [w, t] of [["중복 테마", "100%를 넘을까"], ["RVOL", "두 배라는"], ["외국인 수급", "순매수했는데"], ["과매수", "70을 넘으면"], ["True Range", "ATR은 왜"], ["초과 등락률", "플러스일까"], ["FID 228", "120%면"], ["눌림목", "모두 눌림목"], ["실패 돌파", "돌파 실패라고"]]) { await p.locator(".learn-find input").fill(w); check(`검색: ${w}`, (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes(t)); }
     await p.locator(".learn-find input").fill("오프닝레인지"); check("별칭으로 검색", (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes("첫 5분"));
     await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
     check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
     await p.at("/learn/index-and-my-stock");
     // 도입부 만화: 넓은 화면은 받은 그림 한 장, 글 대화는 만화가 대신한다. 만화가 없는 편은 글 대화 그대로
-    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["theme-value-share", "중복 소속", "도현", "여러 테마에"], ["relative-volume", "이전 5거래일", "도현", "같은 시각과"], ["foreign-net-buy", "지수 하락이", "도현", "매도를 뺀"], ["rsi", "RSI가 70이어도", "도현", "하락 폭을 비교"], ["atr", "TR과 방향을", "도현", "이전 종가와의"], ["market-relative-strength", "덜 하락하면", "도현", "덜 내려도"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
+    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["theme-value-share", "중복 소속", "도현", "여러 테마에"], ["relative-volume", "이전 5거래일", "도현", "같은 시각과"], ["foreign-net-buy", "지수 하락이", "도현", "매도를 뺀"], ["rsi", "RSI가 70이어도", "도현", "하락 폭을 비교"], ["atr", "TR과 방향을", "도현", "이전 종가와의"], ["market-relative-strength", "덜 하락하면", "도현", "덜 내려도"], ["execution-strength", "방향별 체결량", "도현", "수량의 비율"], ["pullback-rebound", "추가 하락 가능성", "도현", "거래량은 줄었는지"], ["failed-breakout", "하향 교차가", "도현", "그 위에 있는지"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
       await p.at(`/learn/${s}`);
       const pic = await p.locator(".comic-all").evaluate((e) => ({ src: e.src, nw: e.naturalWidth, nh: e.naturalHeight, w: e.clientWidth, h: e.clientHeight, alt: e.alt, load: e.loading })), got = await webp0(p);
       check(`${s} 만화: 제 그림, 원본 비율, 대체 설명, 한 번만 받음`, pic.src.includes(`/${s}-1-`) && pic.nw === 1200 && pic.nh === 800 && pic.w >= 800 && Math.abs(pic.w / pic.h - 1.5) < 0.01 && pic.alt.includes(say) && pic.load === "eager" && got.length === 1 && got[0][1] < 200000, JSON.stringify([pic, got]));
@@ -258,7 +258,46 @@ async function main() {
     check("종목 발굴의 설명 → 9편", p.u().pathname === "/learn/market-relative-strength");
     await p.getByRole("button", { name: "주도 테마에서 시장 대비 움직임 비교하기" }).click(); await p.waitForTimeout(1300);
     check("9편 → 주도 테마의 숫자", p.u().pathname === "/theme" && kept() && (await top("theme-numbers")) >= 0 && (await top("theme-numbers")) < 500 && /시장 대비[\s?]*[+-]?[\d.]+%p/.test(await text("#theme-numbers")), `${p.url()} ${await text("#theme-numbers")}`);
-    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range", "/theme-value-share", "/relative-volume", "/foreign-net-buy", "/rsi", "/atr", "/market-relative-strength"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
+    // ---- 10~12편: 원고(STOCK-EDU-10-12)의 검증값 18개와 화면 연결
+    const lab0 = async (v) => { await p.getByRole("button", { name: "처음 값으로" }).click(); return (await p.locator(".lab input[type=range]").inputValue()) === v; };
+    await p.at(`/learn/execution-strength?${S0}&sid=builtin:orb5`);
+    check("10편: 처음 값 1,200, 가상 표시", (await p.locator(".lab input[type=range]").inputValue()) === "1200" && (await text(".lab")).includes("교육용 가상 사례"));
+    for (const [v, sell, pct, share, say] of [[0, "2,200", "0%", "0%", "매도 방향으로 분류된 체결량이 더"], [1000, "1,200", "83.33%", "45.45%", "매도 방향으로 분류된 체결량이 더"], [1100, "1,100", "100%", "50%", "체결강도는 100%입니다"], [1200, "1,000", "120%", "54.55%", "매수 방향 체결량이 더"], [2000, "200", "1,000%", "90.91%", "매수 방향 체결량이 더"], [2200, "0", "계산 불가", "100%", "계산할 수 없습니다"]]) {
+      l = await slide(v); check(`10편 검증값 매수 방향 ${v}주 → ${pct}`, l.includes(`체결강도 ${pct} ${v.toLocaleString("ko-KR")}주 ÷ ${sell}주`) && l.includes(`매수 방향 비중 ${share}`) && l.includes(say) && !/Infinity|NaN|∞/.test(l), l);
+    }
+    check("10편: 처음 값으로", await lab0("1200"));
+    await p.getByRole("button", { name: "종목 발굴에서 체결강도 확인하기" }).click(); await p.waitForTimeout(1300);
+    check("10편 → 종목 발굴: 종목·조건 유지, 자료가 없으면 자료 없음", p.u().pathname === "/symbol" && kept() && /거래대금 15위 이내 · 15분 상대 거래량 ≥ 2배/.test(await text()) && (await text(".chips")).includes("체결강도 증가 (자료 없음)"), p.url());
+    await p.locator('.chips button.cb').click(); const esCp = await text(".cp"); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    check("종목 발굴의 체결강도 설명 → 10편", esCp.includes("체결량의 비율") && p.u().pathname === "/learn/execution-strength");
+    await p.getByRole("button", { name: "기법 연구소에서 체결강도 조건 보기" }).click(); await p.waitForTimeout(1300);
+    check("10편 → 연구소의 체결강도 기법과 지표 설명", p.u().pathname === "/lab" && p.u().searchParams.get("sid") === "builtin:exec_strength" && kept() && (await text("#lab-inds")).includes("FID 228"));
+    await p.at(`/learn/pullback-rebound?${S0}&sid=builtin:orb5`);
+    for (const [v, dd, rb, stt, say] of [[9700, "-5.366", "-3.000", "무효", "초기화됩니다"], [9840, "-4.000", "-1.600", "무효", "초기화됩니다"], [9850, "-3.902", "-1.500", "형성 중", "아직 충족되지 않았습니다"], [10000, "-2.439", "0.000", "형성 중", "아직 충족되지 않았습니다"], [10070, "-1.756", "+0.700", "형성 중", "아직 충족되지 않았습니다"], [10080, "-1.659", "+0.800", "충족", "반등 조건까지 충족"], [10200, "-0.488", "+2.000", "충족", "반등 조건까지 충족"]]) {
+      l = await slide(v); check(`11편 검증값 09:25 종가 ${v} → ${stt}`, l.includes(`관찰 상태 ${stt} 고점 대비 ${dd}% 최근 3분 ${rb}%`) && l.includes(say), l);
+    }
+    check("11편: 처음 값으로", await lab0("10080"));
+    await p.evaluate(() => localStorage.setItem("stockapp.draft.builtin:pullback_rebound", JSON.stringify({ sid: "builtin:pullback_rebound", base_version: 0, spec: { keep: 1 }, updated: 1, from: "lab" })));
+    await p.getByRole("button", { name: "기법 연구소에서 눌림목 반등 조건 보기" }).click(); await p.waitForTimeout(1300);
+    check("11편 → 연구소의 눌림목 반등 기법: 단계·무효 표시, 초안 그대로", p.u().pathname === "/lab" && p.u().searchParams.get("sid") === "builtin:pullback_rebound" && kept() && (await text()).includes("진행 중 이렇게 되면 무효") && (await p.evaluate(() => localStorage.getItem("stockapp.draft.builtin:pullback_rebound").includes('"keep"'))));
+    await p.evaluate(() => localStorage.removeItem("stockapp.draft.builtin:pullback_rebound"));
+    await p.at(`/learn/pullback-rebound?${S0}&sid=builtin:orb5`); const pbGo = p.getByRole("button", { name: "이야기 차트에서 순서 확인하기" });
+    const pbOff = await pbGo.isDisabled(), pbOpts = (await p.locator('select[aria-label="기법"] option').allInnerTexts()).slice(1);
+    await p.locator('select[aria-label="기법"]').selectOption("builtin:pullback_rebound"); await pbGo.click(); await p.waitForTimeout(1500);
+    check("11편 → 이야기 차트: 눌림목 기법만 고르고 기준 시각까지만", pbOff && pbOpts.length === 1 && pbOpts[0].includes("눌림목") && p.u().pathname === "/story" && p.u().searchParams.get("sid") === "builtin:pullback_rebound" && kept() && (await text()).includes("고점 대비 하락률"), `${pbOpts} ${p.url()}`);
+    await p.at(`/learn/failed-breakout?${S0}&sid=builtin:orb5`);
+    for (const [v, tm, seen, say] of [[1, "09:11", "패턴 관측", "제한 시간 안에"], [7, "09:17", "패턴 관측", "제한 시간 안에"], [10, "09:20", "패턴 관측", "10분째를 포함하므로"], [11, "09:21", "시간 조건 미충족", "이미 지났습니다"], [15, "09:25", "시간 조건 미충족", "이미 지났습니다"]]) {
+      l = await slide(v); check(`12편 검증값 ${v}분째 → ${tm} ${seen}`, l.includes(`하향 교차 ${v}분째 ${tm} · ${seen}`) && l.includes(say) && (await p.locator(".lab-svg circle").count()) === v + 2, l);
+    }
+    check("12편: 처음 값으로", await lab0("7"));
+    await p.getByRole("button", { name: "기법 연구소에서 고점 돌파 실패 조건 보기" }).click(); await p.waitForTimeout(1300);
+    check("12편 → 연구소의 고점 돌파 실패 기법", p.u().pathname === "/lab" && p.u().searchParams.get("sid") === "builtin:failed_breakout" && kept() && (await text()).includes("전일 고가"));
+    await p.at(`/learn/failed-breakout?${S0}&sid=builtin:orb5`); await p.evaluate(() => sessionStorage.setItem("stockapp.view.replay", JSON.stringify({ reveal: "review" })));
+    const recs0 = (await get("/api/replay/records")).data.length; p.reqs = [];
+    await p.getByRole("button", { name: "시장 다시보기에서 교차 흐름 관찰하기" }).click(); await p.waitForTimeout(1500);
+    check("12편 → 다시보기: 보던 날·시각·종목, 그 기법, 모의훈련", p.u().pathname === "/replay" && p.u().searchParams.get("mode") === "replay" && p.u().searchParams.get("date") === D && p.u().searchParams.get("sid") === "builtin:failed_breakout" && kept() && (await text()).includes("이후 사건은 모의훈련에서 미리 보여주지 않습니다"), p.url());
+    check("12편 연결: 기록·실험·관찰을 자동 실행하지 않음", (await get("/api/replay/records")).data.length === recs0 && p.reqs.every((r) => r.startsWith("GET ")), p.reqs.join(","));
+    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range", "/theme-value-share", "/relative-volume", "/foreign-net-buy", "/rsi", "/atr", "/market-relative-strength", "/execution-strength", "/pullback-rebound", "/failed-breakout"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
     check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText.replace(/움직임을 예고하는 정답은 아닙니다|매매의 정답이 아닙니다|미래 방향의 정답처럼 보지 않습니다/g, "")));
     check("정식 등장인물만 나옴", ["지우", "도현", "서연"].every((x) => learnText.includes(x)) && !/하나\n|두리|세찬/.test(learnText));
 
@@ -301,10 +340,10 @@ async function main() {
     await Promise.all([[1440, 900], [1366, 768], [390, 844], [360, 800]].map(async ([w, hh]) => {
       const q = await open({ viewport: { width: w, height: hh }, deviceScaleFactor: 2, hasTouch: w < 600 });
       const bad = [];
-      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/learn/theme-value-share", "/learn/relative-volume", "/learn/foreign-net-buy", "/learn/rsi", "/learn/atr", "/learn/market-relative-strength", "/lab?sid=builtin:orb5", "/market"]) {
+      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/learn/theme-value-share", "/learn/relative-volume", "/learn/foreign-net-buy", "/learn/rsi", "/learn/atr", "/learn/market-relative-strength", "/learn/execution-strength", "/learn/pullback-rebound", "/learn/failed-breakout", "/symbol?symbol=900402", "/lab?sid=builtin:orb5", "/market"]) {
         await q.at(u);
         if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(u);
-        if (u !== "/market" && !u.startsWith("/lab") && !(await q.locator("nav.areas").evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.clientHeight > 0))) bad.push(`${u} 메뉴 잘림`);
+        if (u !== "/market" && !/^\/(lab|symbol)/.test(u) && !(await q.locator("nav.areas").evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.clientHeight > 0))) bad.push(`${u} 메뉴 잘림`);
       }
       check(`${w}×${hh} 가로 넘침·메뉴 잘림 없음`, !bad.length, bad.join(", "));
       await q.at("/home");
@@ -330,7 +369,7 @@ async function main() {
       if (w === 1440 || w === 390) await q.screenshot({ path: path.join(SHOTS, `home-${w}.png`), fullPage: true });
       if (w === 1440) {
         await q.at("/market"); await q.locator("button.cb").first().click(); await q.screenshot({ path: path.join(SHOTS, "concept-desktop.png") });
-        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"], ["theme-value-share", "lab-share"], ["relative-volume", "lab-relvol"], ["foreign-net-buy", "lab-netbuy"], ["rsi", "lab-rsi"], ["atr", "lab-atr"], ["market-relative-strength", "lab-relstrength"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
+        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"], ["theme-value-share", "lab-share"], ["relative-volume", "lab-relvol"], ["foreign-net-buy", "lab-netbuy"], ["rsi", "lab-rsi"], ["atr", "lab-atr"], ["market-relative-strength", "lab-relstrength"], ["execution-strength", "lab-exec"], ["pullback-rebound", "lab-pullback"], ["failed-breakout", "lab-failed"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
       }
       await q.context().close();
     }));

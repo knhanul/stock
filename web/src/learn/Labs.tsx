@@ -2,7 +2,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { ATR, BO, breadth, BREADTH, breakout, firstRsi, NB, netBuy, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, themeShare, trueRange, VW, vwap } from "./calc";
+import { ATR, BO, breadth, BREADTH, breakout, EX, execStrength, failedBreakout, FB, firstRsi, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, themeShare, trueRange, VW, vwap } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -20,6 +20,9 @@ export function Lab({ t }: { t: LabText }) {
     case "rsi": return <RsiLab t={t} />;
     case "atr": return <AtrLab t={t} />;
     case "relstrength": return <RelStrengthLab t={t} />;
+    case "exec": return <ExecLab t={t} />;
+    case "pullback": return <PullbackLab t={t} />;
+    case "failed": return <FailedLab t={t} />;
   }
 }
 
@@ -269,6 +272,81 @@ function RelStrengthLab({ t }: { t: LabText }) {
           <div aria-hidden><span /><span className="dbar-n"><span style={{ left: 0 }}>{RS.min}%</span><span style={{ left: `${zero}%` }}>0%</span><span style={{ left: "100%" }}>+{RS.max}%</span></span><strong /></div>
         </div>
       </div>
+    </Frame>
+  );
+}
+
+function ExecLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(EX.start);
+  const v = execStrength(n), o = execStrength(EX.start);
+  const ju = (x: number) => `${x.toLocaleString("ko-KR")}주`, pct = (x: number | null) => (x === null ? "계산 불가" : `${fmt.num(x, 2)}%`);
+  return (
+    <Frame t={t} changed={n !== EX.start} reset={() => setN(EX.start)}
+      control={<Slider label={t.input} value={n} text={ju(n)} min={EX.min} max={EX.max} step={EX.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["매수 방향 · 매도 방향", `${ju(EX.start)} · ${ju(o.sell)}`, `${ju(n)} · ${ju(v.sell)}`], ["두 방향 합계(고정)", ju(EX.total), ju(EX.total)], ["체결강도", pct(o.pct), pct(v.pct)], ["합계 중 매수 방향 비중", pct(o.share), pct(v.share)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">체결강도</span><b>{pct(v.pct)}</b><span className="small">{ju(n)} ÷ {ju(v.sell)}{v.pct === null ? "" : " × 100"}</span></div>
+        <div>
+          <div className="sbar" role="img" aria-label={`두 방향 합계 ${ju(EX.total)} 중 매수 방향 ${ju(n)}, 매도 방향 ${ju(v.sell)}. 가운데 선은 합계의 절반`}>
+            <span className="sbar-ref">절반</span>
+            {([["hot", n], ["rest", v.sell]] as const).map(([k, x]) => x > 0 && <i key={k} className={k} style={{ width: `${(x / EX.total) * 100}%` }} />)}
+          </div>
+          <div className="lab-key small"><span><i className="hot" />매수 방향 {ju(n)}</span><span><i className="rest" />매도 방향 {ju(v.sell)}</span></div>
+          <p className="small">합계 중 매수 방향 비중 <b>{pct(v.share)}</b> <span className="muted">체결강도와 다른 숫자입니다.</span></p>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function PullbackLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(PB.start);
+  const v = pullback(n), o = pullback(PB.start);
+  const p3 = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(3)}%`;
+  const x = (m: number) => 165 + m * 19, y = (p: number) => 200 - ((p - 9_680) / 600) * 175;
+  const line = (p: number, l: string, dash = true) => <g><line x1={130} x2={515} y1={y(p)} y2={y(p)} stroke={dash ? "#6b7280" : "#c3c9d3"} strokeWidth={dash ? 1.5 : 2} strokeDasharray={dash ? "5 4" : undefined} /><text x={0} y={y(p) + 5} className="lab-ax">{l} <tspan className="strong">{fmt.num(p)}</tspan></text></g>;
+  const dot = (m: number, p: number, l: string, now = false) => <g><circle cx={x(m)} cy={y(p)} r={now ? 8 : 6} fill={now ? "#c2570c" : "#1c64d1"} stroke="#fff" strokeWidth={2} /><text x={x(m)} y={224} textAnchor={m === 10 ? "end" : m === 15 ? "start" : "middle"} dx={m === 10 ? 8 : m === 15 ? -14 : 0} className="lab-ax">09:{10 + m}</text><text x={x(m)} y={243} textAnchor={m === 10 ? "end" : m === 15 ? "start" : "middle"} dx={m === 10 ? 8 : m === 15 ? -14 : 0} className="lab-ax">{l}</text></g>;
+  return (
+    <Frame t={t} changed={n !== PB.start} reset={() => setN(PB.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={PB.min} max={PB.max} step={PB.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["09:25 종가", won(PB.start), won(n)], ["고점 대비 등락률", p3(o.drawdown), p3(v.drawdown)], ["최근 3분 변화율", p3(o.change3m), p3(v.change3m)], ["관찰 상태", o.state, v.state]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">이 사례의 관찰 상태</span><b>{v.state}</b><span className="small">고점 대비 {p3(v.drawdown)}</span><span className="small">최근 3분 {p3(v.change3m)}</span></div>
+        <svg viewBox="0 0 520 250" className="lab-svg" role="img" aria-label={`종가: 09:10 ${won(PB.high)}, 09:20 ${won(PB.step2)}, 09:22 ${won(PB.ref)}, 09:25 ${won(n)}. 무효 기준 ${won(PB.stop)}, 반등 기준 ${won(PB.rebound)}. 상태 ${v.state}`}>
+          {line(PB.high, "당일 고가", false)}{line(PB.rebound, "반등 기준")}{line(PB.stop, "무효 기준")}
+          {dot(0, PB.high, "상승")}{dot(10, PB.step2, "조정")}{dot(12, PB.ref, "기준")}{dot(15, n, "관찰", true)}
+          <text x={x(11)} y={y(PB.ref) + 24} textAnchor="middle" className="lab-ax">{fmt.num(PB.ref)}</text>
+          <text x={x(15) + 14} y={y(n) + 5} className="lab-ax strong halo">{fmt.num(n)}</text>
+        </svg>
+      </div>
+      <p className="small muted">점은 고른 시각의 종가만 나타냅니다. 09:10 상승(전일 대비 +3% 이상)과 09:20 조정(거래량 800주 ÷ 1,000주 = 0.8배)은 이미 충족했다고 고정했습니다. 상태는 사고파는 신호가 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function FailedLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(FB.start);
+  const v = failedBreakout(n), o = failedBreakout(FB.start);
+  const x = (m: number) => 118 + m * 25, y = (p: number) => 105 - ((p - FB.line) / 50) * 55;
+  const seen = (s: boolean) => (s ? "패턴 관측" : "시간 조건 미충족");
+  return (
+    <Frame t={t} changed={n !== FB.start} reset={() => setN(FB.start)}
+      control={<Slider label={t.input} value={n} text={`${n}분`} min={FB.min} max={FB.max} step={FB.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["상향 교차(고정)", "09:10", "09:10"], ["하향 교차", o.time, v.time], ["관찰 마감(10분째 포함)", "09:20", "09:20"], ["10분 조건", seen(o.seen), seen(v.seen)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">하향 교차</span><b>{n}분째</b><span className="small">{v.time} · {seen(v.seen)}</span></div>
+        <svg viewBox="0 0 520 215" className="lab-svg" role="img" aria-label={`전일 고가 ${won(FB.line)}. 09:10 종가 ${won(FB.above)}으로 상향 교차, ${v.time} 종가 ${won(FB.below)}으로 하향 교차. 관찰 마감 09:20`}>
+          <text x={0} y={y(FB.line) - 4} className="lab-ax">전일 고가</text><text x={0} y={y(FB.line) + 14} className="lab-ax strong">{fmt.num(FB.line)}</text>
+          <line x1={80} x2={505} y1={y(FB.line)} y2={y(FB.line)} stroke="#c2570c" strokeWidth={2} strokeDasharray="6 4" />
+          <line x1={x(FB.window)} x2={x(FB.window)} y1={24} y2={178} stroke="#6b7280" strokeWidth={1.5} strokeDasharray="3 4" /><text x={x(FB.window)} y={16} textAnchor="middle" className="lab-ax">관찰 마감</text>
+          <polyline points={v.closes.map((q) => `${x(q.m)},${y(q.c)}`).join(" ")} fill="none" stroke="#1c64d1" strokeWidth={2} />
+          {v.closes.map((q) => { const key = q.m === 0 || q.m === n; return <circle key={q.m} cx={x(q.m)} cy={y(q.c)} r={key ? 7 : 4} fill="#1c64d1" stroke="#fff" strokeWidth={key ? 2 : 1} />; })}
+          <text x={x(0)} y={y(FB.above) - 14} textAnchor="middle" className="lab-ax strong">상향 교차</text>
+          <text x={x(n)} y={y(FB.below) + 23} textAnchor={n === 1 ? "start" : n > 13 ? "end" : "middle"} dx={n === 1 ? -8 : n > 13 ? 14 : 0} className="lab-ax strong">하향 교차</text>
+          {[0, 5, 10, 15].map((m) => <text key={m} x={x(m)} y={207} textAnchor="middle" className="lab-ax">09:{10 + m}</text>)}
+        </svg>
+      </div>
+      <p className="small muted">하향 교차 뒤의 봉은 그리지 않습니다. 시간 조건에 해당하지 않는다고 돌파가 성공했다는 뜻은 아닙니다.</p>
     </Frame>
   );
 }

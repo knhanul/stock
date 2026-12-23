@@ -254,7 +254,7 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
           ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
           series={[{ name: "종가", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
       ) : <Empty>{b.data ? "기준 시각까지 이용 가능한 봉이 없습니다." : "불러오는 중…"}</Empty>}
-      <EvalView ev={w.evaluation} />
+      <EvalView ev={w.evaluation} name={w.strategy_name} />
       <h4>상태 이력</h4>
       {w.transitions.length ? (
         <ol className="timeline">

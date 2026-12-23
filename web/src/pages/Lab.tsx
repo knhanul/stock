@@ -282,6 +282,7 @@ export function Lab() {
 const IND_GUIDE: [string, ConceptKey, string][] = [
   ["rsi", "rsi", "첫 값은 종가 변화의 단순 평균, 그 뒤는 와일더 방식으로 이어 갑니다. 거래가 없던 분은 직전 종가로 보고, 평균 하락 폭이 0이면 100으로 표시합니다."],
   ["atr", "atr", "최근 기간의 TR을 단순 평균합니다(와일더 ATR과 다름). 첫 봉은 전일 종가와 비교하고, 거래가 없던 분은 직전 값을 유지합니다."],
+  ["exec_strength", "exec", "키움 실시간 체결(FID 228)의 당일 누적 값을 그대로 씁니다. 실시간으로 구독한 종목만 있고, 첫 수신 전은 비워 두며 새 체결이 없는 분은 직전 값을 유지합니다. 분봉으로 만들어 내지 않습니다."],
   ["rel_strength", "relstrength", "종목의 전일 대비 등락률에서 같은 시각의 지수 등락률을 뺍니다. 비교 지수는 시장 화면의 지수(코스피)이며 코스닥 종목도 같습니다."],
 ];
 function IndGuide({ inds }: { inds: any[] }) {
@@ -292,7 +293,7 @@ function IndGuide({ inds }: { inds: any[] }) {
       <dl className="ind-guide">{rows.map((r) => (
         <div key={r.name}>
           <dt><b>{r.label}</b> <ConceptButton k={r.k} /></dt>
-          <dd><span className="small muted">단위 {r.unit === "지수" ? "0~100" : r.unit} · {r.params?.window ? `기본 ${r.params.window}개 · 1분봉${r.params.timeframe ? "(5분봉 선택 가능)" : ""}` : "그 시각의 값"}{!r.supported && " · 자료 없음"}</span><br />{r.how}</dd>
+          <dd><span className="small muted">단위 {r.unit === "지수" ? "0~100" : r.unit} · {r.params?.window ? `기본 ${r.params.window}개 · 1분봉${r.params.timeframe ? "(5분봉 선택 가능)" : ""}` : r.name === "exec_strength" ? "당일 누적" : "그 시각의 값"}{!r.supported && " · 자료 없음"}</span><br />{r.how}</dd>
         </div>))}</dl>
     </Card>
   );

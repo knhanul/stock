@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { useSel } from "../ctx";
 import { useApi, useMeta, useViewState } from "../hooks";
 import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article, type Talk, type TargetKey } from "../learn/articles";
-import { CONCEPTS } from "../learn/registry";
+import { CONCEPTS, type ConceptKey } from "../learn/registry";
 import { comicsAt } from "../learn/comics";
 import { Comics } from "../learn/ComicView";
 import { Lab } from "../learn/Labs";
@@ -110,9 +110,11 @@ const FROM = { from: "투자 이야기" };
 
 function Real({ a }: { a: Article }) {
   return <>{a.links.map((l) => l.to === "story-rsi" ? <RsiStory key={l.to} l={l} /> : <div key={l.to} className="learn-to"><p>{l.purpose}</p>
-    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
-      : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} by={l.to === "story-orb" ? "orb" : "vwap"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
+    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" || l.to === "replay-failed" ? <ToReplay l={l} failed={l.to === "replay-failed"} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
+      : STORY[l.to] ? <ToStory l={l} by={STORY[l.to]!} /> : <ToLab l={l} k={l.to.replace("lab-", "") as TechKey} first={l === a.links[0]} />}</div>)}</>;
 }
+
+const STORY: Partial<Record<TargetKey, keyof typeof isBy>> = { "story-vwap": "vwap", "story-orb": "orb", "story-pullback": "pullback" };
 
 /** 고를 것 없이 바로 여는 화면. 지금 선택·날짜·시각은 그대로 이어지고 체험의 가상 숫자는 넘기지 않는다 */
 const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: string }>> = {
@@ -122,6 +124,7 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "theme-members": { path: "/theme", hash: "theme-members", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
   "symbol-find": { path: "/symbol", note: "종목 발굴의 조건은 '최근 15분' 상대 거래량이라 위 체험의 누적 배수와 다릅니다. 조건은 바꾸지 않습니다." },
   "symbol-strength": { path: "/symbol", note: "종목 발굴의 '시장 대비(%p)' 조건과 종목별 판정 이유에 나오는 값입니다. 비교 지수는 코스피이고 코스닥 종목도 같습니다. 조건과 고른 종목은 바꾸지 않습니다." },
+  "symbol-exec": { path: "/symbol", note: "체결강도는 키움 실시간 체결을 구독한 종목에만 있습니다. 자료가 없으면 0이 아니라 '자료 없음'입니다. 빠른 필터 '체결강도 증가'는 120% 이상이면서 5분 전보다 높은 종목을 찾습니다. 필터와 고른 종목은 바꾸지 않습니다." },
   "theme-strength": { path: "/theme", hash: "theme-numbers", note: "테마 화면의 '시장 대비'는 구성 종목의 평균 등락률에서 지수 등락률을 뺀 값입니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
 };
@@ -132,21 +135,32 @@ function ToScreen({ l, first }: { l: Link1; first: boolean }) {
   return <>{s.note && <p className="small muted">{s.note}</p>}<button type="button" className={first ? "primary" : "ghost"} onClick={() => go(s.path, {}, { ...FROM, hash: s.hash })}>{l.label}</button></>;
 }
 
-const isOrb = (s: any) => CONCEPTS.orb.match.test(`${s.name} ${s.description || ""}`);
+/** 이름·설명이 이 개념인 기법 */
+const isTech = (k: ConceptKey) => (s: any) => CONCEPTS[k].match.test(`${s.name} ${s.description || ""}`);
+const isOrb = isTech("orb");
 /** 이야기 차트로 열 수 있는 기법 */
-const isBy: Record<"vwap" | "orb" | "rsi", (s: any) => boolean> = { vwap: () => true, orb: isOrb, rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
+const isBy: Record<"vwap" | "orb" | "rsi" | "pullback", (s: any) => boolean> = { vwap: () => true, orb: isOrb, pullback: isTech("pullback"), rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
 
-/** 연구소: 보던 기법이 같은 개념이면 그대로, 아니면 이름을 밝힌 기본 기법으로 연다. 편집 초안은 연구소가 그대로 불러온다 */
-function ToLab({ l, orb }: { l: Link1; orb: boolean }) {
-  const { sel, go } = useSel();
+/** 개념에 맞는 기법: 보던 기법이 같은 개념이면 그 버전 그대로, 아니면 이름을 밝힌 기본 기법. 체결강도는 자료가 없는 날에도 조건은 볼 수 있게 한다 */
+const TECH = { vwap: "vwap_cross", orb: "orb_story", exec: "exec_strength", pullback: "pullback_rebound", failed: "failed_breakout" } as const;
+type TechKey = keyof typeof TECH;
+function useTech(k: TechKey) {
+  const { sel } = useSel();
   const st = useApi<any[]>("/api/strategies");
+  const ok = (st.data || []).filter((s) => s.status === "valid" || (k === "exec" && s.status === "data_missing"));
+  const now = ok.find((s) => s.strategy_id === sel.sid && isTech(k)(s));
+  const s = now || ok.find((x) => x.strategy_id === `builtin:${TECH[k]}`);
+  return { st, s, pick: s && { sid: s.strategy_id as string, v: now && sel.v ? sel.v : String(s.latest) } };
+}
+
+/** 연구소: 편집 초안은 연구소가 그대로 불러온다 */
+function ToLab({ l, k, first }: { l: Link1; k: TechKey; first: boolean }) {
+  const { go } = useSel();
+  const { st, s, pick } = useTech(k);
   if (st.error) return <ErrorBox error={st.error} what="기법 목록" onRetry={st.reload} />;
   if (!st.data) return <Loading />;
-  const ok = st.data.filter((s) => s.status === "valid");
-  const now = ok.find((s) => s.strategy_id === sel.sid && (orb ? isOrb(s) : CONCEPTS.vwap.match.test(`${s.name} ${s.description || ""}`)));
-  const s = now || ok.find((x) => x.strategy_id === (orb ? "builtin:orb_story" : "builtin:vwap_cross"));
   if (!s) return null;
-  return <><button type="button" className="ghost" onClick={() => go("/lab", { sid: s.strategy_id, v: now && sel.v ? sel.v : String(s.latest) }, FROM)}>{l.label}</button> <span className="small muted">'{s.name}' 기법을 엽니다. 편집하던 초안은 바꾸지 않습니다.</span></>;
+  return <><button type="button" className={first ? "primary" : "ghost"} onClick={() => go("/lab", pick, FROM)}>{l.label}</button> <span className="small muted">'{s.name}' 기법을 엽니다. {s.status === "data_missing" && "지금 자료로는 '자료 없음'으로 표시되지만 조건은 볼 수 있습니다. "}편집하던 초안은 바꾸지 않습니다.</span></>;
 }
 
 /** 연구소의 지표 설명으로: 그 지표를 쓰는 기법이 있으면 함께 열고, 없으면 보던 기법 그대로 둔다. 기법이나 조건을 만들거나 바꾸지 않는다 */
@@ -170,8 +184,8 @@ function RsiStory({ l }: { l: Link1 }) {
 }
 
 /** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 이야기 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
-function ToStory({ l, by }: { l: Link1; by: "vwap" | "orb" | "rsi" }) {
-  const orb = by === "orb", rsi = by === "rsi";
+function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
+  const orb = by === "orb", pullback = by === "pullback", rsi = by === "rsi";
   const { sel, set, go } = useSel();
   const meta = useMeta();
   const st = useApi<any[]>("/api/strategies");
@@ -189,7 +203,7 @@ function ToStory({ l, by }: { l: Link1; by: "vwap" | "orb" | "rsi" }) {
   const choose = (s: string) => { set({ symbol: s, theme: sel.theme && (meta.data.theme_members?.[sel.theme] || []).includes(s) ? sel.theme : undefined }, { replace: true }); setQ(""); setPick(false); };
   return (
     <>
-      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : rsi ? "볼 종목과 RSI 조건을 쓰는 기법을 골라 주세요. 기법은 저장된 최신 버전으로 열고, RSI는 차트의 지표 칸에 나옵니다." : "볼 종목과 기법을 골라 주세요."}</p>
+      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : pullback ? "볼 종목과 눌림목 반등 기법을 골라 주세요. 기준 시각까지 나온 봉과 그때까지 확인된 단계만 보입니다." : rsi ? "볼 종목과 RSI 조건을 쓰는 기법을 골라 주세요. 기법은 저장된 최신 버전으로 열고, RSI는 차트의 지표 칸에 나옵니다." : "볼 종목과 기법을 골라 주세요."}</p>
       <div className="learn-pick">
         <div><b>종목</b> {symbol && !pick ? <>{names[symbol].name} <button type="button" className="ghost small-btn" onClick={() => setPick(true)}>바꾸기</button></> : <>
           <input type="search" aria-label="종목 이름이나 코드" placeholder="종목 이름이나 코드" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -199,17 +213,18 @@ function ToStory({ l, by }: { l: Link1; by: "vwap" | "orb" | "rsi" }) {
             <option value="">기법 고르기</option>{usable.map((s) => <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>)}
           </select>) : <button type="button" className="ghost small-btn" onClick={() => go("/lab", {}, FROM)}>기법 연구소에서 만들기</button>}</div>
       </div>
-      <button type="button" className={by === "vwap" ? "primary" : "ghost"} disabled={!symbol || !strat} onClick={() => go(orb ? "/story" : rsi ? "/story?view=indicator" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: (!rsi && sel.v) || String(strat.latest) }, FROM)}>{l.label}</button>
+      <button type="button" className={by === "vwap" ? "primary" : "ghost"} disabled={!symbol || !strat} onClick={() => go(orb || pullback ? "/story" : rsi ? "/story?view=indicator" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: (!rsi && sel.v) || String(strat.latest) }, FROM)}>{l.label}</button>
       {(!symbol || !strat) && <span className="small muted"> 종목과 기법을 모두 고르면 열 수 있습니다.</span>}
     </>
   );
 }
 
-function ToReplay({ l }: { l: Link1 }) {
+function ToReplay({ l, failed }: { l: Link1; failed: boolean }) {
   const { sel, go } = useSel();
+  const tech = useTech("failed");
   const c = useApi<any>("/api/context");
   const [d, setD] = useState<string | null>(null);
-  const [t, setT] = useState("09:05");
+  const [t, setT] = useState(failed && sel.mode !== "live" && sel.t ? sel.t : "09:05");
   if (c.error) return <ErrorBox error={c.error} what="재생할 수 있는 날" onRetry={c.reload} />;
   if (!c.data) return <Loading />;
   const days: string[] = c.data.days || [], past: string[] = c.data.past_days || [];
@@ -217,16 +232,17 @@ function ToReplay({ l }: { l: Link1 }) {
   const date = d || (sel.date && days.includes(sel.date) ? sel.date : days[days.length - 1] || past[past.length - 1]);
   const open = () => {
     try { sessionStorage.setItem("stockapp.view.replay", JSON.stringify({ reveal: "training" })); } catch { /* 저장 불가: 기본값이 모의훈련 */ }
-    go("/replay", { mode: "replay", date, t }, FROM);
+    go("/replay", { mode: "replay", date, t, ...(failed ? tech.pick : {}) }, FROM);
   };
   return (
     <>
       <p className="small muted">지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
+      {failed && tech.s && <p className="small muted">'{tech.s.name}' 기법을 함께 열어 후보 종목의 진행 단계를 봅니다. 전일 고가 선과 종가는 같은 시각의 이야기 차트에서 볼 수 있습니다. 거래가 없던 분은 직전 종가로 이어 판단합니다.</p>}
       <div className="learn-pick">
         <label><b>재생할 날</b> <select value={date} onChange={(e) => setD(e.target.value)}><DayOptions days={days} past={past} /></select></label>
         <label><b>시작 시각</b> <input type="time" min="09:01" max="15:30" step={60} value={t} onChange={(e) => e.target.value && setT(e.target.value)} /></label>
       </div>
-      <button type="button" className="primary" onClick={open}>{l.label}</button>
+      <button type="button" className={failed ? "ghost" : "primary"} disabled={failed && !tech.s} onClick={open}>{l.label}</button>
     </>
   );
 }

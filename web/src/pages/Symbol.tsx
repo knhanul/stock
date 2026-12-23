@@ -7,7 +7,7 @@ import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, T
 import { TrendCands, trendOk } from "./TrendParts";
 
 /** concepts=false: 같은 화면의 다른 자리에 이미 개념 설명을 둔 경우 */
-export function EvalView({ ev, concepts = true }: { ev: any; concepts?: boolean }) {
+export function EvalView({ ev, name = "", concepts = true }: { ev: any; name?: string; concepts?: boolean }) {
   if (!ev) return null;
   return (
     <div>
@@ -16,7 +16,7 @@ export function EvalView({ ev, concepts = true }: { ev: any; concepts?: boolean 
         {ev.reason && <div className="note">{ev.reason}</div>}
         {ev.invalid_reason && <div className="note bad-text">무효 이유: {ev.invalid_reason}</div>}
       </div>
-      {concepts && <ConceptsFor text={(ev.conditions || []).map((c: any) => c.text).join(" ")} />}
+      {concepts && <ConceptsFor text={[name, ...(ev.conditions || []).map((c: any) => c.text)].join(" ")} />}
       <Table caption="조건표" cols={[
         { k: "role", h: "구분", r: (r) => (r.role === "invalidate" ? <span className="bad-text small">무효 조건</span> : r.role === "step" ? <span className="small">{r.step}단계</span> : "") },
         { k: "text", h: "조건" },
@@ -95,6 +95,7 @@ export function Symbol() {
                   {q.label}{q.available ? ` ${q.symbols.length}` : " (자료 없음)"}
                 </button>
               ))}
+              {D.quick.exec_strength && <span className="cb-line small muted">체결강도 <ConceptButton k="exec" /></span>}
             </div>
           )}
           <div className="small muted" style={{ margin: "6px 0" }}>
@@ -193,7 +194,7 @@ export function Symbol() {
             </Card>
             <Card title="기법으로 보기" sub="완성 봉 기준. 진행 정도는 수익 확률이 아닙니다">
               <div className="small muted">{st?.name} v{st?.version} · <Pill s={st?.label} /></div>
-              <EvalView ev={S.evaluation} />
+              <EvalView ev={S.evaluation} name={st?.name} />
             </Card>
           </>
         )}

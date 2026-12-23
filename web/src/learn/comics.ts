@@ -8,6 +8,9 @@ import foreignNetBuy1 from "./comics/foreign-net-buy-1.webp";
 import rsi1 from "./comics/rsi-1.webp";
 import atr1 from "./comics/atr-1.webp";
 import marketRelativeStrength1 from "./comics/market-relative-strength-1.webp";
+import executionStrength1 from "./comics/execution-strength-1.webp";
+import pullbackRebound1 from "./comics/pullback-rebound-1.webp";
+import failedBreakout1 from "./comics/failed-breakout-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -120,6 +123,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 시장보다 덜 내려도 상대적으로 강해.",
         "서연: 상대강도가 높아도 손실일 수 있어.",
         "지우: 등락률과 함께 봐야겠네!",
+      ] },
+  ],
+  "execution-strength": [
+    { src: executionStrength1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "체결강도가 매수자 사람 수가 아니라 분류된 방향별 체결량의 비율임을 설명하는 만화.",
+      lines: [
+        "지우: 체결강도 120%면 매수자가 더 많아?",
+        "도현: 사람 수가 아니라 체결 수량의 비율이야.",
+        "서연: 모든 거래에는 매수자와 매도자가 있어.",
+        "지우: 어느 쪽이 적극적으로 체결했는지 보는 거네!",
+      ] },
+  ],
+  "pullback-rebound": [
+    { src: pullbackRebound1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "상승 이후의 조정과 그 이후 반등·추가 하락 가능성을 구분하는 만화.",
+      lines: [
+        "지우: 오르다가 내리면 다 눌림목이야?",
+        "도현: 먼저 올랐는지, 거래량은 줄었는지 봐.",
+        "서연: 다시 오를 수도, 더 내릴 수도 있어.",
+        "지우: 조건의 순서와 이후 움직임도 중요하네!",
+      ] },
+  ],
+  "failed-breakout": [
+    { src: failedBreakout1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "전일 고점 상향 교차와 이후 하향 교차가 서로 다른 사건임을 설명하는 만화.",
+      lines: [
+        "지우: 전일 고점을 넘었어!",
+        "도현: 넘은 뒤에도 그 위에 있는지 봐야 해.",
+        "서연: 다시 내려오면 돌파가 실패할 수 있어.",
+        "지우: 돌파 순간과 이후 조건은 다르구나!",
       ] },
   ],
 };
