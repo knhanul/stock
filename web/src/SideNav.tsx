@@ -107,7 +107,7 @@ export function SideNav() {
   }, [narrow, drawer]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!narrow) setDrawer(false); }, [narrow]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (narrow && !drawer) return null;
+  if (A.solo || (narrow && !drawer)) return null;
 
   // 위·아래 화살표로 메뉴 사이 이동(Home/End 처음·끝)
   const onKeyDown = (e: RKE<HTMLElement>) => {

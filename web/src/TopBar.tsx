@@ -4,7 +4,7 @@ import { api, logout, qs } from "./api";
 import { themeSwitch, useSel } from "./ctx";
 import { useApi, useMeta } from "./hooks";
 import { Icon } from "./icons";
-import { MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
+import { AREAS, MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
 import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
 import { DayOptions } from "./DayOptions";
@@ -25,6 +25,8 @@ export function TopBar() {
   const v = useViewer();
   const me = v.me;
   const area = areaOf(loc.pathname, v);
+  const home = area === "home";
+  const solo = !!AREAS.find((a) => a.key === area)?.solo;   // 하위 메뉴가 없는 영역: 메뉴 버튼 대신 대분류를 좁은 화면에서도 바로 보여 준다
   // 신규 데이터 관리 화면(/data/*)만 운영 시각 줄을 쓴다. 기존 운영·설정(/ops)은 시험용 장애 설정·AI 모의가 시장 기준 시각과 상단 수신 상태를 쓰므로 기존 줄을 그대로 둔다.
   const dataArea = (area === "data" && loc.pathname !== "/ops") || loc.pathname === "/data" || loc.pathname.startsWith("/data/");
   // 데이터 관리 화면은 시장 기준 시각을 쓰지 않으므로 /api/context 를 부르지 않는다(불필요한 반복 호출 방지)
@@ -60,10 +62,10 @@ export function TopBar() {
   const fs = c?.feed;
   const help = fs ? FEED_HELP[fs.state] : null;
   return (
-    <header className="topbar">
+    <header className={`topbar ${solo ? "tb-solo" : ""}`}>
       <div className="tb-row tb-main">
         <div className="brand">
-          <NavLink to={link("/")} className="logo" aria-label="이야기가 있는 스톡 처음 화면">이야기가 있는 스톡</NavLink>
+          <NavLink to={link("/home")} className="logo" aria-label="이야기가 있는 스톡 홈">이야기가 있는 스톡</NavLink>
           {origin === "synthetic" && (
             <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성<span className="long"> 자료 · 실제 시장 아님</span></span>
           )}
@@ -72,9 +74,9 @@ export function TopBar() {
           )}
         </div>
         <AreaTabs className="areas" />
-        <button id="menu-btn" className="ghost menu-btn" aria-expanded={drawer} aria-controls="side-nav" onClick={() => setDrawer(!drawer)}>
+        {!solo && <button id="menu-btn" className="ghost menu-btn" aria-expanded={drawer} aria-controls="side-nav" onClick={() => setDrawer(!drawer)}>
           <Icon name={drawer ? "close" : "menu"} size={16} /> {drawer ? "닫기" : "메뉴"}
-        </button>
+        </button>}
         <div className="tb-tools">
           {origin === "synthetic" && (
             <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
@@ -97,7 +99,7 @@ export function TopBar() {
       </div>
       {dataArea ? <OpsTimeRow /> : <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
         <div className="timebox">
-          <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
+          {!home && <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
             {([["live", "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
               <button key={m} role="radio" aria-checked={sel.mode === m} className={sel.mode === m ? "on" : ""}
                 onClick={() => {
@@ -107,14 +109,14 @@ export function TopBar() {
                   else set({ mode: "fixed", date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
                 }}>{l}</button>
             ))}
-          </div>
+          </div>}
           <span className="asof" aria-label="기준 시각">
             <span className={`asof-d ${sel.mode !== "live" ? "past" : ""}`}>{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
             {sel.mode !== "live" && <span className="pill pill-warn" title="과거 시점 화면입니다. 지금 시세가 아닙니다.">{sel.mode === "replay" ? "재생" : "시각 고정"} · 지금 시세 아님</span>}
             {sel.mode === "live" && c?.date && d?.live_date && c.date !== today() && <span className="pill pill-warn" title="오늘 자료가 아직 없어 마지막 거래일을 보여 줍니다">마지막 거래일</span>}
             {!isLive && sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
           </span>
-          {sel.mode === "fixed" && (
+          {!home && sel.mode === "fixed" && (
             <span className="fixed-ctrl">
               <select aria-label="날짜" value={sel.date || ""} onChange={(e) => set({ date: e.target.value })}>
                 <DayOptions days={d?.days} past={d?.past_days} />
@@ -132,7 +134,7 @@ export function TopBar() {
           {fs?.last_data_kst && <span className="muted small feed-more"> 마지막 자료 {fs.last_data_kst.slice(11, 16)} 봉까지{fs.state === "지연" || fs.state === "끊김" ? ` · ${fs.age_s}초 늦음` : ""}</span>}
         </span>
         <span className={`small ${c?.scope === "full" ? "muted scope-note" : "warn-text"}`}>관측 범위: {c?.scope_label || "—"}</span>
-        <Breadcrumb />
+        {!home && <Breadcrumb />}
       </div>}
       {ctxQ.error && (
         <div className="notice notice-bad" role="alert">
@@ -324,7 +326,7 @@ export function SectionTabs() {
           ))}
         </nav>
       )}
-      {m && tabs.length === 1 && m.id !== "ops" && <h1 className="section-title">{tabs[0][1]}</h1>}
+      {m && tabs.length === 1 && m.id !== "ops" && m.id !== "home" && <h1 className="section-title">{tabs[0][1]}</h1>}
       {(!m || m.status === "planned") && /^\/(stories|data)(\/|$)/.test(loc.pathname) && (
         <h1 className="section-title">{m ? m.label : loc.pathname.startsWith("/data") ? "데이터 대시보드" : "시장 이야기 안내"}</h1>
       )}

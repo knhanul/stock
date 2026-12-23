@@ -2,6 +2,7 @@
 import type { IconName } from "./menu";
 
 const D: Record<IconName | "chevL" | "chevR" | "menu" | "close", string> = {
+  home: "M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5",
   book: "M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 5v16M8 7h7M8 11h5",
   chart: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3",
   db: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
@@ -13,7 +14,7 @@ const D: Record<IconName | "chevL" | "chevR" | "menu" | "close", string> = {
   building: "M5 21V4h10v17M15 9h4v12M8 8h4M8 12h4M8 16h4M3 21h18",
   archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
   bookmark: "M6 3h12v18l-6-4-6 4z",
-  market: "M3 12l9-8 9 8M5 10v10h14V10M9 20v-6h6v6",
+  market: "M3 17l5-5 4 3 8-9M4 21h16",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21",
   flame: "M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z",
   eye: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",

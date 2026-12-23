@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fmt, signClass } from "../api";
 import { themeSwitch, useSel } from "../ctx";
-import { useMeta, useTimed } from "../hooks";
+import { useMeta, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, fold, Loading, Pill, StaleBar, Stat, Table, useFoldState } from "../ui";
 import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
@@ -23,7 +23,8 @@ export function Market() {
   const q = useTimed<any>("/api/market");
   const aiq = useTimed<any>("/api/ai/market");
   const [ev, setEv] = useState<string | null>(null);
-  const [sortK, setSortK] = useState("share");
+  const [{ sort: sortK }, setView] = useViewState("market", { sort: "share" });   // 다른 화면에 다녀와도 정렬 유지
+  const setSortK = (sort: string) => setView({ sort });
   const themeFs = useFoldState();
   const othersFs = useFoldState();
   const m = q.data;
@@ -47,7 +48,7 @@ export function Market() {
   );
   const groups = MOVE_ORDER.map((k) => [k, m.themes.filter((t: any) => t.movement?.kind === k)] as [string, any[]]).filter(([, a]) => a.length);
   const thin = m.themes.filter((t: any) => t.movement?.kind === "관측 부족");
-  const sorter = SORTS.find((s) => s[0] === sortK)![2];
+  const sorter = (SORTS.find((s) => s[0] === sortK) || SORTS[0])[2];
   const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
   const w = m.wide && (m.wide.status === "ok" || m.wide.status === "stale") ? m.wide : null;
   const nameHit = (r: any, q: string) => String(r.name || "").toLowerCase().includes(q) || String(r.symbol || "").includes(q);
@@ -84,7 +85,7 @@ export function Market() {
           </div>
         </Card>
 
-        <Card title="시장 숫자" sub="지수 상승과 실제 상승 종목 비율(확산)은 다를 수 있어 나눠 봅니다">
+        <Card id="market-numbers" title="시장 숫자" sub="지수 상승과 실제 상승 종목 비율(확산)은 다를 수 있어 나눠 봅니다">
           <div className="stats">
             <Stat label="코스피 (전일 대비)" cls={signClass(m.index.change_pct)}
               value={<>{idx2(m.index.value ?? m.indices?.KOSPI?.value)} <span className="stat-pct">{fmt.pct(m.index.change_pct)}</span></>}
@@ -133,7 +134,7 @@ export function Market() {
           {thin.length > 0 && <div className="small muted">관측 부족: {thin.map((t: any) => `${t.name}(${t.coverage_label})`).join(", ")} — 판단을 보류합니다.</div>}
         </Card>
 
-        <Card title="주요 변화 시간표" sub="항목을 누르면 그 시각(자료 도착 시각)으로 고정해 당시 화면을 봅니다. 상단 '현재 시점으로 돌아가기'로 복귀합니다.">
+        <Card id="market-changes" title="주요 변화 시간표" sub="항목을 누르면 그 시각(자료 도착 시각)으로 고정해 당시 화면을 봅니다. 상단 '현재 시점으로 돌아가기'로 복귀합니다.">
           {m.timeline.length === 0 ? <Empty>아직 기록된 변화가 없습니다.</Empty> : (
             <ol className="tl">
               {m.timeline.map((x: any, i: number) => (

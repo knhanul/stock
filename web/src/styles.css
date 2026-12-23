@@ -639,3 +639,57 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .dc-help { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 12px; } .dc-toc { position: sticky; top: calc(var(--tb-h, 0px) + 12px); display: grid; gap: 2px; font-size: var(--fs-sm); } .dc-toc a { padding: 4px 8px; }
 .dc-topic { background: var(--surface); border-radius: var(--r-lg); padding: 18px 22px; margin: 0 0 14px; scroll-margin-top: calc(var(--tb-h, 0px) + 12px); } .dc-topic h3 { margin: 0 0 6px; } .dc-topic li { margin-bottom: 4px; } .dc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; } .dc-two h5 { margin: 6px 0; }
 @media (max-width: 860px) { .dc-help, .dc-two { grid-template-columns: 1fr; } .dc-toc { position: static; } .dc-years th[scope="row"] { max-width: 130px; white-space: normal; } .dc-lead { font-size: var(--fs-body); } }
+
+/* ---------- 홈·하위 메뉴 없는 영역(STOCK-UX-HOME-01) ---------- */
+.shell.solo > .page { max-width: 1240px; }
+.areas a { padding-left: 12px; padding-right: 12px; }
+@media (max-width: 860px) {
+  /* 메뉴 버튼 대신 대분류를 둘째 줄에 모두 보여 준다 */
+  .tb-solo .tb-main { flex-wrap: wrap; justify-content: space-between; row-gap: 0; }
+  .tb-solo .areas { display: flex; order: 3; flex: 1 0 100%; justify-content: space-between; margin: 0 -4px; }
+  .tb-solo .areas .ico { display: none; }
+  .tb-solo .areas a { padding: 8px 5px 6px; font-size: 14px; }
+}
+@media (max-width: 380px) { .tb-solo .areas a { font-size: 13px; padding-left: 3px; padding-right: 3px; } }
+
+.home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.home .home-m-cands > .card, .home .home-m-watch > .card { height: 100%; }
+.shell.solo .section-bar:empty { display: none; }
+.home > * { min-width: 0; }
+.home > .wide { grid-column: 1 / -1; }
+.home .card { padding: 14px 18px; }
+.home .card-h { margin-bottom: 6px; }
+.home-sum { display: flex; flex-direction: column; gap: 10px; }
+.home-top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.home-top h1 { margin: 0; font-size: var(--fs-h); }
+.home-top .actions { margin: 0; }
+.home-sum .lede { margin: 0; }
+.home-why { margin: 0; padding-left: 18px; color: var(--text2); }
+.home-why li { margin: 2px 0; }
+.home-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.home-nums .stat { padding: 10px 12px; }
+.home-nums .stat-v { font-size: 24px; }
+.home-rows { list-style: none; margin: 0; padding: 0; }
+.home-rows > li + li { border-top: 1px solid var(--line-2); }
+.home-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; text-align: left; background: none; border: none; border-radius: var(--r-sm); padding: 9px 6px; min-height: 44px; color: var(--text); font: inherit; align-items: center; }
+.home-row:hover:not(:disabled) { background: var(--surface-2); }
+.home-row b { font-weight: 700; }
+.home-row .sub { grid-column: 1 / -1; color: var(--text2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.home-row .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-row .t { color: var(--text2); font-weight: 700; margin-right: 8px; font-variant-numeric: tabular-nums; }
+.home-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-sm); color: var(--text2); margin-bottom: 4px; }
+.home-counts b { color: var(--text); }
+.home-learn { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; padding: 8px 4px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.home-learn .t { color: var(--text2); }
+.sim-one { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
+.sim-one p { margin: 0; }
+@media (max-width: 860px) {
+  .home { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .home .card { padding: 12px; }
+  .home-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .home-nums .stat-v { font-size: 20px; }
+  .home-sum .lede { font-size: 19px; }
+  .home-m-watch { order: 1; } .home-m-cands { order: 2; } .home-m-sim { order: 3; } .home-learn { order: 4; }
+  .sim-one { grid-template-columns: minmax(0, 1fr); }
+  .home-row { min-height: 48px; }
+}

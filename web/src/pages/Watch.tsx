@@ -1,6 +1,7 @@
 // 실시간 관찰: 요약(전체·근접·충족·무효·지연·관찰 중) → 목록(상태와 남은 조건 먼저) → 상세 패널(조건표·상태 이력·이 관찰의 알림·차트).
 // 관찰 해제는 되돌리기를 제공한다. 새 알림은 새로고침 없이 같은 응답(같은 날짜·기준 시각)에서 갱신된다.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
@@ -43,7 +44,7 @@ export function Watch() {
   }, [sheet]);
   function closeSheet() {
     setSheet(false);
-    window.setTimeout(() => lastBtn.current?.focus(), 0);
+    window.setTimeout(() => (lastBtn.current || document.querySelector<HTMLElement>('.wlist button[aria-current="true"]'))?.focus(), 0);
   }
 
   // 돌아왔을 때 원래 관찰 행을 다시 선택
@@ -51,6 +52,20 @@ export function Watch() {
     if (backRow) setView({ ...view, sel: Number(backRow) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backRow]);
+
+  // 특정 관찰로 바로 열기(/watch?watch_id=…, 홈의 관찰 행). 한 번 쓰고 주소에서 지운다: 이후 선택은 화면 보기 상태로 이어진다
+  const [sp] = useSearchParams();
+  const wanted = sp.get("watch_id");
+  useEffect(() => {
+    if (!wanted || !d || q.stale) return;
+    if ((d.items ?? []).some((w: any) => String(w.watch_id) === wanted)) {
+      setView({ bucket: "전체", sel: Number(wanted) });
+      if (narrow) setSheet(true);
+      window.scrollTo(0, 0);
+    } else setMsg("그 관찰은 이 날짜의 목록에 없습니다. 해제했거나 다른 날짜의 관찰일 수 있습니다.");
+    set({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, !!d, q.stale]);
 
   // 새 알림 표시: 화면을 연 뒤 처음 보는 알림 키
   const seen = useRef<Set<string> | null>(null);
@@ -198,7 +213,7 @@ export function Watch() {
   );
 }
 
-function remainText(w: any): string {
+export function remainText(w: any): string {
   if (w.state === "무효") return "무효(다시 관찰 조건 대기)";
   if (w.state === "충족" || w.state === "결과 추적") return "없음(충족)";
   const r: string[] = w.remaining ?? [];

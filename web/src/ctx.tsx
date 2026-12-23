@@ -10,7 +10,7 @@
 // - 테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제한다. 전략·버전·기준 시각은 유지한다.
 // - 전략을 바꾸면 버전은 최신으로(버전 해제). 종목만 바꾸면 테마는 유지한다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 
 export interface Sel {
   mode: "live" | "fixed" | "replay";
@@ -27,6 +27,10 @@ export interface ReturnTo {
   label: string;
   /** 돌아왔을 때 다시 선택할 행(관찰 행·거래 행 등) */
   row?: string;
+  /** 떠날 때의 스크롤 위치 */
+  y?: number;
+  /** 그 화면이 가지고 있던 출발 위치(홈 → 시장 → 테마처럼 여러 번 옮긴 뒤에도 차례로 돌아간다) */
+  prev?: ReturnTo | null;
 }
 
 export interface NavOpts {
@@ -34,6 +38,8 @@ export interface NavOpts {
   /** 출발 화면 이름. 주면 대상 화면에 '← 이름으로 돌아가기'가 나타난다. */
   from?: string;
   row?: string;
+  /** 도착 화면 안의 구역(#id) */
+  hash?: string;
 }
 
 const KEYS: (keyof Sel)[] = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
@@ -64,6 +70,21 @@ export function toQuery(sel: Partial<Sel>): string {
   }
   const s = u.toString();
   return s ? `?${s}` : "";
+}
+
+/** 돌아가기 단계가 끝없이 길어지지 않게 자른다. */
+function chain(r: ReturnTo | null, depth = 4): ReturnTo | null {
+  return r && depth > 0 ? { ...r, prev: chain(r.prev || null, depth - 1) } : null;
+}
+
+/** 자료를 받아 화면이 길어진 뒤에 원래 위치·구역으로 맞춘다. 그사이 사용자가 직접 움직이면 그만둔다. */
+function settle(place: () => boolean): () => void {
+  let n = 0, timer = 0;
+  const stop = () => { window.clearTimeout(timer); for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) window.removeEventListener(e, stop); };
+  const run = () => { if (place() || ++n > 40) stop(); else timer = window.setTimeout(run, 100); };
+  for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(e, stop, { passive: true });
+  timer = window.setTimeout(run, 0);
+  return stop;
 }
 
 /** 테마 전환 시 종목 선택 규칙. members가 없으면(아직 모름) 종목을 유지한다. */
@@ -114,6 +135,25 @@ export function SelProvider({ children }: { children: ReactNode }) {
   }, [sel]);
 
   const returnTo = ((loc.state as { from?: ReturnTo } | null)?.from) || null;
+  // 화면을 옮기면 맨 위에서, 돌아오면 떠난 위치에서, 구역(#id)을 지정했으면 그 구역에서 시작한다. 같은 화면 안의 변경과 브라우저 뒤로 가기는 건드리지 않는다.
+  const kind = useNavigationType();
+  useEffect(() => {
+    const y = (loc.state as { y?: number } | null)?.y;
+    if (kind === "POP") return;
+    if (loc.hash.length > 1) {
+      const id = decodeURIComponent(loc.hash.slice(1));
+      return settle(() => {
+        const el = document.getElementById(id);
+        if (!el) return false;
+        const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sticky-top")) || 0;
+        window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - top));
+        return true;
+      });
+    }
+    if (y) return settle(() => { window.scrollTo(0, y); return Math.abs(window.scrollY - y) < 2; });
+    if (kind === "PUSH") window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loc.pathname]);
   const backRow = ((loc.state as { backRow?: string } | null)?.backRow) || null;
 
   const link = useCallback((path: string, patch?: Partial<Sel>) => { const q = toQuery({ ...sel, ...(patch || {}) }); return path + (path.includes("?") ? q.replace("?", "&") : q); }, [sel]);
@@ -125,13 +165,13 @@ export function SelProvider({ children }: { children: ReactNode }) {
   );
   const go = useCallback(
     (path: string, patch?: Partial<Sel>, opts?: NavOpts) => {
-      const state = opts?.from ? { from: { path: loc.pathname + loc.search, label: opts.from, row: opts.row } as ReturnTo } : undefined;
-      nav(link(path, patch), { replace: !!opts?.replace, state });
+      const state = opts?.from ? { from: { path: loc.pathname + loc.search, label: opts.from, row: opts.row, y: Math.round(window.scrollY), prev: chain(returnTo) } as ReturnTo } : undefined;
+      nav(link(path, patch) + (opts?.hash ? `#${opts.hash}` : ""), { replace: !!opts?.replace, state });
     },
-    [nav, link, loc.pathname, loc.search],
+    [nav, link, loc.pathname, loc.search, returnTo],
   );
   const goBack = useCallback(() => {
-    if (returnTo) nav(returnTo.path, { state: { backRow: returnTo.row } });
+    if (returnTo) nav(returnTo.path, { state: { backRow: returnTo.row, y: returnTo.y, from: returnTo.prev || undefined } });
   }, [nav, returnTo]);
   const timeParams = useMemo(() => (sel.mode === "live" ? { mode: "live" } : { mode: sel.mode, date: sel.date, t: sel.t }), [sel]);
 

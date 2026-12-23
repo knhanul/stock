@@ -2,18 +2,19 @@
 // 새 메뉴를 추가할 때는 MENU 에 한 줄을 넣고(필요하면 App.tsx 에 화면 경로) 끝낸다. 여러 컴포넌트에 조건문을 흩어 두지 않는다.
 //
 // 규칙
-// - 기존 경로(/, /theme, /symbol, /watch, /lab, /story, /trend-lab, /experiment, /replay, /batch, /ops)는 바꾸지 않는다.
+// - 오늘의 시장은 /market 이다. 예전 주소 / 는 App.tsx 의 RootGate 가 분석 조건이 있으면 /market, 없으면 /home 으로 보낸다.
+// - 기존 경로(/theme, /symbol, /watch, /lab, /story, /trend-lab, /experiment, /replay, /batch, /ops)는 바꾸지 않는다.
 // - 신규 영역만 새 접두사를 쓴다: 시장 이야기 /stories/*(기존 /story 는 이야기 차트로 유지), 데이터 관리 /data/*.
 // - status "planned"(구현 예정)는 정의에만 두고 기본 사이드바에는 링크로 내보내지 않는다(각 영역 안내 화면에서 간결히 안내).
 // - access 는 화면 표시용이다. 실제 권한은 서버가 판정한다(/api/data/* 관리자 검사).
 
-export type AreaKey = "stories" | "invest" | "data";
+export type AreaKey = "home" | "stories" | "invest" | "data";
 export type Access = "all" | "member" | "admin";
 export type MenuStatus = "ready" | "existing" | "planned";
 export type IconName =
   | "book" | "chart" | "db" | "globe" | "gauge" | "calendar" | "flow" | "tag" | "building" | "archive" | "bookmark"
   | "market" | "search" | "flame" | "eye" | "swap" | "flask" | "play" | "trophy" | "rewind"
-  | "dashboard" | "table" | "dictionary" | "plug" | "download" | "clock" | "check" | "sync" | "box" | "ai" | "settings" | "info";
+  | "dashboard" | "table" | "dictionary" | "plug" | "download" | "clock" | "check" | "sync" | "box" | "ai" | "settings" | "info" | "home";
 
 export interface Area {
   key: AreaKey;
@@ -22,6 +23,8 @@ export interface Area {
   /** 대분류 첫 화면 */
   home: string;
   access: Access;
+  /** 하위 메뉴가 없는 영역: 좌측 메뉴와 메뉴 버튼을 두지 않는다 */
+  solo?: boolean;
   groups?: { key: string; label: string }[];
 }
 
@@ -46,8 +49,9 @@ export interface MenuItem {
 }
 
 export const AREAS: Area[] = [
+  { key: "home", label: "홈", icon: "home", home: "/home", access: "all", solo: true },
   { key: "stories", label: "시장 이야기", icon: "book", home: "/stories", access: "all" },
-  { key: "invest", label: "투자 분석", icon: "chart", home: "/", access: "all" },
+  { key: "invest", label: "투자 분석", icon: "chart", home: "/market", access: "all" },
   {
     key: "data", label: "데이터 관리", icon: "db", home: "/data", access: "admin",
     groups: [
@@ -64,6 +68,8 @@ const P = (x: Omit<MenuItem, "show" | "access"> & { access?: Access; show?: bool
 });
 
 export const MENU: MenuItem[] = [
+  P({ id: "home", area: "home", label: "홈", icon: "home", path: "/home", order: 0, status: "ready", desc: "시장 흐름, 달라진 것, 주도 테마, 포착 종목, 관찰 상태를 한눈에" }),
+
   // ---------------- 시장 이야기(/stories/*, STOCK-10~13). 자료 이용조건 때문에 내용은 로그인 회원에게만 보인다
   P({ id: "stories-today", area: "stories", label: "오늘의 시장 이야기", icon: "book", path: "/stories", order: 0, status: "ready", desc: "간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 읽는 시장 이야기(STOCK-13)" }),
   P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교(STOCK-10·11)" }),
@@ -71,7 +77,7 @@ export const MENU: MenuItem[] = [
   P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", access: "member", desc: "날짜별로 저장한 시장 이야기 다시 보기(STOCK-13)" }),
 
   // ---------------- 투자 분석(기존 경로 그대로)
-  P({ id: "market", area: "invest", label: "오늘의 시장", icon: "market", path: "/", order: 10, status: "existing", legacy: "오늘의 시장(/)", desc: "시장 종합, 주도 테마, 시장 한 줄 요약" }),
+  P({ id: "market", area: "invest", label: "오늘의 시장", icon: "market", path: "/market", order: 10, status: "existing", legacy: "오늘의 시장(예전 주소 /)", desc: "시장 종합, 주도 테마, 시장 한 줄 요약" }),
   P({ id: "symbol", area: "invest", label: "종목 발굴", icon: "search", path: "/symbol", order: 20, status: "existing", legacy: "종목 발굴 > 종목(/symbol)", desc: "종목 상세·조건 평가·관심 종목 등록" }),
   P({ id: "theme", area: "invest", label: "주도주 및 테마", icon: "flame", path: "/theme", order: 30, status: "existing", legacy: "종목 발굴 > 테마 탐색(/theme)", desc: "테마 순위와 구성 종목" }),
   P({ id: "watch", area: "invest", label: "실시간 관찰", icon: "eye", path: "/watch", order: 40, status: "existing", legacy: "실시간 관찰 > 관찰 목록(/watch)", desc: "관찰 목록과 조건 충족 흐름" }),
@@ -128,6 +134,7 @@ export function itemOf(path: string): MenuItem | null {
 
 /** 현재 경로의 대분류. /ops 는 관리자에게는 데이터 관리 > 시스템 관리, 그 밖에는 투자 분석 옆의 공통 설정으로 본다. */
 export function areaOf(path: string, v?: Viewer): AreaKey {
+  if (path === "/home") return "home";
   if (path === "/stories" || path.startsWith("/stories/")) return "stories";
   // 관리자가 아닌 사람이 /data/* 를 직접 열면 데이터 관리 메뉴를 보여 주지 않고 투자 분석 메뉴를 둔다(STOCK-02 알려진 문제 수정)
   if (path === "/data" || path.startsWith("/data/")) return v && v.ready !== false && !v.admin ? "invest" : "data";
@@ -151,7 +158,9 @@ const LAST_TAB = "stockapp.lastTab";
 
 function readJson(store: Storage, k: string): Record<string, string> {
   try {
-    return JSON.parse(store.getItem(k) || "{}") || {};
+    const o: Record<string, string> = JSON.parse(store.getItem(k) || "{}") || {};
+    for (const key of Object.keys(o)) if (o[key] === "/") o[key] = "/market";   // 예전에 기억한 '오늘의 시장' 주소
+    return o;
   } catch {
     return {};
   }

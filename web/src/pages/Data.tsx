@@ -49,7 +49,7 @@ export function DataGate({ children }: { children: ReactNode }) {
   return (
     <Card title="데이터 관리는 관리자만 쓸 수 있습니다" sub="이 계정은 데이터 관리 관리자로 등록되어 있지 않습니다">
       <p>필요하면 서버 운영자에게 문의하세요. 투자 분석과 시장 이야기는 그대로 쓸 수 있습니다.</p>
-      <Link to={link("/")}>오늘의 시장으로 이동</Link>
+      <Link to={link("/market")}>오늘의 시장으로 이동</Link>
     </Card>
   );
 }

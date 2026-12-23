@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
 import { Experiment } from "./pages/Experiment";
+import { Home } from "./pages/Home";
 import { Lab } from "./pages/Lab";
 import { TrendLab } from "./pages/TrendLab";
 import { Market } from "./pages/Market";
@@ -13,7 +14,7 @@ import { Symbol } from "./pages/Symbol";
 import { Theme } from "./pages/Theme";
 import { Watch } from "./pages/Watch";
 import { SectionTabs, TopBar } from "./TopBar";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
 import { LayoutProvider, SideNav, useLayout, useViewer } from "./SideNav";
 import { SimilarMarket } from "./pages/SimilarMarket";
@@ -31,7 +32,18 @@ import { DataGaps } from "./pages/DataGaps";
 import { DataExtract } from "./pages/DataExtract";
 import { DataAi } from "./pages/DataAi";
 
+/** 옛 주소 / 처리. 마지막 선택을 주소에 되살리는 SelProvider 보다 먼저, 처음 받은 주소만 보고 판단한다(저장된 종목 때문에 시장 화면으로 새지 않게).
+ *  분석 조건이 붙은 주소(예전 링크·북마크)는 검색 문자열과 해시를 그대로 둔 채 /market 으로, 그 밖에는 홈으로 바꿔치기한다. */
+const ANALYSIS_KEYS = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
+
 export function App() {
+  const loc = useLocation();
+  const [sp] = useSearchParams();
+  if (loc.pathname === "/") return ANALYSIS_KEYS.some((k) => sp.get(k)) ? <Navigate to={{ pathname: "/market", search: loc.search, hash: loc.hash }} replace /> : <Navigate to="/home" replace />;
+  return <Main />;
+}
+
+function Main() {
   return (
     <SelProvider>
       <LayoutProvider>
@@ -40,7 +52,8 @@ export function App() {
         <Shell>
           <SectionTabs />
         <Routes>
-          <Route path="/" element={<Market />} />
+          <Route path="/home" element={<Home />} />
+          <Route path="/market" element={<Market />} />
           <Route path="/theme" element={<Theme />} />
           <Route path="/symbol" element={<Symbol />} />
           <Route path="/watch" element={<Watch />} />
@@ -86,8 +99,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { collapsed } = useLayout();
   const loc = useLocation();
   const v = useViewer();
+  const area = areaOf(loc.pathname, v);
   return (
-    <div className={`shell ${collapsed ? "side-collapsed" : ""} area-${areaOf(loc.pathname, v)}`}>
+    <div className={`shell ${collapsed ? "side-collapsed" : ""} area-${area} ${AREAS.find((a) => a.key === area)?.solo ? "solo" : ""}`}>
       <SideNav />
       <main className="page" id="main" tabIndex={-1}>{children}</main>
     </div>
@@ -103,7 +117,7 @@ function NotFound() {
     const a = AREAS.find((x) => x.key === m.area)!;
     return <div className="empty"><b>{m.label}</b>은(는) 아직 준비 중인 메뉴입니다. {m.desc}.<div className="act"><Link to={link(a.home)}>{a.label} 첫 화면으로</Link></div></div>;
   }
-  return <div className="empty">없는 화면입니다<div className="act"><Link to={link("/")}>오늘의 시장으로</Link></div></div>;
+  return <div className="empty">없는 화면입니다<div className="act"><Link to={link("/home")}>홈으로</Link></div></div>;
 }
 
 function AppFooter() {

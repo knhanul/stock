@@ -28,7 +28,7 @@ function Main() {
   const [q, setQ] = useSearchParams();
   const fixed = sel.mode !== "live";
   const id = q.get("id"), sd = q.get("sd"), sp = q.get("sp");
-  const url = id ? `/api/market-stories/story${qs({ id })}`
+  const url = id ? `/api/market-stories/story${qs({ id, date: fixed ? sel.date : undefined, t: fixed ? sel.t : undefined })}`
     : `/api/market-stories/story${qs({ date: sd || (fixed ? sel.date : undefined), t: !sd || sd === sel.date ? (fixed ? sel.t : undefined) : undefined, phase: sp || undefined })}`;
   const r = useApi<Json>(url, { poll: !id && !sd && !fixed ? 60000 : undefined });
   const [busy, setBusy] = useState(false);

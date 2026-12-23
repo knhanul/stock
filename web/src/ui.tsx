@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { ApiError } from "./api";
 
-export function Card({ title, sub, right, children, className }: { title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ id, title, sub, right, children, className }: { id?: string; title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`card ${className || ""}`}>
+    <section id={id} className={`card ${className || ""}`}>
       {(title || right) && (
         <header className="card-h">
           <div>
