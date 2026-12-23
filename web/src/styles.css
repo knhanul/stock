@@ -759,3 +759,7 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
   .lab { padding: 12px; } .lab-two { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lab-ax { font-size: 16px; }
   .learn-h h1 { font-size: 21px; }
 }
+/* 투자 이야기 만화 */
+.comic { margin: 8px 0 14px; }
+.comic-all { display: block; width: 100%; height: auto; border-radius: var(--r); }
+.comic-cut { position: relative; overflow: hidden; margin-bottom: 6px; } .comic-cut img { position: absolute; max-width: none; height: auto; }

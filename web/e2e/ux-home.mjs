@@ -131,6 +131,10 @@ async function main() {
     await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
     check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
     await p.at("/learn/index-and-my-stock");
+    // 도입부 만화: 넓은 화면은 받은 그림 한 장, 글 대화는 만화가 대신한다. 만화가 없는 편은 글 대화 그대로
+    const pic = await p.locator(".comic-all").evaluate((e) => ({ nw: e.naturalWidth, nh: e.naturalHeight, w: e.clientWidth, alt: e.alt }));
+    check("PC: 만화 원본 한 장(1536×1024), 넓게, 대사 설명", pic.nw === 1536 && pic.nh === 1024 && pic.w >= 800 && pic.alt.includes("두 숫자를 같이 보면") && (await p.locator(".comic").count()) === 1 && (await p.locator(".comic-cut").count()) === 0, JSON.stringify(pic));
+    check("순서: 궁금증 → 만화 → 원리 → 체험 → 한계 → 한 문장 → 실제 화면", (await p.locator(".learn-d > section").evaluateAll((x) => x.map((e) => e.id).join())) === "ask,talk,why,try,limits,one,real" && !(await text("#talk")).includes("도현") && (await p.locator(".st-toc").innerText()).includes("만화"));
     // 원고(STOCK-EDU-01-03)의 검증값: 조절기를 그 값으로 옮겨 화면에 나온 결과를 본다
     let l = (await text(".lab")).replace(/\s+/g, " ");
     check("지수 편: 처음 값 38, 가상 사례 표시", (await p.locator(".lab input[type=range]").inputValue()) === "38" && l.includes("교육용 가상 사례") && l.includes("가상 지수"));
@@ -143,6 +147,7 @@ async function main() {
     // VWAP: 기본 예시·초안을 쓰지 않음
     await p.evaluate(() => { localStorage.setItem("stockapp.sel", "{}"); localStorage.setItem("stockapp.draft.builtin:vwap_cross", JSON.stringify({ sid: "builtin:vwap_cross", base_version: 1, spec: { root: { op: "X" } }, updated: 1, from: "lab" })); });
     await p.at("/learn/vwap-and-volume");
+    check("만화가 없는 편은 글 대화", (await p.locator(".comic").count()) === 0 && (await text("#talk")).includes("도현"));
     for (const [hi, lo, value, avg, dist, say] of [[1, 9, "101,000", "10,100", "8.91", "보다 낮습니다"], [5, 5, "105,000", "10,500", "4.76", "단순 평균이 같습니다"], [9, 1, "109,000", "10,900", "0.92", "보다 높습니다"]]) {
       l = await slide(hi); check(`검증값 11,000원 ${hi}주 → VWAP ${avg}원, 거리 ${dist}%`, l.includes(`VWAP ${avg}원 ${value}원 ÷ 10주`) && l.includes(`+${dist}%`) && l.includes(`${lo}주 · ${hi}주`) && l.includes(say), l);
     }
@@ -220,6 +225,13 @@ async function main() {
       const box = async (s) => (await q.locator(s).first().boundingBox());
       if (w > 860) check(`${w}×${hh} 첫 화면에 요약·숫자·변화·테마 첫 항목`, (await box('ul[aria-label="최근 변화"] li')).y + 50 < hh && (await box('ul[aria-label="주도 테마"] li')).y + 50 < hh);
       else {
+        await q.at("/learn/index-and-my-stock");
+        const cut = await q.locator(".comic-cut").evaluateAll((x) => x.map((e) => ({ w: e.clientWidth, y: e.getBoundingClientRect().y, alt: e.firstChild.alt, iw: e.firstChild.clientWidth, ok: e.firstChild.naturalWidth === 1536 })));
+        check(`${w}×${hh} 만화 네 컷이 순서대로 화면 너비로`, cut.length === 4 && cut.every((k, i) => k.ok && k.alt && k.w >= w - 40 && Math.abs(k.iw - k.w * 2) < 2 && (!i || k.y > cut[i - 1].y)), JSON.stringify(cut));
+        await q.locator(".comic").screenshot({ path: path.join(SHOTS, `comic-${w}.png`) });
+        await q.getByRole("button", { name: "한 장으로 보기" }).tap(); const one = await q.locator(".comic-all").count();
+        await q.getByRole("button", { name: "한 컷씩 크게 보기" }).tap(); check(`${w}×${hh} 한 장·컷별 보기 전환`, one === 1 && (await q.locator(".comic-cut").count()) === 4);
+        await q.at("/home");
         const ys = []; for (const s of [".home-sum", ".home-nums", 'ul[aria-label="최근 변화"]', 'ul[aria-label="주도 테마"]', ".home-m-watch", ".home-m-cands", ".home-m-sim"]) ys.push((await box(s)).y);
         check(`${w}×${hh} 순서: 요약·수치·변화·테마·관찰·포착·과거`, ys.every((v, i) => !i || v > ys[i - 1]), ys.join(","));
         await q.locator('ul[aria-label="최근 관찰"] li button').first().tap(); await q.waitForTimeout(900);

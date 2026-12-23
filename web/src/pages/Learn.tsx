@@ -6,12 +6,18 @@ import { useSel } from "../ctx";
 import { useApi, useMeta, useViewState } from "../hooks";
 import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article, type Talk } from "../learn/articles";
 import { CONCEPTS } from "../learn/registry";
+import { comicsAt } from "../learn/comics";
+import { Comics } from "../learn/ComicView";
 import { Lab } from "../learn/Labs";
 import { useShelf } from "../learn/store";
 import { DayOptions } from "../DayOptions";
 import { Empty, ErrorBox, Loading } from "../ui";
 
 const PARTS: [string, string][] = [["ask", "궁금증"], ["talk", "짧은 대화"], ["why", "왜 보는가"], ["try", "직접 바꿔 보기"], ["limits", "항상 그럴까?"], ["one", "한 문장으로"], ["real", "실제 화면에서 확인하기"]];
+
+/** 도입부 만화가 있으면 글 대화 대신 만화를 보인다 */
+const hasIntro = (id: string) => comicsAt(id, "intro").length > 0;
+const partName = (id: string, [k, l]: [string, string]) => (k === "talk" && hasIntro(id) ? "만화" : l);
 
 // ---------------- 목록
 export function LearnList() {
@@ -42,7 +48,7 @@ export function LearnList() {
       )}
       {recent.length > 0 && <p className="small muted learn-recent">최근 읽은 이야기: {recent.map(({ r, a }, i) => {
         const part = PARTS.find(([k]) => k === r.section);
-        return <span key={a.id}>{i > 0 && " · "}<Link to={link(`/learn/${a.slug}`) + (part ? `#${part[0]}` : "")}>{a.title}</Link>{part && ` (${part[1]})`}</span>;
+        return <span key={a.id}>{i > 0 && " · "}<Link to={link(`/learn/${a.slug}`) + (part ? `#${part[0]}` : "")}>{a.title}</Link>{part && ` (${partName(a.id, part)})`}</span>;
       })}</p>}
       {ready && <p className="small muted">{kept ? "즐겨찾기와 읽은 기록은 이 기기에서만 유지됩니다." : "즐겨찾기와 읽은 기록은 이 창을 닫을 때까지만 유지됩니다."}</p>}
     </div>
@@ -76,16 +82,18 @@ function Detail({ a }: { a: Article }) {
     <article className="learn learn-d">
       <div className="learn-h"><div><Link className="small" to={link("/learn")}>투자 이야기</Link> <span className="small muted">· {a.topic}</span><h1>{a.title}</h1></div>
         <button type="button" className="ghost fav" aria-pressed={on} aria-label="즐겨찾기" title={on ? "즐겨찾기 해제" : "즐겨찾기"} onClick={() => toggleFav(a.id)}>{on ? "★" : "☆"}</button></div>
-      <nav className="st-toc" aria-label="이야기 바로가기">{PARTS.map(([k, l]) => <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }}>{l}</a>)}</nav>
+      <nav className="st-toc" aria-label="이야기 바로가기">{PARTS.map((x) => <a key={x[0]} href={`#${x[0]}`} onClick={(e) => { e.preventDefault(); jump(x[0]); }}>{partName(a.id, x)}</a>)}</nav>
       <section id="ask"><p className="learn-q">{a.opening}</p></section>
-      <section id="talk"><h2>짧은 대화 <span className="pill pill-warn">교육용 가상 사례</span></h2><Says talk={a.talk} /></section>
-      <section id="why"><h2>왜 보는가</h2><p>{a.why}</p>{a.sections.map((x) => (
+      {hasIntro(a.id) ? <section id="talk" aria-label="만화"><Comics id={a.id} at="intro" /></section>
+        : <section id="talk"><h2>짧은 대화 <span className="pill pill-warn">교육용 가상 사례</span></h2><Says talk={a.talk} /></section>}
+      <section id="why"><h2>왜 보는가</h2><p>{a.why}</p>{a.sections.map((x, i) => (
         <div key={x.heading}><h3>{x.heading}</h3><p>{x.body}</p>{x.formula && <p className="learn-f">{x.formula}</p>}
           {x.table && <div className="learn-tb"><table className="lab-cmp small"><caption className="sr-only">{x.heading}(교육용 가상 사례)</caption><thead><tr>{x.table.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
-            <tbody>{x.table.rows.map((r) => <tr key={r[0]}>{r.map((c, i) => i ? <td key={i}>{c}</td> : <th key={i} scope="row">{c}</th>)}</tr>)}</tbody></table></div>}</div>))}</section>
-      <section id="try"><h2>직접 바꿔 보기</h2><Lab t={a.lab} /></section>
-      <section id="limits"><h2>항상 그럴까?</h2><p>{a.limits.body}</p><Says talk={a.limits.talk} /></section>
-      <section id="one"><h2>한 문장으로 기억하기</h2><p>{a.takeaway}</p></section>
+            <tbody>{x.table.rows.map((r) => <tr key={r[0]}>{r.map((c, i) => i ? <td key={i}>{c}</td> : <th key={i} scope="row">{c}</th>)}</tr>)}</tbody></table></div>}
+          <Comics id={a.id} at={`why:${i + 1}`} last={i === a.sections.length - 1} /></div>))}</section>
+      <section id="try"><h2>직접 바꿔 보기</h2><Lab t={a.lab} /><Comics id={a.id} at="try" /></section>
+      <section id="limits"><h2>항상 그럴까?</h2><p>{a.limits.body}</p><Says talk={a.limits.talk} /><Comics id={a.id} at="limits" /></section>
+      <section id="one"><h2>한 문장으로 기억하기</h2><p>{a.takeaway}</p><Comics id={a.id} at="one" /></section>
       <section id="real"><h2>실제 화면에서 확인하기</h2><Real a={a} />
         {more.length > 0 && <p className="small muted learn-recent">이어볼 이야기: {more.map((m, i) => <span key={m.id}>{i > 0 && " · "}<Link to={link(`/learn/${m.slug}`)}>{m.title}</Link></span>)}</p>}</section>
     </article>
