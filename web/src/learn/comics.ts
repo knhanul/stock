@@ -20,6 +20,9 @@ import winRateNetPnl1 from "./comics/win-rate-net-pnl-1.webp";
 import plannedRealizedPayoff1 from "./comics/planned-realized-payoff-1.webp";
 import maximumDrawdown1 from "./comics/maximum-drawdown-1.webp";
 import overfittingValidation1 from "./comics/overfitting-validation-1.webp";
+import lookaheadBias1 from "./comics/lookahead-bias-1.webp";
+import winRateSampleSize1 from "./comics/win-rate-sample-size-1.webp";
+import marketEnvironmentMix1 from "./comics/market-environment-mix-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -252,6 +255,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 조건을 고른 기간은 따로 봐.",
         "서연: 처음 보는 기간엔 결과가 다를 수 있어.",
         "지우: 개발과 검증 기간을 나누는 거구나!",
+      ] },
+  ],
+  "lookahead-bias": [
+    { src: lookaheadBias1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "그날 종가처럼 나중에 알게 된 정보와 당시 기준 시각에 알 수 있던 정보를 구분하는 4컷.",
+      lines: [
+        "지우: 그날 종가를 알면 쉬웠을 텐데!",
+        "도현: 그때는 아직 알 수 없던 정보야.",
+        "서연: 복기와 당시 판단은 구분해야 해.",
+        "지우: 그 시각에 알려진 것만 보는 거구나!",
+      ] },
+  ],
+  "win-rate-sample-size": [
+    { src: winRateSampleSize1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "승률이 같아도 거래 횟수가 다르면 한 건의 변화가 승률에 미치는 크기가 다름을 설명하는 4컷.",
+      lines: [
+        "지우: 둘 다 승률이 같은데?",
+        "도현: 거래 횟수가 서로 달라.",
+        "서연: 적은 표본은 한 건에도 크게 변해.",
+        "지우: 승률 옆에 건수도 봐야겠네!",
+      ] },
+  ],
+  "market-environment-mix": [
+    { src: marketEnvironmentMix1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "같은 투자기법도 시장 환경에 따라 결과가 다르고 전체 평균만 보면 차이가 가려질 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 같은 기법인데 결과가 왜 다르지?",
+        "도현: 시장 상황이 서로 달랐어.",
+        "서연: 전체 평균만 보면 차이가 가려져.",
+        "지우: 환경별로도 비교해 봐야겠네!",
       ] },
   ],
 };

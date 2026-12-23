@@ -199,7 +199,7 @@ export function Batch() {
             )}
             {view.tab === "groups" && (
               <div className="grid g3 groups">
-                <Card title="시장 환경별"><GroupTable g={res.by_env} caption="시장 환경별" /></Card>
+                <Card title={<>시장 환경별 <ConceptButton k="envmix" /></>} sub="장이 끝난 뒤의 지수로 나눈 사후 분류입니다. 변화가 0이거나 지수 자료가 없는 날은 '하락장'에 들어갑니다"><GroupTable g={res.by_env} caption="시장 환경별" /></Card>
                 <Card title="시간대별"><GroupTable g={res.by_time} caption="시간대별" /></Card>
                 <Card title="테마별"><GroupTable g={res.by_theme} caption="테마별" /></Card>
               </div>
@@ -228,7 +228,7 @@ export function Batch() {
                 <Card title="날짜별 후보 수">
                   <Table caption="날짜별 후보 수" cols={[{ k: "date", h: "날짜" }, { k: "candidates", h: "후보", num: true }, { k: "dropped_during_day", h: "장중 탈락", num: true }, { k: "note", h: "비고" }]} rows={res.candidates_per_day} />
                 </Card>
-                <Card title="비교: 사후 선택 편향" sub={res.biased_comparison.label}>
+                <Card title={<>비교: 사후 선택 편향 <ConceptButton k="lookahead" /></>} sub={res.biased_comparison.label}>
                   <SummaryStats s={res.biased_comparison.summary} />
                 </Card>
               </>

@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -32,6 +32,9 @@ export function Lab({ t }: { t: LabText }) {
     case "payoff": return <PayoffLab t={t} />;
     case "drawdown": return <DrawdownLab t={t} />;
     case "overfit": return <OverfitLab t={t} />;
+    case "lookahead": return <LookaheadLab t={t} />;
+    case "sample": return <SampleLab t={t} />;
+    case "envmix": return <EnvMixLab t={t} />;
   }
 }
 
@@ -576,6 +579,85 @@ function OverfitLab({ t }: { t: LabText }) {
       </div>
       <div className="lab-panels"><div><h4>조건 {v.name}의 거래당 평균 순손익</h4>
         <Signed label={`조건 ${v.name}의 거래당 평균 순손익`} min={-1_000} max={3_000} fmtV={w} rows={[{ l: "개발 구간", v: v.dev }, { l: "검증 구간", v: v.val }]} /></div></div>
+    </Frame>
+  );
+}
+
+function LookaheadLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(LA.start);
+  // 이 예시 안에서만 쓰는 상태. 실제 시장 다시보기의 재생 방식·사전 노출 기록은 건드리지 않는다
+  const [review, setReview] = useState(false), [seen, setSeen] = useState(false);
+  const v = availableBars(n, review), o = availableBars(LA.start, false);
+  const x = (end: number) => 72 + (end + 1) * 84, y = (c: number) => 180 - ((c - 9_500) / 1_000) * 150;
+  const pts = (rows: typeof v.visible) => rows.map((b) => `${x(b.end)},${y(b.close)}`).join(" ");
+  const say = (rows: typeof v.visible) => rows.map((b) => `${minuteAt(b.end)} ${won(b.close)}`).join(", ");
+  return (
+    <Frame t={t} changed={n !== LA.start || review} reset={() => { setN(LA.start); setReview(false); }}
+      control={<><Slider label={t.input} value={n} text={minuteAt(n)} min={LA.min} max={LA.max} step={LA.step} onChange={setN} />
+        <div className="seg-r" role="radiogroup" aria-label="예시 보기 방식">
+          <button type="button" role="radio" aria-checked={!review} className={review ? "" : "on"} onClick={() => setReview(false)}>모의훈련</button>
+          <button type="button" role="radio" aria-checked={review} className={review ? "on" : ""} onClick={() => { setReview(true); setSeen(true); }}>전체 복기</button>
+        </div></>}
+      text={v.at < 0 ? `${minuteAt(n)} 기준으로 이용할 수 있는 마지막 봉은 ${minuteAt(v.latest.end)}에 끝난 봉입니다.` : t.states[v.at]}
+      compare={[["기준 시각", minuteAt(LA.start), minuteAt(n)], ["이용 가능한 분봉", `${o.visible.length}개`, `${v.visible.length}개`], ["마지막 확인값", won(o.latest.close), won(v.latest.close)], ["그 봉의 종료 시각", minuteAt(o.latest.end), minuteAt(v.latest.end)]]}>
+      {review ? <p className="notice notice-warn small"><b>전체 복기</b> 기준 시각에는 알 수 없던 자료를 회색 점선과 '이후'로 함께 보여 줍니다.</p>
+        : seen && <p className="notice notice-muted small"><b>사전 노출</b> 이 예시의 전체 복기를 이미 봤습니다. 지금 모의훈련은 처음 보는 상황과 같지 않습니다.</p>}
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">마지막 확인값</span><b>{won(v.latest.close)}</b><span className="small">{minuteAt(v.latest.end)} 종료 봉</span><span className="small muted">기준 시각 {minuteAt(n)}</span></div>
+        <div>
+          <svg viewBox="0 0 520 226" className="lab-svg" role="img" aria-label={`기준 시각 ${minuteAt(n)}. 이용 가능한 분봉 종가: ${say(v.visible)}${v.future.length ? `. 이후 자료: ${say(v.future)}` : ""}`}>
+            {[9_500, 10_000, 10_500].map((c) => <g key={c}><line x1={56} x2={510} y1={y(c)} y2={y(c)} stroke="#e3e7ee" /><text x={0} y={y(c) + 4} className="lab-ax">{fmt.num(c)}</text></g>)}
+            {v.future.length > 0 && <polyline points={pts([v.latest, ...v.future])} fill="none" stroke="#7f8ba0" strokeWidth={2} strokeDasharray="5 5" />}
+            <polyline points={pts(v.visible)} fill="none" stroke="#1c64d1" strokeWidth={2} />
+            {v.future.map((b) => <circle key={b.id} cx={x(b.end)} cy={y(b.close)} r={5} fill="#fff" stroke="#7f8ba0" strokeWidth={2} />)}
+            {v.visible.map((b) => <circle key={b.id} cx={x(b.end)} cy={y(b.close)} r={b === v.latest ? 7 : 5} fill="#1c64d1" stroke="#fff" strokeWidth={2} />)}
+            {LA.ends.map((e) => <text key={e} x={x(e)} y={204} textAnchor="middle" className="lab-ax">{minuteAt(e)}</text>)}
+            <text x={x(-1) - 18} y={222} className="lab-ax">봉 종료 시각</text>
+          </svg>
+          <table className="lab-cmp small"><caption className="sr-only">분봉 목록</caption>
+            <thead><tr><th scope="col">봉 종료</th><th scope="col">이용 가능</th><th scope="col">종가</th></tr></thead>
+            <tbody>{[...v.visible, ...v.future].map((b) => { const later = b.avail > n; return <tr key={b.id} className={later ? "muted" : ""}><th scope="row">{minuteAt(b.end)}{later && " (이후)"}</th><td>{minuteAt(b.avail)}</td><td>{won(b.close)}</td></tr>; })}</tbody></table>
+        </div>
+      </div>
+      <p className="small muted">시간 눈금은 미리 정해진 일정이고, 모의훈련에서는 이용 가능해진 봉만 그립니다. 비어 있는 자리를 0이나 추정값으로 채우지 않습니다. 이 예시의 보기 방식은 실제 시장 다시보기에 영향을 주지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function SampleLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SS.start);
+  const v = sampleFlip(n), o = sampleFlip(SS.start), pp = (x: number) => plus(x, "%p");
+  const card = (l: string, s: typeof v.a) => <div className="lab-big"><span className="small muted">{l} 승률</span><b>{s.pct}%</b><span className="small">이익 {s.wins}건 ÷ 완료 {s.n}건, 손실 {s.losses}건</span><span className="small muted">처음 대비 {pp(s.pp)}</span></div>;
+  return (
+    <Frame t={t} changed={n !== SS.start} reset={() => setN(SS.start)}
+      control={<Slider label={t.input} value={n} text={`${n}건`} min={SS.min} max={SS.max} step={SS.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["A 이익 · 손실(완료 10건)", `${o.a.wins} · ${o.a.losses}`, `${v.a.wins} · ${v.a.losses}`], ["A 승률", `${o.a.pct}%`, `${v.a.pct}%`], ["B 이익 · 손실(완료 100건)", `${o.b.wins} · ${o.b.losses}`, `${v.b.wins} · ${v.b.losses}`], ["B 승률", `${o.b.pct}%`, `${v.b.pct}%`], ["승률 변화 A · B", `${pp(o.a.pp)} · ${pp(o.b.pp)}`, `${pp(v.a.pp)} · ${pp(v.b.pp)}`]]}>
+      <div className="lab-trio">{card("A", v.a)}{card("B", v.b)}</div>
+      <h4>승률(0~100%)</h4>
+      <div className="refbars" style={{ "--ref": SS.base / 100 } as CSSProperties}><Bars label={`승률. 점선은 처음 승률 ${SS.base}%`} max={100} rows={[{ l: "A 10건", v: v.a.pct, text: `${v.a.pct}%`, hot: v.a.pct }, { l: "B 100건", v: v.b.pct, text: `${v.b.pct}%`, hot: v.b.pct }]} /></div>
+      <p className="small muted">점선은 처음 승률 {SS.base}%입니다. 실험 보고서는 완료 {SS.small}건 미만에 표본 부족 안내를 붙이지만, {SS.small}건을 넘으면 믿을 만하다는 뜻은 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function EnvMixLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(EM.start);
+  const v = environmentMix(n), o = environmentMix(EM.start), w = (x: number) => plus(x, "원"), avg = (x: number | null) => (x === null ? "—" : w(x));
+  const card = (l: string, count: number, a: number | null) => <div className="lab-big"><span className="small muted">{l} 관측 평균</span><b>{avg(a)}</b><span className="small">{count ? `완료 ${count}건` : "완료 0건이라 계산하지 않음"}</span></div>;
+  return (
+    <Frame t={t} changed={n !== EM.start} reset={() => setN(EM.start)}
+      control={<Slider label={t.input} value={n} text={`${n}건`} min={EM.min} max={EM.max} step={EM.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["거래 건수 A · B", `${o.a} · ${o.b}`, `${v.a} · ${v.b}`], ["A 순손익 합", w(o.aNet), w(v.aNet)], ["B 순손익 합", w(o.bNet), w(v.bNet)], ["전체 순손익", w(o.net), w(v.net)], ["전체 건당 평균", w(o.avg), w(v.avg)], ["관측 평균 A · B", `${avg(o.aAvg)} · ${avg(o.bAvg)}`, `${avg(v.aAvg)} · ${avg(v.bAvg)}`]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">전체 건당 평균</span><b>{w(v.avg)}</b><span className="small">전체 {w(v.net)} ÷ 완료 {EM.total}건</span></div>
+        {card("A", v.a, v.aAvg)}{card("B", v.b, v.bAvg)}
+      </div>
+      <h4>거래 비중</h4>
+      <div className="sbar" role="img" aria-label={`완료 ${EM.total}건 중 A ${v.a}건, B ${v.b}건. 가운데 선은 절반`}><span className="sbar-ref">절반</span>{v.a > 0 && <i className="hot" style={{ width: `${v.a}%` }} />}{v.b > 0 && <i className="rest" style={{ width: `${v.b}%` }} />}</div>
+      <div className="lab-key small" style={{ marginBottom: 16 }}><span><i className="hot" />A 지수 마지막 유효 변화 양수 {v.a}건</span><span><i className="rest" />B 유효 변화 0 이하 {v.b}건</span></div>
+      <div className="lab-panels"><div><h4>비용 후 순손익 합</h4>
+        <Signed label="비용 후 순손익 합" min={-100_000} max={200_000} fmtV={w} tick={man} rows={[{ l: "A", v: v.aNet }, { l: "B", v: v.bNet }, { l: "전체", v: v.net }]} /></div></div>
+      <p className="small muted">계산에 쓴 가정값은 A 건당 {w(EM.a)}, B 건당 {w(EM.b)}으로 고정입니다. 거래가 0건인 그룹은 가정값이 있어도 관측 평균을 비워 둡니다.</p>
     </Frame>
   );
 }

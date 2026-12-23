@@ -1,15 +1,16 @@
-// 투자 이야기 원고(STOCK-EDU-01-03·04-06·07-09·10-12·13-15·16-18·19-21 개정 1). 글과 체험 유형만 담는다: 실시간 자료·이동 주소·실행 코드는 넣지 않는다(연결은 Learn.tsx 가 키로 찾아 맡는다).
+// 투자 이야기 원고(STOCK-EDU-01-03·04-06·07-09·10-12·13-15·16-18·19-21·22-24 개정 1). 글과 체험 유형만 담는다: 실시간 자료·이동 주소·실행 코드는 넣지 않는다(연결은 Learn.tsx 가 키로 찾아 맡는다).
 // 원고 속 숫자는 모두 교육용 가상 사례다. 지표 옆 짧은 설명은 registry.ts 에 있다.
 
 export type LabKind = "breadth" | "vwap" | "breakout" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
-  | "payoff" | "drawdown" | "overfit";
+  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix";
 export type TargetKey = "market-numbers" | "story-vwap" | "lab-vwap" | "replay-training" | "story-orb" | "lab-orb"
   | "theme-share" | "market-themes" | "theme-members" | "symbol-find" | "stories-korea"
   | "lab-rsi" | "story-rsi" | "lab-atr" | "symbol-strength" | "theme-strength"
   | "symbol-exec" | "lab-exec" | "lab-pullback" | "story-pullback" | "lab-failed" | "replay-failed"
   | "symbol-rank" | "theme-roles" | "lab-valuerank" | "theme-ratio" | "lab-valueratio" | "theme-average" | "lab-themebreadth"
   | "similar-score" | "similar-compare" | "replay-signal" | "experiment-fill" | "story-signal" | "experiment-report" | "batch-compare"
-  | "lab-exit" | "experiment-net" | "experiment-drawdown" | "batch-curve" | "batch-split" | "lab-versions" | "replay-case";
+  | "lab-exit" | "experiment-net" | "experiment-drawdown" | "batch-curve" | "batch-split" | "lab-versions" | "replay-case"
+  | "replay-view" | "batch-biased" | "experiment-sample" | "batch-sample" | "batch-groups";
 export interface Talk { who: string; text: string }
 export interface Section { heading: string; body: string; formula?: string; table?: { columns: string[]; rows: string[][] } }
 export interface LabText {
@@ -1099,6 +1100,149 @@ export const ARTICLES: Article[] = [
       { to: "replay-case", label: "시장 다시보기에서 당시 자료 확인", purpose: "지원되는 실제 사례의 기준 시각 및 후보 시점 관찰" },
     ],
     related: ["signal-vs-fill","win-rate-net-pnl","maximum-drawdown","similar-market-score"],
+  },
+  {
+    id: "lookahead-bias", slug: "lookahead-bias", topic: "투자기법", published: true,
+    title: "나중에 알게 된 정보로 판단하면 안 되는 이유는?",
+    summary: "봉 종료 시각과 실제 이용 가능 시각을 구분하고 모의훈련과 전체 복기의 차이를 이해합니다.",
+    terms: ["미래 정보 참조 편향","재생","수신 지연","전체 복기","이용 가능 시각"],
+    opening: "지우는 장 마감 뒤 차트를 보며 오전에 어떤 종목이 오를지 알 수 있었을 것 같다고 말합니다. 도현과 서연은 당시 정보와 사후 정보를 나누어 설명합니다.",
+    talk: [
+      { who: "지우", text: "그날 종가를 알면 쉬웠을 텐데!" },
+      { who: "도현", text: "그때는 아직 알 수 없던 정보야." },
+      { who: "서연", text: "복기와 당시 판단은 구분해야 해." },
+      { who: "지우", text: "그 시각에 알려진 것만 보는 거구나!" },
+    ],
+    why: "이미 결과를 알고 차트를 보는 것과 당시 가능한 정보만으로 판단하는 것은 다릅니다.",
+    sections: [
+      { heading: "당시 정보와 나중에 알게 된 결과",
+        body: "오전 10시 판단을 평가하는 데 장 마감 뒤 확정되는 종가나 당일 최종 상승률 순위를 입력으로 사용하면 미래 정보를 사용한 것입니다. 이후 결과는 평가 목적으로 사용할 수 있지만 당시 종목 선택이나 조건 결정의 입력과 섞으면 안 됩니다." },
+      { heading: "봉 종료와 이용 가능 시각은 다르다",
+        body: "가상 분봉이 10:00에 끝나도 10:02에 처음 이용 가능했다면 10:01 판단에 반영할 수 없습니다. 이벤트·봉 종료·공급·수신·계산·화면 반영은 서로 다른 시각일 수 있습니다. 교육용 예제에서는 이용 가능 시각을 단순화합니다. 자료 공백을 0이나 뒤늦은 값으로 채우지 않습니다.",
+        formula: "이용 가능 여부 = 이용 가능 시각 ≤ 기준 시각",
+        table: { columns: ["봉 종료","이용 가능","10:01 판단"], rows: [
+          ["09:59","10:00","가능"],
+          ["10:00","10:02","불가"],
+        ] } },
+      { heading: "재생의 모의훈련과 전체 복기",
+        body: "확인한 replay.py는 기준 시각까지 이용 가능했던 자료만 사용해 프레임을 계산합니다. 모의훈련은 이후 사건 목록을 보여주지 않고 전체 복기는 명시적으로 전환했을 때 이후 사건을 표시합니다. 사전 노출 안내가 있으므로 복기 후 훈련으로 되돌아도 처음 보는 상황과 같지 않습니다." },
+      { heading: "검증 범위의 한계",
+        body: "확인한 코드의 TruncatedRepo 및 기록 대조는 시점 참조 검증에 사용됩니다. 모든 외부 공급 자료의 정정 전 원본 이력이 보존되는지는 알 수 없습니다. /batch의 마감 후 상승률 상위 종목 선택 결과는 사후 선택 편향 비교용이며 실제 검증 결과에 합치지 않습니다." },
+    ],
+    lab: { kind: "lookahead", label: "기준 시각 옮겨 보기", input: "10:00 기준 시각",
+      notice: "교육용 가상 분봉. 실제 시세 아님.",
+      description: "기준 시각 10:00~10:05를 이동한다. 모의훈련에서는 이용 가능 시각이 기준 이하인 분봉과 가장 최근 확인값만 표시한다. 이용 불가한 값·개수·실제 이용 가능 시각 등을 숨긴다. 명시적 전체 복기에서는 이후 자료를 별도 표시하되 실제 재생 모드를 변경하지 않는다.",
+      states: [
+        "10:00 종료 분봉은 아직 사용할 수 없어 09:59 종료 봉이 마지막 확인값입니다.",
+        "지연된 10:00 및 10:01 종료 분봉을 이용할 수 있게 되었습니다.",
+        "전체 복기: 당시 알 수 없던 자료도 별도 표시합니다.",
+      ] },
+    limits: { body: "마감 후 정해진 순위로 오전부터 분석 대상을 골랐다면 사후 선택입니다. 당시 후보군 평가와 별도 비교해야 합니다.",
+      talk: [
+        { who: "지우", text: "잘 나온 결과를 보고 고른 거구나." },
+        { who: "서연", text: "언제 알 수 있었는지도 확인하는 거야." },
+      ] },
+    takeaway: "과거 자료의 날짜와 실제 이용 가능 시각은 다릅니다. 당시 판단과 사후 복기를 구분합니다.",
+    links: [
+      { to: "replay-view", label: "시장 재생 보기", purpose: "모의훈련, 전체 복기, 기준 시각과 사전 노출 안내" },
+      { to: "batch-biased", label: "사후 선택 편향 비교 보기", purpose: "biased_comparison 설명" },
+    ],
+    related: ["signal-vs-fill","overfitting-validation"],
+  },
+  {
+    id: "win-rate-sample-size", slug: "win-rate-sample-size", topic: "투자기법", published: true,
+    title: "승률 60%라면 모두 같은 의미일까?",
+    summary: "같은 승률이라도 완료 거래 수와 표본 구성을 함께 확인합니다.",
+    terms: ["승률","표본 수","완료 거래","퍼센트포인트","표본 편향"],
+    opening: "지우는 두 실험의 승률이 모두 60%인 것을 발견합니다. 도현은 거래 건수가 다르다고 설명하고 서연은 이익 거래 한 건의 결과가 바뀌는 사례를 보여줍니다.",
+    talk: [
+      { who: "지우", text: "둘 다 승률이 같은데?" },
+      { who: "도현", text: "거래 횟수가 서로 달라." },
+      { who: "서연", text: "적은 표본은 한 건에도 크게 변해." },
+      { who: "지우", text: "승률 옆에 건수도 봐야겠네!" },
+    ],
+    why: "거래 수에 따라 한 건 변화의 영향이 다릅니다.",
+    sections: [
+      { heading: "분모를 함께 보기",
+        body: "A는 완료 10건 중 이익 6건, B는 완료 100건 중 이익 60건입니다. 모두 60%입니다. 0원 완료 거래는 분모에 포함하지만 이익 건수가 아니며 미체결은 제외합니다.",
+        formula: "승률(%) = 순이익 양수 완료 거래 수 ÷ 완료 거래 수 × 100",
+        table: { columns: ["표본","완료","이익","승률"], rows: [
+          ["A","10","6","60%"],
+          ["B","100","60","60%"],
+        ] } },
+      { heading: "이익 한 건을 손실로 바꾸면",
+        body: "완료 건수는 유지하고 이익 한 건을 손실로 변경하면 A는 5/10=50%, B는 59/100=59%입니다. 차이는 각각 -10%p와 -1%p입니다. 퍼센트포인트는 비율의 차이이며 새로운 거래를 추가하는 실험은 아닙니다.",
+        formula: "한 건의 승률 변화 = -100/n %p" },
+      { heading: "표본 수만으로 충분하지 않다",
+        body: "같은 날 비슷한 종목에 집중한 거래들은 서로 의존할 수 있습니다. 관측 기간, 종목, 시장 환경, 조건 선정 기준 및 비용·체결 가정을 함께 확인합니다. 100건이 10건보다 반드시 믿을 만하다는 의미는 아니며 실제 수익 확률이나 신뢰구간을 계산하지 않습니다." },
+      { heading: "기존 시스템의 안내",
+        body: "확인한 experiment.report는 0~1건의 승률을 표시하지 않으며 30건 미만은 표본 부족 안내를 표시합니다. 30건 이상도 통계적으로 충분하다고 단정하지 않습니다. batch 그룹별 표는 완료 2건 이상 승률을 참고로 표시합니다." },
+    ],
+    lab: { kind: "sample", label: "이익 거래 결과 바꿔 보기", input: "각 표본에서 결과를 바꿀 이익 건수",
+      notice: "가상 표본 A 10건, B 100건. 최초 승률 60%, 보합 없음.",
+      description: "양쪽 기존 이익 거래를 동일한 k건 만큼 손실로 바꾸되 전체 건수 고정. 금액 및 실제 확률은 계산하지 않습니다.",
+      states: [
+        "승률은 같고 완료 건수는 다릅니다.",
+        "분모가 작으면 같은 건수의 변화가 관측 비율에 더 크게 반영됩니다.",
+      ] },
+    limits: { body: "상관된 거래와 유리한 기간만 선택한 표본은 정보량과 대표성이 제한될 수 있습니다.",
+      talk: [
+        { who: "지우", text: "많다고 무조건 믿는 건 아니구나." },
+        { who: "서연", text: "어떤 상황에서 몇 건이 나왔는지 같이 보자." },
+      ] },
+    takeaway: "승률에는 분모인 완료 거래 수와 표본의 구성도 필요합니다.",
+    links: [
+      { to: "experiment-sample", label: "가상 실험 표본 확인", purpose: "ReportView의 표본·신호·체결·미체결·승률 확인" },
+      { to: "batch-sample", label: "일괄 검증 표본 확인", purpose: "개발·검증 및 그룹 거래 수" },
+    ],
+    related: ["win-rate-net-pnl","overfitting-validation"],
+  },
+  {
+    id: "market-environment-mix", slug: "market-environment-mix", topic: "투자기법", published: true,
+    title: "같은 투자기법인데 시장에 따라 결과가 왜 다를까?",
+    summary: "환경별 가상 손익과 거래 비중이 전체 평균을 바꾸는 원리를 이해합니다.",
+    terms: ["시장 환경","시장·시간대별","그룹별 성과","가중 평균","사후 분류"],
+    opening: "지우가 같은 기법의 서로 다른 기간 결과를 비교합니다. 도현은 시장 환경이 다를 수 있다고 말하고 서연은 전체 평균과 환경별 성과를 분리합니다.",
+    talk: [
+      { who: "지우", text: "같은 기법인데 결과가 왜 다르지?" },
+      { who: "도현", text: "시장 상황이 서로 달랐어." },
+      { who: "서연", text: "전체 평균만 보면 차이가 가려져." },
+      { who: "지우", text: "환경별로도 비교해 봐야겠네!" },
+    ],
+    why: "전체 평균만으로는 시장 환경별 결과와 거래 구성의 차이를 알기 어렵습니다.",
+    sections: [
+      { heading: "시장 환경의 기준",
+        body: "지수 등락, 추세, 변동성, 시간대 등 그룹 기준은 다양합니다. 만화의 추세/횡보 그림은 서로 다른 환경을 설명하는 개념도이며 실제 분류나 특정 기법의 유불리를 뜻하지 않습니다." },
+      { heading: "거래 비중과 전체 평균",
+        body: "가상 A(지수 마지막 유효 변화 양수)는 건당 비용 후 +2,000원, B(유효 변화 0 이하)는 -1,000원이라고 가정합니다. A 70건 B 30건은 순손익 합 +110,000원 평균 +1,100원, A 30건 B 70건은 합 -10,000원 평균 -100원입니다. 이는 거래별 금액 합이며 계좌 수익률이 아닙니다.",
+        formula: "전체 평균 = (A 건수×A 평균 + B 건수×B 평균) ÷ 전체 건수",
+        table: { columns: ["가상 기간","A 건수","B 건수","총 순손익","건당 평균"], rows: [
+          ["1","70","30","110,000","1,100"],
+          ["2","30","70","-10,000","-100"],
+        ] } },
+      { heading: "장중에 알 수 있는 정보인가?",
+        body: "확인한 batch._env는 해당 날짜 market_change_pct 마지막 유효값이 양수인지를 이용하여 사후 환경을 나눕니다. 0 및 유효값 없음도 하락장(지수 −) 라벨에 들어갈 수 있습니다. 교육 예시는 유효한 자료가 있는 양수와 0 이하로 한정하며 실제 결과 라벨을 엄밀한 하락장이나 장중 신호로 단정하지 않습니다. 분류 구현 수정은 별도 과제입니다." },
+      { heading: "일괄 검증과 연결",
+        body: "시장·시간대별 탭의 by_env/by_time/by_theme는 그룹별 거래·비용 후 손익·참고 승률을 제공합니다. 확인한 그룹은 전체 기간 집계이므로 검증 전용 결과로 표시하지 않습니다. 전략 버전·기간·대상·비용·체결·자료 버전이 다르면 거래 비중만 원인이라 단정할 수 없습니다. 0건 그룹의 관측 평균은 계산하지 않습니다." },
+    ],
+    lab: { kind: "envmix", label: "환경별 거래 비중 바꿔 보기", input: "환경 A 완료 거래 수",
+      notice: "가상 완료 거래 100건. A 평균 +2,000원, B 평균 -1,000원이라는 고정 가정.",
+      description: "A 0~100건 슬라이더, B는 나머지. 두 가상 평균은 고정하지만 0건 그룹의 관측 평균은 공란. 미래 예상치나 계좌 수익률 아님.",
+      states: [
+        "한쪽 그룹에 관측 거래가 없어 평균을 계산할 수 없습니다.",
+        "그룹별 평균 가정은 그대로지만 거래 비중에 따라 전체 평균이 달라집니다.",
+      ] },
+    limits: { body: "과거 그룹 성과 차이만으로 미래 결과를 보장하지 않습니다. 사후 분류는 장중 미리 알 수 없으며 표본·조건·비용의 차이도 영향을 줍니다.",
+      talk: [
+        { who: "지우", text: "전체 평균은 구성 비중의 영향을 받을 수 있구나." },
+        { who: "서연", text: "사후 환경 설명과 당시 판단 입력을 구분하는 거야." },
+      ] },
+    takeaway: "환경별 성과와 건수, 전체 평균을 함께 봅니다. 사후 분류는 장중 판단 입력과 다릅니다.",
+    links: [
+      { to: "batch-groups", label: "시장·시간대별 결과 보기", purpose: "groups 탭 및 by_env/by_time/by_theme 확인" },
+      { to: "replay-case", label: "해당 사례 당시 상황 보기", purpose: "선택 사례의 당시 기준 시각 확인" },
+    ],
+    related: ["similar-market-score","win-rate-sample-size","overfitting-validation"],
   },
 ];
 

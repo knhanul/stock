@@ -14,7 +14,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
   return (
     <div className="report">
       <section aria-label={`${title}: 표본`}>
-        <h4>1. 표본</h4>
+        <h4>1. 표본 {help && <ConceptButton k="sample" />}</h4>
         <div className="stats">
           <Stat label="신호" value={`${s.signals}건`} sub={`${s.days}거래일`} />
           <Stat label={<>체결 {help && <ConceptButton k="fill" />}</>} value={`${s.filled}건`} sub={s.partial ? `부분 체결 ${s.partial}건` : ""} />

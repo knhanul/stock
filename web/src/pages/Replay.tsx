@@ -91,7 +91,7 @@ export function Replay() {
   return (
     <div className="grid g-main">
       <div className="col">
-        <Card title="재생" sub="그 시각까지 이용 가능했던 자료만 사용합니다(이후 자료·이후 테마 구성 제외)">
+        <Card title={<>재생 <ConceptButton k="lookahead" /></>} sub="그 시각까지 이용 가능했던 자료만 사용합니다(이후 자료·이후 테마 구성 제외)">
           <div className="seg-r" role="radiogroup" aria-label="재생 방식">
             {([["training", "모의훈련"], ["review", "전체 복기"]] as const).map(([k, l]) => (
               <button key={k} role="radio" aria-checked={reveal === k} className={reveal === k ? "on" : ""} onClick={() => setRv({ reveal: k })}>{l}</button>

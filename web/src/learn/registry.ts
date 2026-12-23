@@ -5,7 +5,7 @@ import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
 export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
-  | "payoff" | "drawdown" | "overfit";
+  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix";
 
 export interface Concept {
   term: string;
@@ -165,6 +165,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "개발 기간과 이후 검증 기간을 구분하면 조건을 고른 자료와 별도로 확인한 자료의 결과를 비교할 수 있습니다.",
     hard: "검증 구간의 좋은 결과도 미래 수익 보장이 아닙니다. 검증 결과를 보고 다시 조건을 고르면 그 검증 구간은 더 이상 독립적인 새 자료가 아닙니다.",
     article: "overfitting-validation", match: /과최적화|과적합|사후 선택/,
+  },
+  lookahead: {
+    term: "미래 정보 참조 편향",
+    easy: "미래 정보 참조 편향은 당시에는 알 수 없었던 자료를 과거 판단의 입력으로 사용해 검증하는 문제입니다.",
+    why: "이미 결과를 알고 차트를 보는 것과 당시 가능한 정보만으로 판단하는 것은 다릅니다.",
+    hard: "최초 이용 가능 시각, 수정 전 값 및 당시 구성 종목의 보존 여부는 별도 검증해야 합니다.",
+    article: "lookahead-bias", match: /미래 정보/,
+  },
+  sample: {
+    term: "승률과 표본 수",
+    easy: "관측 승률은 완료 거래 중 비용 후 순손익이 양수인 거래의 비율입니다.",
+    why: "거래 수에 따라 한 건 변화의 영향이 다릅니다.",
+    hard: "큰 표본도 편향되거나 서로 의존할 수 있으며 미래 확률을 보장하지 않습니다.",
+    article: "win-rate-sample-size", match: /표본 수/,
+  },
+  envmix: {
+    term: "시장 환경별 성과",
+    easy: "전체 거래당 평균 순손익은 각 환경의 평균을 거래 건수로 가중한 평균입니다.",
+    why: "전체 평균만으로는 시장 환경별 결과와 거래 구성의 차이를 알기 어렵습니다.",
+    hard: "과거 결과의 그룹 차이는 인과관계나 미래 성과 보장이 아닙니다.",
+    article: "market-environment-mix", match: /시장 환경/,
   },
 };
 

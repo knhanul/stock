@@ -155,3 +155,30 @@ export function validationSplit(index: number) {
   const dev = OV.dev[index - 1], val = OV.val[index - 1];
   return { name: OV.names[index - 1], dev, val, devTotal: dev * OV.trades, valTotal: val * OV.trades, gap: dev - val, at: index === OV.max ? 0 : 1 };
 }
+
+export const LA = {
+  base: 10 * 60, ends: [-1, 0, 1, 2, 3, 4], min: 0, max: 5, step: 1, start: 1,
+  bars: [{ id: "b0", end: -1, avail: 0, close: 10_000 }, { id: "b1", end: 0, avail: 2, close: 9_800 }, { id: "b2", end: 1, avail: 2, close: 10_100 }, { id: "b3", end: 2, avail: 4, close: 9_900 }, { id: "b4", end: 3, avail: 4, close: 10_200 }, { id: "b5", end: 4, avail: 5, close: 10_300 }],
+};
+/** 10:00 에서 m 분 지난 시각 */
+export const minuteAt = (m: number) => `${String(Math.floor((LA.base + m) / 60)).padStart(2, "0")}:${String((LA.base + m) % 60).padStart(2, "0")}`;
+/** 기준 시각(10:00 + minute)에 이용할 수 있던 봉만 돌려준다. 이후 봉은 전체 복기(review)일 때만 future 에 담고, 모의훈련에서는 값도 개수도 돌려주지 않는다.
+    at: 10:01 은 0, 10:02 는 1, 전체 복기 2, 그 밖 -1(원고 문구 없음) */
+export function availableBars(minute: number, review: boolean) {
+  const visible = LA.bars.filter((b) => b.avail <= minute), latest = visible.reduce((a, b) => (b.end > a.end ? b : a));
+  return { visible, latest, future: review ? LA.bars.filter((b) => b.avail > minute) : [], at: review ? 2 : minute === 1 ? 0 : minute === 2 ? 1 : -1 };
+}
+
+export const SS = { a: { n: 10, wins: 6 }, b: { n: 100, wins: 60 }, base: 60, small: 30, min: 0, max: 5, step: 1, start: 0 };
+/** 두 표본에서 이익 거래 k 건을 손실로 바꾼 승률(%)과 처음 대비 변화(%p). 완료 건수는 그대로. at: 0건 0, 그 밖 1 */
+export function sampleFlip(k: number) {
+  const one = ({ n, wins }: { n: number; wins: number }) => ({ n, wins: wins - k, losses: n - wins + k, pct: ((wins - k) * 100) / n, pp: k ? (-k * 100) / n : 0 });
+  return { a: one(SS.a), b: one(SS.b), at: k === 0 ? 0 : 1 };
+}
+
+export const EM = { total: 100, a: 2_000, b: -1_000, min: 0, max: 100, step: 10, start: 70 };
+/** 환경 A 건수에 따른 그룹별 순손익 합과 전체 평균(원). 0건 그룹의 관측 평균은 null. at: 한쪽이 0건 0, 그 밖 1 */
+export function environmentMix(a: number) {
+  const b = EM.total - a, aNet = a ? a * EM.a : 0, bNet = b ? b * EM.b : 0, net = aNet + bNet;
+  return { a, b, aNet, bNet, net, avg: net / EM.total, aAvg: a ? aNet / a : null, bAvg: b ? bNet / b : null, at: a && b ? 1 : 0 };
+}
