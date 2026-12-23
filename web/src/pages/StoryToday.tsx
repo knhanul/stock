@@ -122,7 +122,7 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
   return (
     <Order.Provider value={shown(o).map(([k]) => k)}>
       <section id="st-summary" className="st-hero">
-        <div className="muted small">오늘 시장을 한마디로{o.ai && " · AI 가 다듬은 글(근거 문장은 아래)"}</div>
+        <div className="muted small">오늘 시장을 한마디로{o.ai && " · AI 가 다듬은 글(근거 문장은 아래)"} <ConceptButton k="aicheck" /></div>
         <h3>{o.ai ? o.ai.title : s.summary.title}</h3>
         {o.ai ? <>{o.ai.lines.map((x: string) => <p key={x} className="st-line">{x}</p>)}
           <details className="more"><summary>바탕이 된 문장과 근거</summary>{s.summary.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}</details></>
@@ -139,6 +139,7 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
 
       <Scene k="world" title="세계시장 이야기" sub="돈의 가격, 돈의 이동, 산업의 온도, 불안의 크기 순서로 봅니다">
         {s.world.length === 0 && <Empty>세계시장 자료가 없습니다.</Empty>}
+        {s.world.length > 1 && <div className="cb-line small muted">용어 설명 엇갈리는 지표 읽기 <ConceptButton k="macromix" /></div>}
         <div className="st-themes">{s.world.map((t: Json) => <Theme key={t.key} t={t} names={names} />)}</div>
       </Scene>
 

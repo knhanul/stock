@@ -45,6 +45,10 @@ import exchangeRateStockImpact1 from "./comics/exchange-rate-stock-impact-1.webp
 import interestRatePresentValue1 from "./comics/interest-rate-present-value-1.webp";
 import oilGoldCopperCompare1 from "./comics/oil-gold-copper-compare-1.webp";
 import usKoreaMarketTiming1 from "./comics/us-korea-market-timing-1.webp";
+import mixedMacroSignals1 from "./comics/mixed-macro-signals-1.webp";
+import newsPriceCausality1 from "./comics/news-price-causality-1.webp";
+import aiMarketExplanationVerification1 from "./comics/ai-market-explanation-verification-1.webp";
+import marketToValidationWorkflow1 from "./comics/market-to-validation-workflow-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -527,6 +531,46 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 국내 시장만의 요인도 함께 작용해.",
         "서연: 두 시장의 거래 시각도 달라.",
         "지우: 그때 알 수 있었던 자료로 비교해야겠네!",
+      ] },
+  ],
+  "mixed-macro-signals": [
+    { src: mixedMacroSignals1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "시장 지표마다 반응, 단위와 시점이 달라 방향을 하나의 신호로 단정할 수 없음을 설명하는 4컷.",
+      lines: [
+        "지우: 지표마다 방향이 왜 다를까?",
+        "도현: 같은 소식에도 반응은 다를 수 있어.",
+        "서연: 단위와 시점도 서로 다르지.",
+        "지우: 하나의 신호로 단정하지 말아야겠네!",
+      ] },
+  ],
+  "news-price-causality": [
+    { src: newsPriceCausality1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "뉴스와 가격 변화의 시점을 비교하면서 다른 사건과 인과관계의 한계를 설명하는 4컷.",
+      lines: [
+        "지우: 뉴스가 나와서 주가가 오른 걸까?",
+        "도현: 뉴스와 가격의 시점을 먼저 확인해.",
+        "서연: 다른 사건이 함께 영향을 줬을 수도 있어.",
+        "지우: 같이 움직여도 원인은 따로 확인해야겠네!",
+      ] },
+  ],
+  "ai-market-explanation-verification": [
+    { src: aiMarketExplanationVerification1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "AI 해설에서 근거 자료, 기준 시각, 확인된 사실과 해석을 구별해야 함을 설명하는 4컷.",
+      lines: [
+        "지우: AI 해설은 모두 믿어도 될까?",
+        "도현: 근거 자료와 기준 시각을 확인해.",
+        "서연: 그럴듯한 설명도 틀릴 수 있어.",
+        "지우: 확인한 사실과 해석을 나눠 봐야겠네!",
+      ] },
+  ],
+  "market-to-validation-workflow": [
+    { src: marketToValidationWorkflow1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "시장 파악, 후보 근거, 관찰, 과거 자료 검증 및 결과의 한계를 하나의 분석 흐름으로 연결하는 4컷.",
+      lines: [
+        "지우: 이제 배운 것들을 어떻게 연결해?",
+        "도현: 시장을 살피고 후보 종목의 근거를 확인해.",
+        "서연: 관찰하고 과거 자료로 조건을 검증해.",
+        "지우: 결과와 한계까지 확인하는 과정이구나!",
       ] },
   ],
 };

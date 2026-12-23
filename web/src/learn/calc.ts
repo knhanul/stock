@@ -426,3 +426,69 @@ export function knownBy(hour: number) {
   };
   return { hour, us: one(UK.us), kr: one(UK.kr), at: hour < 6 ? 0 : hour < 16 ? 1 : hour < 30 ? 2 : hour < 40 ? 3 : 4 };
 }
+
+export const MX = {
+  need: 5, min: -2, max: 2, step: 0.5, start: -1,
+  rows: [["주가지수", "%", 1, [-2, -1, 0, 1, 2]], ["원/달러", "%", 0.3, [-0.4, -0.2, 0, 0.2, 0.4]], ["국채 금리", "bp", 10, [-10, -5, 0, 5, 10]], ["금", "%", null, [-1, -0.5, 0, 0.5, 1]]] as [string, string, number | null, number[]][],
+};
+/** 평소(이전 변화)와 비교한 표준화 값. 표본 부족·값 없음·분산 0 이면 null(0 이 아니다). 표준편차는 표본(n-1) */
+export function zScore(cur: number | null, hist: number[]) {
+  const n = hist.length, mean = n ? hist.reduce((a, b) => a + b, 0) / n : null;
+  const sd = mean !== null && n > 1 ? Math.sqrt(hist.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : null;
+  return { mean, sd, z: cur === null || n < MX.need || mean === null || !sd || sd < 1e-9 ? null : (cur - mean) / sd };
+}
+/** 금만 바꾸고 나머지 세 지표는 고정한다. 지표끼리 더하지 않는다. at: 금 하락 0, 그대로 1, 상승 2 */
+export function macroMix(gold: number) {
+  return { rows: MX.rows.map(([name, unit, fixed, hist]) => { const cur = fixed ?? gold; return { name, unit, cur, hist, ...zScore(cur, hist) }; }), at: gold < 0 ? 0 : gold === 0 ? 1 : 2 };
+}
+
+export const NC = { min: 0, max: 25, step: 1, start: 7, from: 5, to: 10, other: 8, points: [[0, 100], [5, 100], [10, 103], [15, 103], [20, 101], [25, 104]] as [number, number][] };
+/** 뉴스가 처음 공개된 시각과 가격 관측 구간(T05~T10)의 앞뒤. 어느 경우에도 원인은 확정하지 않는다. at: 앞 0, 구간 내 또는 경계 1, 뒤 2 */
+export function newsTiming(t: number) {
+  const price = (m: number) => NC.points.find((p) => p[0] === m)![1], a = price(NC.from), b = price(NC.to), at = t < NC.from ? 0 : t <= NC.to ? 1 : 2;
+  return { t, a, b, pct: (b * 100) / a - 100, rel: ["앞", "구간 내 또는 경계", "뒤"][at], edge: t === NC.from || t === NC.to, cause: "확정할 수 없음", at };
+}
+
+/** 미리 써 둔 가상 해설과 근거(T10 기준). 실제 AI 를 부르지 않고 점수도 매기지 않는다 */
+export const AV = {
+  min: 0, max: 4, step: 1, start: 2, cutoff: "T10",
+  cases: [
+    { label: "근거 자료 없음", ai: "가상 지수가 0.8% 올랐다.", source: "제공된 가격 자료 없음", record: null, value: null,
+      fact: "확인 불가", reading: "판단 보류" },
+    { label: "숫자 불일치", ai: "가상 지수가 1.2% 올랐다.", source: "가상 가격 기록 확인", record: "T10 기준 +0.8%", value: 0.8,
+      fact: "불일치", reading: "판단 보류" },
+    { label: "수치는 맞지만 원인 미확인", ai: "정책 발표 덕분에 가상 지수가 0.8% 올랐다.", source: "가상 가격·정책 발표 기록 확인", record: "T10 기준 +0.8%; 정책 발표 기록 있음; 원인 확인 자료 없음", value: 0.8,
+      fact: "가격 사실 일치", reading: "인과관계 미확인" },
+    { label: "근거와 일치하는 표현", ai: "T10 기준 가상 지수는 0.8% 올랐다. 같은 시기에 정책 발표가 있었다. 시장 변화의 원인은 확인되지 않았다.", source: "가상 가격·정책 발표 기록 확인", record: "T10 기준 +0.8%; 정책 발표 기록 있음; 원인 확인 자료 없음", value: 0.8,
+      fact: "표시된 사실 일치", reading: "한계를 명시" },
+    { label: "기준 시각 이후 자료", ai: "해설 근거가 기준 시각 이후에 제공되었다고 가정", source: "T10 기준 가용 자료 없음", record: null, value: null,
+      fact: "이 시점에서 확인 불가", reading: "판단 보류" },
+  ] as { label: string; ai: string; source: string; record: string | null; value: number | null; fact: string; reading: string }[],
+};
+
+/** 다섯 기능 둘러보기. 고른 단계의 내용만 꺼내 쓴다. 다섯 번째는 앞의 가상 종목과 별개다 */
+export const WF = {
+  min: 1, max: 5, step: 1, start: 1, notional: 1_000_000, cost: 3000, gross: [3, -1, 1, -2],
+  stages: [
+    { title: "시장 살펴보기", route: "/stories", screen: "시장과 거시지표 이야기", time: "T00", candidate: null, watch: null,
+      facts: ["가상 지수 +0.5%", "가상 테마 거래대금 점유율 5%→7% (+2%p)"],
+      question: "무엇이 달라졌으며 기준 시각과 근거는 무엇인가?" },
+    { title: "후보 발견 근거 확인", route: "/symbol", screen: "종목 발굴", time: "T10", candidate: "조건 충족", watch: null,
+      facts: ["가상 종목 A 거래대금 순위 12위(조건 ≤20)", "15분 상대 거래량 1.8배(조건 ≥1.5배)", "시장 대비 +1.2%p(조건 ≥1.0%p)"],
+      question: "어떤 조건이 이 가상 후보를 포함시키는가?" },
+    { title: "조건과 상태 관찰", route: "/watch", screen: "실시간 관찰", time: "T15", candidate: null, watch: "가상 조건 충족",
+      facts: ["가상 기법 조건: 가격 ≥100, 상대 거래량 ≥1.5배; 무효 조건: 가격 <98", "T10: 가격 99, 상대 거래량 1.8배(1개 미충족)", "T15: 가격 101, 상대 거래량 1.6배(두 조건 충족)"],
+      question: "무엇이 충족되었고 어떤 조건이 무효를 만들 수 있는가?" },
+    { title: "그 시점의 자료로 재생", route: "/replay", screen: "재생", time: "T20", candidate: null, watch: "가상 무효",
+      facts: ["T10 가격 99 / 상대 거래량 1.8배", "T15 가격 101 / 상대 거래량 1.6배", "T20 가격 97 / 상대 거래량 1.5배 → 가상 무효 조건 성립"],
+      question: "T10 또는 T15에 T20의 가격을 사용할 수 있었는가?" },
+    { title: "가상 실험과 한계 확인", route: "/experiment", screen: "가상 실험", time: "별도 가상 완료 실험", candidate: null, watch: null,
+      facts: ["별도 동일 명목 100만원의 가상 거래 4건, 비용 전 개별 손익률 +3%, -1%, +1%, -2%", "각 건 3000원 고정 비용 가정, 비용 후 +2.7%, -1.3%, +0.7%, -2.3%", "비용 전 평균 +0.25%; 비용 후 평균 -0.05%"],
+      question: "거래 표본·비용·손실·가정이 결과를 어떻게 바꾸는가?" },
+  ] as { title: string; route: string; screen: string; time: string; candidate: string | null; watch: string | null; facts: string[]; question: string }[],
+};
+/** 실험 단계에서만 가상 거래 4건의 비용 전후 평균(%)을 계산한다 */
+export function workflowStage(stage: number) {
+  const s = WF.stages[stage - 1], fee = (WF.cost / WF.notional) * 100, avg = (x: number[]) => +(x.reduce((a, b) => a + b, 0) / x.length).toFixed(4), net = WF.gross.map((g) => +(g - fee).toFixed(4));
+  return { ...s, trades: stage === 5 ? { gross: WF.gross, net, grossMean: avg(WF.gross), netMean: avg(net) } : null };
+}

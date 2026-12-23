@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
+import { ConceptButton } from "../learn/Concept";
 import { useSel } from "../ctx";
 import { useApi, useViewState } from "../hooks";
 import { Chg, MemberOnly, Sources } from "../storyparts";
@@ -25,7 +26,7 @@ function List() {
   const Sel = ({ k, label, opts }: { k: "country" | "category" | "market"; label: string; opts?: Record<string, string> }) => (
     <label>{label} <select value={f[k]} onChange={(e) => up({ [k]: e.target.value })}><option value="">전체</option>{Object.entries(opts || {}).map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></label>);
   return (
-    <Card title="시장 사건 기록" sub="조사해서 저장한 사건입니다. 근거 수준은 실제로 열어 확인한 출처로만 정합니다">
+    <Card title={<>시장 사건 기록 <ConceptButton k="newscause" /></>} sub="조사해서 저장한 사건입니다. 근거 수준은 실제로 열어 확인한 출처로만 정합니다">
       <form className="filters" onSubmit={(e) => { e.preventDefault(); up({ q: word }); }}>
         <label>연도 <select value={f.year} onChange={(e) => up({ year: e.target.value })}><option value="">전체</option>{(d?.years || []).map((y: number) => <option key={y} value={y}>{y}</option>)}</select></label>
         {Sel({ k: "country", label: "국가", opts: o?.countries })}{Sel({ k: "category", label: "유형", opts: o?.categories })}{Sel({ k: "market", label: "관련 시장", opts: o?.markets })}

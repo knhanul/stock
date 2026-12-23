@@ -11,7 +11,8 @@ export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netb
   | "near" | "alertlog" | "quotelag"
   | "simrank" | "simcover" | "simafter"
   | "simweight" | "simgap" | "simmean"
-  | "fxexpo" | "pvrate" | "commod" | "uskr";
+  | "fxexpo" | "pvrate" | "commod" | "uskr"
+  | "macromix" | "newscause" | "aicheck" | "workflow";
 
 export interface Concept {
   term: string;
@@ -346,6 +347,34 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "같은 화면에서 두 지수의 변화율을 볼 때 어느 거래일의 자료인지, 기준 시각까지 자료가 알려졌는지 확인해야 합니다.",
     hard: "미국 지수 방향이 국내 주가를 결정하지 않으며 나중에 알려진 자료를 과거 판단에 사용해서는 안 됩니다.",
     article: "us-korea-market-timing", match: /미국 증시|가용 시각/,
+  },
+  macromix: {
+    term: "엇갈리는 지표와 평소 대비",
+    easy: "여러 지표에는 서로 다른 시장의 정보와 수요·공급, 정책 기대 등이 반영됩니다.",
+    why: "방향뿐 아니라 변화량, 단위, 기준 시각, 각 지표의 과거 변화 분포를 비교하면 어느 움직임이 평소와 달랐는지 읽을 수 있습니다.",
+    hard: "지표의 상승·하락을 같은 의미의 투표로 합산하거나 표준화 값을 미래 방향 및 성공 확률로 해석하지 않습니다.",
+    article: "mixed-macro-signals", match: /평소 대비|표준화/,
+  },
+  newscause: {
+    term: "뉴스 시각과 가격 변화",
+    easy: "뉴스와 가격이 비슷한 시기에 나타나더라도 뉴스가 가격 변화의 원인이라는 뜻은 아닙니다.",
+    why: "발생 시각, 처음 공개된 시각, 자료를 확인한 시각과 가격 변동의 관측 구간을 구별하면 설명의 가능성과 한계를 확인할 수 있습니다.",
+    hard: "가격 변화의 원인을 하나의 기사로 확정하지 않습니다. 기존 기대, 다른 사건, 동시 움직임 등도 고려 대상입니다.",
+    article: "news-price-causality", match: /뉴스|인과관계/,
+  },
+  aicheck: {
+    term: "AI 해설과 근거",
+    easy: "생성형 AI는 자료를 읽기 쉽게 요약할 수 있지만 틀린 숫자나 근거가 부족한 설명도 자연스럽게 생성할 수 있습니다.",
+    why: "해설이 어떤 자료, 날짜와 기준 시각, 수치, 사건 기록을 사용했는지 확인하면 사실과 해석을 구분하는 데 도움이 됩니다.",
+    hard: "형식 검사에 통과했거나 출처 주소가 열렸다는 사실만으로 전체 주장과 인과관계가 참임을 보장할 수 없습니다.",
+    article: "ai-market-explanation-verification", match: /AI 해설|AI 시장 해설/,
+  },
+  workflow: {
+    term: "시장에서 검증까지의 흐름",
+    easy: "시장 상황 확인, 후보 발견, 조건 관찰, 과거 시각 재생, 가상 실험은 각기 다른 질문에 답하는 기능입니다.",
+    why: "동일 기준 시각과 종목, 기법 버전 및 근거를 연결하면 무엇을 확인했으며 무엇이 아직 불확실한지 추적할 수 있습니다.",
+    hard: "어느 단계도 매매 정답을 주는 것은 아니며 후보·조건 충족·체결·가상 손익은 각각 다른 개념입니다. 실제 서비스에서 자유롭게 기능을 이용하며 정해진 학습 순서를 강요하지 않습니다.",
+    article: "market-to-validation-workflow", match: /분석 흐름/,
   },
 };
 

@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { CO, commodityIndex, dHour, FE, fxExposure, knownBy, presentValue, PV, UK, groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { AV, macroMix, MX, NC, newsTiming, WF, workflowStage, CO, commodityIndex, dHour, FE, fxExposure, knownBy, presentValue, PV, UK, groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -57,6 +57,10 @@ export function Lab({ t }: { t: LabText }) {
     case "pvrate": return <PvLab t={t} />;
     case "commod": return <CommodLab t={t} />;
     case "uskr": return <UsKrLab t={t} />;
+    case "macromix": return <MacroMixLab t={t} />;
+    case "newscause": return <NewsLab t={t} />;
+    case "aicheck": return <AiCheckLab t={t} />;
+    case "workflow": return <WorkflowLab t={t} />;
   }
 }
 
@@ -1233,6 +1237,105 @@ function UsKrLab({ t }: { t: LabText }) {
         <thead><tr><th scope="col">시장</th><th scope="col">최신 거래일</th><th scope="col">지수</th><th scope="col">알려진 시각</th></tr></thead>
         <tbody>{rows.map(([k, a]) => <tr key={k}><th scope="row">{k}</th><td>{a.day ?? "—"}</td><td>{a.value ?? "—"}</td><td>{a.at === null ? "—" : dHour(a.at)}</td></tr>)}</tbody></table>
       <p className="small muted">시각은 모두 가상이며 실제 거래소의 개장·마감 시각이 아닙니다. 두 시장의 최신 거래일이 다를 수 있습니다.</p>
+    </Frame>
+  );
+}
+
+function MacroMixLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(MX.start);
+  const v = macroMix(n), o = macroMix(MX.start), raw = (x: number, u: string) => `${x > 0 ? "+" : ""}${u === "bp" ? x : x.toFixed(2)}${u}`, z = (x: number | null) => (x === null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(2)}`);
+  const x = (q: number) => 300 + q * 66;
+  return (
+    <Frame t={t} changed={n !== MX.start} reset={() => setN(MX.start)}
+      control={<Slider label={t.input} value={n} text={raw(n, "%")} min={MX.min} max={MX.max} step={MX.step} onChange={(q) => setN(q || 0)} />} text={t.states[v.at]}
+      compare={v.rows.map((r, i): [string, string, string] => [`${r.name}(변화 · z)`, `${raw(o.rows[i].cur, r.unit)} · ${z(o.rows[i].z)}`, `${raw(r.cur, r.unit)} · ${z(r.z)}`])}>
+      <h4>지표마다 단위가 다른 원래 변화</h4>
+      <div className="lab-trio">{v.rows.map((r) => <div key={r.name} className="lab-big"><span className="small muted">{r.name}</span><b>{raw(r.cur, r.unit)}</b><span className="small">{r.unit === "bp" ? "금리 수준의 차이" : "가격 변화율"}</span></div>)}</div>
+      <h4>각자의 평소와 비교한 크기(z)</h4>
+      <svg viewBox="0 0 520 184" className="lab-svg" role="img" aria-label={v.rows.map((r) => `${r.name} z ${z(r.z)}`).join(", ")}>
+        {[-2, -1, 1, 2].map((q) => <line key={q} x1={x(q)} x2={x(q)} y1={8} y2={156} stroke="#eef1f5" />)}
+        {v.rows.map((r, i) => <g key={r.name}><text x={0} y={33 + i * 37} className="lab-ax strong">{r.name}</text>
+          {r.z !== null && <><rect x={Math.min(x(0), x(r.z))} width={Math.max(1, Math.abs(r.z) * 66)} y={16 + i * 37} height={24} fill={i === 3 ? "#1c64d1" : "#b9cff0"} /><text x={x(r.z) + (r.z < 0 ? -6 : 6)} y={33 + i * 37} textAnchor={r.z < 0 ? "end" : "start"} className="lab-ax strong">{z(r.z)}</text></>}</g>)}
+        <line x1={x(0)} x2={x(0)} y1={8} y2={156} stroke="#5b6472" strokeWidth={2} />{[-2, 0, 2].map((q) => <text key={q} x={x(q)} y={178} textAnchor="middle" className="lab-ax">{q === 0 ? "평소 평균" : z(q)}</text>)}
+      </svg>
+      <table className="lab-cmp small"><caption className="sr-only">가상 이전 변화와 평균, 표준편차</caption>
+        <thead><tr><th scope="col">지표</th><th scope="col">가상 이전 변화 5개</th><th scope="col">평균</th><th scope="col">표준편차</th></tr></thead>
+        <tbody>{v.rows.map((r) => <tr key={r.name}><th scope="row">{r.name}({r.unit})</th><td>{r.hist.join(", ")}</td><td>{r.mean === null ? "—" : +r.mean.toFixed(2)}</td><td>{r.sd === null ? "—" : r.sd.toFixed(2)}</td></tr>)}</tbody></table>
+      <p className="small muted">z는 평소 평균에서 표준편차 몇 개만큼 떨어졌는지입니다. 좋고 나쁨이 아니며 지표끼리 더하지 않습니다. 이전 변화 5개는 설명용이라 실제 분석에 필요한 표본 수에는 모자랍니다.</p>
+    </Frame>
+  );
+}
+
+function NewsLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(NC.start);
+  const v = newsTiming(n), o = newsTiming(NC.start), m = (q: number) => `T${String(q).padStart(2, "0")}`, rel = (q: typeof v) => `${q.rel}${q.edge ? "(경계)" : ""}`;
+  const x = (q: number) => 52 + q * 17.6, y = (q: number) => 116 - (q - 100) * 18;
+  return (
+    <Frame t={t} changed={n !== NC.start} reset={() => setN(NC.start)}
+      control={<Slider label={t.input} value={n} text={m(n)} min={NC.min} max={NC.max} step={NC.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["뉴스가 처음 공개된 시각", m(o.t), m(v.t)], ["관측 구간과의 관계", rel(o), rel(v)], ["원인 판단", o.cause, v.cause]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">{m(NC.from)}~{m(NC.to)} 가격 변화</span><b>+{v.pct}%</b><span className="small">{v.a} → {v.b}, 뉴스 시각과 상관없이 그대로</span></div>
+        <div className="lab-big"><span className="small muted">뉴스 공개는 구간의</span><b>{v.at === 1 ? (v.edge ? "경계" : "안") : v.rel}</b><span className="small">{v.edge ? "같은 시각 안의 순서는 알 수 없음" : `${m(n)}에 처음 공개`}</span></div>
+        <div className="lab-big"><span className="small muted">원인</span><b>{v.cause}</b><span className="small">시각만으로는 알 수 없음</span></div>
+      </div>
+      <h4>가격 관측점과 사건 시각</h4>
+      <svg viewBox="0 0 520 226" className="lab-svg" role="img" aria-label={`가격 ${NC.points.map(([a, b]) => `${m(a)} ${b}`).join(", ")}. 뉴스 공개 ${m(n)}, 다른 사건 ${m(NC.other)}`}>
+        <rect x={x(NC.from)} width={x(NC.to) - x(NC.from)} y={16} height={180} fill="#eef1f5" />
+        <polyline points={NC.points.map(([a, b]) => `${x(a)},${y(b)}`).join(" ")} fill="none" stroke="#c3c9d3" strokeWidth={2} strokeDasharray="4 4" />
+        {NC.points.map(([a, b]) => <g key={a}><circle cx={x(a)} cy={y(b)} r={6} fill="#1c64d1" /><text x={x(a)} y={y(b) - 12} textAnchor="middle" className="lab-ax strong">{b}</text></g>)}
+        <text x={0} y={155} className="lab-ax strong">뉴스</text><line x1={x(0)} x2={x(25)} y1={150} y2={150} stroke="#dfe3ea" strokeWidth={2} /><rect x={x(n) - 7} y={143} width={14} height={14} fill="#c2570c" />
+        <text x={0} y={187} className="lab-ax strong">공시</text><line x1={x(0)} x2={x(25)} y1={182} y2={182} stroke="#dfe3ea" strokeWidth={2} /><circle cx={x(NC.other)} cy={182} r={6} fill="#fff" stroke="#5b6472" strokeWidth={2} />
+        {NC.points.map(([a]) => <text key={a} x={x(a)} y={216} textAnchor="middle" className="lab-ax">{m(a)}</text>)}
+      </svg>
+      <p className="small muted">회색 구간이 +3%가 관측된 {m(NC.from)}~{m(NC.to)}입니다. 점선은 관측점을 이은 선일 뿐 그 사이의 실제 움직임이 아닙니다. {m(NC.other)}에는 다른 가상 기업 공시도 있었습니다.</p>
+    </Frame>
+  );
+}
+
+const PAIR: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 12, marginBottom: 12 };
+const BOX: CSSProperties = { border: "1px solid var(--line)", borderRadius: 10, padding: "10px 14px" };
+
+function Pick({ label, names, on, pick }: { label: string; names: string[]; on: number; pick: (i: number) => void }) {
+  return (
+    <div className="lab-s"><p style={{ margin: "0 0 6px" }}>{label} <b>{names[on]}</b></p>
+      <div className="seg-r" role="radiogroup" aria-label={label} style={{ flexWrap: "wrap", borderRadius: 16 }}>{names.map((l, i) => <button key={l} type="button" role="radio" aria-checked={on === i} className={on === i ? "on" : ""} onClick={() => pick(i)}>{l}</button>)}</div></div>
+  );
+}
+
+function AiCheckLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(AV.start);
+  const v = AV.cases[n], o = AV.cases[AV.start];
+  return (
+    <Frame t={t} changed={n !== AV.start} reset={() => setN(AV.start)} control={<Pick label={t.input} names={AV.cases.map((c) => c.label)} on={n} pick={setN} />} text={t.states[n]}
+      compare={[["가상 사례", o.label, v.label], ["근거 자료", o.source, v.source], ["사실 확인", o.fact, v.fact], ["해석", o.reading, v.reading]]}>
+      <div style={PAIR}>
+        <div style={BOX}><p className="small muted">가상 AI 해설(실제 해설 아님)</p><p><b>“{v.ai}”</b></p></div>
+        <div style={BOX}><p className="small muted">{AV.cutoff}까지 확인할 수 있던 근거</p><p><b>{v.source}</b></p>{v.record && <ul className="plain small">{v.record.split("; ").map((x) => <li key={x}>{x}</li>)}</ul>}</div>
+      </div>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">사실 확인</span><b>{v.fact}</b><span className="small">근거 수치 {v.value === null ? "—" : `+${v.value}%`}</span></div>
+        <div className="lab-big"><span className="small muted">해석</span><b>{v.reading}</b><span className="small">사실과 따로 봅니다</span></div>
+      </div>
+      <p className="small muted">미리 써 둔 다섯 가지 예시입니다. AI를 부르지 않으며, 사례의 순서는 신뢰도 순위가 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function WorkflowLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(WF.start);
+  const v = workflowStage(n), o = workflowStage(WF.start), p = (x: number) => `${x > 0 ? "+" : ""}${x}%`;
+  return (
+    <Frame t={t} changed={n !== WF.start} reset={() => setN(WF.start)} control={<Pick label={t.input} names={WF.stages.map((s) => s.title)} on={n - 1} pick={(i) => setN(i + 1)} />} text={t.states[n - 1]}
+      compare={[["기능", o.title, v.title], ["가상 시각", o.time, v.time], ["이 기능이 답하는 질문", o.question, v.question]]}>
+      <div style={PAIR}>
+        <div style={BOX}><p className="small muted">가상 사례 · {v.time}</p><ul className="plain">{v.facts.map((x) => <li key={x}>{x}</li>)}</ul></div>
+        <div style={BOX}><p className="small muted">이 기능이 답하는 질문</p><p><b>{v.question}</b></p>{(v.candidate || v.watch) && <p className="small">가상 상태: <b>{v.candidate || v.watch}</b></p>}</div>
+      </div>
+      {v.trades && <table className="lab-cmp small"><caption className="sr-only">별도 가상 거래 4건의 비용 전후</caption>
+        <thead><tr><th scope="col">가상 거래</th><th scope="col">비용 전</th><th scope="col">비용 후</th></tr></thead>
+        <tbody>{v.trades.gross.map((g, i) => <tr key={i}><th scope="row">{i + 1}</th><td>{p(g)}</td><td>{p(v.trades!.net[i])}</td></tr>)}<tr><th scope="row">평균</th><td><b>{p(v.trades.grossMean)}</b></td><td><b>{p(v.trades.netMean)}</b></td></tr></tbody></table>}
+      <p className="small muted">실제 화면은 아래 '실제 화면에서 확인하기'의 '{v.screen}'에서 엽니다. 순서 없이 필요한 것만 봐도 됩니다. 여기서 고른 것은 저장되지 않습니다.{n === 5 && " 이 가상 거래는 앞의 가상 종목 A와 관계없는 별도 사례입니다."}</p>
     </Frame>
   );
 }
