@@ -1,4 +1,4 @@
-import { ConceptsFor } from "../learn/Concept";
+import { ConceptButton, ConceptsFor } from "../learn/Concept";
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
@@ -98,7 +98,7 @@ export function Symbol() {
             </div>
           )}
           <div className="small muted" style={{ margin: "6px 0" }}>
-            적용 조건: 거래대금 {f.min_value_rank}위 이내 · 15분 상대 거래량 ≥ {f.min_rel_volume}배 · 시장 대비 ≥ {f.min_rel_strength}%p · {f.kinds === "stock" ? "보통주만" : f.kinds}
+            적용 조건: 거래대금 {f.min_value_rank}위 이내 · 15분 상대 거래량 ≥ {f.min_rel_volume}배 · 시장 대비 ≥ {f.min_rel_strength}%p <ConceptButton k="relstrength" /> · {f.kinds === "stock" ? "보통주만" : f.kinds}
             {quick && D?.quick?.[quick] && <> · 빠른 필터 <b>{D.quick[quick].label}</b>({D.quick[quick].formula})</>}
             {changed && <> <button className="link" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>초기화</button></>}
           </div>

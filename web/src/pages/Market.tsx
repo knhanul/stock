@@ -153,7 +153,7 @@ export function Market() {
           )}
         </Card>
 
-        <Card id="market-themes" title={<>테마 순위 <span className="small muted">점유율 <ConceptButton k="share" /></span></>} sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
+        <Card id="market-themes" title={<>테마 순위 <span className="small muted">점유율 <ConceptButton k="share" /> 시장 대비 <ConceptButton k="relstrength" /></span></>} sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
           right={<label className="small">정렬 <select value={sortK} onChange={(e) => setSortK(e.target.value)} aria-label="테마 정렬">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}>
           <Table caption="테마 순위" rowKey={(r) => r.theme_id} selected={sel.theme} onRow={(r) => openTheme(r.theme_id)} rowLabel={(r) => `${r.name} 테마 열기`}
             cols={[

@@ -2,7 +2,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { BO, breadth, BREADTH, breakout, NB, netBuy, relVolume, RV, RV_AVG, SHARE, themeShare, VW, vwap } from "./calc";
+import { ATR, BO, breadth, BREADTH, breakout, firstRsi, NB, netBuy, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, themeShare, trueRange, VW, vwap } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -17,6 +17,9 @@ export function Lab({ t }: { t: LabText }) {
     case "share": return <ShareLab t={t} />;
     case "relvol": return <RelVolLab t={t} />;
     case "netbuy": return <NetBuyLab t={t} />;
+    case "rsi": return <RsiLab t={t} />;
+    case "atr": return <AtrLab t={t} />;
+    case "relstrength": return <RelStrengthLab t={t} />;
   }
 }
 
@@ -184,6 +187,88 @@ function NetBuyLab({ t }: { t: LabText }) {
         <Bars label="거래대금" max={NB.max} rows={[{ l: "매수", v: n, text: eok(n), hot: n }, { l: "매도", v: NB.sell, text: eok(NB.sell) }]} />
       </div>
       <p className="small lab-side">가상 지수 등락률 <span className="down">▼ {idx}</span> <span className="muted">수급으로 계산한 값이 아니라 따로 고정한 숫자입니다.</span></p>
+    </Frame>
+  );
+}
+
+const plus = (v: number, unit: string) => `${v > 0 ? "+" : ""}${v.toLocaleString("ko-KR")}${unit}`;
+
+function RsiLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(RSI.start);
+  const v = firstRsi(n), o = firstRsi(RSI.start);
+  const avg = (x: number) => `${(x / RSI.n).toFixed(2)}원`;
+  return (
+    <Frame t={t} changed={n !== RSI.start} reset={() => setN(RSI.start)}
+      control={<Slider label={t.input} value={n} text={plus(n, "원")} min={RSI.min} max={RSI.max} step={RSI.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["마지막 종가", won(o.close), won(v.close)], ["평균 상승 폭", avg(o.gain), avg(v.gain)], ["평균 하락 폭", avg(o.loss), avg(v.loss)], ["첫 RSI", o.rsi.toFixed(2), v.rsi.toFixed(2)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">첫 RSI</span><b>{v.rsi.toFixed(2)}</b><span className="small">100 × {v.gain} ÷ ({v.gain} + {v.loss})</span></div>
+        <div>
+          <Bars label="14회 변화의 폭 합계" max={RSI.loss - RSI.min} rows={[{ l: "상승 폭 합계", v: v.gain, text: won(v.gain), hot: v.gain }, { l: "하락 폭 합계", v: v.loss, text: won(v.loss) }]} />
+          <div className="gauge" role="img" aria-label={`RSI 눈금 0에서 100 중 ${v.rsi.toFixed(2)}. 참고선은 30과 70`}>
+            <span className="gauge-t">RSI 눈금(0~100)</span>
+            <div className="gauge-b">{[30, 70].map((x) => <i key={x} style={{ left: `${x}%` }} />)}<b style={{ left: `${v.rsi}%` }} /></div>
+            <div className="gauge-n">{[0, 30, 70, 100].map((x) => <span key={x} style={{ left: `${x}%` }}>{x}</span>)}</div>
+          </div>
+          <p className="small muted">점선 30·70은 참고선이며 사고파는 신호가 아닙니다.</p>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function AtrLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(ATR.start);
+  const v = trueRange(n), o = trueRange(ATR.start);
+  const dec = (x: number) => `${x.toFixed(2)}원`;
+  const x = (p: number) => 30 + ((p - 9_650) / 900) * 460;
+  const [a, b] = v.at === 0 ? [n, ATR.high] : v.at === 2 ? [ATR.low, n] : [ATR.low, ATR.high];
+  const row = (l: string, d: number) => ({ l, v: d, text: won(d), hot: d === v.tr ? d : 0 });
+  return (
+    <Frame t={t} changed={n !== ATR.start} reset={() => setN(ATR.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={ATR.min} max={ATR.max} step={ATR.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["이전 봉 종가", won(ATR.start), won(n)], ["현재 봉 저가 · 고가(고정)", `${won(ATR.low)} · ${won(ATR.high)}`, `${won(ATR.low)} · ${won(ATR.high)}`], ["현재 TR", won(o.tr), won(v.tr)], ["ATR(14개 단순 평균)", dec(o.atr), dec(v.atr)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">ATR</span><b>{dec(v.atr)}</b><span className="small">({ATR.prior.toLocaleString("ko-KR")} + TR {v.tr}) ÷ {ATR.n}</span></div>
+        <div className="dists">
+          <svg viewBox="0 0 520 150" className="lab-svg" role="img" aria-label={`가격 위치: 이전 종가 ${won(n)}, 현재 봉 저가 ${won(ATR.low)}에서 고가 ${won(ATR.high)}. TR ${won(v.tr)}`}>
+            <text x={x(n)} y={22} textAnchor={n < 9_800 ? "start" : n > 10_350 ? "end" : "middle"} dx={n < 9_800 ? -8 : n > 10_350 ? 8 : 0} className="lab-ax strong">이전 종가 {fmt.num(n)}</text>
+            <line x1={x(9_650)} x2={x(10_550)} y1={48} y2={48} stroke="#c3c9d3" strokeWidth={2} />
+            <line x1={x(ATR.low)} x2={x(ATR.high)} y1={48} y2={48} stroke="#1c64d1" strokeWidth={10} />
+            {[ATR.low, ATR.high].map((p) => <line key={p} x1={x(p)} x2={x(p)} y1={38} y2={58} stroke="#1c64d1" strokeWidth={3} />)}
+            <circle cx={x(n)} cy={48} r={7} fill="#c2570c" stroke="#fff" strokeWidth={2} />
+            <text x={x(10_250)} y={80} textAnchor="middle" className="lab-ax">현재 봉 {fmt.num(ATR.low)}~{fmt.num(ATR.high)}</text>
+            <line x1={x(a)} x2={x(b)} y1={106} y2={106} stroke="#1f2937" strokeWidth={2} />
+            {[a, b].map((p) => <line key={p} x1={x(p)} x2={x(p)} y1={99} y2={113} stroke="#1f2937" strokeWidth={2} />)}
+            <text x={(x(a) + x(b)) / 2} y={134} textAnchor="middle" className="lab-ax strong">TR {won(v.tr)}</text>
+          </svg>
+          <Bars label="세 거리" max={ATR.high - ATR.min} rows={[row("고가 - 저가", v.range), row("|고가 - 이전 종가|", v.toHigh), row("|저가 - 이전 종가|", v.toLow)]} />
+          <div className="lab-key small"><span><i className="hot" />가장 큰 거리(TR)</span><span><i className="rest" />나머지 거리</span></div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function RelStrengthLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(RS.start);
+  const v = relStrength(n), o = relStrength(RS.start);
+  const span = RS.max - RS.min, zero = (-RS.min / span) * 100;
+  const pct = (x: number) => `${x > 0 ? "▲ " : x < 0 ? "▼ " : ""}${plus(x, "%")}`;
+  const rows: [string, number][] = [["시장 지수(고정)", RS.market], ["종목", n]];
+  return (
+    <Frame t={t} changed={n !== RS.start} reset={() => setN(RS.start)}
+      control={<Slider label={t.input} value={n} text={plus(n, "%")} min={RS.min} max={RS.max} step={RS.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["시장 지수 등락률(고정)", plus(RS.market, "%"), plus(RS.market, "%")], ["종목 등락률", plus(RS.start, "%"), plus(n, "%")], ["시장 대비 상대강도", plus(o.pp, "%p"), plus(v.pp, "%p")]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">시장 대비 상대강도</span><b>{plus(v.pp, "%p")}</b><span className="small">{plus(n, "%")} - ({plus(RS.market, "%")})</span></div>
+        <div className="hbars dbars" role="img" aria-label={`등락률: ${rows.map(([l, x]) => `${l} ${plus(x, "%")}`).join(", ")}. 0% 기준선`}>
+          {rows.map(([l, x]) => <div key={l}><span>{l}</span>
+            <span className="dbar"><i className={x < 0 ? "d" : "u"} style={{ left: `${x < 0 ? zero + (x / span) * 100 : zero}%`, width: `${(Math.abs(x) / span) * 100}%` }} /><em style={{ left: `${zero}%` }} /></span>
+            <strong className={x > 0 ? "up" : x < 0 ? "down" : ""}>{pct(x)}</strong></div>)}
+          <div aria-hidden><span /><span className="dbar-n"><span style={{ left: 0 }}>{RS.min}%</span><span style={{ left: `${zero}%` }}>0%</span><span style={{ left: "100%" }}>+{RS.max}%</span></span><strong /></div>
+        </div>
+      </div>
     </Frame>
   );
 }

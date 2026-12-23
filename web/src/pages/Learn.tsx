@@ -109,8 +109,9 @@ type Link1 = Article["links"][number];
 const FROM = { from: "투자 이야기" };
 
 function Real({ a }: { a: Article }) {
-  return <>{a.links.map((l) => <div key={l.to} className="learn-to"><p>{l.purpose}</p>
-    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} orb={l.to === "story-orb"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
+  return <>{a.links.map((l) => l.to === "story-rsi" ? <RsiStory key={l.to} l={l} /> : <div key={l.to} className="learn-to"><p>{l.purpose}</p>
+    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
+      : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} by={l.to === "story-orb" ? "orb" : "vwap"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
 }
 
 /** 고를 것 없이 바로 여는 화면. 지금 선택·날짜·시각은 그대로 이어지고 체험의 가상 숫자는 넘기지 않는다 */
@@ -120,6 +121,8 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "theme-share": { path: "/theme", hash: "theme-numbers", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
   "theme-members": { path: "/theme", hash: "theme-members", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
   "symbol-find": { path: "/symbol", note: "종목 발굴의 조건은 '최근 15분' 상대 거래량이라 위 체험의 누적 배수와 다릅니다. 조건은 바꾸지 않습니다." },
+  "symbol-strength": { path: "/symbol", note: "종목 발굴의 '시장 대비(%p)' 조건과 종목별 판정 이유에 나오는 값입니다. 비교 지수는 코스피이고 코스닥 종목도 같습니다. 조건과 고른 종목은 바꾸지 않습니다." },
+  "theme-strength": { path: "/theme", hash: "theme-numbers", note: "테마 화면의 '시장 대비'는 구성 종목의 평균 등락률에서 지수 등락률을 뺀 값입니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
 };
 
@@ -130,6 +133,8 @@ function ToScreen({ l, first }: { l: Link1; first: boolean }) {
 }
 
 const isOrb = (s: any) => CONCEPTS.orb.match.test(`${s.name} ${s.description || ""}`);
+/** 이야기 차트로 열 수 있는 기법 */
+const isBy: Record<"vwap" | "orb" | "rsi", (s: any) => boolean> = { vwap: () => true, orb: isOrb, rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
 
 /** 연구소: 보던 기법이 같은 개념이면 그대로, 아니면 이름을 밝힌 기본 기법으로 연다. 편집 초안은 연구소가 그대로 불러온다 */
 function ToLab({ l, orb }: { l: Link1; orb: boolean }) {
@@ -144,8 +149,29 @@ function ToLab({ l, orb }: { l: Link1; orb: boolean }) {
   return <><button type="button" className="ghost" onClick={() => go("/lab", { sid: s.strategy_id, v: now && sel.v ? sel.v : String(s.latest) }, FROM)}>{l.label}</button> <span className="small muted">'{s.name}' 기법을 엽니다. 편집하던 초안은 바꾸지 않습니다.</span></>;
 }
 
+/** 연구소의 지표 설명으로: 그 지표를 쓰는 기법이 있으면 함께 열고, 없으면 보던 기법 그대로 둔다. 기법이나 조건을 만들거나 바꾸지 않는다 */
+function ToLabInd({ l, ind, name }: { l: Link1; ind: string; name: string }) {
+  const { sel, go } = useSel();
+  const st = useApi<any[]>("/api/strategies");
+  if (st.error) return <ErrorBox error={st.error} what="기법 목록" onRetry={st.reload} />;
+  if (!st.data) return <Loading />;
+  const has = st.data.filter((s) => (s.inds || []).includes(ind));
+  const s = has.find((x) => x.strategy_id === sel.sid) || has[0];
+  const keep = !s || s.strategy_id === sel.sid;
+  return <><button type="button" className="primary" onClick={() => go("/lab", keep ? {} : { sid: s.strategy_id, v: String(s.latest) }, { ...FROM, hash: s ? undefined : "lab-inds" })}>{l.label}</button>{" "}
+    <span className="small muted">{s ? `${name} 조건을 쓰는 '${s.name}' 기법을 엽니다. 단위와 계산 기준은 아래쪽 '지표 설명'에 있습니다.` : `${name} 조건을 쓰는 기법이 아직 없어 연구소의 '지표 설명'을 엽니다.`} 편집하던 초안은 바꾸지 않습니다.</span></>;
+}
+
+/** RSI 를 지표 칸에 그리는 저장된 기법이 있을 때만 이야기 차트 연결을 낸다 */
+function RsiStory({ l }: { l: Link1 }) {
+  const st = useApi<any[]>("/api/strategies");
+  if (!st.data?.some(isBy.rsi)) return null;
+  return <div className="learn-to"><p>{l.purpose}</p><ToStory l={l} by="rsi" /></div>;
+}
+
 /** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 이야기 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
-function ToStory({ l, orb }: { l: Link1; orb: boolean }) {
+function ToStory({ l, by }: { l: Link1; by: "vwap" | "orb" | "rsi" }) {
+  const orb = by === "orb", rsi = by === "rsi";
   const { sel, set, go } = useSel();
   const meta = useMeta();
   const st = useApi<any[]>("/api/strategies");
@@ -155,7 +181,7 @@ function ToStory({ l, orb }: { l: Link1; orb: boolean }) {
   if (!st.data || !meta.data) return <Loading />;
   const names: Record<string, any> = meta.data.symbols || {};
   const symbol = sel.symbol && names[sel.symbol] ? sel.symbol : undefined;
-  const usable = st.data.filter((s) => s.status === "valid" && (!orb || isOrb(s)));
+  const usable = st.data.filter((s) => s.status === "valid" && isBy[by](s));
   const strat = usable.find((s) => s.strategy_id === sel.sid);
   const w = q.trim().toLowerCase();
   const hits = w ? Object.entries(names).filter(([c, x]) => c.includes(w) || String(x.name || "").toLowerCase().includes(w)).slice(0, 8) : [];
@@ -163,7 +189,7 @@ function ToStory({ l, orb }: { l: Link1; orb: boolean }) {
   const choose = (s: string) => { set({ symbol: s, theme: sel.theme && (meta.data.theme_members?.[sel.theme] || []).includes(s) ? sel.theme : undefined }, { replace: true }); setQ(""); setPick(false); };
   return (
     <>
-      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : "볼 종목과 기법을 골라 주세요."}</p>
+      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : rsi ? "볼 종목과 RSI 조건을 쓰는 기법을 골라 주세요. 기법은 저장된 최신 버전으로 열고, RSI는 차트의 지표 칸에 나옵니다." : "볼 종목과 기법을 골라 주세요."}</p>
       <div className="learn-pick">
         <div><b>종목</b> {symbol && !pick ? <>{names[symbol].name} <button type="button" className="ghost small-btn" onClick={() => setPick(true)}>바꾸기</button></> : <>
           <input type="search" aria-label="종목 이름이나 코드" placeholder="종목 이름이나 코드" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -173,7 +199,7 @@ function ToStory({ l, orb }: { l: Link1; orb: boolean }) {
             <option value="">기법 고르기</option>{usable.map((s) => <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>)}
           </select>) : <button type="button" className="ghost small-btn" onClick={() => go("/lab", {}, FROM)}>기법 연구소에서 만들기</button>}</div>
       </div>
-      <button type="button" className={orb ? "ghost" : "primary"} disabled={!symbol || !strat} onClick={() => go(orb ? "/story" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: sel.v || String(strat.latest) }, FROM)}>{l.label}</button>
+      <button type="button" className={by === "vwap" ? "primary" : "ghost"} disabled={!symbol || !strat} onClick={() => go(orb ? "/story" : rsi ? "/story?view=indicator" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: (!rsi && sel.v) || String(strat.latest) }, FROM)}>{l.label}</button>
       {(!symbol || !strat) && <span className="small muted"> 종목과 기법을 모두 고르면 열 수 있습니다.</span>}
     </>
   );

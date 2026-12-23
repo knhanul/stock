@@ -770,3 +770,15 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .hbars strong { font-variant-numeric: tabular-nums; }
 .lab-key .hot { background: var(--accent); } .lab-key .rest { background: #b9cff0; }
 @media (max-width: 860px) { .hbars > div { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .hbars .hbar { grid-column: 1 / -1; grid-row: 2; } }
+/* 투자 이야기 체험: RSI 눈금, 0% 기준 양방향 막대 */
+.gauge { margin-top: 16px; padding: 0 10px 0 2px; } .gauge-t { font-size: var(--fs-sm); }
+.gauge-b { position: relative; height: 12px; margin: 10px 0 0; border-radius: 6px; background: #e6e9ef; }
+.gauge-b i { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed var(--text2); } .gauge-b b { position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--accent); box-sizing: border-box; }
+.gauge-n, .dbar-n { position: relative; height: 20px; font-size: 12px; color: var(--text2); } .gauge-n { margin-top: 8px; } .gauge-n span, .dbar-n span { position: absolute; transform: translateX(-50%); }
+.dbar { position: relative; height: 26px; background: #f4f6f9; } .dbar i { position: absolute; top: 0; bottom: 0; } .dbar .u { background: var(--up); border-radius: 0 4px 4px 0; } .dbar .d { background: var(--down); border-radius: 4px 0 0 4px; }
+.dbar em { position: absolute; top: -5px; bottom: -5px; border-left: 2px solid var(--text); margin-left: -1px; }
+@media (max-width: 860px) { .dbars .dbar, .dbars .dbar-n { grid-column: 1 / -1; grid-row: 2; } .dbars { padding: 0 12px; } }
+.dists .hbars > div { grid-template-columns: 124px minmax(0, 1fr) 60px; }
+@media (max-width: 860px) { .dists .hbars > div { grid-template-columns: minmax(0, 1fr) auto; } }
+.ind-guide { margin: 0; } .ind-guide > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line-2); } .ind-guide > div:first-child { border-top: 0; } .ind-guide dd { margin: 0; line-height: 1.6; }
+@media (max-width: 600px) { .ind-guide > div { grid-template-columns: minmax(0, 1fr); } }

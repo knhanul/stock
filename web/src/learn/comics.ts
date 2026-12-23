@@ -5,6 +5,9 @@ import afterFirstRange1 from "./comics/after-first-range-1.webp";
 import themeValueShare1 from "./comics/theme-value-share-1.webp";
 import relativeVolume1 from "./comics/relative-volume-1.webp";
 import foreignNetBuy1 from "./comics/foreign-net-buy-1.webp";
+import rsi1 from "./comics/rsi-1.webp";
+import atr1 from "./comics/atr-1.webp";
+import marketRelativeStrength1 from "./comics/market-relative-strength-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -87,6 +90,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 순매수는 매수에서 매도를 뺀 값이야.",
         "서연: 거래 주체와 가격 변화는 다른 정보야.",
         "지우: 두 숫자를 함께 해석해야겠네!",
+      ] },
+  ],
+  "rsi": [
+    { src: rsi1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "RSI가 70이어도 주가가 계속 오를 수 있으며 RSI는 미래 가격을 알려 주는 값이 아니라는 만화.",
+      lines: [
+        "지우: RSI가 70이면 곧 떨어질까?",
+        "도현: 최근 상승 폭과 하락 폭을 비교한 값이야.",
+        "서연: 70을 넘고도 더 오를 수 있어.",
+        "지우: 미래 가격을 알려주는 건 아니네!",
+      ] },
+  ],
+  "atr": [
+    { src: atr1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "고가·저가와 이전 종가의 거리를 함께 반영하는 TR과 방향을 나타내지 않는 ATR에 관한 만화.",
+      lines: [
+        "지우: 고가와 저가 차이는 작은데 ATR은 크네?",
+        "도현: 이전 종가와의 거리도 반영해.",
+        "서연: ATR은 방향이 아닌 움직임의 크기야.",
+        "지우: 상승과 하락은 따로 봐야겠네!",
+      ] },
+  ],
+  "market-relative-strength": [
+    { src: marketRelativeStrength1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "종목 가격이 내려도 시장보다 덜 하락하면 시장 대비 상대강도는 양수가 될 수 있다는 만화.",
+      lines: [
+        "지우: 주가가 내렸는데 상대강도는 플러스야?",
+        "도현: 시장보다 덜 내려도 상대적으로 강해.",
+        "서연: 상대강도가 높아도 손실일 수 있어.",
+        "지우: 등락률과 함께 봐야겠네!",
       ] },
   ],
 };

@@ -114,12 +114,18 @@ def runnable(repo: Repo, sid: str, version: int | None = None) -> dict[str, Any]
 def list_all(repo: Repo) -> list[dict[str, Any]]:
     rows = repo.db.query("SELECT s.strategy_id, s.name, MAX(v.version) AS latest FROM strategies s JOIN strategy_versions v "
                          "ON s.strategy_id=v.strategy_id GROUP BY s.strategy_id, s.name ORDER BY s.strategy_id")
+    from .story import panel_leaf
+
     out = []
     for r in rows:
         g = get(repo, r["strategy_id"], int(r["latest"]))
+        lv = leaves(g["spec"]["root"]) if g["status"] == "valid" else []
         out.append({"strategy_id": r["strategy_id"], "name": r["name"], "latest": int(r["latest"]), "status": g["status"],
                     "label": g["analysis"]["label"], "builtin": r["strategy_id"].startswith("builtin:"),
-                    "description": g["spec"].get("description", "")})
+                    "description": g["spec"].get("description", ""),
+                    # 조건에 쓰인 지표와 이야기 차트의 지표 칸에 그려지는 지표(투자 이야기에서 맞는 기법을 찾을 때 쓴다)
+                    "inds": sorted({x["ind"] for lf in lv for x in (lf, lf.get("ref") or {}) if x.get("ind")}),
+                    "chart_ind": (panel_leaf(lv) or {}).get("ind")})
     return out
 
 

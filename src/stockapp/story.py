@@ -437,7 +437,7 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
         for i in sig:
             events.append({"i": i, "t": minute_label(i), "kind": "signal", "label": "조건 충족(신호)"})
     # 지표 패널: 기법이 쓰는 첫 비가격 지표(없으면 상대 거래량)
-    ind_leaf = next((lf for lf in lv if IND.get(lf.get("ind")) and IND[lf["ind"]].unit not in ("원",) and lf.get("op") == "CMP"), None)
+    ind_leaf = panel_leaf(lv)
     if ind_leaf:
         d = IND[ind_leaf["ind"]]
         ser = e.series(ev.key(ind_leaf))
@@ -459,6 +459,13 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
                    "judgement": {"status": j["status"], "progress": j.get("progress"), "remaining": rem, "reason": j.get("reason"),
                                  "conditions": j.get("conditions", []), "same_as": "관찰 화면과 같은 평가 함수(evaluate_at)"},
                    "state_now": j["status"], "state_why": why}
+
+
+def panel_leaf(lv: list[dict]) -> dict | None:
+    """이야기 차트의 지표 칸에 그리는 조건: 첫 비가격(원 단위가 아닌) 비교 조건."""
+    from .engine.indicators import IND
+
+    return next((lf for lf in lv if IND.get(lf.get("ind")) and IND[lf["ind"]].unit not in ("원",) and lf.get("op") == "CMP"), None)
 
 
 def describe(lf: dict) -> str:

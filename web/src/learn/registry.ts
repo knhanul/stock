@@ -4,7 +4,7 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength";
 
 export interface Concept {
   term: string;
@@ -59,6 +59,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "집단별 매수·매도 금액의 차이와 그 방향이 일정 기간 어떻게 변했는지 살펴볼 수 있습니다.",
     hard: "순매수는 전체 매수 규모, 순수 자금 유입액 또는 그 집단의 모든 종목 매수를 뜻하지 않습니다. 순매수만으로 지수 등락 원인이나 이후 방향을 단정할 수 없습니다.",
     article: "foreign-net-buy", match: /순매수/,
+  },
+  rsi: {
+    term: "RSI(상대강도지수)",
+    easy: "RSI는 일정 봉 간격의 종가 변화에서 상승 폭과 하락 폭을 각각 평균 내고 그 상대적 크기를 0~100 사이의 값으로 나타내는 지표입니다.",
+    why: "선택한 기간과 봉 단위에서 상승 움직임과 하락 움직임 중 어느 쪽의 크기가 상대적으로 두드러졌는지 살펴볼 수 있습니다.",
+    hard: "70·30은 관례적 참고 기준입니다. 높은 RSI가 곧 하락하거나 낮은 RSI가 곧 반등한다는 뜻은 아닙니다. 봉 단위·기간·초기화 방식에 따라 값이 달라집니다.",
+    article: "rsi", match: /\bRSI\b/i,
+  },
+  atr: {
+    term: "ATR(평균 실제 범위)",
+    easy: "ATR은 각 봉의 실제 범위(TR)를 평균 낸 변동폭 지표입니다. TR에는 해당 봉의 고가·저가 차이와 이전 종가에서 고가 또는 저가까지의 거리도 반영합니다.",
+    why: "최근 가격이 어느 정도 범위로 움직였는지 같은 종목과 시간 단위에서 수치로 비교할 수 있습니다.",
+    hard: "ATR은 가격 방향, 최대 손실, 미래 변동폭을 보장하지 않습니다. 가격 단위와 봉 단위, 계산 방식이 다르면 직접 비교에 주의해야 합니다.",
+    article: "atr", match: /\bATR\b/i,
+  },
+  relstrength: {
+    term: "시장 대비 상대강도",
+    easy: "이 서비스의 시장 대비 상대강도는 기준 시각까지의 종목 등락률에서 같은 시각의 시장 지수 등락률을 뺀 차이입니다. 단위는 퍼센트포인트(%p)입니다.",
+    why: "종목의 등락률이 지수보다 얼마나 높거나 낮았는지 비교해 절대 방향과 시장에 대한 상대적 움직임을 구분합니다.",
+    hard: "양수여도 종목 가격은 하락할 수 있습니다. 비교지수와 기준일·시각이 다르면 값의 의미가 달라집니다. RSI와 다른 지표이며 이후 수익률을 보장하지 않습니다.",
+    article: "market-relative-strength", match: /rel_strength|상대강도(?!지수)/,
   },
 };
 

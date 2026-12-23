@@ -46,8 +46,9 @@ export function Story() {
   const vq = sel.v ? `&version=${sel.v}` : "";
   const saved = useApi<any>(`/api/strategy?sid=${encodeURIComponent(sid)}${vq}`);
   const savedVer: number | undefined = saved.data?.version;
-  // 투자 이야기에서 'VWAP 보기'로 들어오면(?view=vwap) 저장한 버전 그대로 VWAP 층을 켜서 보여 준다. 저장하지 않은 초안은 지우지 않고 잠시 쓰지 않는다
-  const [plain, setPlain] = useState(() => new URLSearchParams(window.location.search).get("view") === "vwap");
+  // 투자 이야기에서 들어오면(?view=vwap, ?view=indicator) 저장한 버전 그대로 그 층을 켜서 보여 준다. 저장하지 않은 초안은 지우지 않고 잠시 쓰지 않는다
+  const [asked] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return v === "vwap" || v === "indicator" ? v : null; });
+  const [plain, setPlain] = useState(!!asked);
   const heldDraft = plain && !!draft && savedVer !== undefined && draft.base_version === savedVer;
   const useDraft = !plain && !!draft && savedVer !== undefined && draft.base_version === savedVer;
 
@@ -81,7 +82,7 @@ export function Story() {
   // 장면과 층: 전체 보기는 사용자가 고른 층(수동)을 복원
   const [scene, setScene] = useState(0);
   const [manual, setManual] = useState<Record<string, boolean>>(() => {
-    const on = plain ? { vwap: true } : {};
+    const on = asked ? { [asked]: true } : {};
     try { return { ...DEF_LAYERS, ...JSON.parse(sessionStorage.getItem(LS_LAYERS) || "{}"), ...on }; } catch { return { ...DEF_LAYERS, ...on }; }
   });
   useEffect(() => sessionStorage.setItem(LS_LAYERS, JSON.stringify(manual)), [manual]);

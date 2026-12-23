@@ -39,3 +39,24 @@ export function netBuy(buy: number) {
   const net = buy - NB.sell;
   return { net, dir: net > 0 ? "순매수" : net < 0 ? "순매도" : "차이 없음" };
 }
+
+export const RSI = { n: 14, prev: 10_040, gain: 70, loss: 30, min: -150, max: 100, step: 10, start: 20 };
+/** 첫 RSI(14회 변화의 단순 평균). at: 30 미만 0, 50 미만 1, 50 2, 70 미만 3, 70 4, 70 초과 5. 경계는 반올림 전 정수로 비교한다 */
+export function firstRsi(change: number) {
+  const gain = RSI.gain + Math.max(change, 0), loss = RSI.loss + Math.max(-change, 0), sum = gain + loss;
+  const cmp = (line: number) => 100 * gain - line * sum;
+  return { gain, loss, close: RSI.prev + change, rsi: (100 * gain) / sum, at: cmp(30) < 0 ? 0 : cmp(50) < 0 ? 1 : cmp(50) === 0 ? 2 : cmp(70) < 0 ? 3 : cmp(70) === 0 ? 4 : 5 };
+}
+
+export const ATR = { n: 14, high: 10_300, low: 10_200, prior: 1_300, min: 9_700, max: 10_500, step: 50, start: 10_000 };
+/** 한 봉의 TR 과 최근 14개 TR 의 단순 평균(기존 엔진과 같은 방식). at: 이전 종가가 고저 범위보다 아래 0, 안·경계 1, 위 2 */
+export function trueRange(prev: number) {
+  const range = ATR.high - ATR.low, toHigh = Math.abs(ATR.high - prev), toLow = Math.abs(ATR.low - prev), tr = Math.max(range, toHigh, toLow);
+  return { range, toHigh, toLow, tr, atr: (ATR.prior + tr) / ATR.n, at: prev < ATR.low ? 0 : prev <= ATR.high ? 1 : 2 };
+}
+
+export const RS = { market: -3, min: -6, max: 4, step: 1, start: -1 };
+/** 시장 대비 상대강도(%p) = 종목 등락률 - 지수 등락률. at: 시장보다 낮음 0, 같음 1, 하락했지만 덜 하락 2, 보합 3, 상승 4 */
+export function relStrength(stock: number) {
+  return { pp: stock - RS.market, at: stock < RS.market ? 0 : stock === RS.market ? 1 : stock < 0 ? 2 : stock === 0 ? 3 : 4 };
+}
