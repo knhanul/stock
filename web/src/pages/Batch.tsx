@@ -178,7 +178,7 @@ export function Batch() {
               </>
             )}
             {view.tab === "compare" && (
-              <Card title="전략 비교" sub="같은 기준(기간·분리일·대상·비용·자료)일 때만 직접 비교합니다">
+              <Card title={<>전략 비교 <ConceptButton k="basis" /></>} sub="같은 기준(기간·분리일·대상·비용·자료)일 때만 직접 비교합니다">
                 <div className="actions">
                   <label className="small">같은 조건으로 다른 버전 실행
                     <select value="" onChange={(e) => e.target.value && compareVersion(Number(e.target.value))} aria-label="비교할 버전" disabled={busy}>
@@ -194,7 +194,7 @@ export function Batch() {
                   </label>
                   {busy && <span className="small muted">계산 중…</span>}
                 </div>
-                {!cmp ? <Empty>비교할 버전이나 실행을 고르세요</Empty> : <CompareView c={cmp} />}
+                {!cmp ? <Empty>비교할 버전이나 실행을 고르세요</Empty> : <CompareView c={cmp} unknown={BASIS.filter(([k]) => res.params[k] === undefined || res.params[k] === null).map(([, l]) => l)} />}
               </Card>
             )}
             {view.tab === "groups" && (
@@ -240,7 +240,11 @@ export function Batch() {
   );
 }
 
-function CompareView({ c }: { c: any }) {
+/** 비교 기준 항목(서버 compare_runs 와 같은 목록) */
+const BASIS: [string, string][] = [["date_from", "시작일"], ["date_to", "종료일"], ["split_date", "분리일"], ["universe", "대상"], ["filters", "필터"], ["capital", "투입 금액"], ["cost", "비용"], ["fill", "체결 가정"], ["data_version", "자료 버전"], ["calc_version", "계산 규칙"]];
+
+/** unknown: 이 실행의 기록에 없는 기준. 두 기록에 모두 없으면 차이로 잡히지 않으므로 같다고 하지 않는다 */
+function CompareView({ c, unknown }: { c: any; unknown: string[] }) {
   const row = (side: any, p: string) => {
     const r = side.periods?.[p];
     return r ? { signals: r.sample.signals, filled: r.sample.filled, net: r.perf?.net, cost: r.perf?.cost, win: r.perf?.win_rate, note: r.sample.note } : null;
@@ -251,7 +255,9 @@ function CompareView({ c }: { c: any }) {
   ]);
   return (
     <div className="compare">
-      <div className={c.same_basis ? "notice notice-ok" : "notice notice-warn"} role="status">{c.basis_note}</div>
+      {c.same_basis && unknown.length > 0
+        ? <div className="notice notice-warn" role="status">두 실행의 기록에 {unknown.join("·")} 항목이 없어 같은 기준인지 확인할 수 없습니다. 기록된 나머지 기준은 같습니다</div>
+        : <div className={c.same_basis ? "notice notice-ok" : "notice notice-warn"} role="status">{c.basis_note}</div>}
       {c.basis_diff.length > 0 && (
         <Table caption="기준 차이" cols={[{ k: "what", h: "기준" }, { k: "a", h: "A", r: (r) => <code className="small">{JSON.stringify(r.a)}</code> }, { k: "b", h: "B", r: (r) => <code className="small">{JSON.stringify(r.b)}</code> }]} rows={c.basis_diff} />
       )}

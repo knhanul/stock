@@ -26,6 +26,9 @@ import marketEnvironmentMix1 from "./comics/market-environment-mix-1.webp";
 import transactionCostNet1 from "./comics/transaction-cost-net-1.webp";
 import liquidityPartialFill1 from "./comics/liquidity-partial-fill-1.webp";
 import intrabarOrderAmbiguity1 from "./comics/intrabar-order-ambiguity-1.webp";
+import capitalAllocationOverlap1 from "./comics/capital-allocation-overlap-1.webp";
+import duplicateSignalPosition1 from "./comics/duplicate-signal-position-1.webp";
+import comparableBacktestBasis1 from "./comics/comparable-backtest-basis-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -318,6 +321,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 어느 쪽이 먼저였는지는 몰라.",
         "서연: 같은 봉에도 다른 경로가 가능해.",
         "지우: 한 가지 결과만 믿으면 안 되겠네!",
+      ] },
+  ],
+  "capital-allocation-overlap": [
+    { src: capitalAllocationOverlap1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "동시 보유에서 두 거래가 같은 자금을 사용할 수 있어 자금 배분과 거래별 손익 합을 구별하는 4컷.",
+      lines: [
+        "지우: 두 종목 수익을 더하면 계좌 수익이야?",
+        "도현: 두 거래에 같은 돈을 쓸 수는 없어.",
+        "서연: 보유 시간이 겹치면 배분이 필요해.",
+        "지우: 거래 합계와 계좌는 다르구나!",
+      ] },
+  ],
+  "duplicate-signal-position": [
+    { src: duplicateSignalPosition1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "여러 신호 중 기존 보유 때문에 생략되는 원시 신호가 있을 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 신호가 많으면 거래도 많은 거야?",
+        "도현: 보유 중에는 새로 진입하지 않아.",
+        "서연: 같은 봉의 신호도 건너뛸 수 있어.",
+        "지우: 신호와 거래 건수를 구분해야겠네!",
+      ] },
+  ],
+  "comparable-backtest-basis": [
+    { src: comparableBacktestBasis1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "검증 기간·비용 등 조건이 다른 경우 기법 자체의 성과 차이로 단정할 수 없음을 설명하는 4컷.",
+      lines: [
+        "지우: 두 실험 중 어느 쪽이 더 좋을까?",
+        "도현: 먼저 비교 조건이 같은지 봐.",
+        "서연: 비용이나 기간이 다르면 결과도 달라져.",
+        "지우: 같은 기준에서 비교해야겠네!",
       ] },
   ],
 };

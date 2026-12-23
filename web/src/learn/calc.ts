@@ -210,3 +210,31 @@ export function intrabarPath(index: number) {
   const first = path[k + 1] >= IB.target ? "목표" : "손절", exit = first === "목표" ? IB.target : IB.stop;
   return { path, names: up ? ["시가", "고가", "저가", "종가"] : ["시가", "저가", "고가", "종가"], first, exit, gross: (exit - IB.entry) * IB.qty, hit: k + (exit - path[k]) / (path[k + 1] - path[k]), at: index };
 }
+
+export const CA = { budget: 1_000_000, each: 800_000, aExit: 10, lag: 5, aNet: 30_000, bNet: -10_000, end: 20, min: 5, max: 15, step: 1, start: 5 };
+/** A 는 0~10 봉, B 는 진입 봉부터 5봉 뒤까지(양끝 포함) 원금을 예약한다고 볼 때의 겹친 봉 수와 최대 예약액. 독립 손익 합은 늘 같고 계좌 수익률은 계산하지 않는다. at: 겹침 0, 안 겹침 1 */
+export function capitalOverlap(entry: number) {
+  const exit = entry + CA.lag, overlap = Math.max(0, Math.min(CA.aExit, exit) - entry + 1), peak = overlap > 0 ? CA.each * 2 : CA.each;
+  return { entry, exit, overlap, peak, gap: Math.max(0, peak - CA.budget), sum: CA.aNet + CA.bNet, at: overlap > 0 ? 0 : 1 };
+}
+
+export const DS = { signals: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], end: 13, min: 1, max: 6, step: 1, start: 3 };
+/** 봉마다 하나씩 나온 가상 신호를 차례로 처리한다. 직전 청산 봉 이하의 신호는 건너뛰고(미체결이 아니다), 나머지는 다음 봉에 진입해 hold 개 봉을 보유한다(가상 실험의 중복 진입 규칙과 같다). at: 한 봉 보유 0, 그 밖 1 */
+export function duplicateSignals(hold: number) {
+  const accepted: number[] = [], skipped: number[] = [], intervals: { signal: number; entry: number; exit: number }[] = [];
+  let busy = -1;
+  for (const s of DS.signals) {
+    if (s <= busy) { skipped.push(s); continue; }
+    busy = s + hold;
+    accepted.push(s); intervals.push({ signal: s, entry: s + 1, exit: busy });
+  }
+  return { accepted, skipped, intervals, at: hold === 1 ? 0 : 1 };
+}
+
+export const CB = { trades: 10, capital: 1_000_000, aGross: 80_000, bGross: 100_000, aFee: 2_000, min: 1_000, max: 6_000, step: 1_000, start: 5_000 };
+/** 완료 10건씩인 두 가상 실험에서 B 의 거래당 비용만 바꾼 순손익과 평균 거래 수익률(%, 계좌 수익률이 아님). diff 는 B - A. at: 비용 기준 다름 0, 같음 1 */
+export function comparisonBasis(bFee: number) {
+  const one = (gross: number, fee: number) => { const cost = fee * CB.trades, net = gross - cost; return { gross, fee, cost, net, pct: (net * 100) / (CB.trades * CB.capital) }; };
+  const a = one(CB.aGross, CB.aFee), b = one(CB.bGross, bFee), same = bFee === CB.aFee;
+  return { a, b, diff: b.net - a.net, same, at: same ? 1 : 0 };
+}

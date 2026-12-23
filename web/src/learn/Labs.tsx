@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -38,6 +38,9 @@ export function Lab({ t }: { t: LabText }) {
     case "cost": return <CostLab t={t} />;
     case "partial": return <PartialLab t={t} />;
     case "intrabar": return <IntrabarLab t={t} />;
+    case "alloc": return <AllocLab t={t} />;
+    case "dupsignal": return <DupSignalLab t={t} />;
+    case "basis": return <BasisLab t={t} />;
   }
 }
 
@@ -748,6 +751,78 @@ function IntrabarLab({ t }: { t: LabText }) {
         <div className="lab-panels" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>{both.map((r) => <div key={r.at}><h4>경로 {names[r.at]}</h4>{chart(r, r.at === n)}</div>)}</div>
       </div>
       <p className="small muted">주황 점은 먼저 닿은 기준, 회색 점선은 청산했다고 가정한 뒤의 움직임입니다. 가로축은 순번이고 실제 초·분이 아닙니다. 목표 {won(IB.target)}, 손절 {won(IB.stop)}은 가상 숫자입니다.</p>
+    </Frame>
+  );
+}
+
+function AllocLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(CA.start);
+  const v = capitalOverlap(n), o = capitalOverlap(CA.start), w = (x: number) => plus(x, "원"), span = (a: number, b: number) => `${minuteAt(a)}~${minuteAt(b)}`;
+  const cell = 22, x = (m: number) => 40 + m * cell;
+  const hold = (l: string, from: number, to: number, y: number, color: string) => <g><text x={8} y={y + 20} className="lab-ax strong">{l}</text><rect x={x(from)} y={y} width={(to - from + 1) * cell - 2} height={30} rx={4} fill={color} /></g>;
+  return (
+    <Frame t={t} changed={n !== CA.start} reset={() => setN(CA.start)}
+      control={<Slider label={t.input} value={n} text={minuteAt(n)} min={CA.min} max={CA.max} step={CA.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["B 예약 구간", span(o.entry, o.exit), span(v.entry, v.exit)], ["겹친 봉", `${o.overlap}개`, `${v.overlap}개`], ["최대 예약액", won(o.peak), won(v.peak)], ["초기 예산 초과액", won(o.gap), won(v.gap)], ["독립 손익 합(계좌 성과 아님)", w(o.sum), w(v.sum)], ["계좌 수익률", "미계산", "미계산"]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">겹친 봉</span><b>{v.overlap}개</b><span className="small">A {span(0, CA.aExit)}, B {span(v.entry, v.exit)}</span></div>
+        <div className="lab-big"><span className="small muted">최대 예약액</span><b>{won(v.peak)}</b><span className="small">{v.gap ? `초기 예산보다 ${won(v.gap)} 많음` : "초기 예산 안"}</span></div>
+        <div className="lab-big"><span className="small muted">독립 손익 합</span><b>{w(v.sum)}</b><span className="small">A {w(CA.aNet)}, B {w(CA.bNet)} · 계좌 성과 아님</span></div>
+      </div>
+      <h4>원금을 예약한 봉</h4>
+      <svg viewBox="0 0 520 142" className="lab-svg" role="img" aria-label={`A 는 ${span(0, CA.aExit)}, B 는 ${span(v.entry, v.exit)} 봉에 원금을 예약. 겹친 봉 ${v.overlap}개`}>
+        {v.overlap > 0 && <rect x={x(v.entry) - 1} y={6} width={v.overlap * cell} height={100} fill="#fde7d3" stroke="#c2570c" strokeDasharray="5 4" />}
+        {hold("A", 0, CA.aExit, 18, "#1c64d1")}{hold("B", v.entry, v.exit, 62, "#7f8ba0")}
+        {[0, 5, 10, 15, 20].map((m) => <text key={m} x={x(m) + cell / 2} y={132} textAnchor="middle" className="lab-ax">{minuteAt(m)}</text>)}
+      </svg>
+      <h4>초기 예산과 최대 예약액</h4>
+      <Bars label="초기 예산과 최대 예약액" max={CA.each * 2} rows={[{ l: "초기 예산", v: CA.budget, text: won(CA.budget) }, { l: "최대 예약", v: v.peak, text: won(v.peak), hot: v.peak }]} />
+      <p className="small muted">주황 구간이 겹친 봉입니다. 한 봉 안의 매도와 매수 순서를 알 수 없어 양끝 봉을 모두 예약한 것으로 봅니다. 계좌 수익률, 낙폭, 자산 곡선은 자금 배분 규칙이 없어 계산하지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function DupSignalLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(DS.start);
+  const v = duplicateSignals(n), o = duplicateSignals(DS.start), total = DS.signals.length, list = (x: number[]) => x.join(", ");
+  const x = (i: number) => 32 + i * 36, exits = v.intervals.map((q) => q.exit);
+  return (
+    <Frame t={t} changed={n !== DS.start} reset={() => setN(DS.start)}
+      control={<Slider label={t.input} value={n} text={`${n}봉`} min={DS.min} max={DS.max} step={DS.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["원시 신호(고정)", `${total}개`, `${total}개`], ["허용된 신호 봉", list(o.accepted), list(v.accepted)], ["보유 중 제외된 신호 봉", list(o.skipped), list(v.skipped)], ["완료 거래", `${o.intervals.length}건`, `${v.intervals.length}건`], ["미체결(별도)", "0건", "0건"]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">원시 신호</span><b>{total}개</b><span className="small">허용 {v.accepted.length}개 + 제외 {v.skipped.length}개</span></div>
+        <div className="lab-big"><span className="small muted">완료 거래</span><b>{v.intervals.length}건</b><span className="small">진입 시도 {v.accepted.length}건, 미체결 0건</span></div>
+        <div className="lab-big"><span className="small muted">보유 중 제외</span><b>{v.skipped.length}개</b><span className="small">진입을 시도하지 않아 미체결이 아님</span></div>
+      </div>
+      <h4>신호와 보유 구간</h4>
+      <p className="lab-key small" style={{ flexWrap: "wrap" }}><span><i style={{ background: "#1c64d1" }} />허용된 신호</span><span><i style={{ background: "#c3c9d3" }} />보유 중 제외</span><span><i style={{ background: "#fff", border: "2px dashed #c2570c" }} />청산 봉이라 제외</span><span><i style={{ background: "#b9cff0" }} />보유 구간</span></p>
+      <svg viewBox="0 0 520 150" className="lab-svg" role="img" aria-label={`허용된 신호 ${list(v.accepted)}번 봉, 제외된 신호 ${list(v.skipped)}번 봉. ${v.intervals.map((q, i) => `거래 ${i + 1} 보유 ${q.entry}~${q.exit}번 봉`).join(", ")}`}>
+        <text x={0} y={14} className="lab-ax">신호</text><text x={0} y={76} className="lab-ax">보유</text>
+        {DS.signals.map((q) => { const ok = v.accepted.includes(q), atExit = !ok && exits.includes(q); return <circle key={q} cx={x(q)} cy={36} r={10} fill={ok ? "#1c64d1" : atExit ? "#fff" : "#c3c9d3"} stroke={atExit ? "#c2570c" : "none"} strokeWidth={2} strokeDasharray={atExit ? "4 3" : undefined} />; })}
+        {v.intervals.map((q, i) => <g key={q.signal}><rect x={x(q.entry) - 15} y={84} width={(q.exit - q.entry) * 36 + 30} height={28} rx={5} fill="#b9cff0" /><text x={(x(q.entry) + x(q.exit)) / 2} y={103} textAnchor="middle" className="lab-ax strong">{i + 1}</text></g>)}
+        {Array.from({ length: DS.end + 1 }, (_, i) => <text key={i} x={x(i)} y={140} textAnchor="middle" className="lab-ax">{i}</text>)}
+      </svg>
+      <p className="small muted">가로축은 가상의 봉 번호이고, 보유 구간의 숫자는 거래 순서입니다. 허용된 신호는 다음 봉에 진입합니다. 건수가 많거나 적다고 성과가 좋다는 뜻은 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function BasisLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(CB.start);
+  const v = comparisonBasis(n), o = comparisonBasis(CB.start), w = (x: number) => plus(x, "원"), basis = (same: boolean) => (same ? "같음" : "다름");
+  const card = (l: string, s: typeof v.a) => <div className="lab-big"><span className="small muted">{l} 비용 후 순손익</span><b>{w(s.net)}</b><span className="small">평균 거래 수익률 {pct3(s.pct)}</span><span className="small muted">비용 {won(s.fee)} × {CB.trades}건</span></div>;
+  return (
+    <Frame t={t} changed={n !== CB.start} reset={() => setN(CB.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={CB.min} max={CB.max} step={CB.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["비용 기준", basis(o.same), basis(v.same)], ["B 비용 합", won(o.b.cost), won(v.b.cost)], ["A 순손익(고정)", w(o.a.net), w(v.a.net)], ["B 순손익", w(o.b.net), w(v.b.net)], ["순손익 차이(B-A)", w(o.diff), w(v.diff)], ["평균 거래 수익률 A · B", `${pct3(o.a.pct)} · ${pct3(o.b.pct)}`, `${pct3(v.a.pct)} · ${pct3(v.b.pct)}`]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">두 실험의 비용 기준</span><b>{basis(v.same)}</b><span className="small">거래당 A {won(CB.aFee)}, B {won(n)}</span><span className="small muted">다른 기준은 같다고 고정</span></div>
+        {card("A", v.a)}{card("B", v.b)}
+      </div>
+      <h4>비용 전 손익 합 가운데 비용 후 남은 금액</h4>
+      <Bars label="비용 후 순손익 / 비용 전 손익 합" max={CB.bGross} rows={[v.a, v.b].map((s, i) => ({ l: ABC[i], v: s.gross, text: `${s.net / 10_000}만 / ${s.gross / 10_000}만원`, hot: s.net }))} />
+      <p className="small muted">진한 부분이 비용 후, 막대 전체가 비용 전입니다. 평균 거래 수익률은 거래마다 {won(CB.capital)}을 넣었다고 본 평균이며 계좌 수익률이 아닙니다. 숫자가 큰 쪽이 더 좋은 기법이라는 뜻도 아닙니다.</p>
     </Frame>
   );
 }

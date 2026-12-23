@@ -5,7 +5,8 @@ import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
 export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
-  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar";
+  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar"
+  | "alloc" | "dupsignal" | "basis";
 
 export interface Concept {
   term: string;
@@ -207,6 +208,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "모형에서 목표와 손절 조건이 같은 봉에 관측되면 어느 조건이 먼저 발생했다고 가정하는지에 따라 가상의 청산과 손익 결과가 달라집니다.",
     hard: "예시 경로는 가능한 두 가지 단순 경로일 뿐 실제 틱의 순서, 유동성, 체결가 및 실현 결과는 확인할 수 없습니다.",
     article: "intrabar-order-ambiguity", match: /순서 불명|봉 내부/,
+  },
+  alloc: {
+    term: "자금 배분과 계좌 성과",
+    easy: "거래별 순손익의 합은 개별 완료 거래 결과를 더한 금액입니다. 하나의 계좌 성과를 계산하려면 그 계좌에서 어떤 거래에 얼마를 배분하고 언제 자금을 재사용하는지 정의해야 합니다.",
+    why: "여러 종목을 각각 동일 자금으로 실험하면 실제 계좌의 자금 총액을 초과하는 동시 보유가 가정될 수 있습니다.",
+    hard: "여기서는 초기 예산과 봉 단위 원금 예약만 비교하는 가상 산술 예제입니다. 신용·증거금·결제·매도대금 재사용·가격 평가손익·비용·실제 주문 우선순위는 계산하지 않습니다.",
+    article: "capital-allocation-overlap", match: /자금 배분/,
+  },
+  dupsignal: {
+    term: "신호와 거래 건수",
+    easy: "신호는 분석 조건이나 트리거가 만족된 사건입니다. 거래 모형이 이전 진입의 청산 이후에만 새로운 진입을 허용한다면 여러 신호가 한 번의 보유 구간과 겹칠 수 있습니다.",
+    why: "신호가 많이 관측되어도 모형의 보유 상태 또는 미체결 때문에 완료 거래 건수와 일치하지 않을 수 있습니다.",
+    hard: "기법마다 재진입·추가 매수·중복 진입 정책이 다릅니다. 이 원고는 확인한 단일 종목 exp-2의 중복 신호 건너뛰기 규칙을 단순화합니다.",
+    article: "duplicate-signal-position", match: /중복 진입|중복 신호/,
+  },
+  basis: {
+    term: "같은 비교 기준",
+    easy: "동일 비교 기준은 실험 기간과 개발·검증 분리, 대상과 필터, 투입액, 비용·체결 가정, 데이터·계산 버전 등이 일치하는지 확인하는 것입니다. 기법 자체의 조건 차이는 별도로 기록합니다.",
+    why: "다른 가정에서 나온 성과를 바로 비교하면 기법의 차이 때문인지 실험 조건 때문인지 분리하기 어렵습니다.",
+    hard: "모든 기록된 가정이 같아도 표본 수와 손익 분포, 선택 편향, 시장 환경 등의 한계가 남습니다. 특정 기법의 미래 우위를 보장하거나 고르는 기능이 아닙니다.",
+    article: "comparable-backtest-basis", match: /비교 기준/,
   },
 };
 

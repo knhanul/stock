@@ -16,7 +16,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
       <section aria-label={`${title}: 표본`}>
         <h4>1. 표본 {help && <ConceptButton k="sample" />}</h4>
         <div className="stats">
-          <Stat label="신호" value={`${s.signals}건`} sub={`${s.days}거래일`} />
+          <Stat label={<>신호 {help && <ConceptButton k="dupsignal" />}</>} value={`${s.signals}건`} sub={`${s.days}거래일`} />
           <Stat label={<>체결 {help && <ConceptButton k="fill" />}</>} value={`${s.filled}건`} sub={s.partial ? `부분 체결 ${s.partial}건` : ""} />
           <Stat label="미체결" value={`${s.unfilled}건`} sub={Object.entries(s.unfilled_by_reason || {}).map(([k, v]) => `${k} ${v}`).join(", ")} />
         </div>
@@ -51,7 +51,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
                   ymin={Math.min(...l.equity_curve.map((x: any) => x.equity))} ymax={Math.max(...l.equity_curve.map((x: any) => x.equity))}
                   series={[{ name: "자산", color: "#1c64d1", pts: l.equity_curve.map((x: any) => x.equity) }]} />
               </figure>
-            ) : <p className="small muted">자산 곡선·낙폭 생략: {l.allocation.defined ? "거래가 2건 미만" : l.allocation.reason}</p>}
+            ) : <p className="small muted">자산 곡선·낙폭 생략: {l.allocation.defined ? "거래가 2건 미만" : l.allocation.reason} {help && <ConceptButton k="alloc" />}</p>}
           </>
         )}
       </section>
