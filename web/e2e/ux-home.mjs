@@ -131,17 +131,22 @@ async function main() {
     await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
     check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
     await p.at("/learn/index-and-my-stock");
+    // 원고(STOCK-EDU-01-03)의 검증값: 조절기를 그 값으로 옮겨 화면에 나온 결과를 본다
     let l = (await text(".lab")).replace(/\s+/g, " ");
-    check("지수 편: 상승 38 → 하락 56, 38%", l.includes("상승 38") && l.includes("하락 56") && l.includes("38%") && l.includes("교육용 가상 사례"));
-    l = await slide(94); check("경계 94 → 하락 0", l.includes("하락 0") && l.includes("94%")); l = await slide(0); check("경계 0 → 하락 94", l.includes("하락 94") && l.includes("0%")); l = await slide(47); check("같은 수면 같다고 설명", l.includes("47개로 같습니다"));
+    check("지수 편: 처음 값 38, 가상 사례 표시", (await p.locator(".lab input[type=range]").inputValue()) === "38" && l.includes("교육용 가상 사례") && l.includes("가상 지수"));
+    for (const [up, down, pct, say] of [[38, 56, 38, "절반 미만이"], [50, 44, 50, "정확히 절반이"], [70, 24, 70, "절반을 넘게"], [0, 94, 0, "절반 미만이"], [94, 0, 94, "절반을 넘게"]]) {
+      l = await slide(up); check(`검증값 상승 ${up} → 하락 ${down}, ${pct}%`, l.includes(`상승 종목 비율 ${pct}%`) && l.includes(`▲ 상승 ${up} 보합 6 ▼ 하락 ${down}`) && l.includes(say), l);
+    }
     await p.getByRole("button", { name: "처음 값으로" }).click(); check("처음 값으로", (await p.locator(".lab input[type=range]").inputValue()) === "38");
-    await p.getByRole("button", { name: "시장 숫자 보기" }).click(); await p.waitForTimeout(900);
+    await p.getByRole("button", { name: "시장 숫자에서 확인하기" }).click(); await p.waitForTimeout(900);
     check("시장 숫자로 이동(가상 숫자를 주소에 싣지 않음)", p.u().pathname === "/market" && p.u().hash === "#market-numbers" && !/38|94/.test(p.u().search.replace("900402", "")));
     // VWAP: 기본 예시·초안을 쓰지 않음
     await p.evaluate(() => { localStorage.setItem("stockapp.sel", "{}"); localStorage.setItem("stockapp.draft.builtin:vwap_cross", JSON.stringify({ sid: "builtin:vwap_cross", base_version: 1, spec: { root: { op: "X" } }, updated: 1, from: "lab" })); });
     await p.at("/learn/vwap-and-volume");
-    l = (await text(".lab")).replace(/\s+/g, " "); check("VWAP 편: 1주 → 10,100원", l.includes("10,100원") && l.includes("101,000원"));
-    l = await slide(5); check("5주 → 10,500원", l.includes("10,500원") && l.includes("105,000원"));
+    for (const [hi, lo, value, avg, dist, say] of [[1, 9, "101,000", "10,100", "8.91", "보다 낮습니다"], [5, 5, "105,000", "10,500", "4.76", "단순 평균이 같습니다"], [9, 1, "109,000", "10,900", "0.92", "보다 높습니다"]]) {
+      l = await slide(hi); check(`검증값 11,000원 ${hi}주 → VWAP ${avg}원, 거리 ${dist}%`, l.includes(`VWAP ${avg}원 ${value}원 ÷ 10주`) && l.includes(`+${dist}%`) && l.includes(`${lo}주 · ${hi}주`) && l.includes(say), l);
+    }
+    check("VWAP 편: 조절 범위 1~9주", (await p.locator(".lab input[type=range]").getAttribute("min")) === "1" && (await p.locator(".lab input[type=range]").getAttribute("max")) === "9");
     const go = p.getByRole("button", { name: "이야기 차트에서 VWAP 보기" });
     check("종목·기법을 고르기 전에는 열리지 않음", await go.isDisabled());
     await p.locator('input[aria-label="종목 이름이나 코드"]').fill("900402"); await p.locator(".learn-hits button").first().click(); await p.locator('select[aria-label="기법"]').selectOption("builtin:vwap_cross");
@@ -150,14 +155,28 @@ async function main() {
     check("저장하지 않은 초안은 쓰지도 지우지도 않음", (await text()).includes("초안은 그대로 남아 있습니다") && (await p.evaluate(() => localStorage.getItem("stockapp.draft.builtin:vwap_cross").includes('"X"'))));
     // 첫 범위 돌파
     await p.at("/learn/after-first-range");
-    l = (await text(".lab-sides")).replace(/\s+/g, " "); check("9,970원: 되돌림만 해당", /두 번 연속 초과 해당 없음.*돌파 후 되돌림 ✓ 해당/.test(l), l);
-    await slide(10000); l = (await text(".lab-sides")).replace(/\s+/g, " "); check("10,000원: 둘 다 해당 없음", !l.includes("✓"));
-    await p.getByRole("button", { name: "10,030원" }).click(); l = (await text(".lab-sides")).replace(/\s+/g, " "); check("10,030원: 두 번 연속 초과만 해당", /두 번 연속 초과 ✓ 해당.*되돌림 해당 없음/.test(l), l);
+    check("첫 범위 편: 처음 값 9,970원", (await p.locator(".lab input[type=range]").inputValue()) === "9970");
+    for (const [v, diff, twice, back, say] of [[9970, "-30원", false, true, "아래에서 끝났습니다"], [10000, "0원", false, false, "기준선과 같습니다"], [10030, "+30원", true, false, "두 종가 모두 기준 고점보다"]]) {
+      l = await slide(v); const sd = (await text(".lab-sides")).replace(/\s+/g, " ");
+      check(`검증값 다음 종가 ${v} → 차이 ${diff}, 두 종가 초과 ${twice}`, l.includes(`기준선과의 차이 -30원 ${diff}`) && l.includes(say) && /초과 ✓ 해당/.test(sd) === twice && /되돌림 ✓ 해당/.test(sd) === back, l);
+    }
+    await p.getByRole("button", { name: "9,970원" }).click();
+    // 연결: 연구소는 이름을 밝힌 기법으로, 초안은 그대로. 이야기 차트는 첫 범위 기법만 고를 수 있다
+    check("ORB 이야기 차트는 고르기 전 비활성, 첫 범위 기법만", (await p.getByRole("button", { name: "이야기 차트에서 유지 조건 보기" }).isDisabled()) && (await p.locator('select[aria-label="기법"] option').allInnerTexts()).slice(1).every((x) => x.includes("ORB")));
+    await p.getByRole("button", { name: "기법 연구소에서 조건 비교하기" }).click(); await p.waitForTimeout(900);
+    const labOk = p.u().pathname === "/lab" && p.u().searchParams.get("sid") === "builtin:orb_story";
+    await p.locator("button.back").click(); await p.waitForTimeout(900);
+    check("연구소로 갔다가 이야기로 돌아옴", labOk && p.u().pathname === "/learn/after-first-range");
+    await p.at("/learn/vwap-and-volume"); await p.evaluate(() => { window.__d = localStorage.getItem("stockapp.draft.builtin:vwap_cross"); });
+    const d0 = await p.evaluate(() => window.__d); await p.getByRole("button", { name: "VWAP 조건 살펴보기" }).click(); await p.waitForTimeout(900);
+    check("VWAP 조건은 연구소의 VWAP 상향 돌파로", p.u().pathname === "/lab" && p.u().searchParams.get("sid") === "builtin:vwap_cross" && !!d0);
+    await p.at("/learn/after-first-range");
     await p.evaluate(() => sessionStorage.setItem("stockapp.view.replay", JSON.stringify({ reveal: "review" })));
-    await p.locator(".learn-pick select").selectOption("2026-12-16"); await p.getByRole("button", { name: "모의훈련으로 열기" }).click(); await p.waitForTimeout(1200);
+    await p.locator(".learn-pick select").first().selectOption("2026-12-16"); await p.getByRole("button", { name: "시장 다시보기에서 한 봉씩 확인하기" }).click(); await p.waitForTimeout(1200);
     check("고른 날을 모의훈련으로 엶", p.u().pathname === "/replay" && p.u().searchParams.get("date") === "2026-12-16" && p.u().searchParams.get("mode") === "replay" && (await p.evaluate(() => sessionStorage.getItem("stockapp.view.replay"))).includes("training"));
     const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range"]) { await p.at("/learn" + u); s += await text(); } return s; })();
-    check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText));
+    check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText.replace("움직임을 예고하는 정답은 아닙니다", "")));
+    check("정식 등장인물만 나옴", ["지우", "도현", "서연"].every((x) => learnText.includes(x)) && !/하나\n|두리|세찬/.test(learnText));
 
     // ---- 6. 시간·자료 상태(합성 시계)
     const at = async (t) => { await post("/api/clock", { action: "set", t }); await post("/api/clock", { action: "pause" }); };

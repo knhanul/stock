@@ -59,6 +59,7 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 홈: `web/src/pages/Home.tsx`(배치), `homeview.ts`(고르는 규칙). 재사용 API 는 `/api/market`·`/api/context`·`/api/meta`, 회원만 `/api/market-stories/story`, 추세 자료가 없을 때만 `/api/discovery`. 새 API 는 읽기 전용 `GET /api/home`(`src/stockapp/homeview.py`) 하나. 홈에서 `/api/monitor` 를 부르지 않는다(실시간에서 알림을 쓴다).
 - 이동: `ctx.tsx` 의 돌아가기에 스크롤 위치와 앞 단계가 더해졌다. `/watch?watch_id=` 로 특정 관찰을 바로 연다. `/story?view=vwap` 은 저장한 버전에 VWAP 층을 켜고 초안은 건드리지 않는다.
 - 투자 이야기: `web/src/learn/`(원고 `articles.ts`, 등록표 `registry.ts`, 계산 `calc.ts`, 체험 `Labs.tsx`, 개념 패널 `Concept.tsx`, 기기 저장 `store.ts`). 원고를 늘릴 때는 `articles.ts` 에 추가하고 `published` 로 공개한다. 홈 자동 연결은 `divergence.flag === "index_up_breadth_weak"` 이고 수신이 정상일 때만.
+- 정식 원고(2026-12-23, STOCK-EDU-01-03): 3편의 글·대화·표·반례·짧은 설명을 사용자 원고로 교체(D-150). 화면 연결은 원고의 키(`links[].to`)로 고르고 이동은 `Learn.tsx` 가 맡는다. 기법 연구소·이야기 차트 연결 추가. 체험 계산은 원고 검증값 11개와 일치(`ux-home.mjs` 에 포함, 92/92). 캐릭터 이미지는 저장소에 없어 이름만 표시한다.
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).

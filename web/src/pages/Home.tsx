@@ -233,5 +233,5 @@ function Related({ m, c, s }: { m: Json | null; c?: Context; s?: Json }) {
   const { go } = useSel();
   const a = relatedArticle(m, c, s);
   if (!a) return null;
-  return <div className="wide home-learn"><span className="t">관련 투자 이야기</span><span>{a.title}</span><button type="button" className="link" aria-label={`${a.title} 읽어보기`} onClick={() => go(`/learn/${a.slug}`, {}, FROM)}>읽어보기</button></div>;
+  return <div className="wide home-learn"><span className="t">관련 투자 이야기</span><span>{a.homeCaption || a.title}</span><button type="button" className="link" aria-label={`${a.title} 읽어보기`} onClick={() => go(`/learn/${a.slug}`, {}, FROM)}>읽어보기</button></div>;
 }

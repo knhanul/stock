@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSel } from "../ctx";
 import { useApi, useMeta, useViewState } from "../hooks";
-import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article } from "../learn/articles";
+import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article, type Talk } from "../learn/articles";
+import { CONCEPTS } from "../learn/registry";
 import { Lab } from "../learn/Labs";
 import { useShelf } from "../learn/store";
 import { DayOptions } from "../DayOptions";
 import { Empty, ErrorBox, Loading } from "../ui";
 
-const PARTS: [string, string][] = [["ask", "궁금증"], ["talk", "짧은 대화"], ["why", "왜 보는가"], ["try", "직접 바꿔 보기"], ["limits", "항상 그럴까?"], ["real", "실제 화면에서 확인하기"]];
+const PARTS: [string, string][] = [["ask", "궁금증"], ["talk", "짧은 대화"], ["why", "왜 보는가"], ["try", "직접 바꿔 보기"], ["limits", "항상 그럴까?"], ["one", "한 문장으로"], ["real", "실제 화면에서 확인하기"]];
 
 // ---------------- 목록
 export function LearnList() {
@@ -34,7 +35,7 @@ export function LearnList() {
           const on = shelf.fav.includes(a.id);
           return (
             <li key={a.id}>
-              <Link to={link(`/learn/${a.slug}`)}><span className="small muted">{a.topic}</span><b>{a.title}</b><span className="small">{a.question}</span></Link>
+              <Link to={link(`/learn/${a.slug}`)}><span className="small muted">{a.topic}</span><b>{a.title}</b><span className="small">{a.summary}</span></Link>
               <button type="button" className="ghost fav" aria-pressed={on} aria-label={`${a.title} 즐겨찾기`} title={on ? "즐겨찾기 해제" : "즐겨찾기"} onClick={() => toggleFav(a.id)}>{on ? "★" : "☆"}</button>
             </li>);
         })}</ul>
@@ -69,35 +70,62 @@ function Detail({ a }: { a: Article }) {
     return () => io.disconnect();
   }, [a.id, ready, visit]);
   const on = shelf.fav.includes(a.id);
+  const more = PUBLISHED.filter((x) => a.related.includes(x.id));
   const jump = (k: string) => document.getElementById(k)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   return (
     <article className="learn learn-d">
       <div className="learn-h"><div><Link className="small" to={link("/learn")}>투자 이야기</Link> <span className="small muted">· {a.topic}</span><h1>{a.title}</h1></div>
         <button type="button" className="ghost fav" aria-pressed={on} aria-label="즐겨찾기" title={on ? "즐겨찾기 해제" : "즐겨찾기"} onClick={() => toggleFav(a.id)}>{on ? "★" : "☆"}</button></div>
       <nav className="st-toc" aria-label="이야기 바로가기">{PARTS.map(([k, l]) => <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }}>{l}</a>)}</nav>
-      <section id="ask"><p className="learn-q">{a.question}</p></section>
-      <section id="talk"><h2>짧은 대화</h2><dl className="talk">{a.talk.map((t) => <div key={t.text}><dt>{t.who}</dt><dd>{t.text}</dd></div>)}</dl></section>
-      <section id="why"><h2>왜 보는가</h2>{a.why.map((x) => <p key={x}>{x}</p>)}</section>
-      <section id="try"><h2>직접 바꿔 보기</h2><Lab kind={a.lab} /></section>
-      <section id="limits"><h2>항상 그럴까?</h2><ul>{a.limits.map((x) => <li key={x}>{x}</li>)}</ul></section>
-      <section id="real"><h2>실제 화면에서 확인하기</h2><Real a={a} /></section>
+      <section id="ask"><p className="learn-q">{a.opening}</p></section>
+      <section id="talk"><h2>짧은 대화 <span className="pill pill-warn">교육용 가상 사례</span></h2><Says talk={a.talk} /></section>
+      <section id="why"><h2>왜 보는가</h2><p>{a.why}</p>{a.sections.map((x) => (
+        <div key={x.heading}><h3>{x.heading}</h3><p>{x.body}</p>{x.formula && <p className="learn-f">{x.formula}</p>}
+          {x.table && <div className="learn-tb"><table className="lab-cmp small"><caption className="sr-only">{x.heading}(교육용 가상 사례)</caption><thead><tr>{x.table.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+            <tbody>{x.table.rows.map((r) => <tr key={r[0]}>{r.map((c, i) => i ? <td key={i}>{c}</td> : <th key={i} scope="row">{c}</th>)}</tr>)}</tbody></table></div>}</div>))}</section>
+      <section id="try"><h2>직접 바꿔 보기</h2><Lab t={a.lab} /></section>
+      <section id="limits"><h2>항상 그럴까?</h2><p>{a.limits.body}</p><Says talk={a.limits.talk} /></section>
+      <section id="one"><h2>한 문장으로 기억하기</h2><p>{a.takeaway}</p></section>
+      <section id="real"><h2>실제 화면에서 확인하기</h2><Real a={a} />
+        {more.length > 0 && <p className="small muted learn-recent">이어볼 이야기: {more.map((m, i) => <span key={m.id}>{i > 0 && " · "}<Link to={link(`/learn/${m.slug}`)}>{m.title}</Link></span>)}</p>}</section>
     </article>
   );
 }
 
-function Real({ a }: { a: Article }) {
-  return a.target === "market-numbers" ? <ToMarket /> : a.target === "story-vwap" ? <ToStory /> : <ToReplay />;
+function Says({ talk }: { talk: Talk[] }) {
+  return <dl className="talk">{talk.map((t) => <div key={t.text}><dt>{t.who}</dt><dd>{t.text}</dd></div>)}</dl>;
 }
+
+type Link1 = Article["links"][number];
 const FROM = { from: "투자 이야기" };
 
-function ToMarket() {
+function Real({ a }: { a: Article }) {
+  return <>{a.links.map((l) => <div key={l.to} className="learn-to"><p>{l.purpose}</p>
+    {l.to === "market-numbers" ? <ToMarket l={l} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} orb={l.to === "story-orb"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
+}
+
+function ToMarket({ l }: { l: Link1 }) {
   const { go } = useSel();
-  return <><p>오늘의 시장 화면에서 지수와 상승 종목 비율을 나란히 볼 수 있습니다. 어떤 종목들을 세었는지도 함께 적혀 있습니다.</p>
-    <button type="button" className="primary" onClick={() => go("/market", {}, { ...FROM, hash: "market-numbers" })}>시장 숫자 보기</button></>;
+  return <button type="button" className="primary" onClick={() => go("/market", {}, { ...FROM, hash: "market-numbers" })}>{l.label}</button>;
+}
+
+const isOrb = (s: any) => CONCEPTS.orb.match.test(`${s.name} ${s.description || ""}`);
+
+/** 연구소: 보던 기법이 같은 개념이면 그대로, 아니면 이름을 밝힌 기본 기법으로 연다. 편집 초안은 연구소가 그대로 불러온다 */
+function ToLab({ l, orb }: { l: Link1; orb: boolean }) {
+  const { sel, go } = useSel();
+  const st = useApi<any[]>("/api/strategies");
+  if (st.error) return <ErrorBox error={st.error} what="기법 목록" onRetry={st.reload} />;
+  if (!st.data) return <Loading />;
+  const ok = st.data.filter((s) => s.status === "valid");
+  const now = ok.find((s) => s.strategy_id === sel.sid && (orb ? isOrb(s) : CONCEPTS.vwap.match.test(`${s.name} ${s.description || ""}`)));
+  const s = now || ok.find((x) => x.strategy_id === (orb ? "builtin:orb_story" : "builtin:vwap_cross"));
+  if (!s) return null;
+  return <><button type="button" className="ghost" onClick={() => go("/lab", { sid: s.strategy_id, v: now && sel.v ? sel.v : String(s.latest) }, FROM)}>{l.label}</button> <span className="small muted">'{s.name}' 기법을 엽니다. 편집하던 초안은 바꾸지 않습니다.</span></>;
 }
 
 /** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 이야기 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
-function ToStory() {
+function ToStory({ l, orb }: { l: Link1; orb: boolean }) {
   const { sel, set, go } = useSel();
   const meta = useMeta();
   const st = useApi<any[]>("/api/strategies");
@@ -107,7 +135,7 @@ function ToStory() {
   if (!st.data || !meta.data) return <Loading />;
   const names: Record<string, any> = meta.data.symbols || {};
   const symbol = sel.symbol && names[sel.symbol] ? sel.symbol : undefined;
-  const usable = st.data.filter((s) => s.status === "valid");
+  const usable = st.data.filter((s) => s.status === "valid" && (!orb || isOrb(s)));
   const strat = usable.find((s) => s.strategy_id === sel.sid);
   const w = q.trim().toLowerCase();
   const hits = w ? Object.entries(names).filter(([c, x]) => c.includes(w) || String(x.name || "").toLowerCase().includes(w)).slice(0, 8) : [];
@@ -115,7 +143,7 @@ function ToStory() {
   const choose = (s: string) => { set({ symbol: s, theme: sel.theme && (meta.data.theme_members?.[sel.theme] || []).includes(s) ? sel.theme : undefined }, { replace: true }); setQ(""); setPick(false); };
   return (
     <>
-      <p>이야기 차트에서 실제 가격과 VWAP 선을 함께 볼 수 있습니다. 볼 종목과 기법을 골라 주세요.</p>
+      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : "볼 종목과 기법을 골라 주세요."}</p>
       <div className="learn-pick">
         <div><b>종목</b> {symbol && !pick ? <>{names[symbol].name} <button type="button" className="ghost small-btn" onClick={() => setPick(true)}>바꾸기</button></> : <>
           <input type="search" aria-label="종목 이름이나 코드" placeholder="종목 이름이나 코드" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -125,13 +153,13 @@ function ToStory() {
             <option value="">기법 고르기</option>{usable.map((s) => <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>)}
           </select>) : <button type="button" className="ghost small-btn" onClick={() => go("/lab", {}, FROM)}>기법 연구소에서 만들기</button>}</div>
       </div>
-      <button type="button" className="primary" disabled={!symbol || !strat} onClick={() => go("/story?view=vwap", { symbol, sid: strat.strategy_id, v: sel.v || String(strat.latest) }, FROM)}>이야기 차트에서 VWAP 보기</button>
+      <button type="button" className={orb ? "ghost" : "primary"} disabled={!symbol || !strat} onClick={() => go(orb ? "/story" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: sel.v || String(strat.latest) }, FROM)}>{l.label}</button>
       {(!symbol || !strat) && <span className="small muted"> 종목과 기법을 모두 고르면 열 수 있습니다.</span>}
     </>
   );
 }
 
-function ToReplay() {
+function ToReplay({ l }: { l: Link1 }) {
   const { sel, go } = useSel();
   const c = useApi<any>("/api/context");
   const [d, setD] = useState<string | null>(null);
@@ -147,12 +175,12 @@ function ToReplay() {
   };
   return (
     <>
-      <p>지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
+      <p className="small muted">지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
       <div className="learn-pick">
         <label><b>재생할 날</b> <select value={date} onChange={(e) => setD(e.target.value)}><DayOptions days={days} past={past} /></select></label>
         <label><b>시작 시각</b> <input type="time" min="09:01" max="15:30" step={60} value={t} onChange={(e) => e.target.value && setT(e.target.value)} /></label>
       </div>
-      <button type="button" className="primary" onClick={open}>모의훈련으로 열기</button>
+      <button type="button" className="primary" onClick={open}>{l.label}</button>
     </>
   );
 }

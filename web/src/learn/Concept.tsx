@@ -48,7 +48,7 @@ function Panel({ k, close }: { k: ConceptKey; close: () => void }) {
         <div className="cp-h"><h2 id="cp-t">{c.term}</h2><button type="button" className="ghost small-btn cp-x" onClick={close}>닫기</button></div>
         <p>{c.easy}</p>
         <h3>왜 보나요</h3><p>{c.why}</p>
-        <h3>해석이 어려운 때</h3><p>{c.hard}</p>
+        <h3>주의할 점</h3><p>{c.hard}</p>
         {a && <button type="button" className="cp-more" onClick={() => go(`/learn/${a.slug}`, {}, { from: screenTitle(loc.pathname) || "이전 화면" })}>그림과 이야기로 보기</button>}
       </div>
     </>
