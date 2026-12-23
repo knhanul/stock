@@ -182,3 +182,31 @@ export function environmentMix(a: number) {
   const b = EM.total - a, aNet = a ? a * EM.a : 0, bNet = b ? b * EM.b : 0, net = aNet + bNet;
   return { a, b, aNet, bNet, net, avg: net / EM.total, aAvg: a ? aNet / a : null, bAvg: b ? bNet / b : null, at: a && b ? 1 : 0 };
 }
+
+export const TC = { buy: 1_000_000, sell: 1_001_000, tax: 5, min: 0, max: 5, step: 1, start: 3 };
+/** 같은 체결 금액에서 가상 수수료(bp, 매수·매도 각각)만 바꾼 비용과 순손익(원, 소수 첫째 자리). 체결 가격은 이미 정해졌으므로 슬리피지를 따로 빼지 않는다. at: 순손익 양수 0, 0 이하 1 */
+export function costNet(bps: number) {
+  const r1 = (x: number) => Math.round(x * 10) / 10;
+  const gross = TC.sell - TC.buy, buyFee = r1((TC.buy * bps) / 10_000), sellFee = r1((TC.sell * bps) / 10_000), tax = r1((TC.sell * TC.tax) / 10_000);
+  const fees = r1(buyFee + sellFee + tax), net = r1(gross - fees);
+  return { gross, buyFee, sellFee, commission: r1(buyFee + sellFee), tax, fees, net, at: net > 0 ? 0 : 1 };
+}
+
+export const PF = { want: 100, volumes: [150, 350, 200], price: 10_000, min: 0, max: 20, step: 5, start: 10 };
+/** 봉마다 거래량 × 참여 상한(%)까지만 차례로 체결하고 체결 창이 끝나면 남은 수량을 취소한다(가상 실험과 같은 규칙, 중간 청산 없음). at: 체결 없음 0, 부분 1, 전량 2 */
+export function partialFill(pct: number) {
+  let left = PF.want;
+  const bars = PF.volumes.map((volume) => { const cap = Math.floor((volume * pct) / 100), qty = Math.min(left, cap); left -= qty; return { volume, cap, qty, left }; });
+  const filled = PF.want - left, at = filled === 0 ? 0 : left ? 1 : 2;
+  return { bars, filled, cancel: left, rate: (filled * 100) / PF.want, amount: filled * PF.price, at, status: ["체결 없음", "부분 체결", "전량 체결"][at] };
+}
+
+export const IB = { qty: 100, entry: 10_000, target: 10_300, stop: 9_800, open: 10_000, high: 10_400, low: 9_600, close: 10_100, min: 0, max: 1, step: 1, start: 0 };
+/** 같은 시가·고가·저가·종가를 만드는 두 가상 경로(0 고가 먼저, 1 저가 먼저)에서 먼저 닿은 기준과 그 가격의 가정 손익(원). 경로는 순번일 뿐 시각이 아니다. hit 은 기준에 닿은 위치(순번). at 은 경로와 같다 */
+export function intrabarPath(index: number) {
+  const up = index === 0, path = up ? [IB.open, IB.high, IB.low, IB.close] : [IB.open, IB.low, IB.high, IB.close];
+  let k = 0;
+  while (Math.max(path[k], path[k + 1]) < IB.target && Math.min(path[k], path[k + 1]) > IB.stop) k++;
+  const first = path[k + 1] >= IB.target ? "목표" : "손절", exit = first === "목표" ? IB.target : IB.stop;
+  return { path, names: up ? ["시가", "고가", "저가", "종가"] : ["시가", "저가", "고가", "종가"], first, exit, gross: (exit - IB.entry) * IB.qty, hit: k + (exit - path[k]) / (path[k + 1] - path[k]), at: index };
+}

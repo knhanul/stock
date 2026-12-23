@@ -5,7 +5,7 @@ import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
 export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
-  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix";
+  | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar";
 
 export interface Concept {
   term: string;
@@ -186,6 +186,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "전체 평균만으로는 시장 환경별 결과와 거래 구성의 차이를 알기 어렵습니다.",
     hard: "과거 결과의 그룹 차이는 인과관계나 미래 성과 보장이 아닙니다.",
     article: "market-environment-mix", match: /시장 환경/,
+  },
+  cost: {
+    term: "거래 비용과 순손익",
+    easy: "비용 전 손익은 이 원고에서 가상 체결 매도 금액과 매수 금액의 차이입니다. 순손익은 여기에 명시된 수수료·세금 등을 차감한 금액입니다.",
+    why: "가격이 상승해도 비용 후 순손익은 음수일 수 있으며, 비용 가정이 서로 다른 검증 결과를 동일 조건으로 해석하면 안 됩니다.",
+    hard: "실제 수수료·세율은 시장, 종목, 계좌, 적용 시점과 거래 조건에 따라 다릅니다. 아래 숫자는 교육용이며 실제 국내 세율 또는 적절한 비용 설정값이 아닙니다.",
+    article: "transaction-cost-net", match: /거래 비용|수수료/,
+  },
+  partial: {
+    term: "유동성과 부분 체결",
+    easy: "부분 체결은 주문한 수량 중 일부만 체결된 상태를 뜻합니다. 여기서는 분봉 거래량 대비 모형의 최대 참여율을 이용해 가상 체결 상한을 설정합니다.",
+    why: "가격이 조건에 도달하더라도 원하는 수량으로 체결된다는 보장은 없으며, 손익 금액은 실제 모형에서 체결된 수량을 기준으로 계산됩니다.",
+    hard: "봉 거래량은 이미 발생한 거래의 합이지 내 주문에 제공된 잔량이 아닙니다. 이 참여율은 호가·대기 순서·시장충격을 모사하지 못하는 가정입니다.",
+    article: "liquidity-partial-fill", match: /참여 상한|잔량 취소/,
+  },
+  intrabar: {
+    term: "한 봉 안의 순서",
+    easy: "OHLC는 구간의 시작 가격, 최고가, 최저가, 종료 가격을 요약합니다. 고가와 저가가 언제 어떤 순서로 나타났는지는 OHLC만으로 알 수 없습니다.",
+    why: "모형에서 목표와 손절 조건이 같은 봉에 관측되면 어느 조건이 먼저 발생했다고 가정하는지에 따라 가상의 청산과 손익 결과가 달라집니다.",
+    hard: "예시 경로는 가능한 두 가지 단순 경로일 뿐 실제 틱의 순서, 유동성, 체결가 및 실현 결과는 확인할 수 없습니다.",
+    article: "intrabar-order-ambiguity", match: /순서 불명|봉 내부/,
   },
 };
 

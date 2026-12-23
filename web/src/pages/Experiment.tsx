@@ -1,6 +1,6 @@
 // 가상 실험: 종목·기법·기간·자금을 먼저, 비용·유동성은 펼치는 설정. 결과는 표본 → 신호·체결·미체결 → 비용 전후 → 최대 손실 → 한계와 근거.
 // 거래 행에서 신호·부분 체결·청산 시점의 차트·재생으로 가고, 돌아오면 같은 실험의 같은 행을 다시 선택한다.
-import { ConceptsFor } from "../learn/Concept";
+import { ConceptButton, ConceptsFor } from "../learn/Concept";
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
@@ -107,12 +107,12 @@ export function Experiment() {
             {num("capital", "거래당 투입 금액(원)", 1_000_000)}
             <details className="more">
               <summary>비용·유동성 가정 (수수료 {form.commission_bps}bp · 매도세 {form.sell_tax_bps}bp · 슬리피지 {form.slippage_ticks}틱 · 참여 {Math.round(form.max_participation * 100)}%)</summary>
-              <fieldset><legend>비용</legend>
+              <fieldset><legend>비용 <ConceptButton k="cost" /></legend>
                 {num("commission_bps", "수수료(bp, 양방향)", 0.5)}
                 {num("sell_tax_bps", "매도세(bp)")}
                 {num("slippage_ticks", "슬리피지(틱)")}
               </fieldset>
-              <fieldset><legend>체결·유동성</legend>
+              <fieldset><legend>체결·유동성 <ConceptButton k="partial" /></legend>
                 {num("latency_bars", "체결 지연(봉)")}
                 {num("max_participation", "봉 거래량 참여 상한", 0.01)}
                 {num("fill_bars", "체결 시도 봉 수")}

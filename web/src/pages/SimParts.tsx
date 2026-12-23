@@ -27,7 +27,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
         {!p ? <Empty>체결된 거래가 없어 성과가 없습니다</Empty> : (
           <div className="stats">
             <Stat label="비용 전 손익" value={fmt.won(p.gross)} cls={signClass(p.gross)} sub={`평균 ${fmt.pct(p.avg_ret_gross_pct)}`} />
-            <Stat label="비용" value={fmt.won(p.cost)} sub="수수료·세금(슬리피지는 체결가에 이미 반영)" />
+            <Stat label={<>비용 {help && <ConceptButton k="cost" />}</>} value={fmt.won(p.cost)} sub="수수료·세금(슬리피지는 체결가에 이미 반영)" />
             <Stat label="비용 후 손익" value={fmt.won(p.net)} cls={signClass(p.net)} sub={`평균 ${fmt.pct(p.avg_ret_net_pct)}`} />
             {p.win_rate !== null && p.win_rate !== undefined
               ? <div className={`stat ${s.small_sample ? "muted-stat" : ""}`}><div className="stat-l">승률 {help && <ConceptButton k="winrate" />}</div><div className="stat-v small">{fmt.ratio(p.win_rate)}</div>{p.win_rate_note && <div className="stat-s">{p.win_rate_note}</div>}</div>
@@ -108,7 +108,7 @@ export function TradeDetail({ t, onChart, onReplay }: { t: any; onChart: (t: any
           </li>
         ))}
       </ol>
-      {(t.flags || []).length > 0 && <ul className="small">{t.flags.map((f: string) => <li key={f}>{f}</li>)}</ul>}
+      {(t.flags || []).length > 0 && <ul className="small">{t.flags.map((f: string) => <li key={f}>{f}{f.includes("순서 불명") ? <> <ConceptButton k="intrabar" /></> : f.startsWith("부분 체결") ? <> <ConceptButton k="partial" /></> : null}</li>)}</ul>}
     </Card>
   );
 }

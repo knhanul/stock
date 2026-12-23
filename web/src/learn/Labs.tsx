@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -35,6 +35,9 @@ export function Lab({ t }: { t: LabText }) {
     case "lookahead": return <LookaheadLab t={t} />;
     case "sample": return <SampleLab t={t} />;
     case "envmix": return <EnvMixLab t={t} />;
+    case "cost": return <CostLab t={t} />;
+    case "partial": return <PartialLab t={t} />;
+    case "intrabar": return <IntrabarLab t={t} />;
   }
 }
 
@@ -658,6 +661,93 @@ function EnvMixLab({ t }: { t: LabText }) {
       <div className="lab-panels"><div><h4>비용 후 순손익 합</h4>
         <Signed label="비용 후 순손익 합" min={-100_000} max={200_000} fmtV={w} tick={man} rows={[{ l: "A", v: v.aNet }, { l: "B", v: v.bNet }, { l: "전체", v: v.net }]} /></div></div>
       <p className="small muted">계산에 쓴 가정값은 A 건당 {w(EM.a)}, B 건당 {w(EM.b)}으로 고정입니다. 거래가 0건인 그룹은 가정값이 있어도 관측 평균을 비워 둡니다.</p>
+    </Frame>
+  );
+}
+
+/** 소수 첫째 자리까지의 원 */
+const won1 = (x: number) => `${x.toLocaleString("ko-KR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}원`;
+const plus1 = (x: number) => `${x > 0 ? "+" : ""}${won1(x)}`;
+
+function CostLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(TC.start);
+  const v = costNet(n), o = costNet(TC.start);
+  return (
+    <Frame t={t} changed={n !== TC.start} reset={() => setN(TC.start)}
+      control={<Slider label={t.input} value={n} text={`${n}bp(${n / 100}%)`} min={TC.min} max={TC.max} step={TC.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["비용 전 손익(고정)", plus1(o.gross), plus1(v.gross)], ["매수 수수료", won1(o.buyFee), won1(v.buyFee)], ["매도 수수료", won1(o.sellFee), won1(v.sellFee)], [`가상 매도 비용 ${TC.tax}bp(고정)`, won1(o.tax), won1(v.tax)], ["비용 합", won1(o.fees), won1(v.fees)], ["비용 후 순손익", plus1(o.net), plus1(v.net)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">비용 전 손익</span><b>{plus1(v.gross)}</b><span className="small">매도 {won(TC.sell)} - 매수 {won(TC.buy)}</span></div>
+        <div className="lab-big"><span className="small muted">비용 합</span><b>{won1(v.fees)}</b><span className="small">수수료 {won1(v.commission)} + 매도 비용 {won1(v.tax)}</span></div>
+        <div className="lab-big"><span className="small muted">비용 후 순손익</span><b>{plus1(v.net)}</b><span className="small">비용 전 손익 - 비용 합</span></div>
+      </div>
+      <div className="lab-panels"><div><h4>비용 전에서 비용 후까지</h4>
+        <Signed label="비용 전후 금액" min={-2_000} max={1_000} fmtV={plus1} tick={(x) => plus(x, "원")} rows={[{ l: "비용 전", v: v.gross }, { l: "비용 차감", v: -v.fees }, { l: "비용 후", v: v.net }]} /></div></div>
+      <p className="small muted">1bp는 0.01%입니다. 체결 가격은 이미 정해진 값이라 슬리피지를 여기서 다시 빼지 않습니다. 실제 요율이 아닌 가상 비용입니다.</p>
+    </Frame>
+  );
+}
+
+function PartialLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(PF.start);
+  const v = partialFill(n), o = partialFill(PF.start), ju = (x: number) => `${x}주`, perBar = (x: typeof v) => x.bars.map((b) => b.qty).join(" · ");
+  return (
+    <Frame t={t} changed={n !== PF.start} reset={() => setN(PF.start)}
+      control={<Slider label={t.input} value={n} text={`${n}%`} min={PF.min} max={PF.max} step={PF.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["주문 수량(고정)", ju(PF.want), ju(PF.want)], ["봉별 체결(주)", perBar(o), perBar(v)], ["체결 수량", ju(o.filled), ju(v.filled)], ["취소 잔량", ju(o.cancel), ju(v.cancel)], ["가상 체결 금액", won(o.amount), won(v.amount)], ["결과", o.status, v.status]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">체결 수량</span><b>{ju(v.filled)}</b><span className="small">{v.status} · 주문 {PF.want}주의 {v.rate}%</span></div>
+        <div className="lab-big"><span className="small muted">취소 잔량</span><b>{ju(v.cancel)}</b><span className="small">세 번째 봉 뒤에 남은 수량</span></div>
+        <div className="lab-big"><span className="small muted">가상 체결 금액</span><b>{won(v.amount)}</b><span className="small">{v.filled ? `${v.filled}주 × ${won(PF.price)}` : "체결이 없어 손익은 미계산"}</span></div>
+      </div>
+      <h4>주문 {PF.want}주</h4>
+      <div className="sbar" role="img" aria-label={`주문 ${PF.want}주 중 체결 ${v.filled}주, 취소 ${v.cancel}주. 가운데 선은 절반`}><span className="sbar-ref">절반</span>{v.filled > 0 && <i className="hot" style={{ width: `${v.filled}%` }} />}{v.cancel > 0 && <i className="rest" style={{ width: `${v.cancel}%` }} />}</div>
+      <div className="lab-key small" style={{ marginBottom: 16 }}><span><i className="hot" />체결 {ju(v.filled)}</span><span><i className="rest" />취소 {ju(v.cancel)}</span></div>
+      <h4>봉 거래량 가운데 모형이 체결한 양</h4>
+      <Bars label="봉 거래량과 그중 모형 체결" max={400} rows={v.bars.map((b, i) => ({ l: `${i + 1}번째 봉`, v: b.volume, text: `${b.qty} / ${b.volume}주`, hot: b.qty }))} />
+      <table className="lab-cmp small" style={{ marginTop: 12 }}><caption className="sr-only">봉별 체결 계산</caption>
+        <thead><tr><th scope="col">봉</th><th scope="col">거래량</th><th scope="col">상한 {n}%</th><th scope="col">체결</th><th scope="col">남은 주문</th></tr></thead>
+        <tbody>{v.bars.map((b, i) => <tr key={i}><th scope="row">{i + 1}번째</th><td>{ju(b.volume)}</td><td>{ju(b.cap)}</td><td>{ju(b.qty)}</td><td>{ju(b.left)}</td></tr>)}</tbody></table>
+    </Frame>
+  );
+}
+
+function IntrabarLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(IB.start);
+  const both = [intrabarPath(0), intrabarPath(1)], v = both[n], o = both[IB.start], w = (x: number) => plus(x, "원"), names = ["A: 고가 먼저", "B: 저가 먼저"];
+  const y = (p: number) => 170 - ((p - 9_500) / 1_000) * 150;
+  const lines = (from: number, to: number) => <>{([["목표", IB.target], ["손절", IB.stop]] as const).map(([l, p]) => <g key={l}><line x1={from} x2={to} y1={y(p)} y2={y(p)} stroke="#c2570c" strokeWidth={1.5} strokeDasharray="6 4" /><text x={0} y={y(p) + 4} className="lab-ax">{l}</text></g>)}</>;
+  const chart = (r: typeof v, on: boolean) => {
+    const x = (i: number) => 60 + i * 72, k = Math.floor(r.hit), hx = x(r.hit), hy = y(r.exit), pt = (i: number) => `${x(i)},${y(r.path[i])}`, i4 = [0, 1, 2, 3], color = on ? "#1c64d1" : "#7f8ba0";
+    return (
+      <svg viewBox="0 0 300 200" className="lab-svg" role="img" aria-label={`가상 경로 ${names[r.at]}. ${r.path.map((p, i) => `${r.names[i]} ${won(p)}`).join(", ")}. ${r.first} 기준 ${won(r.exit)}에 먼저 닿음. 가로축은 순번이며 시각이 아님`}>
+        {lines(36, 296)}
+        <polyline points={[`${hx},${hy}`, ...i4.filter((i) => i > k).map(pt)].join(" ")} fill="none" stroke="#a9b1be" strokeWidth={2} strokeDasharray="4 4" />
+        <polyline points={[...i4.filter((i) => i <= k).map(pt), `${hx},${hy}`].join(" ")} fill="none" stroke={color} strokeWidth={3} />
+        {i4.map((i) => <circle key={i} cx={x(i)} cy={y(r.path[i])} r={4} fill={i <= k ? color : "#a9b1be"} stroke="#fff" strokeWidth={1} />)}
+        <circle cx={hx} cy={hy} r={7} fill="#c2570c" stroke="#fff" strokeWidth={2} />
+        {i4.map((i) => <text key={i} x={x(i)} y={194} textAnchor="middle" className="lab-ax">{r.names[i]}</text>)}
+      </svg>
+    );
+  };
+  return (
+    <Frame t={t} changed={n !== IB.start} reset={() => setN(IB.start)}
+      control={<div className="lab-s"><p style={{ margin: "0 0 6px" }}>{t.input} <b>{names[n]}</b></p><div className="seg-r" role="radiogroup" aria-label={t.input}>{names.map((l, i) => <button key={l} type="button" role="radio" aria-checked={n === i} className={n === i ? "on" : ""} onClick={() => setN(i)}>{l}</button>)}</div></div>} text={t.states[v.at]}
+      compare={[["시가 · 고가 · 저가 · 종가", [IB.open, IB.high, IB.low, IB.close].map((x) => fmt.num(x)).join(" · "), [IB.open, IB.high, IB.low, IB.close].map((x) => fmt.num(x)).join(" · ")], ["먼저 닿은 가상 기준", o.first, v.first], ["가정 청산 가격", won(o.exit), won(v.exit)], ["비용 전 가정 손익", w(o.gross), w(v.gross)], ["실제 순서", "알 수 없음", "알 수 없음"]]}>
+      <div className="lab-trio">
+        {both.map((r) => <div key={r.at} className="lab-big"><span className="small muted">경로 {names[r.at]}{r.at === n && " (선택)"}</span><b>{w(r.gross)}</b><span className="small">{r.first} {won(r.exit)}에 먼저 닿았다고 가정</span></div>)}
+        <div className="lab-big"><span className="small muted">실제 순서</span><b>알 수 없음</b><span className="small">네 가격만으로는 확인되지 않음</span></div>
+      </div>
+      <div className="lab-two">
+        <div><h4>같은 분봉</h4>
+          <svg viewBox="0 0 190 200" className="lab-svg" style={{ maxWidth: 190 }} role="img" aria-label={`분봉. 시가 ${won(IB.open)}, 고가 ${won(IB.high)}, 저가 ${won(IB.low)}, 종가 ${won(IB.close)}. 목표 ${won(IB.target)}, 손절 ${won(IB.stop)}`}>
+            {lines(36, 186)}
+            <line x1={110} x2={110} y1={y(IB.high)} y2={y(IB.low)} stroke="#4b5563" strokeWidth={2} /><rect x={94} y={y(IB.close)} width={32} height={y(IB.open) - y(IB.close)} fill="#7f8ba0" stroke="#4b5563" />
+            <text x={118} y={y(IB.high) + 4} className="lab-ax">고가</text><text x={118} y={y(IB.low) + 6} className="lab-ax">저가</text>
+          </svg></div>
+        <div className="lab-panels" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>{both.map((r) => <div key={r.at}><h4>경로 {names[r.at]}</h4>{chart(r, r.at === n)}</div>)}</div>
+      </div>
+      <p className="small muted">주황 점은 먼저 닿은 기준, 회색 점선은 청산했다고 가정한 뒤의 움직임입니다. 가로축은 순번이고 실제 초·분이 아닙니다. 목표 {won(IB.target)}, 손절 {won(IB.stop)}은 가상 숫자입니다.</p>
     </Frame>
   );
 }

@@ -23,6 +23,9 @@ import overfittingValidation1 from "./comics/overfitting-validation-1.webp";
 import lookaheadBias1 from "./comics/lookahead-bias-1.webp";
 import winRateSampleSize1 from "./comics/win-rate-sample-size-1.webp";
 import marketEnvironmentMix1 from "./comics/market-environment-mix-1.webp";
+import transactionCostNet1 from "./comics/transaction-cost-net-1.webp";
+import liquidityPartialFill1 from "./comics/liquidity-partial-fill-1.webp";
+import intrabarOrderAmbiguity1 from "./comics/intrabar-order-ambiguity-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -285,6 +288,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 시장 상황이 서로 달랐어.",
         "서연: 전체 평균만 보면 차이가 가려져.",
         "지우: 환경별로도 비교해 봐야겠네!",
+      ] },
+  ],
+  "transaction-cost-net": [
+    { src: transactionCostNet1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "가격 상승 금액이 수수료 등 비용보다 작으면 순손익이 음수가 될 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 가격은 올랐는데 왜 손실이야?",
+        "도현: 거래에도 비용이 들어가.",
+        "서연: 작은 이익은 비용에 사라질 수 있어.",
+        "지우: 비용 전후를 같이 봐야겠네!",
+      ] },
+  ],
+  "liquidity-partial-fill": [
+    { src: liquidityPartialFill1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "주문 수량 중 일부만 체결되고 잔량이 남을 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 주문한 만큼 전부 체결되는 거야?",
+        "도현: 거래량이 적으면 어려울 수 있어.",
+        "서연: 일부만 체결되고 남을 수도 있어.",
+        "지우: 주문량과 체결량은 다르구나!",
+      ] },
+  ],
+  "intrabar-order-ambiguity": [
+    { src: intrabarOrderAmbiguity1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "동일한 분봉에서 목표·손절의 순서가 OHLC만으로는 확정되지 않아 가정 결과가 달라짐을 설명하는 4컷.",
+      lines: [
+        "지우: 한 봉에서 목표와 손절을 모두 지났어!",
+        "도현: 어느 쪽이 먼저였는지는 몰라.",
+        "서연: 같은 봉에도 다른 경로가 가능해.",
+        "지우: 한 가지 결과만 믿으면 안 되겠네!",
       ] },
   ],
 };
