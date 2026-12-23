@@ -8,13 +8,13 @@
 // - status "planned"(구현 예정)는 정의에만 두고 기본 사이드바에는 링크로 내보내지 않는다(각 영역 안내 화면에서 간결히 안내).
 // - access 는 화면 표시용이다. 실제 권한은 서버가 판정한다(/api/data/* 관리자 검사).
 
-export type AreaKey = "home" | "stories" | "invest" | "data";
+export type AreaKey = "home" | "stories" | "invest" | "learn" | "data";
 export type Access = "all" | "member" | "admin";
 export type MenuStatus = "ready" | "existing" | "planned";
 export type IconName =
   | "book" | "chart" | "db" | "globe" | "gauge" | "calendar" | "flow" | "tag" | "building" | "archive" | "bookmark"
   | "market" | "search" | "flame" | "eye" | "swap" | "flask" | "play" | "trophy" | "rewind"
-  | "dashboard" | "table" | "dictionary" | "plug" | "download" | "clock" | "check" | "sync" | "box" | "ai" | "settings" | "info" | "home";
+  | "dashboard" | "table" | "dictionary" | "plug" | "download" | "clock" | "check" | "sync" | "box" | "ai" | "settings" | "info" | "home" | "bulb";
 
 export interface Area {
   key: AreaKey;
@@ -52,6 +52,7 @@ export const AREAS: Area[] = [
   { key: "home", label: "홈", icon: "home", home: "/home", access: "all", solo: true },
   { key: "stories", label: "시장 이야기", icon: "book", home: "/stories", access: "all" },
   { key: "invest", label: "투자 분석", icon: "chart", home: "/market", access: "all" },
+  { key: "learn", label: "투자 이야기", icon: "bulb", home: "/learn", access: "all", solo: true },
   {
     key: "data", label: "데이터 관리", icon: "db", home: "/data", access: "admin",
     groups: [
@@ -92,6 +93,9 @@ export const MENU: MenuItem[] = [
   }),
   P({ id: "perf", area: "invest", label: "성과 분석", icon: "trophy", path: "/performance", order: 80, status: "planned", desc: "기법별 누적 성과" }),
   P({ id: "replay", area: "invest", label: "시장 다시보기", icon: "rewind", path: "/replay", order: 90, status: "existing", legacy: "시뮬레이션 > 시장 재생(/replay)", desc: "과거 하루를 분 단위로 재생" }),
+
+  // ---------------- 투자 이야기(/learn, /learn/:slug). 이야기 차트(/story)와는 다른 화면이다
+  P({ id: "learn", area: "learn", label: "투자 이야기", icon: "bulb", path: "/learn", order: 0, status: "ready", desc: "낯선 투자 용어를 짧은 이야기와 체험으로 찾아 보기" }),
 
   // ---------------- 데이터 관리(/data/*, 관리자) — 기존 운영·설정 화면을 그대로 끼워 재사용
   P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기" }),
@@ -135,6 +139,7 @@ export function itemOf(path: string): MenuItem | null {
 /** 현재 경로의 대분류. /ops 는 관리자에게는 데이터 관리 > 시스템 관리, 그 밖에는 투자 분석 옆의 공통 설정으로 본다. */
 export function areaOf(path: string, v?: Viewer): AreaKey {
   if (path === "/home") return "home";
+  if (path === "/learn" || path.startsWith("/learn/")) return "learn";
   if (path === "/stories" || path.startsWith("/stories/")) return "stories";
   // 관리자가 아닌 사람이 /data/* 를 직접 열면 데이터 관리 메뉴를 보여 주지 않고 투자 분석 메뉴를 둔다(STOCK-02 알려진 문제 수정)
   if (path === "/data" || path.startsWith("/data/")) return v && v.ready !== false && !v.admin ? "invest" : "data";

@@ -1,3 +1,4 @@
+import { ConceptButton } from "../learn/Concept";
 import { fmt, signClass } from "../api";
 import { LineChart } from "../Chart";
 import { Card, Empty, Pill, Table } from "../ui";
@@ -24,7 +25,7 @@ export function TrendMarketCard({ t, onTheme }: { t: any; onTheme: (tid: string)
           </div>
           <div className="stats">
             <div className="stat"><div className="stat-l">30분 상승 비율</div><div className="stat-v">{fmt.ratio(r.up30)}</div><div className="stat-s">유동성 통과 {r.n_liquid}종목 기준</div></div>
-            <div className="stat"><div className="stat-l">VWAP 위 비율</div><div className="stat-v">{fmt.ratio(r.above_vwap)}</div><div className="stat-s">당일 고점 1% 이내 {fmt.ratio(r.near_high)}</div></div>
+            <div className="stat"><div className="stat-l">VWAP 위 비율 <ConceptButton k="vwap" /></div><div className="stat-v">{fmt.ratio(r.above_vwap)}</div><div className="stat-s">당일 고점 1% 이내 {fmt.ratio(r.near_high)}</div></div>
             <div className="stat"><div className="stat-l">시장 30분(거래대금 가중)</div><div className={`stat-v ${signClass(r.mkt_ret30)}`}>{fmt.pct(r.mkt_ret30)}</div><div className="stat-s">계산 {r.n_symbols?.toLocaleString()}종목(보통주·우선주, 분봉 있는 종목)</div></div>
           </div>
           {t.series?.length > 1 && (
@@ -71,7 +72,7 @@ export function TrendCands({ t, title, onPick, sel }: { t: any; title: string; o
 export function TrendThemeCard({ t, onPick, sel }: { t: any; onPick: (s: string) => void; sel?: string }) {
   const th = t.theme;
   return (
-    <Card title="전 종목 추세(30분)" sub={t.label}>
+    <Card title={<>전 종목 추세(30분) <ConceptButton k="vwap" /></>} sub={t.label}>
       <div className="small">
         {th ? <>테마 30분 평균 <b className={signClass(th.ret30)}>{fmt.pct(th.ret30)}</b> · 30분 상승 {fmt.ratio(th.up30)} · VWAP 위 {fmt.ratio(th.above_vwap)} ·
           순위 {th.rank}위 {th.rank_30m_ago ? <>(30분 전 {th.rank_30m_ago}위 {rankChg(th.rank_change)})</> : null}</>

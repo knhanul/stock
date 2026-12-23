@@ -4,6 +4,8 @@ import { SelProvider, useSel } from "./ctx";
 import { Batch } from "./pages/Batch";
 import { Experiment } from "./pages/Experiment";
 import { Home } from "./pages/Home";
+import { LearnDetail, LearnList } from "./pages/Learn";
+import { ConceptProvider } from "./learn/Concept";
 import { Lab } from "./pages/Lab";
 import { TrendLab } from "./pages/TrendLab";
 import { Market } from "./pages/Market";
@@ -49,10 +51,13 @@ function Main() {
       <LayoutProvider>
         <a className="skip" href="#main">본문으로 건너뛰기</a>
         <TopBar />
+        <ConceptProvider>
         <Shell>
           <SectionTabs />
         <Routes>
           <Route path="/home" element={<Home />} />
+          <Route path="/learn" element={<LearnList />} />
+          <Route path="/learn/:slug" element={<LearnDetail />} />
           <Route path="/market" element={<Market />} />
           <Route path="/theme" element={<Theme />} />
           <Route path="/symbol" element={<Symbol />} />
@@ -88,6 +93,7 @@ function Main() {
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Shell>
+        </ConceptProvider>
         <AppFooter />
       </LayoutProvider>
     </SelProvider>

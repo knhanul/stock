@@ -1,6 +1,7 @@
 // 이야기 차트(공통): 요청 기준 = 종목·전략·버전·기준 시각·편집 초안. ORB에 고정하지 않는다.
 // 장면(가격과 기준 → 거래량 변화 → 조건 발생 → 유지·무효화 → 현재 판단)은 서버의 공통 평가 엔진 결과를 그대로 쓴다.
 // 장면 이동은 설명 순서일 뿐 시장 시계를 바꾸지 않는다. 시장 시계 이동은 따로 있다(기준 시각 변경 → 고정 조회).
+import { ConceptButton } from "../learn/Concept";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt } from "../api";
 import { StoryChart } from "../Chart";
@@ -45,7 +46,10 @@ export function Story() {
   const vq = sel.v ? `&version=${sel.v}` : "";
   const saved = useApi<any>(`/api/strategy?sid=${encodeURIComponent(sid)}${vq}`);
   const savedVer: number | undefined = saved.data?.version;
-  const useDraft = !!draft && savedVer !== undefined && draft.base_version === savedVer;
+  // 투자 이야기에서 'VWAP 보기'로 들어오면(?view=vwap) 저장한 버전 그대로 VWAP 층을 켜서 보여 준다. 저장하지 않은 초안은 지우지 않고 잠시 쓰지 않는다
+  const [plain, setPlain] = useState(() => new URLSearchParams(window.location.search).get("view") === "vwap");
+  const heldDraft = plain && !!draft && savedVer !== undefined && draft.base_version === savedVer;
+  const useDraft = !plain && !!draft && savedVer !== undefined && draft.base_version === savedVer;
 
   // 저장한 버전으로 그리기(GET) 또는 초안으로 그리기(POST)
   const tq = new URLSearchParams(Object.entries(timeParams).filter(([, v]) => v) as [string, string][]).toString();
@@ -77,7 +81,8 @@ export function Story() {
   // 장면과 층: 전체 보기는 사용자가 고른 층(수동)을 복원
   const [scene, setScene] = useState(0);
   const [manual, setManual] = useState<Record<string, boolean>>(() => {
-    try { return { ...DEF_LAYERS, ...JSON.parse(sessionStorage.getItem(LS_LAYERS) || "{}") }; } catch { return DEF_LAYERS; }
+    const on = plain ? { vwap: true } : {};
+    try { return { ...DEF_LAYERS, ...JSON.parse(sessionStorage.getItem(LS_LAYERS) || "{}"), ...on }; } catch { return { ...DEF_LAYERS, ...on }; }
   });
   useEffect(() => sessionStorage.setItem(LS_LAYERS, JSON.stringify(manual)), [manual]);
   const [sceneLayers, setSceneLayers] = useState<Record<string, boolean> | null>(null);
@@ -142,6 +147,9 @@ export function Story() {
           <button className="ghost" onClick={() => go("/lab", {}, { from: "이야기 차트" })}>기법 고르기</button>
         </div>
       )}
+      {heldDraft && (
+        <div className="notice notice-muted" role="note">이 기법에 저장하지 않은 편집 초안이 있습니다. 지금은 저장한 버전으로 보여 주며 초안은 그대로 남아 있습니다. <button className="ghost" onClick={() => setPlain(false)}>초안으로 보기</button></div>
+      )}
       {useDraft && (
         <div className="notice notice-warn" role="status">
           <b>편집 초안</b> 저장하지 않은 조건으로 보고 있습니다({draft!.from === "lab" ? "연구소에서 고침" : "여기서 고침"}{changed.length ? `: ${changed.join(", ")}` : ""}).
@@ -184,6 +192,7 @@ export function Story() {
                     onChange={(e) => setManual({ ...manual, [k]: e.target.checked })} /> {LAYER_KO[k]}
                 </label>
               ))}
+              <span className="cb-line small muted">VWAP <ConceptButton k="vwap" /> 첫 범위 <ConceptButton k="orb" /></span>
               {sc && <span className="small muted">장면 {sc.n}의 층 · 전체 보기에서 직접 고른 층으로 돌아갑니다</span>}
             </div>
             {d.bars.length === 0 ? (
@@ -199,7 +208,7 @@ export function Story() {
           </Card>
           {d.judgement && (
             <Card title="현재 판단" sub={`${cursor} 기준 · ${d.judgement.same_as}`}>
-              <EvalView ev={d.judgement} />
+              <EvalView ev={d.judgement} concepts={false} />
             </Card>
           )}
         </div>
@@ -229,7 +238,7 @@ export function Story() {
             )}
           </Card>
           <Card title="조건 바꿔 보기" sub="바꾸면 같은 기준 시각에서 다시 계산합니다. 저장은 연구소에서">
-            {d.knobs?.length ? (
+            {heldDraft ? <Empty>저장하지 않은 초안을 덮어쓰지 않도록 여기서는 바꿀 수 없습니다. 위의 '초안으로 보기'를 누르면 이어서 고칠 수 있습니다.</Empty> : d.knobs?.length ? (
               <div className="filters">
                 {d.knobs.map((k: any) => (
                   <label key={k.id + k.kind}>{k.label}{k.unit && k.kind !== "window" ? ` (${k.unit})` : ""}

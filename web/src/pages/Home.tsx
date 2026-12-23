@@ -4,9 +4,10 @@
 // - 영역마다 따로 비거나 실패할 수 있고, 하나가 비어도 나머지는 그대로 쓴다.
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { fmt, qs, signClass, type Json } from "../api";
+import { fmt, qs, signClass, type Context, type Json } from "../api";
 import { themeSwitch, useSel } from "../ctx";
 import { headNumbers, isHeld, macroRows, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
+import { relatedArticle } from "../learn/registry";
 import { useApi, useMeta, useTimed, type Loaded } from "../hooks";
 import { useViewer } from "../SideNav";
 import { Chg, day, Line, num, when } from "../storyparts";
@@ -36,6 +37,7 @@ export function Home() {
       <Cands mk={mk} held={held} />
       <Watches hq={hq} />
       <SimilarOne story={story} />
+      <Related m={mk.data} c={mk.env?.context} s={hq.data?.session} />
     </div>
   );
 }
@@ -200,7 +202,7 @@ function Watches({ hq }: { hq: Loaded<Json> }) {
             <li key={x.watch_id}><button type="button" className="home-row" aria-label={`${x.name} ${x.strategy_name} 관찰 열기`} onClick={() => go(`/watch?watch_id=${x.watch_id}`, {}, FROM)}>
               <span><b>{x.name}</b> <span className="muted small">{x.strategy_name}</span></span>
               <span><Pill s={x.state} />{x.bucket !== x.state && <span className="small muted"> {x.bucket}</span>}</span>
-              <span className="sub">{x.hold_reason ? x.hold_reason : `남은 조건: ${remainText(x)}`}{x.last_change_kst && ` · ${x.last_change_kst.slice(11, 16)}에 바뀜`}</span>
+              <span className="sub">{[x.hold_reason || (remainText(x) !== "-" && `남은 조건: ${remainText(x)}`), x.last_change_kst && `${x.last_change_kst.slice(11, 16)}에 바뀜`].filter(Boolean).join(" · ") || "아직 상태 변화가 없습니다"}</span>
             </button></li>))}</Rows>
         </>}
     </Card></div>
@@ -224,4 +226,12 @@ function SimilarOne({ story: o }: { story: Json | null }) {
       <p className="muted small" style={{ margin: "4px 0 0" }}>{[rankText(c.percentile), `자료 충족 ${c.coverage.toFixed(0)}%`, s.population?.text && `비교 대상 ${s.population.text}`].filter(Boolean).join(" · ")} · <Link to={link("/stories")}>해설 전체 보기</Link></p>
     </Card></div>
   );
+}
+
+// ---------------- 8. 관련 투자 이야기(상황이 정확히 맞을 때 한 줄)
+function Related({ m, c, s }: { m: Json | null; c?: Context; s?: Json }) {
+  const { go } = useSel();
+  const a = relatedArticle(m, c, s);
+  if (!a) return null;
+  return <div className="wide home-learn"><span className="t">관련 투자 이야기</span><span>{a.title}</span><button type="button" className="link" aria-label={`${a.title} 읽어보기`} onClick={() => go(`/learn/${a.slug}`, {}, FROM)}>읽어보기</button></div>;
 }

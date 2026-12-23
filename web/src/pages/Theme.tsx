@@ -1,3 +1,4 @@
+import { ConceptButton } from "../learn/Concept";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmt, signClass } from "../api";
 import { LineChart } from "../Chart";
@@ -78,7 +79,7 @@ export function Theme() {
               ]} />
             </Card>
             {trendOk(d.trend) && <TrendThemeCard t={d.trend} sel={sel.symbol} onPick={openSym} />}
-            <Card title="흐름(5분 간격)" sub="상승 종목 비율과 전일 동시간 거래대금 배수는 단위가 달라 따로 그립니다">
+            <Card title={<>흐름(5분 간격) <ConceptButton k="breadth" /></>} sub="상승 종목 비율과 전일 동시간 거래대금 배수는 단위가 달라 따로 그립니다">
               {d.series.length ? (
                 <div className="grid g2">
                   <LineChart xLabels={d.series.map((s: any) => s.t)} ymin={0} ymax={1} yFmt={(v) => `${Math.round(v * 100)}%`}

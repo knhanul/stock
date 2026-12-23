@@ -1,6 +1,7 @@
 // 기법 연구소: 기법 안내(목적·필요 자료·성립/무효 예시·차트로 배우기) → 편집(기본·고급·전문가, 하나의 초안) →
 // 실시간 요약·문제 위치·같은 시점 차트 미리보기 → 변경표 확인 후 저장(기본 전략은 복사, 사용자 전략은 새 버전 또는 복사) → 실험·일괄 검증·관찰.
 // 초안은 차트와 공유하며 화면 이동·새로고침·동시 편집 충돌에도 보존된다.
+import { ConceptsFor } from "../learn/Concept";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { StoryChart } from "../Chart";
@@ -170,6 +171,7 @@ export function Lab() {
                     {G.ok_example && <><dt>성립 예시</dt><dd className="ok-text">{G.ok_example}</dd></>}
                     {G.bad_example && <><dt>무효 예시</dt><dd className="bad-text">{G.bad_example}</dd></>}
                   </dl>
+                  <ConceptsFor text={`${S.name} ${JSON.stringify(spec)}`} />
                   <button onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 배우기</button>
                 </div>
               ) : gq.error ? <ErrorBox error={gq.error} what="기법 안내" /> : <Loading />}

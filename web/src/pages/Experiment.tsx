@@ -1,5 +1,6 @@
 // 가상 실험: 종목·기법·기간·자금을 먼저, 비용·유동성은 펼치는 설정. 결과는 표본 → 신호·체결·미체결 → 비용 전후 → 최대 손실 → 한계와 근거.
 // 거래 행에서 신호·부분 체결·청산 시점의 차트·재생으로 가고, 돌아오면 같은 실험의 같은 행을 다시 선택한다.
+import { ConceptsFor } from "../learn/Concept";
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
@@ -97,6 +98,7 @@ export function Experiment() {
                 {(list.data || []).map((s: any) => <option key={s.strategy_id} value={s.strategy_id}>{s.name} (v{s.latest}, {s.label})</option>)}
               </select>
             </label>
+            <ConceptsFor text={(() => { const s = (list.data || []).find((x: any) => x.strategy_id === sid); return s ? `${s.name} ${s.description || ""}` : ""; })()} />
             {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
             <label>종목 <input value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} aria-describedby="symname" />
               <span id="symname" className="small muted">{symName || "알 수 없는 종목"}</span></label>

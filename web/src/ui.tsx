@@ -103,7 +103,7 @@ export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
   );
 }
 
-export function Stat({ label, value, cls, sub }: { label: string; value: ReactNode; cls?: string; sub?: ReactNode }) {
+export function Stat({ label, value, cls, sub }: { label: ReactNode; value: ReactNode; cls?: string; sub?: ReactNode }) {
   return (
     <div className="stat">
       <div className="stat-l">{label}</div>

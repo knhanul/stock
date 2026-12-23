@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fmt, signClass } from "../api";
 import { themeSwitch, useSel } from "../ctx";
+import { ConceptButton } from "../learn/Concept";
 import { useMeta, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, fold, Loading, Pill, StaleBar, Stat, Table, useFoldState } from "../ui";
 import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
@@ -96,7 +97,7 @@ export function Market() {
                 value={<>{idx2(m.indices.KOSDAQ.value)} <span className="stat-pct">{fmt.pct(m.indices.KOSDAQ.change_pct)}</span></>}
                 sub={`전일 ${idx2(m.indices.KOSDAQ.prev_close)} · 토스 1분봉 ${hm(m.indices.KOSDAQ.t)} 기준(장중 최대 10분 늦음)`} />
             )}
-            <Stat label="상승 종목 비율" value={fmt.ratio(m.breadth.ratio)}
+            <Stat label={<>상승 종목 비율 <ConceptButton k="breadth" /></>} value={fmt.ratio(m.breadth.ratio)}
               sub={<>오른 <span className="up">{m.breadth.up.toLocaleString()}</span> · 내린 <span className="down">{m.breadth.down.toLocaleString()}</span>{m.breadth.flat != null && <> · 보합 {m.breadth.flat.toLocaleString()}</>} · {m.breadth.basis || `관측 ${m.breadth.observed}종목`}
                 {m.breadth_realtime && <><br />실시간 분봉 {m.breadth_realtime.observed}종목 기준 {fmt.ratio(m.breadth_realtime.ratio)}</>} · 5분 변화 {m.breadth.ratio_change_pp["5"] ?? "—"}%p</>} />
             <Stat label="누적 거래대금" value={fmt.big(m.trade_value.cum)}

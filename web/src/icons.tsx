@@ -2,6 +2,7 @@
 import type { IconName } from "./menu";
 
 const D: Record<IconName | "chevL" | "chevR" | "menu" | "close", string> = {
+  bulb: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.7c.6.5.8 1.2.8 2.3h6c0-1.1.2-1.8.8-2.3A6 6 0 0 0 12 3z",
   home: "M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5",
   book: "M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2zM4 5v16M8 7h7M8 11h5",
   chart: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3",

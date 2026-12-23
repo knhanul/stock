@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { AREAS, MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
 import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
+import { bySlug } from "./learn/articles";
 import { DayOptions } from "./DayOptions";
 
 /** 이전 버전 호환: 직접 주소 목록(화면 이름). 메뉴 정의는 menu.ts 한 곳에서 관리한다. */
@@ -29,15 +30,16 @@ export function TopBar() {
   const solo = !!AREAS.find((a) => a.key === area)?.solo;   // 하위 메뉴가 없는 영역: 메뉴 버튼 대신 대분류를 좁은 화면에서도 바로 보여 준다
   // 신규 데이터 관리 화면(/data/*)만 운영 시각 줄을 쓴다. 기존 운영·설정(/ops)은 시험용 장애 설정·AI 모의가 시장 기준 시각과 상단 수신 상태를 쓰므로 기존 줄을 그대로 둔다.
   const dataArea = (area === "data" && loc.pathname !== "/ops") || loc.pathname === "/data" || loc.pathname.startsWith("/data/");
+  const learn = area === "learn";   // 투자 이야기: 시장 자료와 무관하므로 기준 시각을 묻지 않고, 분석에서 들어왔을 때만 출발 시점을 보여 준다
   // 데이터 관리 화면은 시장 기준 시각을 쓰지 않으므로 /api/context 를 부르지 않는다(불필요한 반복 호출 방지)
-  const ctxQ = useApi<any>(dataArea ? null : `/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
+  const ctxQ = useApi<any>(dataArea || learn ? null : `/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
   const d = ctxQ.data;
   const { drawer, setDrawer } = useLayout();
   useRememberPath();
   // 브라우저 탭 제목: 화면 이름 · 서비스 이름, 합성 자료일 때만 (합성)
   useEffect(() => {
-    const screen = screenTitle(loc.pathname) || (loc.pathname.startsWith("/stories") ? "시장 이야기" : loc.pathname.startsWith("/data") ? "데이터 관리" : "");
+    const screen = screenTitle(loc.pathname) || bySlug(loc.pathname.split("/learn/")[1])?.title || (loc.pathname.startsWith("/stories") ? "시장 이야기" : loc.pathname.startsWith("/data") ? "데이터 관리" : "");
     const syn = origin === "synthetic" ? " (합성)" : "";
     document.title = `${screen ? screen + " · " : ""}이야기가 있는 스톡${syn}`;
   }, [loc.pathname, origin]);
@@ -97,7 +99,7 @@ export function TopBar() {
           {v.member && !v.admin && <NavLink to={link("/ops")} aria-label="운영·설정" title="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}><Icon name="settings" size={16} /><span className="lbl"> 운영·설정</span></NavLink>}
         </div>
       </div>
-      {dataArea ? <OpsTimeRow /> : <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
+      {dataArea ? <OpsTimeRow /> : learn ? <LearnTimeRow /> : <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
         <div className="timebox">
           {!home && <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
             {([["live", "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
@@ -151,6 +153,13 @@ export function TopBar() {
       {origin === "synthetic" && dev && <DevTools d={d} c={c} reload={ctxQ.reload} />}
     </header>
   );
+}
+
+/** 투자 이야기: 과거 시점을 보다가 들어왔으면 그 시점을 알려 준다. 돌아가기 버튼은 공통 줄(SectionTabs)에 있다. */
+function LearnTimeRow() {
+  const { sel } = useSel();
+  if (sel.mode === "live") return null;
+  return <div className="tb-row tb-ctx small muted" aria-label="출발 시점">분석 화면은 {sel.date} {sel.t} {sel.mode === "replay" ? "재생" : "시각 고정"} 상태로 두었습니다. 돌아가면 그 시점에서 이어집니다.</div>;
 }
 
 /** 데이터 관리 영역의 상태 줄: 시장 기준 시각 대신 실제 현재 시각(운영 시각). 투자 분석의 재생·시각 고정 상태는 주소에 그대로 남아 돌아가면 이어진다. */

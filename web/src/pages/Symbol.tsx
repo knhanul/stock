@@ -1,3 +1,4 @@
+import { ConceptsFor } from "../learn/Concept";
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
@@ -5,7 +6,8 @@ import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../ho
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
 
-export function EvalView({ ev }: { ev: any }) {
+/** concepts=false: 같은 화면의 다른 자리에 이미 개념 설명을 둔 경우 */
+export function EvalView({ ev, concepts = true }: { ev: any; concepts?: boolean }) {
   if (!ev) return null;
   return (
     <div>
@@ -14,6 +16,7 @@ export function EvalView({ ev }: { ev: any }) {
         {ev.reason && <div className="note">{ev.reason}</div>}
         {ev.invalid_reason && <div className="note bad-text">무효 이유: {ev.invalid_reason}</div>}
       </div>
+      {concepts && <ConceptsFor text={(ev.conditions || []).map((c: any) => c.text).join(" ")} />}
       <Table caption="조건표" cols={[
         { k: "role", h: "구분", r: (r) => (r.role === "invalidate" ? <span className="bad-text small">무효 조건</span> : r.role === "step" ? <span className="small">{r.step}단계</span> : "") },
         { k: "text", h: "조건" },
