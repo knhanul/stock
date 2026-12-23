@@ -238,3 +238,35 @@ export function comparisonBasis(bFee: number) {
   const a = one(CB.aGross, CB.aFee), b = one(CB.bGross, bFee), same = bFee === CB.aFee;
   return { a, b, diff: b.net - a.net, same, at: same ? 1 : 0 };
 }
+
+export const MS = { marketBefore: 1_000, themeBefore: 100, themeNow: 120, sharePct: 10, themeGrowth: 20, min: 1_100, max: 2_100, step: 100, start: 1_500 };
+/** 테마 금액은 100억에서 120억으로 고정하고 시장 전체 합계만 바꾼 점유율(%)과 변화(%p). 소수 둘째 자리. at: 늘어남 0, 그대로 1, 줄어듦 2 */
+export function shareBase(marketNow: number) {
+  const share = +((MS.themeNow / marketNow) * 100).toFixed(2), same = (MS.marketBefore * MS.themeNow) / MS.themeBefore;
+  return { market: marketNow, growth: Math.round((marketNow / MS.marketBefore - 1) * 100), share, pp: +(share - MS.sharePct).toFixed(2), other: marketNow - MS.themeNow, at: marketNow < same ? 0 : marketNow === same ? 1 : 2 };
+}
+
+export const LD = { aBefore: 100, bBefore: 60, aRecent: 10, before: "A", min: 0, max: 70, step: 10, start: 30 };
+/** 두 가상 종목의 최근 10분 1위와 누적 1위. 동률은 공동으로 둔다(실제 화면은 종목 코드 순서로 하나를 고른다). at: 원고 상태 문구 순서 */
+export function leaderBase(bRecent: number) {
+  const first = (a: number, b: number) => (a === b ? "공동 1위" : a > b ? "A" : "B");
+  const a = LD.aBefore + LD.aRecent, b = LD.bBefore + bRecent, total = LD.aRecent + bRecent;
+  return { a, b, recent: first(LD.aRecent, bRecent), cum: first(a, b), total, conc: +((Math.max(LD.aRecent, bRecent) / total) * 100).toFixed(2), at: bRecent < LD.aRecent ? 0 : bRecent === LD.aRecent ? 1 : b < a ? 2 : b === a ? 3 : 4 };
+}
+
+export const CH = {
+  rankMax: 15, volMin: 2, strMin: 1, min: 0, max: 6, step: 1, start: 2,
+  rows: [["10:04", 12, 2.5, 1.4], ["10:09", 10, 2, 1], ["10:14", 17, 2.8, 1.5], ["10:19", 13, null, 1.2], ["10:24", 14, 2.2, 1.1], ["10:29", 12, null, 1.5], ["10:34", 12, 2.4, 1.2]] as [string, number, number | null, number][],
+};
+/** 고른 봉까지만 차례로 판정한 결과(그 뒤의 행은 돌려주지 않는다). 자료가 없으면 판단 보류(null)이고, 이력은 종목 발굴과 같이 후보였다가 후보가 아니게 되면(보류 포함) '탈락'으로 남긴다. at: 후보 0, 미선정 1, 보류 2 */
+export function candidateHistory(checkpoint: number) {
+  let was = false, ever = false;
+  return CH.rows.slice(0, checkpoint + 1).map(([time, rank, vol, str]) => {
+    const conds = [{ l: "거래대금 순위", ok: rank <= CH.rankMax }, { l: "상대 거래량", ok: vol === null ? null : vol >= CH.volMin }, { l: "시장 대비 상대 강도", ok: str >= CH.strMin }];
+    const candidate = conds.some((c) => c.ok === null) ? null : conds.every((c) => c.ok), now = candidate === true;
+    const event = now && !was ? (ever ? "재진입" : "편입") : was && !now ? "탈락" : null;
+    was = now; ever = ever || now;
+    const reason = candidate === null ? `${conds.filter((c) => c.ok === null).map((c) => c.l).join(", ")} 자료 없음(판단 보류)` : candidate ? "세 조건 충족" : `${conds.filter((c) => !c.ok).map((c) => c.l).join(", ")} 기준 밖`;
+    return { time, rank, vol, str, conds, candidate, status: candidate === null ? "판단 보류" : candidate ? "후보" : "미선정", event, reason, at: candidate === null ? 2 : candidate ? 0 : 1 };
+  });
+}

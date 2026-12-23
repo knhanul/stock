@@ -153,19 +153,19 @@ export function Market() {
           )}
         </Card>
 
-        <Card id="market-themes" title={<>테마 순위 <span className="small muted">점유율 <ConceptButton k="share" /> 시장 대비 <ConceptButton k="relstrength" /></span></>} sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
+        <Card id="market-themes" title={<>테마 순위 <span className="small muted">점유율 <ConceptButton k="share" /> 점유 변화 <ConceptButton k="sharebase" /> 시장 대비 <ConceptButton k="relstrength" /> 대장주 <ConceptButton k="leader" /></span></>} sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
           right={<label className="small">정렬 <select value={sortK} onChange={(e) => setSortK(e.target.value)} aria-label="테마 정렬">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}>
           <Table caption="테마 순위" rowKey={(r) => r.theme_id} selected={sel.theme} onRow={(r) => openTheme(r.theme_id)} rowLabel={(r) => `${r.name} 테마 열기`}
             cols={[
               { k: "name", h: "테마", r: (r) => <>{r.rank}. {r.name}{r.rank_change ? <span className={r.rank_change > 0 ? "up xs" : "down xs"}> {r.rank_change > 0 ? "▲" : "▼"}{Math.abs(r.rank_change)}</span> : null}</> },
               { k: "state", h: "상태", r: (r) => <Pill s={r.state} /> },
               { k: "mv", h: "움직임", r: (r) => <span className="small">{r.movement?.kind}</span> },
-              { k: "share", h: "거래대금 점유", num: true, r: (r) => <>{fmt.ratio(r.share)} <span className="muted xs">{r.share_change_10m_pp > 0 ? "+" : ""}{r.share_change_10m_pp ?? "—"}%p</span></> },
+              { k: "share", h: "거래대금 점유", num: true, r: (r) => <>{fmt.ratio(r.share)} <span className="muted xs">{r.share_change_10m_pp > 0 ? "+" : ""}{r.share_change_10m_pp == null ? "—" : `${r.share_change_10m_pp}%p`}</span></> },
               { k: "breadth", h: "상승 종목", num: true, r: (r) => <span title={`등락 확인 ${r.members_priced ?? r.members_observed}종목 중 상승 ${r.up}(관측 구성 ${r.members_observed})`}>{r.up}/{r.members_priced ?? r.members_observed}</span> },
               { k: "avg", h: "평균 등락", num: true, r: (r) => <span className={signClass(r.avg_change_pct)}>{fmt.pct(r.avg_change_pct)}</span> },
               { k: "rs", h: "시장 대비", num: true, r: (r) => r.rel_strength_pp === null ? "—" : <span className={signClass(r.rel_strength_pp)}>{r.rel_strength_pp > 0 ? "+" : ""}{r.rel_strength_pp?.toFixed(2)}%p</span> },
               { k: "vr", h: "전일 동시간", num: true, r: (r) => fmt.x(r.value_ratio_prev_day) },
-              { k: "leader", h: "대장주", r: (r) => <>{r.leader_name}{r.leader_changed && <span className="pill pill-warn">교체</span>}</> },
+              { k: "leader", h: "대장주", r: (r) => r.concentration_10m == null ? <span className="muted" title="최근 10분 거래 없음">—</span> : <>{r.leader_name}{r.leader_changed && <span className="pill pill-warn">교체</span>}</> },
               { k: "conc", h: "쏠림", r: (r) => (r.single_stock_concentration ? <span className="warn-text small">한 종목 {fmt.ratio(r.concentration_10m)}</span> : <span className="muted small">{fmt.ratio(r.concentration_10m)}</span>) },
               { k: "cov", h: "관측", r: (r) => <span className="muted small">{r.coverage_label}</span> },
               ...(w ? [

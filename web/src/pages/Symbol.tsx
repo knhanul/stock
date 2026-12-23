@@ -84,7 +84,7 @@ export function Symbol() {
   return (
     <div className="grid g-side-left wide-side">
       <div className="col side">
-        <Card title="종목 발굴" sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
+        <Card title={<>종목 발굴 <ConceptButton k="candidate" /></>} sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
           right={<button className="ghost small-btn" onClick={snapshot} disabled={guest} title={guest ? "로그인하면 저장할 수 있어요" : undefined}>후보 저장</button>}>
           <StaleBar on={disc.stale} />
           {D?.quick && (

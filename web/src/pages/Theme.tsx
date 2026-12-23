@@ -67,12 +67,12 @@ export function Theme() {
                 <div className="stat"><div className="stat-l">구성 종목 수</div><div className="stat-v">{d.counts.total}</div><div className="stat-s">관측 {d.counts.observed} · 유효 {d.counts.valid} — {d.counts.note}</div></div>
               </div>
               <KV items={[
-                [<>거래대금 점유율 <ConceptButton k="share" /></>, `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p)`],
+                [<>거래대금 점유율 <ConceptButton k="share" /></>, `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp == null ? "—" : `${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p`})`],
                 [<>상승 종목 <ConceptButton k="themebreadth" /></>, `${d.theme.up}/${d.theme.members_priced ?? d.theme.members_observed}${d.theme.members_priced != null && d.theme.members_priced !== d.theme.members_observed ? `(등락 확인 종목 기준, 관측 구성 ${d.theme.members_observed})` : ""} · 2% 이상 ${d.theme.up2}개`],
                 ["평균 등락률", <span className={signClass(d.theme.avg_change_pct)}>{fmt.pct(d.theme.avg_change_pct)}</span>],
                 [<>시장 대비 <ConceptButton k="relstrength" /></>, d.theme.rel_strength_pp == null ? "—" : `${d.theme.rel_strength_pp > 0 ? "+" : ""}${d.theme.rel_strength_pp.toFixed(2)}%p`],
                 [<>전일 동시간 거래대금 <ConceptButton k="valueratio" /></>, fmt.x(d.theme.value_ratio_prev_day)],
-                ["대장주", <>{d.theme.leader_name}{d.theme.leader_changed && <> (10분 전 {d.theme.leader_10m_ago}에서 교체)</>}</>],
+                [<>대장주 <ConceptButton k="leader" /></>, d.theme.concentration_10m == null ? "—(최근 10분 거래 없음)" : <>{d.theme.leader_name}{d.theme.leader_changed && <> (10분 전 {d.members.find((r: any) => r.symbol === d.theme.leader_10m_ago)?.name || d.theme.leader_10m_ago}에서 교체)</>}</>],
                 ["최근 10분 한 종목 비중", <span className={d.theme.single_stock_concentration ? "warn-text" : ""}>{fmt.ratio(d.theme.concentration_10m)}{d.theme.single_stock_concentration ? " (한 종목 쏠림)" : ""}</span>],
                 ["상위 3위 진입", d.theme.top3_since || "—"],
                 ["관측", d.theme.coverage_label],

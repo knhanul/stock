@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -41,6 +41,9 @@ export function Lab({ t }: { t: LabText }) {
     case "alloc": return <AllocLab t={t} />;
     case "dupsignal": return <DupSignalLab t={t} />;
     case "basis": return <BasisLab t={t} />;
+    case "sharebase": return <ShareBaseLab t={t} />;
+    case "leader": return <LeaderLab t={t} />;
+    case "candidate": return <CandidateLab t={t} />;
   }
 }
 
@@ -823,6 +826,76 @@ function BasisLab({ t }: { t: LabText }) {
       <h4>비용 전 손익 합 가운데 비용 후 남은 금액</h4>
       <Bars label="비용 후 순손익 / 비용 전 손익 합" max={CB.bGross} rows={[v.a, v.b].map((s, i) => ({ l: ABC[i], v: s.gross, text: `${s.net / 10_000}만 / ${s.gross / 10_000}만원`, hot: s.net }))} />
       <p className="small muted">진한 부분이 비용 후, 막대 전체가 비용 전입니다. 평균 거래 수익률은 거래마다 {won(CB.capital)}을 넣었다고 본 평균이며 계좌 수익률이 아닙니다. 숫자가 큰 쪽이 더 좋은 기법이라는 뜻도 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function ShareBaseLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(MS.start);
+  const v = shareBase(n), o = shareBase(MS.start), p2 = (x: number) => `${x.toFixed(2)}%`, pp = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(2)}%p`;
+  return (
+    <Frame t={t} changed={n !== MS.start} reset={() => setN(MS.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={MS.min} max={MS.max} step={MS.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["시장 전체 증가율", `+${o.growth}%`, `+${v.growth}%`], ["테마 증가율(고정)", `+${MS.themeGrowth}%`, `+${MS.themeGrowth}%`], ["10:30 점유율", p2(o.share), p2(v.share)], ["점유율 변화", pp(o.pp), pp(v.pp)], ["나머지 시장 누적", eok(o.other), eok(v.other)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">10:30 테마 점유율</span><b>{p2(v.share)}</b><span className="small">10:20의 {p2(MS.sharePct)}에서 {pp(v.pp)}</span></div>
+        <div className="lab-big"><span className="small muted">테마 거래대금 증가</span><b>+{MS.themeGrowth}%</b><span className="small">{eok(MS.themeBefore)}에서 {eok(MS.themeNow)}</span></div>
+        <div className="lab-big"><span className="small muted">시장 전체 증가</span><b>+{v.growth}%</b><span className="small">{eok(MS.marketBefore)}에서 {eok(n)}</span></div>
+      </div>
+      <h4>누적 거래대금(억 원)</h4>
+      <Bars label="시장 누적 거래대금 가운데 테마" max={MS.max} rows={[{ l: "10:20", v: MS.marketBefore, text: `${fmt.num(MS.themeBefore)} / ${fmt.num(MS.marketBefore)}`, hot: MS.themeBefore }, { l: "10:30", v: n, text: `${fmt.num(MS.themeNow)} / ${fmt.num(n)}`, hot: MS.themeNow }]} />
+      <div className="lab-key small"><span><i className="hot" />테마</span><span><i className="rest" />나머지 시장</span></div>
+      <h4>테마 점유율(전체 막대가 100%)</h4>
+      <Bars label="테마 점유율" max={100} rows={[{ l: "10:20", v: 100, text: p2(MS.sharePct), hot: MS.sharePct }, { l: "10:30", v: 100, text: p2(v.share), hot: v.share }]} />
+      <p className="small muted">위 막대는 금액, 아래 막대는 비율이라 길이를 서로 비교하지 않습니다. 시장 합계는 종목마다 한 번만 더한 값이고, 두 시각의 관측 종목이 같다고 가정합니다. 점유율 변화는 누가 사고팔았는지나 자금 유출을 뜻하지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function LeaderLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(LD.start);
+  const v = leaderBase(n), o = leaderBase(LD.start), p2 = (x: number) => `${x.toFixed(2)}%`;
+  return (
+    <Frame t={t} changed={n !== LD.start} reset={() => setN(LD.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={LD.min} max={LD.max} step={LD.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["최근 10분 1위", o.recent, v.recent], ["누적 1위", o.cum, v.cum], ["B 누적 거래대금", eok(o.b), eok(v.b)], ["최근 10분 합계", eok(o.total), eok(v.total)], ["최근 집중도", p2(o.conc), p2(v.conc)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">최근 10분 1위(대장주 기준)</span><b>{v.recent}</b><span className="small">10:20에는 {LD.before}</span></div>
+        <div className="lab-big"><span className="small muted">누적 1위</span><b>{v.cum}</b><span className="small">장 시작부터 10:30까지</span></div>
+        <div className="lab-big"><span className="small muted">최근 집중도</span><b>{p2(v.conc)}</b><span className="small">최근 10분 {eok(Math.max(LD.aRecent, n))} ÷ {eok(v.total)}</span></div>
+      </div>
+      <h4>최근 10분 거래대금(10:20~10:30)</h4>
+      <Bars label="최근 10분 거래대금" max={LD.max} rows={[{ l: "A", v: LD.aRecent, text: eok(LD.aRecent) }, { l: "B", v: n, text: eok(n) }]} />
+      <h4>누적 거래대금(10:30까지)</h4>
+      <Bars label="누적 거래대금" max={LD.bBefore + LD.max} rows={[{ l: "A", v: v.a, text: eok(v.a), hot: LD.aBefore }, { l: "B", v: v.b, text: eok(v.b), hot: LD.bBefore }]} />
+      <div className="lab-key small"><span><i className="hot" />10:20까지</span><span><i className="rest" />최근 10분</span></div>
+      <p className="small muted">두 그림은 눈금이 달라 막대 길이를 서로 비교하지 않습니다. 동률이면 여기서는 공동 1위로 적지만, 실제 화면은 종목 코드 순서로 하나를 보여 줍니다. 1위는 거래대금 기준일 뿐 가격 방향이나 추천이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function CandidateLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(CH.start);
+  const hist = candidateHistory(n), v = hist[n], o = candidateHistory(CH.start)[CH.start];
+  const later = n < CH.start, old = (x: string) => (later ? "아직 오지 않은 봉" : x), res = (ok: boolean | null) => (ok === null ? "자료 없음" : ok ? "✓ 충족" : "✗ 기준 밖");
+  const vals = [[`${CH.rankMax}위 이내`, `${v.rank}위`], [`${CH.volMin}배 이상`, v.vol === null ? "—" : `${v.vol.toFixed(1)}배`], [`+${CH.strMin}%p 이상`, `+${v.str.toFixed(1)}%p`]];
+  return (
+    <Frame t={t} changed={n !== CH.start} reset={() => setN(CH.start)}
+      control={<Slider label={t.input} value={n} text={v.time} min={CH.min} max={CH.max} step={CH.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["판정 봉", old(o.time), v.time], ["현재 상태", old(o.status), v.status], ["이력 변화", old(o.event || "변화 없음"), v.event || "변화 없음"], ["이유", old(o.reason), v.reason]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">{v.time} 봉의 상태</span><b>{v.status}</b><span className="small">{v.reason}</span></div>
+        <div className="lab-big"><span className="small muted">이력 변화</span><b>{v.event || "변화 없음"}</b><span className="small">{v.event === "탈락" && v.candidate === null ? "조건 미달이 아니라 자료를 확인하지 못함" : "바로 앞 판정과 비교"}</span></div>
+      </div>
+      <h4>조건별 판정</h4>
+      <table className="lab-cmp small"><caption className="sr-only">{v.time} 봉의 조건별 판정</caption>
+        <thead><tr><th scope="col">조건</th><th scope="col">기준</th><th scope="col">값</th><th scope="col">결과</th></tr></thead>
+        <tbody>{v.conds.map((c, i) => <tr key={c.l}><th scope="row">{c.l}</th><td>{vals[i][0]}</td><td>{vals[i][1]}</td><td>{res(c.ok)}</td></tr>)}</tbody></table>
+      <h4 style={{ marginTop: 18 }}>이 봉까지의 판정 이력</h4>
+      <table className="lab-cmp small"><caption className="sr-only">{v.time} 봉까지의 판정 이력</caption>
+        <thead><tr><th scope="col">봉</th><th scope="col">상태</th><th scope="col">변화</th><th scope="col">이유</th></tr></thead>
+        <tbody>{hist.map((h) => <tr key={h.time}><th scope="row">{h.time}</th><td>{h.status}</td><td>{h.event || "—"}</td><td>{h.reason}</td></tr>)}</tbody></table>
+      <p className="small muted">고른 봉 뒤의 판정은 보여 주지 않습니다. 봉 이름은 5분 간격의 가상 눈금이고 실제 자료가 도착한 시각이 아닙니다.</p>
     </Frame>
   );
 }

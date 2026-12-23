@@ -139,7 +139,7 @@ export function Replay() {
               ) : <Empty>{F.market.status}</Empty>}
               {F.gaps.length > 0 && <div className="note warn-text">수신 공백: {F.gaps.map((g: any) => `${g.symbol || "전체"} ${g.from}~${g.to} ${GAPK[g.kind] || g.kind}`).join(", ")} — 비어 있는 그대로 둡니다</div>}
             </Card>
-            <Card title="그 시점 후보" sub="5분 간격 판정, 그 시점까지의 자료만">
+            <Card title={<>그 시점 후보 <ConceptButton k="candidate" /></>} sub="5분 간격 판정, 그 시점까지의 자료만">
               {F.candidates.length ? (
                 <Table rowKey={(r) => r.symbol} selected={sel.symbol} onRow={(r) => set({ symbol: r.symbol })} cols={[
                   { k: "name", h: "종목" },

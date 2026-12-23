@@ -6,7 +6,8 @@ import { PUBLISHED, type Article } from "./articles";
 
 export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
   | "payoff" | "drawdown" | "overfit" | "lookahead" | "sample" | "envmix" | "cost" | "partial" | "intrabar"
-  | "alloc" | "dupsignal" | "basis";
+  | "alloc" | "dupsignal" | "basis"
+  | "sharebase" | "leader" | "candidate";
 
 export interface Concept {
   term: string;
@@ -229,6 +230,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "다른 가정에서 나온 성과를 바로 비교하면 기법의 차이 때문인지 실험 조건 때문인지 분리하기 어렵습니다.",
     hard: "모든 기록된 가정이 같아도 표본 수와 손익 분포, 선택 편향, 시장 환경 등의 한계가 남습니다. 특정 기법의 미래 우위를 보장하거나 고르는 기능이 아닙니다.",
     article: "comparable-backtest-basis", match: /비교 기준/,
+  },
+  sharebase: {
+    term: "거래대금과 점유율 변화",
+    easy: "테마 거래대금 점유율은 같은 기준 시점에 테마 구성 종목의 누적 거래대금을 시장 전체의 누적 거래대금으로 나눈 비율입니다. 전체 시장 거래대금은 종목당 한 번 합산합니다.",
+    why: "누적 거래대금이 증가해도 다른 종목들의 거래대금이 더 빠르게 늘면 해당 테마의 시장 점유율은 감소할 수 있습니다.",
+    hard: "관측 대상, 데이터 이용 가능 시각 또는 분모의 범위가 달라지면 단순 비교가 어려울 수 있습니다. 점유율은 구체적 매수 주체, 순유입 자금 또는 향후 등락을 의미하지 않습니다.",
+    article: "market-share-vs-amount", match: /점유율 변화/,
+  },
+  leader: {
+    term: "대장주와 누적 1위",
+    easy: "확인한 스톡의 테마 통계는 누적 거래대금 1위 종목과 최근 10분 구간 거래대금이 가장 큰 종목(leader)을 별도 계산합니다.",
+    why: "하루 초반에 거래가 많이 발생한 종목은 누적 1위를 유지하면서도 최근에는 다른 종목의 거래가 더 많을 수 있습니다.",
+    hard: "대장주는 이 시스템의 지정된 거래대금 기준 라벨입니다. 모든 금융 서비스가 같은 정의를 쓰는 것이 아니며 상승률 1위, 미래 주도, 매수 추천을 뜻하지 않습니다.",
+    article: "recent-vs-cumulative-leader", match: /대장주|주도주/,
+  },
+  candidate: {
+    term: "후보 편입·탈락·재진입",
+    easy: "종목 후보는 선택된 필터의 판정 조건을 현재 기준 시점에 충족한 대상입니다. 편입·탈락·재진입은 정해진 주기로 다시 판정하여 기록한 변화입니다.",
+    why: "후보 목록은 고정된 종목 추천 목록이 아니라 자료 상태·시장 변동·선택 필터에 따라 바뀔 수 있습니다. 이력과 근거를 확인하면 변경 이유를 이해할 수 있습니다.",
+    hard: "확인한 discovery-v1 조건은 시스템 초기 예시이며 최적 매매 조건이 아닙니다. 판단 보류, 자료 지연·제외 상태, 조건 미달을 구분합니다. 후보 편입은 주문·매매 신호·향후 성과와 동일하지 않습니다.",
+    article: "candidate-entry-exit", match: /후보 편입|재진입/,
   },
 };
 

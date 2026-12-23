@@ -29,6 +29,9 @@ import intrabarOrderAmbiguity1 from "./comics/intrabar-order-ambiguity-1.webp";
 import capitalAllocationOverlap1 from "./comics/capital-allocation-overlap-1.webp";
 import duplicateSignalPosition1 from "./comics/duplicate-signal-position-1.webp";
 import comparableBacktestBasis1 from "./comics/comparable-backtest-basis-1.webp";
+import marketShareVsAmount1 from "./comics/market-share-vs-amount-1.webp";
+import recentVsCumulativeLeader1 from "./comics/recent-vs-cumulative-leader-1.webp";
+import candidateEntryExit1 from "./comics/candidate-entry-exit-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -351,6 +354,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 먼저 비교 조건이 같은지 봐.",
         "서연: 비용이나 기간이 다르면 결과도 달라져.",
         "지우: 같은 기준에서 비교해야겠네!",
+      ] },
+  ],
+  "market-share-vs-amount": [
+    { src: marketShareVsAmount1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "시장 전체 거래대금이 테마보다 빠르게 증가하면 테마 금액이 늘어도 비중이 감소할 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 거래대금은 늘었는데 점유율은 줄었어!",
+        "도현: 시장 전체도 같이 커졌거든.",
+        "서연: 전체가 더 빨리 늘면 비중은 작아져.",
+        "지우: 금액과 비중을 나눠 봐야겠네!",
+      ] },
+  ],
+  "recent-vs-cumulative-leader": [
+    { src: recentVsCumulativeLeader1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "누적 거래대금 기준과 최근 10분 거래대금 기준이 달라 대장주가 교체될 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 누적 1위는 그대로인데 대장주가 바뀌었어!",
+        "도현: 최근 거래가 몰린 종목이 달라졌어.",
+        "서연: 하루 누적과 최근 구간은 다르니까.",
+        "지우: 어느 시간 기준인지 봐야겠네!",
+      ] },
+  ],
+  "candidate-entry-exit": [
+    { src: candidateEntryExit1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "조건을 다시 판정할 때 후보 편입·탈락·재진입 이력이 변할 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 아까 있던 후보가 왜 사라졌지?",
+        "도현: 정해진 조건을 다시 확인하거든.",
+        "서연: 조건을 되찾으면 재진입할 수도 있어.",
+        "지우: 편입 이유와 변화 이력을 봐야겠네!",
       ] },
   ],
 };
