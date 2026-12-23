@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { CO, commodityIndex, dHour, FE, fxExposure, knownBy, presentValue, PV, UK, groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -53,6 +53,10 @@ export function Lab({ t }: { t: LabText }) {
     case "simweight": return <SimWeightLab t={t} />;
     case "simgap": return <SimGapLab t={t} />;
     case "simmean": return <SimMeanLab t={t} />;
+    case "fxexpo": return <FxLab t={t} />;
+    case "pvrate": return <PvLab t={t} />;
+    case "commod": return <CommodLab t={t} />;
+    case "uskr": return <UsKrLab t={t} />;
   }
 }
 
@@ -1137,6 +1141,98 @@ function SimMeanLab({ t }: { t: LabText }) {
         <line x1={64} x2={436} y1={y(v.mean)} y2={y(v.mean)} stroke="#c2570c" strokeWidth={2} strokeDasharray="8 4" /><text x={441} y={y(v.mean) + 5} className="lab-ax strong">평균</text>
       </svg>
       <p className="small muted">평균이 0%인 것과 보합 사례(±{SA.flat}% 안)는 다릅니다. 유효 사례가 {SA.small}개보다 적어 표본이 작습니다. 지수 변화율의 단순 평균이며 계좌 수익률이나 앞으로 오를 확률이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+const wonText = (v: number) => `${v.toLocaleString("ko-KR")}원`;
+const wonDiff = (v: number) => (v === 0 ? "0원" : `${v > 0 ? "+" : ""}${wonText(v)}`);
+
+function FxLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(FE.start);
+  const v = fxExposure(n), o = fxExposure(FE.start), b = fxExposure(FE.base), r = (x: number) => `${x.toLocaleString("ko-KR")}원/달러`, net = (x: number) => `${x > 0 ? "+" : ""}${x.toLocaleString("ko-KR")}달러`;
+  return (
+    <Frame t={t} changed={n !== FE.start} reset={() => setN(FE.start)}
+      control={<Slider label={t.input} value={n} text={r(n)} min={FE.min} max={FE.max} step={FE.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["환율", r(o.rate), r(v.rate)], ["A 단순 차액", wonText(o.A.gap), wonText(v.A.gap)], ["B 단순 차액", wonText(o.B.gap), wonText(v.B.gap)], [`A 변화(${r(FE.base)} 대비)`, wonDiff(o.A.change), wonDiff(v.A.change)], [`B 변화(${r(FE.base)} 대비)`, wonDiff(o.B.change), wonDiff(v.B.change)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">원/달러 환율</span><b>{r(n)}</b><span className="small">비교 기준 {r(FE.base)}</span></div>
+        <div className="lab-big"><span className="small muted">기업 A의 변화</span><b>{wonDiff(v.A.change)}</b><span className="small">순달러 수입 {net(v.A.net)}</span></div>
+        <div className="lab-big"><span className="small muted">기업 B의 변화</span><b>{wonDiff(v.B.change)}</b><span className="small">순달러 수입 {net(v.B.net)}</span></div>
+      </div>
+      <h4>단순 차액(원)</h4>
+      <Bars label="단순 차액" max={400_000} rows={[["A", b.A.gap, v.A.gap], ["B", b.B.gap, v.B.gap]].flatMap(([k, x, y]) => [{ l: `${k} · 기준 환율`, v: +x, text: wonText(+x) }, { l: `${k} · 고른 환율`, v: +y, text: wonText(+y), hot: +y }])} />
+      <p className="small muted">순달러 수입은 달러 매출에서 달러 비용을 뺀 값입니다. 매출과 비용을 고정한 가상 계산이며 실제 기업의 실적이나 주가를 뜻하지 않습니다.</p>
+    </Frame>
+  );
+}
+
+function PvLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(PV.start);
+  const v = presentValue(n), o = presentValue(PV.start), w = (x: number) => `${x.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`, man = (x: number) => `약 ${(x / 10_000).toFixed(2)}만원`;
+  return (
+    <Frame t={t} changed={n !== PV.start} reset={() => setN(PV.start)}
+      control={<Slider label={t.input} value={n} text={`연 ${n}%`} min={PV.min} max={PV.max} step={PV.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["연간 할인율", `${o.pct}%`, `${v.pct}%`], ["1년 뒤 지급의 현재가치", w(o.pv1), w(v.pv1)], ["5년 뒤 지급의 현재가치", w(o.pv5), w(v.pv5)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">받기로 한 금액</span><b>100만원</b><span className="small">할인율을 바꿔도 그대로</span></div>
+        <div className="lab-big"><span className="small muted">1년 뒤 받을 때</span><b>{man(v.pv1)}</b><span className="small">현재가치</span></div>
+        <div className="lab-big"><span className="small muted">5년 뒤 받을 때</span><b>{man(v.pv5)}</b><span className="small">현재가치</span></div>
+      </div>
+      <h4>지금의 가치로 바꾸면(0~100만원)</h4>
+      <Bars label="현재가치" max={PV.cash} rows={[{ l: "지급 예정 금액", v: PV.cash, text: wonText(PV.cash) }, { l: "1년 뒤 지급", v: v.pv1, text: w(v.pv1), hot: v.pv1 }, { l: "5년 뒤 지급", v: v.pv5, text: w(v.pv5), hot: v.pv5 }]} />
+      <p className="small muted">할인율은 직접 고른 가상 값이며 시장 금리와 다릅니다. 시장 금리가 3.5%에서 4.0%가 되면 +0.5%p, 곧 +50bp입니다. 주식의 적정 가격이나 채권의 수익률을 계산한 것이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function CommodLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(CO.start);
+  const v = commodityIndex(n), o = commodityIndex(CO.start), usd = (x: number) => (x >= 1000 ? x.toLocaleString("en-US") : x < 10 ? x.toFixed(2) : String(x)), q = (x: number | null) => (x === null ? "계산하지 않음" : `${+x.toFixed(2)}`), p = (x: number | null) => (x === null ? "계산하지 않음" : `${x > 0 ? "+" : ""}${x.toFixed(2)}%`);
+  const x = (i: number) => 260 + (i - 100) * 14;
+  return (
+    <Frame t={t} changed={n !== CO.start} reset={() => setN(CO.start)}
+      control={<Slider label="구리 종료 가격" value={n} text={`${v.usd.toFixed(2)}달러/파운드`} min={CO.min} max={CO.max} step={CO.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["구리 종료 가격", `${o.usd.toFixed(2)}달러`, `${v.usd.toFixed(2)}달러`], ...v.rows.map((r, i): [string, string, string] => [`${r.name} 변화율`, p(o.rows[i].pct), p(r.pct)])]}>
+      <div className="lab-trio">{v.rows.map((r) => <div key={r.name} className="lab-big"><span className="small muted">{r.name}</span><b>{p(r.pct)}</b><span className="small">시작 100 → 종료 {q(r.idx)}</span></div>)}</div>
+      <h4>시작 가격을 100으로 맞춘 종료 값</h4>
+      <svg viewBox="0 0 520 150" className="lab-svg" role="img" aria-label={v.rows.map((r) => `${r.name} ${q(r.idx)}`).join(", ")}>
+        {v.rows.map((r, i) => r.idx !== null && <g key={r.name}><text x={0} y={33 + i * 38} className="lab-ax strong">{r.name}</text><rect x={Math.min(x(r.idx), 260)} width={Math.max(1, Math.abs(x(r.idx) - 260))} y={16 + i * 38} height={24} fill={i === 2 ? "#1c64d1" : "#b9cff0"} />
+          <text x={x(r.idx) + (r.idx < 100 ? -6 : 6)} y={33 + i * 38} textAnchor={r.idx < 100 ? "end" : "start"} className="lab-ax strong">{q(r.idx)}</text></g>)}
+        <line x1={260} x2={260} y1={8} y2={124} stroke="#5b6472" strokeWidth={2} /><text x={260} y={145} textAnchor="middle" className="lab-ax">시작 100</text>
+      </svg>
+      <table className="lab-cmp small"><caption className="sr-only">원래 가격과 단위</caption>
+        <thead><tr><th scope="col">상품(단위)</th><th scope="col">시작 가격</th><th scope="col">종료 가격</th></tr></thead>
+        <tbody>{v.rows.map((r) => <tr key={r.name}><th scope="row">{r.name}({r.unit})</th><td>{usd(r.from)}</td><td>{usd(r.to)}</td></tr>)}</tbody></table>
+      <p className="small muted">시작과 끝 가격만 있는 가상 예시라 중간 흐름은 그리지 않습니다. 달러 가격의 변화율이며 원화로 계산한 투자 수익률이 아닙니다.</p>
+    </Frame>
+  );
+}
+
+function UsKrLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(UK.start);
+  const v = knownBy(n), o = n < UK.start ? null : knownBy(UK.start), p = (x: number | null) => (x === null ? "—" : `${x > 0 ? "+" : ""}${x.toFixed(2)}%`);   // 고른 시각이 처음 값보다 앞이면 처음 값의 결과도 '아직 모르는 자료'라 가린다
+  const x = (h: number) => 66 + (h - UK.from) * 6, hid = "고른 시각보다 뒤라 가림", rows = [["미국", v.us, o?.us], ["한국", v.kr, o?.kr]] as const;
+  return (
+    <Frame t={t} changed={n !== UK.start} reset={() => setN(UK.start)}
+      control={<Slider label={t.input} value={n} text={dHour(n)} min={UK.min} max={UK.max} step={UK.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["기준 시각", dHour(UK.start), dHour(n)], ...rows.flatMap(([k, a, b]): [string, string, string][] => [[`${k} 최신 거래일`, b ? b.day ?? "—" : hid, a.day ?? "—"], [`${k} 변화율`, b ? p(b.pct) : hid, p(a.pct)]])]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">가상 기준 시각</span><b>{dHour(n)}</b><span className="small">이때까지 알려진 자료만</span></div>
+        {rows.map(([k, a]) => <div key={k} className="lab-big"><span className="small muted">{k} 변화율</span><b>{p(a.pct)}</b><span className="small">{a.pct === null ? "직전 자료가 없어 계산하지 않음" : `${a.day} 거래일, 직전 자료 대비`}</span></div>)}
+      </div>
+      <h4>기준 시각까지 알려진 자료</h4>
+      <svg viewBox="0 0 520 170" className="lab-svg" role="img" aria-label={`기준 시각 ${dHour(n)}. ${rows.map(([k, a]) => `${k} ${a.seen.map((s) => `${s[0]} ${s[2]}`).join(", ")}`).join(". ")}`}>
+        <rect x={x(n)} y={12} width={Math.max(0, 510 - x(n))} height={118} fill="#eef1f5" /><line x1={x(n)} x2={x(n)} y1={12} y2={130} stroke="#c2570c" strokeWidth={2} />
+        {rows.map(([k, a], i) => <g key={k}><text x={0} y={55 + i * 56} className="lab-ax strong">{k}</text><line x1={x(UK.from)} x2={x(n)} y1={50 + i * 56} y2={50 + i * 56} stroke="#dfe3ea" strokeWidth={3} />
+          {a.seen.map((s, j) => { const on = j === a.seen.length - 1; return <g key={s[0]}><circle cx={x(s[1])} cy={50 + i * 56} r={on ? 8 : 5} fill={on ? "#1c64d1" : "#8fb4ea"} /><text x={n - s[1] < 5 ? x(n) - 5 : x(s[1])} y={34 + i * 56} textAnchor={n - s[1] < 5 ? "end" : "middle"} className={`lab-ax ${on ? "strong" : ""}`}>{s[0]} {s[2]}</text></g>; })}</g>)}
+        <text x={Math.min(x(n), 470)} y={154} textAnchor="middle" className="lab-ax strong">{dHour(n)}</text>
+      </svg>
+      <p className="small muted">회색은 아직 알 수 없는 시간이라 값을 보여 주지 않습니다.</p>
+      <table className="lab-cmp small"><caption className="sr-only">시장별 최신 자료</caption>
+        <thead><tr><th scope="col">시장</th><th scope="col">최신 거래일</th><th scope="col">지수</th><th scope="col">알려진 시각</th></tr></thead>
+        <tbody>{rows.map(([k, a]) => <tr key={k}><th scope="row">{k}</th><td>{a.day ?? "—"}</td><td>{a.value ?? "—"}</td><td>{a.at === null ? "—" : dHour(a.at)}</td></tr>)}</tbody></table>
+      <p className="small muted">시각은 모두 가상이며 실제 거래소의 개장·마감 시각이 아닙니다. 두 시장의 최신 거래일이 다를 수 있습니다.</p>
     </Frame>
   );
 }

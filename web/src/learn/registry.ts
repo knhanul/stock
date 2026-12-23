@@ -10,7 +10,8 @@ export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netb
   | "sharebase" | "leader" | "candidate"
   | "near" | "alertlog" | "quotelag"
   | "simrank" | "simcover" | "simafter"
-  | "simweight" | "simgap" | "simmean";
+  | "simweight" | "simgap" | "simmean"
+  | "fxexpo" | "pvrate" | "commod" | "uskr";
 
 export interface Concept {
   term: string;
@@ -317,6 +318,34 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "일부 큰 상승 또는 큰 하락 사례가 평균을 바꾸더라도 중앙값이나 상승·하락 사례 수는 같은 방향으로 움직이지 않을 수 있습니다.",
     hard: "작은 과거 사례 표본의 평균·중앙값·상승 비율은 미래 수익이나 성공 확률을 보장하지 않습니다. 개별 결과와 비교 모집단에 따라 해석이 달라집니다.",
     article: "similar-outcome-mean-median", match: /중앙값/,
+  },
+  fxexpo: {
+    term: "환율과 기업의 달러 매출·비용",
+    easy: "원/달러 환율은 미국 달러 1달러를 원화로 얼마에 바꾸는지 나타냅니다. 원/달러 환율 상승은 달러 대비 원화 가치 하락을 뜻합니다.",
+    why: "달러 매출과 달러 비용을 원화로 환산할 때 금액이 변하므로 기업별 이익에 미치는 영향이 다를 수 있습니다.",
+    hard: "실제 기업의 계약 통화, 환헤지, 판매량, 가격, 차입 및 비용 구조와 시장 기대까지 고려해야 합니다. 환율 방향만으로 주가 방향을 결정하지 않습니다.",
+    article: "exchange-rate-stock-impact", match: /환율/,
+  },
+  pvrate: {
+    term: "금리와 현재가치",
+    easy: "할인율은 미래에 받을 현금을 현재의 가치로 계산할 때 사용하는 비율입니다.",
+    why: "같은 미래 현금을 가정하면 할인율이 높을수록 현재가치는 낮아집니다.",
+    hard: "실제 기업의 미래 현금흐름과 할인율은 변하며 정책금리와 시장금리, 주식에 적용하는 할인율은 서로 동일하지 않습니다.",
+    article: "interest-rate-present-value", match: /금리|할인율|현재가치/,
+  },
+  commod: {
+    term: "유가·금·구리의 변화율 비교",
+    easy: "유가·금·구리는 서로 다른 용도와 가격 형성 요인을 가진 상품입니다.",
+    why: "가격 단위가 다르더라도 같은 기간과 같은 자료 기준의 변화율로 비교할 수 있습니다.",
+    hard: "상품별 가격 변화를 단일한 경기·위험 신호로 해석하지 않습니다. 선물, 현물, 계약 교체와 환율의 영향을 구분해야 합니다.",
+    article: "oil-gold-copper-compare", match: /원자재|유가|구리/,
+  },
+  uskr: {
+    term: "미국과 한국 시장의 기준 시각",
+    easy: "미국과 한국 증시는 거래 시각과 거래일 기준이 다르며 각 시장의 구성과 환경도 다릅니다.",
+    why: "같은 화면에서 두 지수의 변화율을 볼 때 어느 거래일의 자료인지, 기준 시각까지 자료가 알려졌는지 확인해야 합니다.",
+    hard: "미국 지수 방향이 국내 주가를 결정하지 않으며 나중에 알려진 자료를 과거 판단에 사용해서는 안 됩니다.",
+    article: "us-korea-market-timing", match: /미국 증시|가용 시각/,
   },
 };
 

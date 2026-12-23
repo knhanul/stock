@@ -41,6 +41,10 @@ import similarityOutcomeHorizon1 from "./comics/similarity-outcome-horizon-1.web
 import similarityWeightRanking1 from "./comics/similarity-weight-ranking-1.webp";
 import similarMarketDateDeduplication1 from "./comics/similar-market-date-deduplication-1.webp";
 import similarOutcomeMeanMedian1 from "./comics/similar-outcome-mean-median-1.webp";
+import exchangeRateStockImpact1 from "./comics/exchange-rate-stock-impact-1.webp";
+import interestRatePresentValue1 from "./comics/interest-rate-present-value-1.webp";
+import oilGoldCopperCompare1 from "./comics/oil-gold-copper-compare-1.webp";
+import usKoreaMarketTiming1 from "./comics/us-korea-market-timing-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -483,6 +487,46 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 큰 상승 사례 하나가 평균을 끌어올렸어.",
         "서연: 중앙값은 가운데 사례의 값이야.",
         "지우: 분포와 평균을 같이 봐야겠네!",
+      ] },
+  ],
+  "exchange-rate-stock-impact": [
+    { src: exchangeRateStockImpact1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "원/달러 환율 상승 시 달러 매출과 비용의 원화 환산이 함께 변할 수 있어 기업별 영향이 다름을 설명하는 4컷.",
+      lines: [
+        "지우: 환율이 오르면 모든 수출주가 좋아져?",
+        "도현: 달러 매출은 원화로 더 크게 계산돼.",
+        "서연: 달러 비용도 함께 늘 수 있어.",
+        "지우: 기업마다 영향이 다르겠네!",
+      ] },
+  ],
+  "interest-rate-present-value": [
+    { src: interestRatePresentValue1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "같은 미래 지급액의 현재가치와 할인율의 관계 및 기업 이익 기대의 영향을 설명하는 4컷.",
+      lines: [
+        "지우: 금리가 오르면 주가는 꼭 내려?",
+        "도현: 같은 미래 현금이라면 현재가치가 작아져.",
+        "서연: 실제 기업 이익과 기대도 변하잖아.",
+        "지우: 금리 하나로 결정되진 않네!",
+      ] },
+  ],
+  "oil-gold-copper-compare": [
+    { src: oilGoldCopperCompare1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "유가와 금, 구리의 가격 영향 요인이 다르며 같은 비교 기간의 변화율로 읽는 방법을 설명하는 4컷.",
+      lines: [
+        "지우: 유가와 금, 구리는 왜 다르게 움직여?",
+        "도현: 각각의 수요와 공급 조건이 달라.",
+        "서연: 상승 이유도 하나로 정할 수 없어.",
+        "지우: 같은 기간 변화율로 비교해 봐야겠네!",
+      ] },
+  ],
+  "us-korea-market-timing": [
+    { src: usKoreaMarketTiming1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "미국 시장과 한국 시장의 서로 다른 환경과 거래일 및 자료 가용 시각을 함께 보아야 함을 설명하는 4컷.",
+      lines: [
+        "지우: 미국 증시가 올랐는데 코스피는 왜 달라?",
+        "도현: 국내 시장만의 요인도 함께 작용해.",
+        "서연: 두 시장의 거래 시각도 달라.",
+        "지우: 그때 알 수 있었던 자료로 비교해야겠네!",
       ] },
   ],
 };

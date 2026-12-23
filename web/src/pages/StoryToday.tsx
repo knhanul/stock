@@ -1,6 +1,7 @@
 // 오늘의 시장 이야기(/stories, STOCK-13). 저장된 이야기를 읽기만 한다: 화면을 열 때 NAS·외부 AI 를 부르지 않는다.
 // 상단 기준 시각(시점 고정·재생)을 따르며, 그 시각보다 뒤에 만든 기준의 이야기는 보이지 않는다.
 import { ConceptButton } from "../learn/Concept";
+import type { ConceptKey } from "../learn/registry";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
@@ -129,7 +130,7 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
       </section>
 
       <Scene k="overnight" title="간밤에 무슨 일이 있었나" sub={s.overnight.stale || (s.overnight.us_date && `미국 ${s.overnight.us_date} 거래일 종가`)}>
-        {s.overnight.rows.length ? <Figures rows={s.overnight.rows} /> : <Empty>미국 시장 자료가 없습니다.</Empty>}
+        {s.overnight.rows.length ? <><Figures rows={s.overnight.rows} /><div className="cb-line small muted">용어 설명 미국과 우리 시장의 기준 시각 <ConceptButton k="uskr" /></div></> : <Empty>미국 시장 자료가 없습니다.</Empty>}
         {s.overnight.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
         {s.overnight.events.length ? <><h4>이 기간에 확인된 사건</h4><ul className="st-evs">{s.overnight.events.map((e: Json) => <EventItem key={e.event_id} e={e} />)}</ul>
           <p className="muted small">시장 변화와 사건을 나란히 놓은 것이며, 그 사건이 원인이라는 뜻은 아닙니다.</p></>
@@ -169,12 +170,14 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
   );
 }
 
+const TERM: Record<string, ConceptKey> = { rates: "pvrate", fx: "fxexpo", energy: "commod", gold: "commod" };
+
 function Theme({ t, names }: { t: Json; names: Record<string, string> }) {
   const bp = t.chart[0]?.mode === "bp";
   const lines: PLine[] = useMemo(() => t.chart.filter((c: Json) => c.mode === t.chart[0].mode).map((c: Json, i: number) => ({ name: c.name, color: i ? C2 : C1, width: 2.25, key: true, pts: c.y.map((y: number, k: number) => [c.from + k, y]) })), [t]);
   return (
-    <article className="st-theme">
-      <h4>{t.title}</h4>
+    <article id={`st-${t.key}`} className="st-theme">
+      <h4>{t.title} {TERM[t.key] && <ConceptButton k={TERM[t.key]} />}</h4>
       {t.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
       <p className="muted small">{t.what}</p>
       {lines.length > 0 && <PathChart lines={lines} label={`${t.title} 최근 20거래일 흐름`} unit={bp ? "bp" : ""} legend={lines.map((l) => [l.name, l.color])} />}

@@ -381,3 +381,48 @@ export function meanMedian(last: number) {
   const up = v.filter((x) => x > SA.flat).length, down = v.filter((x) => x < -SA.flat).length;
   return { xs, n, up, down, flat: n - up - down, ratio: (up / n) * 100, mean: sum / n, median: n % 2 ? v[k] : (v[k - 1] + v[k]) / 2, min: v[0], max: v[n - 1], small: n < SA.small, at: sum < 0 ? 0 : sum === 0 ? 1 : 2 };
 }
+
+export const FE = {
+  base: 1300, min: 1200, max: 1500, step: 50, start: 1400,
+  A: { usdIn: 1000, usdOut: 400, krwIn: 0, krwOut: 500_000 }, B: { usdIn: 1000, usdOut: 1200, krwIn: 900_000, krwOut: 500_000 },
+};
+/** 두 가상 기업의 단순 차액(원)과 기준 환율 대비 변화. 회계상 이익이 아니다. at: 기준보다 높음 0, 같음 1, 낮음 2 */
+export function fxExposure(rate: number) {
+  const one = (c: typeof FE.A) => { const net = c.usdIn - c.usdOut; return { net, gap: net * rate + c.krwIn - c.krwOut, change: net * (rate - FE.base) }; };
+  return { rate, A: one(FE.A), B: one(FE.B), at: rate > FE.base ? 0 : rate === FE.base ? 1 : 2 };
+}
+
+export const PV = { cash: 1_000_000, years: [1, 5], min: 2, max: 10, step: 1, start: 4 };
+/** 한 번 받을 금액의 현재가치(원). at: 기준 4% 보다 높음 0, 같음 1, 낮음 2 */
+export function presentValue(pct: number) {
+  const [pv1, pv5] = PV.years.map((y) => PV.cash / (1 + pct / 100) ** y);
+  return { pct, pv1, pv5, at: pct > PV.start ? 0 : pct === PV.start ? 1 : 2 };
+}
+
+export const CO = {
+  min: 360, max: 440, step: 10, start: 420,
+  goods: [["WTI", "달러/배럴", 80, 88], ["금", "달러/트로이온스", 2000, 1940], ["구리", "달러/파운드", 4, null]] as [string, string, number, number | null][],
+};
+/** 시작값을 100 으로 놓은 종료 값. 가격이 없거나 0 이하면 null(계산하지 않음) */
+export const index100 = (from: number | null, to: number | null) => (from !== null && to !== null && from > 0 && to > 0 ? (to * 100) / from : null);
+/** 구리 종료 가격은 센트로 받아 달러로 계산한다. at: 구리 상승 0, 그대로 1, 하락 2 */
+export function commodityIndex(cents: number) {
+  const rows = CO.goods.map(([name, unit, from, fixed]) => { const to = fixed ?? cents / 100, idx = index100(from, to); return { name, unit, from, to, idx, pct: idx === null ? null : idx - 100 }; });
+  return { usd: cents / 100, rows, at: cents > 400 ? 0 : cents === 400 ? 1 : 2 };
+}
+
+export const UK = {
+  min: 5, max: 40, step: 1, start: 16, from: -32,
+  us: [["D-2", -18, 100], ["D-1", 6, 102], ["D", 30, 99]] as [string, number, number][],
+  kr: [["D-2", -32, 200], ["D-1", -8, 204], ["D", 16, 198], ["D+1", 40, 201]] as [string, number, number][],
+};
+/** D 00시부터 센 시간을 "D 08:00" 꼴로 */
+export const dHour = (h: number) => { const d = Math.floor(h / 24); return `D${d ? (d > 0 ? `+${d}` : d) : ""} ${String(h - d * 24).padStart(2, "0")}:00`; };
+/** 기준 시각까지 알려진 자료만 돌려준다(뒤의 값은 결과에 넣지 않는다). 변화율은 알려진 마지막 두 값으로, 하나뿐이면 null */
+export function knownBy(hour: number) {
+  const one = (s: [string, number, number][]) => {
+    const seen = s.filter((r) => r[1] <= hour), last = seen[seen.length - 1] ?? null, prev = seen[seen.length - 2] ?? null;
+    return { seen, day: last?.[0] ?? null, at: last?.[1] ?? null, value: last?.[2] ?? null, pct: last && prev && last[2] > 0 && prev[2] > 0 ? (last[2] / prev[2] - 1) * 100 : null };
+  };
+  return { hour, us: one(UK.us), kr: one(UK.kr), at: hour < 6 ? 0 : hour < 16 ? 1 : hour < 30 ? 2 : hour < 40 ? 3 : 4 };
+}
