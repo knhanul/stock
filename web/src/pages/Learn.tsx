@@ -136,6 +136,12 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "experiment-fill": { path: "/experiment", note: "지난 실험을 고르면 거래마다 신호 확정, 부분 체결, 미체결 사유와 계산 규칙 버전을 볼 수 있습니다. 실험을 자동으로 실행하지 않고 설정도 바꾸지 않습니다. 실험의 처음 설정은 체결 시도 3봉, 슬리피지 1틱이라 위 체험과 다릅니다." },
   "experiment-report": { path: "/experiment", note: "지난 실험의 보고서에서 표본과 비용 전후 손익을 봅니다. 완료 거래가 1건 이하이면 승률을 보여 주지 않습니다. 실험을 자동으로 실행하지 않습니다." },
   "batch-compare": { path: "/batch", note: "지난 실행을 연 뒤 '전략 비교'에서 기간·대상·비용·자료가 같은 실행끼리 비교합니다. 검증을 자동으로 실행하지 않습니다." },
+  "lab-exit": { path: "/lab", hash: "lab-exit", note: "보던 기법과 버전, 고치던 초안을 그대로 엽니다. '가상 실험 청산 가정'의 손절·목표·시간 칸이며 값은 바꾸지 않습니다. 화면에 있는 +3%, -2%는 실험용 기본값이고 추천 값이 아닙니다." },
+  "experiment-net": { path: "/experiment", note: "지난 실험을 고르면 거래마다 비용 전후 손익을 볼 수 있습니다. 실현 손익비는 이 이야기의 체험용 계산이고 실험 화면에는 따로 나오지 않습니다. 실험을 자동으로 실행하지 않습니다." },
+  "experiment-drawdown": { path: "/experiment", note: "지난 실험 보고서의 '3. 최대 손실'에서 봅니다. 그곳의 '최대 낙폭' %는 고점이 아니라 투입 금액으로 나눈 값입니다. 거래의 보유 시간이 겹쳐 자금 배분을 정할 수 없으면 낙폭과 자산 곡선을 만들지 않습니다. 실험을 자동으로 실행하지 않습니다." },
+  "batch-curve": { path: "/batch", note: "일괄 검증은 여러 종목을 함께 다루고 종목 간 자금 배분 규칙이 없어 자산 곡선과 낙폭을 만들지 않습니다. 비어 있는 것은 0이라는 뜻이 아닙니다. 지난 실행의 '3. 최대 손실'에서 그 이유를 볼 수 있습니다." },
+  "batch-split": { path: "/batch", note: "지난 실행을 열면 개발 구간과 검증 구간의 결과가 따로 나옵니다. 분리일은 검증 구간에 들어갑니다. 검증을 자동으로 실행하지 않고, 과최적화를 자동으로 판정하지도 않습니다." },
+  "lab-versions": { path: "/lab", hash: "lab-versions", note: "보던 기법의 버전 목록으로 갑니다. 저장이나 복원은 하지 않고 고치던 초안도 그대로 둡니다." },
   "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
 };
 
@@ -229,7 +235,7 @@ function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
   );
 }
 
-type ReplayKind = "training" | "failed" | "signal";
+type ReplayKind = "training" | "failed" | "signal" | "case";
 function ToReplay({ l, kind }: { l: Link1; kind: ReplayKind }) {
   const failed = kind === "failed";
   const { sel, go } = useSel();
@@ -237,6 +243,7 @@ function ToReplay({ l, kind }: { l: Link1; kind: ReplayKind }) {
   const c = useApi<any>("/api/context");
   const [d, setD] = useState<string | null>(null);
   const [t, setT] = useState(kind !== "training" && sel.mode !== "live" && sel.t ? sel.t : "09:05");
+  if (kind === "case" && !(sel.mode !== "live" && sel.date && sel.symbol)) return <p className="small muted">보던 사례가 없어 바로 열 수 없습니다. 일괄 검증의 '대표 사례'에서 거래를 고르면 그 종목과 시각으로 시장 다시보기를 열 수 있습니다.</p>;
   if (c.error) return <ErrorBox error={c.error} what="재생할 수 있는 날" onRetry={c.reload} />;
   if (!c.data) return <Loading />;
   const days: string[] = c.data.days || [], past: string[] = c.data.past_days || [];
@@ -250,12 +257,12 @@ function ToReplay({ l, kind }: { l: Link1; kind: ReplayKind }) {
     <>
       <p className="small muted">지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
       {failed && tech.s && <p className="small muted">'{tech.s.name}' 기법을 함께 열어 후보 종목의 진행 단계를 봅니다. 전일 고가 선과 종가는 같은 시각의 이야기 차트에서 볼 수 있습니다. 거래가 없던 분은 직전 종가로 이어 판단합니다.</p>}
-      {kind === "signal" && <p className="small muted">보던 종목과 기법은 그대로 둡니다. '다음 봉'은 봉 이름이 아니라 그 봉의 자료가 실제로 이용 가능해진 시각으로 넘어갑니다.</p>}
+      {(kind === "signal" || kind === "case") && <p className="small muted">보던 종목과 기법은 그대로 둡니다. '다음 봉'은 봉 이름이 아니라 그 봉의 자료가 실제로 이용 가능해진 시각으로 넘어갑니다.</p>}
       <div className="learn-pick">
         <label><b>재생할 날</b> <select value={date} onChange={(e) => setD(e.target.value)}><DayOptions days={days} past={past} /></select></label>
         <label><b>시작 시각</b> <input type="time" min="09:01" max="15:30" step={60} value={t} onChange={(e) => e.target.value && setT(e.target.value)} /></label>
       </div>
-      <button type="button" className={failed ? "ghost" : "primary"} disabled={failed && !tech.s} onClick={open}>{l.label}</button>
+      <button type="button" className={failed || kind === "case" ? "ghost" : "primary"} disabled={failed && !tech.s} onClick={open}>{l.label}</button>
     </>
   );
 }

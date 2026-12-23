@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { ATR, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -29,6 +29,9 @@ export function Lab({ t }: { t: LabText }) {
     case "similar": return <SimilarLab t={t} />;
     case "fill": return <FillLab t={t} />;
     case "winrate": return <WinRateLab t={t} />;
+    case "payoff": return <PayoffLab t={t} />;
+    case "drawdown": return <DrawdownLab t={t} />;
+    case "overfit": return <OverfitLab t={t} />;
   }
 }
 
@@ -501,6 +504,78 @@ function WinRateLab({ t }: { t: LabText }) {
       </div>
       <div className="lab-panels"><div><h4>비용 후 금액</h4>
         <Signed label="비용 후 금액" min={-110_000} max={80_000} fmtV={w} tick={(x) => (x ? `${plus(x / 10_000, "만")}` : "0원")} rows={[{ l: `이익 ${WR.wins}건 합`, v: v.won }, { l: `손실 ${WR.losses}건 합`, v: v.lost }, { l: "총 순손익", v: v.net }]} /></div></div>
+    </Frame>
+  );
+}
+
+/** 만 원 단위의 짧은 눈금 */
+const man = (x: number) => (x ? plus(x / 10_000, "만") : "0원");
+const pct2 = (x: number) => `${x.toFixed(2)}%`, pct3 = (x: number) => `${x.toFixed(3)}%`;
+
+function PayoffLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(PO.start);
+  const v = realizedPayoff(n), o = realizedPayoff(PO.start), w = (x: number) => plus(x, "원");
+  return (
+    <Frame t={t} changed={n !== PO.start} reset={() => setN(PO.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={PO.min} max={PO.max} step={PO.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["계획상 목표/손절 비율(고정)", `${PO.planned}배`, `${PO.planned}배`], ["실현 손익비", `${o.ratio.toFixed(2)}배`, `${v.ratio.toFixed(2)}배`], ["총 순손익", w(o.net), w(v.net)], ["거래당 평균 순손익", w(o.avg), w(v.avg)], ["승률(고정)", `${o.pct}%`, `${v.pct}%`], ["가정상 손익분기 이익 비율(예측 확률이 아님)", pct2(o.breakEven), pct2(v.breakEven)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">실현 손익비</span><b>{v.ratio.toFixed(2)}배</b><span className="small">계획상 목표/손절 비율 {PO.planned}배(고정 예시)</span></div>
+        <div className="lab-big"><span className="small muted">총 순손익</span><b>{w(v.net)}</b><span className="small">완료 {v.n}건, 거래당 평균 {w(v.avg)}</span></div>
+        <div className="lab-big"><span className="small muted">가정상 손익분기 이익 비율</span><b>{pct2(v.breakEven)}</b><span className="small">예측 확률이 아님 · 이 표본의 승률 {v.pct}%</span></div>
+      </div>
+      <div className="lab-panels"><div><h4>비용 후 건당 평균 금액(이익 {PO.wins}건, 손실 {PO.losses}건)</h4>
+        <Signed label="비용 후 건당 평균 금액" min={-10_000} max={30_000} fmtV={w} tick={man} rows={[{ l: "평균 순이익", v: n }, { l: "평균 순손실", v: -PO.loss }]} /></div></div>
+    </Frame>
+  );
+}
+
+function DrawdownLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(DD.start);
+  const v = drawdownPath(n), o = drawdownPath(DD.start), w = (x: number) => plus(x, "원");
+  const x = (i: number) => 40 + i * 88, y = (q: number) => 200 - ((q - 80_000) / 65_000) * 180, name = (i: number) => (i ? `거래${i}` : "시작");
+  const path = (rows: number[]) => rows.map((q, i) => `${x(i)},${y(q)}`).join(" ");
+  // 고점은 새 고점이 나온 거래에서만 올라가는 계단
+  const steps = v.peaks.map((q, i) => (i ? `H${x(i)}V${y(q)}` : `M${x(0)} ${y(q)}`)).join("");
+  return (
+    <Frame t={t} changed={n !== DD.start} reset={() => setN(DD.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={DD.min} max={DD.max} step={DD.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["최종 순손익(고정)", w(o.net), w(v.net)], ["최대 낙폭 금액", w(o.won), w(v.won)], ["고점 대비 최대 낙폭률", pct3(o.peakPct), pct3(v.peakPct)], ["처음 투입금 대비 낙폭", pct3(o.capitalPct), pct3(v.capitalPct)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">최대 낙폭 금액</span><b>{w(v.won)}</b><span className="small">최종 순손익은 {w(v.net)}으로 같음</span></div>
+        <div className="lab-big"><span className="small muted">고점 대비 최대 낙폭률</span><b>{pct3(v.peakPct)}</b><span className="small">나누는 값: 그때까지의 고점 자산</span></div>
+        <div className="lab-big"><span className="small muted">처음 투입금 대비 낙폭</span><b>{pct3(v.capitalPct)}</b><span className="small">나누는 값: 시작 자산 {won(DD.capital)}</span></div>
+      </div>
+      <div><h4>거래 종료 시점의 자산</h4>
+        <p className="lab-key small"><span><i style={{ background: "#1c64d1" }} />자산</span><span><i style={{ background: "#6b7280" }} />그때까지의 고점(점선)</span><span><i style={{ background: "#c2570c" }} />최대 낙폭 구간</span></p>
+        <svg viewBox="0 0 520 232" className="lab-svg" role="img" aria-label={`자산: ${v.equity.map((q, i) => `${name(i)} ${won(q)}`).join(", ")}. 최대 낙폭은 ${name(v.from)} 고점 ${won(v.equity[v.from])}에서 ${name(v.to)} ${won(v.equity[v.to])}까지 ${w(v.won)}`}>
+          <path d={steps} fill="none" stroke="#6b7280" strokeWidth={1.5} strokeDasharray="5 4" />
+          <line x1={x(v.to)} x2={x(v.to)} y1={y(v.equity[v.from])} y2={y(v.equity[v.to])} stroke="#c2570c" strokeWidth={5} strokeLinecap="round" />
+          <polyline points={path(v.equity)} fill="none" stroke="#1c64d1" strokeWidth={2} />
+          {v.equity.map((q, i) => { const key = i === v.from || i === v.to; return <circle key={i} cx={x(i)} cy={y(q)} r={key ? 7 : 5} fill={key ? "#c2570c" : "#1c64d1"} stroke="#fff" strokeWidth={2} />; })}
+          {v.equity.map((q, i) => <text key={i} x={x(i)} y={y(q) + (i > 0 && q < v.equity[i - 1] ? 24 : -13)} textAnchor="middle" className="lab-ax strong halo">{q / 10_000}만</text>)}
+          {v.equity.map((_, i) => <text key={i} x={x(i)} y={228} textAnchor="middle" className="lab-ax">{name(i)}</text>)}
+        </svg>
+      </div>
+      <p className="small muted">거래가 끝난 시점만 이은 선이라 보유 중의 평가 손익은 나타나지 않습니다. 가상 실험 보고서의 '최대 낙폭' %는 세 번째 값처럼 투입 금액으로 나눈 값입니다.</p>
+    </Frame>
+  );
+}
+
+function OverfitLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(OV.start);
+  const v = validationSplit(n), o = validationSplit(OV.start), w = (x: number) => plus(x, "원");
+  return (
+    <Frame t={t} changed={n !== OV.start} reset={() => setN(OV.start)}
+      control={<Slider label={t.input} value={n} text={`조건 ${v.name}`} min={OV.min} max={OV.max} step={OV.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["가상 조건", o.name, v.name], ["개발 평균 순손익(건당)", w(o.dev), w(v.dev)], ["검증 평균 순손익(건당)", w(o.val), w(v.val)], ["개발 총 순손익", w(o.devTotal), w(v.devTotal)], ["검증 총 순손익", w(o.valTotal), w(v.valTotal)], ["평균 차이(개발-검증)", w(o.gap), w(v.gap)]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">조건 {v.name} · 개발 평균</span><b>{w(v.dev)}</b><span className="small">완료 {OV.trades}건, 총 {w(v.devTotal)}</span></div>
+        <div className="lab-big"><span className="small muted">조건 {v.name} · 검증 평균</span><b>{w(v.val)}</b><span className="small">완료 {OV.trades}건, 총 {w(v.valTotal)}</span></div>
+        <div className="lab-big"><span className="small muted">평균 차이(개발-검증)</span><b>{w(v.gap)}</b><span className="small">같은 조건, 다른 기간</span></div>
+      </div>
+      <div className="lab-panels"><div><h4>조건 {v.name}의 거래당 평균 순손익</h4>
+        <Signed label={`조건 ${v.name}의 거래당 평균 순손익`} min={-1_000} max={3_000} fmtV={w} rows={[{ l: "개발 구간", v: v.dev }, { l: "검증 구간", v: v.val }]} /></div></div>
     </Frame>
   );
 }

@@ -197,8 +197,8 @@ export function Lab() {
                     {view.level === "expert" && <JsonEditor spec={spec} onApply={(s) => setSpec(s)} />}
                   </div>
                   {view.level !== "expert" && (
-                    <div className="exitrow">
-                      가상 실험 청산 가정: 손절 <input type="number" step={0.1} aria-label="손절(%)" value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
+                    <div className="exitrow" id="lab-exit">
+                      가상 실험 청산 가정 <ConceptButton k="payoff" />: 손절 <input type="number" step={0.1} aria-label="손절(%)" value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
                       · 목표 <input type="number" step={0.1} aria-label="목표(%)" value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
                       · 시간 <input type="number" aria-label="시간 청산(분)" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
                     </div>
@@ -247,7 +247,7 @@ export function Lab() {
               </div>
             </div>
             <IndGuide inds={inds.data || []} />
-            <Card title="버전" sub="버전은 바뀌지 않습니다. 복원하면 옛 내용으로 새 버전을 만듭니다">
+            <Card id="lab-versions" title="버전" sub="버전은 바뀌지 않습니다. 복원하면 옛 내용으로 새 버전을 만듭니다">
               <Table caption="버전 목록" rowKey={(r) => String(r.version)} selected={String(S.version)} cols={[
                 { k: "version", h: "버전", r: (r) => `v${r.version}` },
                 { k: "status", h: "검증", r: (r) => <Pill s={r.status === "valid" ? "실행 가능" : SHORT[r.status] || r.status} /> },

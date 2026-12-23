@@ -4,7 +4,8 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate"
+  | "payoff" | "drawdown" | "overfit";
 
 export interface Concept {
   term: string;
@@ -143,6 +144,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "승률은 이익이 발생한 빈도를 알려줍니다. 각 이익·손실 크기와 비용, 총순손익 및 표본 수를 함께 비교하면 과거 실험의 구조를 읽을 수 있습니다.",
     hard: "높은 승률은 총손익이 양수이거나 미래 수익을 낼 가능성을 보장하지 않습니다. 미체결은 완료 거래 분모에 포함하지 않으며 표본이 너무 적으면 판단을 제한합니다.",
     article: "win-rate-net-pnl", match: /승률/,
+  },
+  payoff: {
+    term: "손익비",
+    easy: "계획상 목표 대비 손절 비율은 미리 정한 두 가격 거리의 크기 비교입니다. 실현 손익비는 완료 거래 중 평균 이익을 평균 손실의 절댓값으로 나눈 값입니다. 이 원고에서는 비용 후 기준으로 정의합니다.",
+    why: "조건 설정에서 기대하는 가격 거리와 실제로 검증된 과거 거래들의 평균 결과가 다른 이유를 이해할 수 있습니다.",
+    hard: "목표·손절 기준이 실제로 체결되거나 같은 크기의 손익을 기록한다는 보장은 없습니다. 승률, 비용, 표본 수, 실제 손익 분포가 다릅니다.",
+    article: "planned-realized-payoff", match: /손익비/,
+  },
+  drawdown: {
+    term: "최대 낙폭",
+    easy: "최대 낙폭(MDD)은 관측된 자산 곡선에서 이전 고점 대비 이후 하락 폭 중 가장 큰 값입니다. 통상 백분율은 그때까지의 고점 금액을 분모로 합니다.",
+    why: "최종 순손익이 같더라도 중간에 이익을 얼마나 반납하거나 자산이 줄었는지 구별할 수 있습니다.",
+    hard: "과거 관측 구간과 관측 간격에 따른 손실 지표입니다. 종료 거래별 곡선은 장중 미실현 손실을 나타내지 못하며 과거 MDD가 미래 최대 손실의 한계가 아닙니다.",
+    article: "maximum-drawdown", match: /최대 낙폭/,
+  },
+  overfit: {
+    term: "과최적화와 검증",
+    easy: "과최적화는 과거 자료의 우연한 특징까지 조건에 맞춰 같은 자료에서는 성과가 좋아 보이지만 다른 기간에는 성과가 약해질 수 있는 현상입니다.",
+    why: "개발 기간과 이후 검증 기간을 구분하면 조건을 고른 자료와 별도로 확인한 자료의 결과를 비교할 수 있습니다.",
+    hard: "검증 구간의 좋은 결과도 미래 수익 보장이 아닙니다. 검증 결과를 보고 다시 조건을 고르면 그 검증 구간은 더 이상 독립적인 새 자료가 아닙니다.",
+    article: "overfitting-validation", match: /과최적화|과적합|사후 선택/,
   },
 };
 

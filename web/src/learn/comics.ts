@@ -17,6 +17,9 @@ import themeBreadth1 from "./comics/theme-breadth-1.webp";
 import similarMarketScore1 from "./comics/similar-market-score-1.webp";
 import signalVsFill1 from "./comics/signal-vs-fill-1.webp";
 import winRateNetPnl1 from "./comics/win-rate-net-pnl-1.webp";
+import plannedRealizedPayoff1 from "./comics/planned-realized-payoff-1.webp";
+import maximumDrawdown1 from "./comics/maximum-drawdown-1.webp";
+import overfittingValidation1 from "./comics/overfitting-validation-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -219,6 +222,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 손실 두 번이 이익보다 클 수도 있어.",
         "서연: 수수료와 세금 같은 비용도 빠져.",
         "지우: 승률만으로 성과를 알 수 없네!",
+      ] },
+  ],
+  "planned-realized-payoff": [
+    { src: plannedRealizedPayoff1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "계획한 목표/손절 비율과 실제 발생한 이익 및 손실의 크기가 다를 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 목표가 손절보다 크면 유리한 거야?",
+        "도현: 그건 처음 정한 목표와 기준이야.",
+        "서연: 실제 이익과 손실은 다를 수 있어.",
+        "지우: 손익의 크기와 횟수도 봐야겠네!",
+      ] },
+  ],
+  "maximum-drawdown": [
+    { src: maximumDrawdown1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "마지막 수익이 같더라도 지나온 자산 경로와 이전 고점 대비 낙폭이 다를 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 최종 수익이 같은데 왜 다르지?",
+        "도현: 중간에 얼마나 내려갔는지가 달라.",
+        "서연: 수익이 같아도 낙폭은 다를 수 있어.",
+        "지우: 결과와 과정은 따로 봐야겠네!",
+      ] },
+  ],
+  "overfitting-validation": [
+    { src: overfittingValidation1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "과거 자료에서 고른 기법과 별도의 처음 보는 검증 기간에 평가한 결과가 서로 다를 수 있음을 설명하는 4컷.",
+      lines: [
+        "지우: 과거에 제일 좋았던 기법이야!",
+        "도현: 조건을 고른 기간은 따로 봐.",
+        "서연: 처음 보는 기간엔 결과가 다를 수 있어.",
+        "지우: 개발과 검증 기간을 나누는 거구나!",
       ] },
   ],
 };

@@ -2,6 +2,7 @@
 // 거래에서 차트·재생으로 갔다 돌아오면 같은 실행·같은 탭·같은 행을 다시 선택한다.
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
+import { ConceptButton } from "../learn/Concept";
 import { useSel } from "../ctx";
 import { useApi, useGuest, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Table } from "../ui";
@@ -128,7 +129,7 @@ export function Batch() {
                 <select value={f[k]} onChange={(e) => setView({ ...view, f: { ...f, [k]: e.target.value } })}><DayOptions days={days} past={past} /></select>
               </label>
             ))}
-            <div className="small muted">개발 구간에서 조건을 고르고, 분리일 이후 검증 구간(처음 보는 날)에서 같은 조건이 통하는지 확인합니다. 같은 날로 고르고 확인하면 성적이 부풀려집니다.</div>
+            <div className="small muted">개발 구간에서 조건을 고르고, 분리일 이후 검증 구간(처음 보는 날)에서 같은 조건이 통하는지 확인합니다. 같은 날로 고르고 확인하면 성적이 부풀려집니다. <ConceptButton k="overfit" /></div>
             {!splitOk && <div className="notice notice-warn small" role="alert">기간이 겹칩니다: 개발 시작일 &lt; 분리일 ≤ 검증 종료일이 되게 고르세요.</div>}
             <label>대상
               <select value={f.universe} onChange={(e) => setView({ ...view, f: { ...f, universe: e.target.value } })}>

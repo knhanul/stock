@@ -36,7 +36,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
         )}
       </section>
       <section aria-label={`${title}: 최대 손실`}>
-        <h4>3. 최대 손실</h4>
+        <h4>3. 최대 손실 {help && <ConceptButton k="drawdown" />}</h4>
         {!l ? <Empty>거래 없음</Empty> : (
           <>
             <div className="stats">

@@ -130,3 +130,28 @@ export function winRate(loss: number) {
   const sum = (x: number[]) => x.reduce((a, b) => a + b, 0), net = sum(nets), cost = WR.fee * n;
   return { n, gross: net + cost, cost, net, won: sum(nets.filter((x) => x > 0)), lost: sum(nets.filter((x) => x <= 0)), pct: (nets.filter((x) => x > 0).length * 100) / n, avg: net / n, at: net > 0 ? 0 : net === 0 ? 1 : 2 };
 }
+
+export const PO = { wins: 4, losses: 6, loss: 10_000, planned: 1.5, even: 15_000, min: 5_000, max: 30_000, step: 5_000, start: 20_000 };
+/** 비용 후 완료 거래 10건의 실현 손익비 = 평균 순이익 ÷ |평균 순손실|. 금액은 이미 비용 후라 다시 빼지 않는다. breakEven(%)은 이익·손실 크기를 고정했을 때 평균이 0 이 되는 이익 거래 비율. at: 순손익 음수 0, 0원 1, 양수 2 */
+export function realizedPayoff(gain: number) {
+  const n = PO.wins + PO.losses, net = PO.wins * gain - PO.losses * PO.loss;
+  return { n, ratio: gain / PO.loss, net, avg: net / n, pct: (PO.wins * 100) / n, breakEven: (100 * PO.loss) / (gain + PO.loss), at: net < 0 ? 0 : net === 0 ? 1 : 2 };
+}
+
+export const DD = { capital: 100_000, line: 20_000, min: 0, max: 30_000, step: 5_000, start: 0 };
+/** 다섯 완료 거래의 종료 시점 자산 곡선(시작점 포함)과 최대 낙폭. won 은 이전 고점과의 차이 중 최소(원), peakPct 는 시점마다 그때까지의 고점으로 나눈 낙폭의 최소(%),
+    capitalPct 는 won 을 처음 투입금으로 나눈 값(가상 실험 보고서와 같은 식). from·to 는 won 이 처음 나온 고점·저점 위치 */
+export function drawdownPath(recovery: number) {
+  const nets = [30_000, -20_000, recovery, -20_000, 30_000 - recovery], equity = [DD.capital];
+  for (const x of nets) equity.push(equity[equity.length - 1] + x);
+  const peaks = equity.map((_, i) => Math.max(...equity.slice(0, i + 1))), falls = equity.map((x, i) => x - peaks[i]);
+  const won = Math.min(...falls), to = falls.indexOf(won);
+  return { nets, equity, peaks, won, from: equity.indexOf(peaks[to]), to, net: equity[equity.length - 1] - DD.capital, peakPct: Math.min(...falls.map((x, i) => (x * 100) / peaks[i])), capitalPct: (won * 100) / DD.capital, at: recovery < DD.line ? 0 : 1 };
+}
+
+export const OV = { names: ["A", "B", "C", "D", "E"], dev: [500, 900, 1_600, 2_300, 2_900], val: [600, 700, 300, -400, -900], trades: 40, min: 1, max: 5, step: 1, start: 5 };
+/** 가상 조건(1~5)의 개발·검증 구간 거래당 평균 순손익(원)과 총 순손익(평균 × 40건). at: 개발 평균이 가장 높은 E 0, 그 밖 1 */
+export function validationSplit(index: number) {
+  const dev = OV.dev[index - 1], val = OV.val[index - 1];
+  return { name: OV.names[index - 1], dev, val, devTotal: dev * OV.trades, valTotal: val * OV.trades, gap: dev - val, at: index === OV.max ? 0 : 1 };
+}
