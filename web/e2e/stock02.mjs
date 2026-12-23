@@ -75,15 +75,15 @@ async function main() {
     await fetch(A.base + "/api/clock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "pause" }) });
     const page = await newPage(browser, A.base, {}, errors);
     const url = () => new URL(page.url());
-    await page.goto(A.base + "/");
+    await page.goto(A.base + "/market");
     await page.locator(".lede").first().waitFor();
     const areas = await page.locator("nav.areas a").allInnerTexts();
-    check("상단 대분류 3개(시험용 관리자)", areas.map((s) => s.trim()).join("/") === "시장 이야기/투자 분석/데이터 관리", areas.join("/"));
+    check("상단 대분류(시험용 관리자)", areas.map((s) => s.trim()).join("/") === "홈/시장 이야기/투자 분석/투자 이야기/데이터 관리", areas.join("/"));
     check("초기 화면 / 는 오늘의 시장 유지(투자 분석 활성)", (await page.locator("nav.areas a.on").innerText()).includes("투자 분석") && (await page.locator("nav.snav a.on").innerText()).includes("오늘의 시장"));
     await shot(page, "01-invest-1440");
 
     // 기존 URL 호환: 직접 진입·새로고침 시 대분류·메뉴 활성
-    const legacy = [["/", "오늘의 시장"], ["/theme", "주도주 및 테마"], ["/symbol", "종목 발굴"], ["/watch", "실시간 관찰"], ["/lab", "기법 연구소"], ["/story", "기법 연구소"],
+    const legacy = [["/market", "오늘의 시장"], ["/theme", "주도주 및 테마"], ["/symbol", "종목 발굴"], ["/watch", "실시간 관찰"], ["/lab", "기법 연구소"], ["/story", "기법 연구소"],
       ["/trend-lab", "기법 연구소"], ["/experiment", "시뮬레이션"], ["/batch", "시뮬레이션"], ["/replay", "시장 다시보기"], ["/ops", "시스템 관리"]];
     const bad = [];
     for (const [p, item] of legacy) {
@@ -158,7 +158,7 @@ async function main() {
     await page.goto(A.base + "/theme");
     check("명시적 주소가 마지막 메뉴보다 우선", url().pathname === "/theme" && (await page.locator("nav.snav a.on").innerText()).includes("주도주"));
     // 뒤로·앞으로
-    await page.goto(A.base + "/");
+    await page.goto(A.base + "/market");
     await page.locator("nav.snav a", { hasText: "실시간 관찰" }).click();
     await page.waitForURL(/\/watch/);
     await page.locator("nav.areas a", { hasText: "시장 이야기" }).click();
@@ -184,7 +184,7 @@ async function main() {
     await page.reload();
     await page.locator("nav.snav").waitFor();
     check("접힘 상태가 새로고침 후에도 유지", ((await page.locator("nav.snav").boundingBox()).width) < 70);
-    await page.goto(A.base + "/");
+    await page.goto(A.base + "/market");
     await page.locator(".lede").first().waitFor();
     await shot(page, "05-invest-collapsed-1440");
     await page.locator(".snav-toggle").click();
@@ -197,7 +197,7 @@ async function main() {
 
     // 반응형: 가로 넘침 없음·메뉴 접근
     const sizes = [[1920, 1080], [1440, 900], [1366, 768], [1024, 768], [390, 844]];
-    const pages = ["/", "/theme", "/watch", "/lab", "/replay", "/stories", "/data", "/data/providers", "/ops"];
+    const pages = ["/market", "/theme", "/watch", "/lab", "/replay", "/stories", "/data", "/data/providers", "/ops"];
     for (const [w, h] of sizes) {
       await page.setViewportSize({ width: w, height: h });
       const over = [];
@@ -210,12 +210,12 @@ async function main() {
         if (!navOk) over.push(`${p}:메뉴`);
       }
       check(`${w}×${h}: ${pages.length}개 화면 가로 넘침 없음·메뉴 접근`, over.length === 0, over.join(", "));
-      if (w === 1366) { await page.goto(A.base + "/"); await page.locator(".lede").first().waitFor(); await shot(page, "06-invest-1366"); }
-      if (w === 1024) { await page.goto(A.base + "/"); await page.locator(".lede").first().waitFor(); await shot(page, "07-invest-1024"); }
+      if (w === 1366) { await page.goto(A.base + "/market"); await page.locator(".lede").first().waitFor(); await shot(page, "06-invest-1366"); }
+      if (w === 1024) { await page.goto(A.base + "/market"); await page.locator(".lede").first().waitFor(); await shot(page, "07-invest-1024"); }
     }
     // 모바일 메뉴(390)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(A.base + "/");
+    await page.goto(A.base + "/market");
     await page.locator(".lede").first().waitFor();
     await shot(page, "08-mobile-invest");
     await page.locator("#menu-btn").click();
@@ -251,7 +251,7 @@ async function main() {
     await pa.context().close();
 
     const pm = await newPage(browser, B.base, { cookie: cm }, errors);
-    await pm.goto(B.base + "/");
+    await pm.goto(B.base + "/market");
     await pm.locator(".lede").first().waitFor();
     check("일반 회원: 데이터 관리 메뉴 숨김, 기존 운영·설정 버튼 유지", (await pm.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0 && (await pm.locator(".btn-settings").count()) === 1);
     await pm.goto(B.base + "/data/providers");
@@ -278,7 +278,7 @@ async function main() {
   const C = await server(PORT0 + 2, { ...NUNI, STOCKAPP_OPS_ADMIN_SUBS: ADMIN, STOCKAPP_PUBLIC_READ: "1" });
   try {
     const pg = await newPage(browser, C.base, {}, errors);
-    await pg.goto(C.base + "/");
+    await pg.goto(C.base + "/market");
     await pg.locator(".lede").first().waitFor();
     check("손님: 데이터 관리 메뉴 숨김·운영 버튼 없음", (await pg.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0 && (await pg.locator(".btn-settings").count()) === 0);
     await pg.goto(C.base + "/data");

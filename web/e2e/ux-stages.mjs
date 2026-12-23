@@ -7,7 +7,7 @@ const S = (name, fn) => STAGES.push([name, fn]);
 
 // ------------------------------------------------------------------ UX-01
 S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
-  const paths = ["/", "/theme", "/symbol", "/watch", "/story", "/lab", "/experiment", "/replay", "/batch", "/ops"];
+  const paths = ["/market", "/theme", "/symbol", "/watch", "/story", "/lab", "/experiment", "/replay", "/batch", "/ops"];
   const q = "?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1";
   for (const p of paths) {
     await page.goto(BASE + p + q);
@@ -60,7 +60,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   await page.waitForLoadState("networkidle");
   check("뒤로 가기 한 번으로 직전 화면(종목 실험)", url().pathname === "/experiment", url().pathname + url().search);
   // 고정 시각 → 현재 시점으로 돌아가기
-  await page.goto(BASE + "/?mode=fixed&date=2026-12-16&t=10:00");
+  await page.goto(BASE + "/market?mode=fixed&date=2026-12-16&t=10:00");
   await page.getByRole("button", { name: "현재 시점으로 돌아가기" }).click();
   await sleep(300);
   check("'현재 시점으로 돌아가기' → 실시간", !url().searchParams.get("mode") && (await page.locator(".seg [aria-checked=true]").innerText()) === "실시간");
@@ -70,11 +70,11 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   check("개발자 도구 열면 장애 주입·시험 배속", (await page.getByLabel("피드 장면").count()) === 1 && (await page.getByLabel("배속").count()) === 1);
   await page.getByRole("button", { name: "개발자 도구" }).click();
   // 상태별 안내: 빈 자료(장 시작 전)
-  await page.goto(BASE + "/?mode=fixed&date=2026-12-17&t=09:00");
+  await page.goto(BASE + "/market?mode=fixed&date=2026-12-17&t=09:00");
   await page.locator(".notice", { hasText: "장 시작 전" }).first().waitFor({ timeout: 10000 }).catch(() => {});
   check("장 시작 전: 원인과 복구 행동 안내", (await page.locator(".notice", { hasText: "장 시작 전" }).count()) === 1 && (await page.locator(".notice button", { hasText: "현재 시점으로" }).count()) === 1);
   await post("/api/feed", { scenario: "disconnected" });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.locator(".notice", { hasText: "끊김" }).waitFor();
   check("끊김: 원인과 '다시 확인'", (await page.locator(".notice button", { hasText: "다시 확인" }).count()) === 1);
   await post("/api/feed", { scenario: "normal" });
@@ -83,7 +83,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
 
 // ------------------------------------------------------------------ UX-02
 S("UX-02", async ({ page, BASE, check, shot, url, get }) => {
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.locator(".hero .lede").waitFor();
   const lede = await page.locator(".hero .lede").innerText();
   const why = await page.locator(".hero .why li").count();
@@ -108,7 +108,7 @@ S("UX-02", async ({ page, BASE, check, shot, url, get }) => {
   await page.locator(".roles .role button").nth(1).click();
   await page.waitForURL(/\/symbol/);
   check("구성 종목 선택 → 같은 기준 시각의 종목 화면", !!url().searchParams.get("symbol") && !url().searchParams.get("mode"), url().search);
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.locator(".tl li button").first().click();
   await page.waitForTimeout(400);
   check("시간표 항목 → 그 시각으로 고정", url().searchParams.get("mode") === "fixed" && /\d\d:\d\d:\d\d/.test(url().searchParams.get("t") || ""), url().search);
@@ -264,7 +264,7 @@ S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
 // ------------------------------------------------------------------ UX-04
 S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   await post("/api/clock", { action: "set", t: "10:30" });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   const title = () => page.locator(".card.hero h3, .card.hero .card-title, .card.hero").first().innerText();
   // 선택 없음 → 예시 명시
@@ -381,7 +381,7 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
 // ------------------------------------------------------------------ UX-05
 S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
   await post("/api/clock", { action: "set", t: "10:30" });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   const expertText = async () => {
     await page.getByRole("tab", { name: "직접 입력(JSON)" }).click();   // c08dc13 에서 '전문가(JSON)' → '직접 입력(JSON)'으로 이름 변경
@@ -495,7 +495,7 @@ S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
   check("동시 편집 충돌: 저장 거부·안내, 초안 보존", kept?.spec?.root?.args?.[1]?.value === 3 && (await page.getByRole("button", { name: "최신 버전 열기" }).count()) === 1);
   await shot("ux05-conflict", false);
   // 미저장 이탈 후 복귀: 초안 유지
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.goto(BASE + `/lab?sid=${usid}&v=3`);
   await page.getByText("저장하지 않은 편집 초안").waitFor();
   check("미저장 상태로 화면을 떠났다 돌아와도 초안 유지", (await page.getByLabel("c2 기준값").inputValue()) === "3");
@@ -506,7 +506,7 @@ S("UX-05", async ({ page, BASE, check, shot, post, get, url }) => {
 // ------------------------------------------------------------------ UX-06
 S("UX-06", async ({ page, BASE, check, shot, post, get, url }) => {
   await post("/api/clock", { action: "set", t: "10:30" });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   const TT = () => page.locator("table.tbl:has(caption:text-is('거래 내역'))");
   // 설정: 종목·기법·기간·자금 먼저, 비용·유동성은 펼침
@@ -613,7 +613,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await post("/api/feed", { scenario: "normal" });
   await post("/api/clock", { action: "set", t: "10:30" });
   const q = "?theme=T04&symbol=900402&sid=builtin%3Aorb5&v=1";
-  const pages = ["/", "/theme", "/symbol", "/watch", "/story", "/lab", "/experiment", "/replay", "/batch", "/ops"];
+  const pages = ["/market", "/theme", "/symbol", "/watch", "/story", "/lab", "/experiment", "/replay", "/batch", "/ops"];
   // 관찰 하나 준비(모바일 목록 확인용)
   const mon = await get("/api/monitor");
   if (!mon.data.items.length) await post("/api/watch", { symbol: "900402", sid: "builtin:orb5", version: 1 });
@@ -655,7 +655,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
 
   // 3. 메뉴 드로어: 열면 첫 링크 포커스, Esc 닫기, 메뉴 버튼으로 포커스 복귀
   await page.setViewportSize({ width: 390, height: 780 });
-  await page.goto(BASE + "/" + q);
+  await page.goto(BASE + "/market" + q);
   await page.locator(".menu-btn").click();
   await page.locator("nav.snav.drawer").waitFor();
   const f1 = await page.evaluate(() => document.activeElement?.closest("nav.snav") !== null);
@@ -704,7 +704,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   // 6. 데스크톱: 클릭 가능한 행은 버튼, 상태는 글자로도 구분, 차트 대체 표
   await page.setViewportSize({ width: 1440, height: 900 });
   const noBtn = [];
-  for (const p of ["/", "/theme", "/symbol", "/watch", "/batch"]) {
+  for (const p of ["/market", "/theme", "/symbol", "/watch", "/batch"]) {
     await page.goto(BASE + p + q);
     await page.waitForLoadState("networkidle");
     const n = await page.evaluate(() => [...document.querySelectorAll("tr.click")].filter((tr) => !tr.querySelector("button, a")).length);
@@ -732,7 +732,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await post("/api/clock", { action: "set", t: "10:30" });
 
   // 7. 전체 흐름: 시장→테마→종목→관찰→차트→기법 수정·저장→실험→거래 재생→일괄 비교→복귀
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.locator("tr.click", { hasText: "조선" }).first().locator(".rowlink").click();
   await page.waitForURL(/\/theme/);
   await page.locator("tr.click", { hasText: "합성조선B" }).first().locator(".rowlink").click();
@@ -785,7 +785,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.locator(".compare").waitFor({ timeout: 120000 });
   flow.push("일괄 비교");
   await page.locator("nav.snav a", { hasText: "오늘의 시장" }).first().click();
-  await page.waitForURL((u) => u.pathname === "/");
+  await page.waitForURL((u) => u.pathname === "/market");
   await page.goBack();
   await page.waitForURL(/\/batch/);
   await page.locator("[aria-label='일괄 검증 보기'] [aria-selected=true]").waitFor({ timeout: 30000 });
@@ -796,7 +796,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
 
   // 8. 느린 응답·오류·빈 자료
   await page.route("**/api/market?**", async (r) => { await sleep(2500); await r.continue(); });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   const loadingShown = await page.getByText("불러오는 중…").first().isVisible().catch(() => false);
   await page.locator(".lede").first().waitFor({ timeout: 15000 });
   check("느린 응답: '불러오는 중…' 표시 뒤 내용 표시", loadingShown);
@@ -804,7 +804,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   let fail = true;
   globalThis.__uxExpect500 = true;
   await page.route("**/api/market?**", (r) => (fail ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "시험용 오류" }) }) : r.continue()));
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.locator(".errorbox").waitFor();
   const eb = await page.locator(".errorbox").innerText();
   await shot("ux07-error", false);
@@ -815,7 +815,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.unroute("**/api/market?**");
   globalThis.__uxExpect500 = false;
   await post("/api/feed", { scenario: "empty" });
-  await page.goto(BASE + "/");
+  await page.goto(BASE + "/market");
   await page.getByText(/값을 0으로 채우지 않/).first().waitFor({ timeout: 15000 });
   check("빈 자료: 0으로 채우지 않고 빈 안내", true);
   await shot("ux07-empty", false);
@@ -858,10 +858,10 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   // 모바일·데스크톱 대표 화면
   for (const [w, h, n] of [[390, 780, "m"], [1440, 900, "d"]]) {
     await page.setViewportSize({ width: w, height: h });
-    for (const p of ["/", "/symbol", "/story", "/lab"]) {
+    for (const p of ["/market", "/symbol", "/story", "/lab"]) {
       await page.goto(BASE + p + q);
       await page.waitForLoadState("networkidle");
-      await shot(`ux07-${n}${p === "/" ? "-market" : p.replace("/", "-")}`, false);
+      await shot(`ux07-${n}${p === "/market" ? "-market" : p.replace("/", "-")}`, false);
     }
   }
 });

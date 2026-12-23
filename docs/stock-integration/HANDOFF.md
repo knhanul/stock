@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-23, STOCK-FIX-02 종료 시점
+- 갱신: 2026-12-23, STOCK-UX-HOME-01 종료 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -52,6 +52,16 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 
 - 알려진 제약: 미국 지수와 수급은 자료가 없어 장면이 빠진다. 지금 자료로는 유사도 충족률이 70% 에 못 미쳐 닮은 때는 '일부' 상태로 남을 것으로 예상(합성 확인, 운영 미확인). 자동 갱신은 `md-auto` 워커와 `STOCKAPP_MD_ANALYSIS_AUTO=1` 이 켜져 있어야 하고, 꺼져 있으면 3번이나 화면 버튼으로 만든다.
 - 최소 검증: `tests/test_fix02_story.py`(요청 시나리오)와 STOCK-04·06~13·FIX-01 관련 시험, MySQL 5.6.51, 타입 검사·빌드. 730거래일 토스 분봉 집계 읽기 약 1.6초(시험용 MySQL).
+
+### STOCK-UX-HOME-01 첫 화면 개편과 투자 이야기(2026-12-23, 브랜치 `claude/project-thread-vidwvu`, `7c28b03` 위)
+
+- 경로: 새 `/home`(로고·기본 접속), `/market`(기존 오늘의 시장 그대로), `/learn`·`/learn/:slug`. 옛 `/` 는 분석 조건이 있으면 `/market`, 없으면 `/home`(`App.tsx` 에서 선택 복원보다 먼저 판단). 조건 없는 옛 `/` 북마크는 이제 홈이 열린다. 나머지 주소·서버 권한은 그대로. 로그인 기본 복귀 주소(`/`)도 서버 변경 없이 홈으로 이어진다.
+- 홈: `web/src/pages/Home.tsx`(배치), `homeview.ts`(고르는 규칙). 재사용 API 는 `/api/market`·`/api/context`·`/api/meta`, 회원만 `/api/market-stories/story`, 추세 자료가 없을 때만 `/api/discovery`. 새 API 는 읽기 전용 `GET /api/home`(`src/stockapp/homeview.py`) 하나. 홈에서 `/api/monitor` 를 부르지 않는다(실시간에서 알림을 쓴다).
+- 이동: `ctx.tsx` 의 돌아가기에 스크롤 위치와 앞 단계가 더해졌다. `/watch?watch_id=` 로 특정 관찰을 바로 연다. `/story?view=vwap` 은 저장한 버전에 VWAP 층을 켜고 초안은 건드리지 않는다.
+- 투자 이야기: `web/src/learn/`(원고 `articles.ts`, 등록표 `registry.ts`, 계산 `calc.ts`, 체험 `Labs.tsx`, 개념 패널 `Concept.tsx`, 기기 저장 `store.ts`). 원고를 늘릴 때는 `articles.ts` 에 추가하고 `published` 로 공개한다. 홈 자동 연결은 `divergence.flag === "index_up_breadth_weak"` 이고 수신이 정상일 때만.
+- DB·설정·패키지: 변경 없음.
+- 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
+- 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
 
 ## 2. 구현 기능(STOCK-08·09)
 

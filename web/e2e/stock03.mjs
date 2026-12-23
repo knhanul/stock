@@ -230,7 +230,7 @@ async function main() {
   try {
     await up(bb);
     const p = await newPage(browser, bb, {}, errors);
-    await p.goto(bb + "/");
+    await p.goto(bb + "/market");
     await p.locator(".lede").first().waitFor();
     check("투자 분석 회귀: 오늘의 시장 정상", (await p.locator(".errorbox").count()) === 0);
     await p.goto(bb + "/data/providers");

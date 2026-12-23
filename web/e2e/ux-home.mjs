@@ -1,0 +1,244 @@
+// STOCK-UX-HOME-01 최소 화면 시험(합성 전용): 홈·경로 호환·권한별 요청·상태별 표시·왕복 이동·개념 설명·투자 이야기 체험.
+//   PYTHON=python node web/e2e/ux-home.mjs [--shots /tmp/ux-home] [--port 8811]
+import { execFileSync, spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
+const SHOTS = path.resolve(ROOT, arg("--shots", path.join(os.tmpdir(), "ux-home")));
+const PORT = Number(arg("--port", "8811"));
+const BASE = `http://127.0.0.1:${PORT}`, AUTH = `http://127.0.0.1:${PORT + 1}`;
+const PY = process.env.PYTHON || "python3";
+const D = "2026-12-17";
+
+let fails = 0, n = 0;
+const check = (name, ok, detail = "") => { n++; if (!ok) fails++; console.log(`${ok ? "통과" : "실패"}  ${name}${!ok && detail ? ` — ${detail}` : ""}`); };
+const json = (r) => r.json();
+const post = (u, body, base = BASE) => fetch(base + u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(json);
+const get = (u) => fetch(BASE + u).then(json);
+const up = async (b) => { for (let i = 0; i < 150; i++) { try { if ((await fetch(`${b}/api/health`)).ok) return; } catch { /* 대기 */ } await new Promise((r) => setTimeout(r, 200)); } throw new Error("서버가 뜨지 않음"); };
+
+async function main() {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const pyenv = { ...process.env, PYTHONPATH: path.join(ROOT, "src"), STOCKAPP_LIVE_START_HHMM: "09:20" };
+  const authEnv = { ...pyenv, STOCKAPP_AUTH_MODE: "nuni_id", STOCKAPP_PUBLIC_READ: "1", NUNI_ID_ISSUER: "https://id.example", NUNI_ID_CLIENT_ID: "ux", NUNI_ID_CLIENT_SECRET: "ux-home-only-not-real",
+    NUNI_ID_REDIRECT_URI: `${AUTH}/auth/nuni/callback`, STOCKAPP_ALLOWED_NUNI_SUBS: "11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222", STOCKAPP_OPS_ADMIN_SUBS: "22222222-2222-4222-8222-222222222222", STOCKAPP_COOKIE_SECURE: "0" };
+  const dirs = [0, 1].map(() => fs.mkdtempSync(path.join(os.tmpdir(), "ux-home-")));
+  const run = (dir, port, env) => spawn(PY, ["-m", "stockapp", "serve", "--data-dir", dir, "--port", String(port)], { env, stdio: "ignore" });
+  const srv = [run(dirs[0], PORT, pyenv), run(dirs[1], PORT + 1, authEnv)];
+  let browser;
+  try {
+    await Promise.all([up(BASE), up(AUTH)]);
+    await post("/api/clock", { action: "set", t: "10:30" }); await post("/api/clock", { action: "pause" });
+    browser = await chromium.launch();
+    const errors = [];
+    const open = async (opt = {}, base = BASE) => {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opt });
+      const p = await c.newPage(); p.reqs = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) p.reqs.push(`${r.method()} ${u.pathname}`); });
+      p.at = async (u) => { await p.goto(base + u); await p.waitForLoadState("load"); await p.waitForTimeout(650); };
+      p.u = () => new URL(p.url());
+      return p;
+    };
+    const p = await open();
+    const text = (s = "main") => p.locator(s).innerText();
+
+    // ---- 1. 경로 호환
+    await p.at("/");
+    check("새 브라우저의 / 는 홈", p.u().pathname === "/home" && (await p.locator("#home-h1").isVisible()));
+    check("홈에는 사이드바·메뉴 버튼이 없다", (await p.locator("nav.snav").count()) === 0 && (await p.locator("#menu-btn").count()) === 0);
+    check("대분류 순서", (await p.locator("nav.areas a").allInnerTexts()).map((x) => x.trim()).join("|") === "홈|시장 이야기|투자 분석|투자 이야기|데이터 관리");
+    check("해설이 없어도 나머지 영역은 쓸 수 있고 유사 시장은 생략", (await text()).includes("거래대금이 모이는 테마") && !(await text()).includes("비슷했던 시장이"));
+    await p.evaluate(() => { localStorage.setItem("stockapp.sel", JSON.stringify({ mode: "live", theme: "T04", symbol: "900402", sid: "builtin:orb5" })); localStorage.setItem("stockapp.lastMenu", JSON.stringify({ invest: "/" })); });
+    await p.at("/");
+    check("저장된 선택이 있어도 / 는 홈이고 선택은 유지", p.u().pathname === "/home" && p.u().searchParams.get("symbol") === "900402");
+    check("예전에 기억한 / 는 /market 으로 해석", ((await p.locator("nav.areas a", { hasText: "투자 분석" }).getAttribute("href")) || "").startsWith("/market"));
+    await p.at(`/?mode=fixed&date=${D}&t=10:00&theme=T04#market-changes`);
+    check("분석 조건이 붙은 / 는 검색·해시까지 그대로 /market", p.u().pathname === "/market" && p.u().search === `?mode=fixed&date=${D}&t=10:00&theme=T04` && p.u().hash === "#market-changes");
+    await p.locator("a.logo").click(); await p.waitForTimeout(600);
+    check("로고는 홈, 고정 시각은 유지하고 현재로 돌아가기 제공", p.u().pathname === "/home" && p.u().searchParams.get("t") === "10:00" && (await p.locator(".btn-now").isVisible()));
+    await p.goBack(); await p.waitForTimeout(400);
+    check("뒤로 가기가 갇히지 않음", p.u().pathname === "/market");
+    await p.reload(); await p.waitForTimeout(500);
+    check("새로고침해도 같은 화면", p.u().pathname === "/market" && p.u().searchParams.get("t") === "10:00");
+    await p.at("/nothing");
+    check("없는 주소 안내는 홈으로", ((await p.locator(".empty a").getAttribute("href")) || "").startsWith("/home"));
+
+    // ---- 2. 관찰·알림 불변, 요청 종류
+    const db = (q) => JSON.parse(execFileSync(PY, ["-c", "import sqlite3,sys,json,glob;f=[x for x in glob.glob(sys.argv[1]+'/*.db') if 'stock' in x or 'app' in x][0];print(json.dumps(sqlite3.connect(f).execute(sys.argv[2]).fetchall()))", dirs[0], q]).toString());
+    for (const [symbol, sid] of [["900402", "builtin:orb_story"], ["900401", "builtin:orb5"], ["900101", "builtin:orb5"], ["900102", "builtin:orb5"]]) await post("/api/watch", { symbol, sid });
+    execFileSync(PY, [path.join(ROOT, "web/e2e/ux_home_fixture.py"), dirs[0]], { stdio: "ignore" });
+    const a0 = JSON.stringify(db("SELECT * FROM alerts ORDER BY 1")), w0 = JSON.stringify(db("SELECT * FROM watchlist"));
+    p.reqs = []; await p.at("/home");
+    for (let i = 0; i < 4; i++) { await p.evaluate(() => window.dispatchEvent(new Event("stockapp:refresh"))); await p.waitForTimeout(350); }
+    check("홈 반복 갱신 뒤 알림 행·억제 수·관찰 목록 그대로", JSON.stringify(db("SELECT * FROM alerts ORDER BY 1")) === a0 && JSON.stringify(db("SELECT * FROM watchlist")) === w0);
+    check("홈은 조회만: 쓰기·관찰 알림·관리자·AI·분석 요청 없음", p.reqs.every((r) => r.startsWith("GET ")) && !p.reqs.some((r) => /\/api\/(monitor|data|ops|ai|market-analysis|settings)/.test(r)), [...new Set(p.reqs)].join(", "));
+    check("관찰 3건과 유사 시장 1건 표시", (await p.locator('ul[aria-label="최근 관찰"] li').count()) === 3 && (await text()).includes("비슷했던 시장이 있었을까?"));
+    const live = await get("/api/monitor");
+    check("관찰 화면은 예전처럼 알림을 만든다", live.data.alerts_generated && db("SELECT * FROM alerts").length > JSON.parse(a0).length);
+
+    // ---- 3. 왕복
+    const name = (await p.locator('ul[aria-label="최근 관찰"] li button').nth(1).getAttribute("aria-label")).split(" ")[0];
+    await p.locator('ul[aria-label="최근 관찰"] li button').nth(1).click(); await p.waitForTimeout(900);
+    check("관찰 행은 그 관찰을 선택", p.u().pathname === "/watch" && !p.u().search.includes("watch_id") && ((await p.locator(".side .card h3").first().innerText()) || "").startsWith(name));
+    await p.locator("button.back").click(); await p.waitForTimeout(500);
+    check("관찰에서 홈으로", p.u().pathname === "/home");
+    const ch = p.locator('ul[aria-label="최근 변화"] li button').first(); const t0 = (await get("/api/market")).data.timeline[0].avail_kst.slice(11);
+    await p.evaluate(() => window.scrollTo(0, 200)); await ch.click(); await p.waitForTimeout(900);
+    check("변화를 누르면 자료 도착 시각으로 고정한 시장 화면", p.u().pathname === "/market" && p.u().searchParams.get("mode") === "fixed" && p.u().searchParams.get("t") === t0 && (await p.evaluate(() => scrollY)) === 0);
+    await p.locator('table:has(caption:text-is("테마 순위")) tbody tr').first().click(); await p.waitForTimeout(900);
+    check("시장 → 테마에서 시각 유지", p.u().pathname === "/theme" && p.u().searchParams.get("t") === t0);
+    await p.locator("button.back").click(); await p.waitForTimeout(600);
+    const back1 = p.u().pathname; await p.locator("button.back").click(); await p.waitForTimeout(700);
+    check("차례로 돌아가 홈은 다시 실시간, 스크롤 복원", back1 === "/market" && p.u().pathname === "/home" && !p.u().searchParams.get("mode") && Math.abs((await p.evaluate(() => scrollY)) - 200) < 3);
+    await p.getByRole("button", { name: "전체 보기" }).click(); await p.waitForTimeout(1200);
+    const y = await p.evaluate(() => document.getElementById("market-changes").getBoundingClientRect().top);
+    check("전체 보기는 변화 시간표 구역으로", p.u().pathname === "/market" && y > 0 && y < 400, String(y));
+    await p.at("/home"); await p.getByRole("button", { name: "자세히 비교하기" }).click(); await p.waitForTimeout(500);
+    check("유사 사례는 같은 결과(key)와 날짜(pick)로", p.u().pathname === "/stories/similar" && !!p.u().searchParams.get("key") && !!p.u().searchParams.get("pick"));
+
+    // ---- 4. 개념 설명
+    await p.at(`/market?mode=fixed&date=${D}&t=10:30&symbol=900402`);
+    await p.locator('select[aria-label="테마 정렬"]').selectOption("breadth"); await p.evaluate(() => window.scrollTo(0, 260));
+    const url0 = p.url(), cb = p.locator('button.cb').first();
+    await cb.click();
+    check("개념 설명을 열어도 주소·스크롤·정렬 유지", p.url() === url0 && (await p.locator(".cp-side").isVisible()) && (await p.evaluate(() => scrollY)) === 260 && (await p.locator('select[aria-label="테마 정렬"]').inputValue()) === "breadth");
+    await p.keyboard.press("Escape");
+    check("Esc 로 닫고 누른 버튼으로 초점 복귀", (await p.locator(".cp").count()) === 0 && (await cb.evaluate((e) => e === document.activeElement)));
+    await cb.press("Enter"); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    p.reqs = []; await p.waitForTimeout(3500);
+    check("투자 이야기는 시장 자료를 반복해서 부르지 않고 출발 시점을 알림", p.u().pathname === "/learn/index-and-my-stock" && p.reqs.length === 0 && (await text("header.topbar")).includes("10:30"), p.reqs.join(","));
+    await p.locator("button.back").click(); await p.waitForTimeout(900);
+    check("원래 분석 화면으로: 주소·정렬·스크롤 복원", p.url() === url0 && (await p.locator('select[aria-label="테마 정렬"]').inputValue()) === "breadth" && Math.abs((await p.evaluate(() => scrollY)) - 260) < 3);
+    for (const [u, k] of [["/theme?theme=T04", "상승 종목 비율"], ["/symbol?symbol=900402&sid=builtin:vwap_cross", "VWAP"], ["/watch", "첫 범위 돌파"], ["/story?symbol=900402&sid=builtin:orb5", "VWAP"], ["/lab?sid=builtin:orb5", "첫 범위 돌파"], ["/experiment?sid=builtin:orb5&symbol=900402", "첫 범위 돌파"]]) {
+      await p.at(u);
+      const c = await p.locator(`main button.cb[aria-label^="${k}"]`).count();
+      check(`${u.split("?")[0]} 에 '${k}' 설명 한 번`, c === 1, String(c));
+    }
+
+    // ---- 5. 체험 3편
+    const slide = async (v) => { await p.locator(".lab input[type=range]").fill(String(v)); return (await text(".lab")).replace(/\s+/g, " "); };
+    await p.at("/learn");
+    check("목록 3편, 빈 분류 없음", (await p.locator(".learn-list li").count()) === 3);
+    await p.locator(".learn-find input").fill("오프닝레인지"); check("별칭으로 검색", (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes("첫 5분"));
+    await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
+    check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
+    await p.at("/learn/index-and-my-stock");
+    let l = (await text(".lab")).replace(/\s+/g, " ");
+    check("지수 편: 상승 38 → 하락 56, 38%", l.includes("상승 38") && l.includes("하락 56") && l.includes("38%") && l.includes("교육용 가상 사례"));
+    l = await slide(94); check("경계 94 → 하락 0", l.includes("하락 0") && l.includes("94%")); l = await slide(0); check("경계 0 → 하락 94", l.includes("하락 94") && l.includes("0%")); l = await slide(47); check("같은 수면 같다고 설명", l.includes("47개로 같습니다"));
+    await p.getByRole("button", { name: "처음 값으로" }).click(); check("처음 값으로", (await p.locator(".lab input[type=range]").inputValue()) === "38");
+    await p.getByRole("button", { name: "시장 숫자 보기" }).click(); await p.waitForTimeout(900);
+    check("시장 숫자로 이동(가상 숫자를 주소에 싣지 않음)", p.u().pathname === "/market" && p.u().hash === "#market-numbers" && !/38|94/.test(p.u().search.replace("900402", "")));
+    // VWAP: 기본 예시·초안을 쓰지 않음
+    await p.evaluate(() => { localStorage.setItem("stockapp.sel", "{}"); localStorage.setItem("stockapp.draft.builtin:vwap_cross", JSON.stringify({ sid: "builtin:vwap_cross", base_version: 1, spec: { root: { op: "X" } }, updated: 1, from: "lab" })); });
+    await p.at("/learn/vwap-and-volume");
+    l = (await text(".lab")).replace(/\s+/g, " "); check("VWAP 편: 1주 → 10,100원", l.includes("10,100원") && l.includes("101,000원"));
+    l = await slide(5); check("5주 → 10,500원", l.includes("10,500원") && l.includes("105,000원"));
+    const go = p.getByRole("button", { name: "이야기 차트에서 VWAP 보기" });
+    check("종목·기법을 고르기 전에는 열리지 않음", await go.isDisabled());
+    await p.locator('input[aria-label="종목 이름이나 코드"]').fill("900402"); await p.locator(".learn-hits button").first().click(); await p.locator('select[aria-label="기법"]').selectOption("builtin:vwap_cross");
+    await go.click(); await p.waitForTimeout(1200);
+    check("고른 종목·기법·버전으로 열고 VWAP 층을 켬", p.u().pathname === "/story" && p.u().searchParams.get("symbol") === "900402" && p.u().searchParams.get("sid") === "builtin:vwap_cross" && !!p.u().searchParams.get("v") && (await p.locator(".layers label", { hasText: "VWAP" }).locator("input").isChecked()) && !(await text()).includes("예시"));
+    check("저장하지 않은 초안은 쓰지도 지우지도 않음", (await text()).includes("초안은 그대로 남아 있습니다") && (await p.evaluate(() => localStorage.getItem("stockapp.draft.builtin:vwap_cross").includes('"X"'))));
+    // 첫 범위 돌파
+    await p.at("/learn/after-first-range");
+    l = (await text(".lab-sides")).replace(/\s+/g, " "); check("9,970원: 되돌림만 해당", /두 번 연속 초과 해당 없음.*돌파 후 되돌림 ✓ 해당/.test(l), l);
+    await slide(10000); l = (await text(".lab-sides")).replace(/\s+/g, " "); check("10,000원: 둘 다 해당 없음", !l.includes("✓"));
+    await p.getByRole("button", { name: "10,030원" }).click(); l = (await text(".lab-sides")).replace(/\s+/g, " "); check("10,030원: 두 번 연속 초과만 해당", /두 번 연속 초과 ✓ 해당.*되돌림 해당 없음/.test(l), l);
+    await p.evaluate(() => sessionStorage.setItem("stockapp.view.replay", JSON.stringify({ reveal: "review" })));
+    await p.locator(".learn-pick select").selectOption("2026-12-16"); await p.getByRole("button", { name: "모의훈련으로 열기" }).click(); await p.waitForTimeout(1200);
+    check("고른 날을 모의훈련으로 엶", p.u().pathname === "/replay" && p.u().searchParams.get("date") === "2026-12-16" && p.u().searchParams.get("mode") === "replay" && (await p.evaluate(() => sessionStorage.getItem("stockapp.view.replay"))).includes("training"));
+    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range"]) { await p.at("/learn" + u); s += await text(); } return s; })();
+    check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText));
+
+    // ---- 6. 시간·자료 상태(합성 시계)
+    const at = async (t) => { await post("/api/clock", { action: "set", t }); await post("/api/clock", { action: "pause" }); };
+    await p.at(`/home?mode=fixed&date=${D}&t=08:40`); let h = await text();
+    check("장전: 그날 장전 해설과 전일 종가 기준일, 자료 부족 안내", h.includes("장전 해설") && h.includes("12월 16일 종가") && h.includes("자료가 부족해"));
+    await p.at(`/home?mode=fixed&date=${D}&t=10:00`); h = await text();
+    check("장중 고정: 그 시각 집계가 먼저, 장후 해설은 나오지 않음", h.includes("장중") && !h.includes("장후 해설"));
+    await at("19:10");   // 장후 해설(18:30 기준)이 이미 저장된 저녁: 앞 시각을 고정하면 보이지 않아야 한다
+    await p.at(`/home?mode=fixed&date=${D}&t=15:40`); h = await text();
+    check("장후: 18:30 해설은 15:40 에 나오지 않고 다시보기 제공", h.includes("장 마감 뒤") && !h.includes("장후 해설") && h.includes("이날 다시 보기"));
+    await p.at(`/home?mode=fixed&date=${D}&t=19:00`); check("장후 해설이 나온 뒤에는 해설이 먼저", (await text()).includes("장후 해설"));
+    await at("10:30");
+    await p.at(`/home?mode=fixed&date=2026-12-16&t=11:00`); check("해설 없는 날도 나머지는 표시", (await p.locator('ul[aria-label="주도 테마"] li').count()) > 0);
+    const env = async (body, base = "/api/home") => { await p.route(`**${base}*`, async (r) => { const x = await (await r.fetch()).json(); body(x); await r.fulfill({ json: x }); }); };
+    await env((x) => { Object.assign(x.data.session, { today: "2026-12-19", phase: "closed", label: "휴장", calendar: "closed", waiting: false }); });
+    await p.at("/home"); h = await text(); check("휴장: 휴장과 최근 거래일을 함께 표시", h.includes("최근 거래일의 시장 흐름") && h.includes("12월 19일 휴장") && h.includes("최근 거래일 12월 17일"));
+    await p.unroute("**/api/home*");
+    await env((x) => { x.data.divergence = { flag: "index_up_breadth_weak", text: "" }; }, "/api/market");
+    await p.at("/home"); check("상황이 정확히 맞으면 관련 이야기 한 줄", (await p.locator(".home-learn").count()) === 1);
+    await post("/api/feed", { scenario: "delayed" }); await p.at("/home"); h = await text();
+    const st = (await get("/api/context")).context.feed.state;
+    check(`${st}: 마지막 값은 두고 새 포착 판단과 이야기 연결은 보류`, ["지연", "끊김"].includes(st) && h.includes("코스피") && h.includes("새 포착 판단을 미루고") && (await p.locator(".home-learn").count()) === 0);
+    await post("/api/feed", { scenario: "normal" }); await p.unroute("**/api/market*");
+    await p.at("/home"); check("상황이 다르면 관련 이야기 생략", (await p.locator(".home-learn").count()) === 0);
+    for (const [u, keep] of [["/api/market?", "관찰 목록"], ["/api/home?", "거래대금이 모이는 테마"], ["/api/market-stories/story", "관찰 목록"], ["/api/discovery?", "관찰 목록"]]) {
+      await p.route((x) => (x.pathname + "?").startsWith(u.replace("?", "") + "?"), (r) => r.fulfill({ status: 500, json: { error: "x" } })); await p.at("/home");
+      check(`${u.replace("?", "")} 실패에도 나머지 유지`, (await text()).includes(keep) && (await p.locator(".home-rows").count()) > 0); await p.unrouteAll();
+    }
+
+    // ---- 7. 화면 크기
+    await Promise.all([[1440, 900], [1366, 768], [390, 844], [360, 800]].map(async ([w, hh]) => {
+      const q = await open({ viewport: { width: w, height: hh }, deviceScaleFactor: 2, hasTouch: w < 600 });
+      const bad = [];
+      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/market"]) {
+        await q.at(u);
+        if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(u);
+        if (u !== "/market" && !(await q.locator("nav.areas").evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.clientHeight > 0))) bad.push(`${u} 메뉴 잘림`);
+      }
+      check(`${w}×${hh} 가로 넘침·메뉴 잘림 없음`, !bad.length, bad.join(", "));
+      await q.at("/home");
+      const box = async (s) => (await q.locator(s).first().boundingBox());
+      if (w > 860) check(`${w}×${hh} 첫 화면에 요약·숫자·변화·테마 첫 항목`, (await box('ul[aria-label="최근 변화"] li')).y + 50 < hh && (await box('ul[aria-label="주도 테마"] li')).y + 50 < hh);
+      else {
+        const ys = []; for (const s of [".home-sum", ".home-nums", 'ul[aria-label="최근 변화"]', 'ul[aria-label="주도 테마"]', ".home-m-watch", ".home-m-cands", ".home-m-sim"]) ys.push((await box(s)).y);
+        check(`${w}×${hh} 순서: 요약·수치·변화·테마·관찰·포착·과거`, ys.every((v, i) => !i || v > ys[i - 1]), ys.join(","));
+        await q.locator('ul[aria-label="최근 관찰"] li button').first().tap(); await q.waitForTimeout(900);
+        check(`${w}×${hh} 관찰 행은 상세 시트까지 열림`, await q.locator(".sheet").isVisible());
+        await q.locator(".sheet button.cb").first().tap(); const both = (await q.locator(".cp-sheet").isVisible());
+        if (w === 390) await q.screenshot({ path: path.join(SHOTS, "concept-mobile.png") });
+        await q.keyboard.press("Escape"); check(`${w}×${hh} 설명만 닫히고 관찰 시트는 유지`, both && (await q.locator(".cp").count()) === 0 && (await q.locator(".sheet").isVisible()));
+        await q.at("/home");
+      }
+      if (w === 1440 || w === 390) await q.screenshot({ path: path.join(SHOTS, `home-${w}.png`), fullPage: true });
+      if (w === 1440) {
+        await q.at("/market"); await q.locator("button.cb").first().click(); await q.screenshot({ path: path.join(SHOTS, "concept-desktop.png") });
+        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
+      }
+      await q.context().close();
+    }));
+
+    // ---- 8. 권한별 실제 요청(로그인 켜진 서버)
+    const cookie = (sub) => execFileSync(PY, ["-c", "import sys,os;from stockapp import auth;c=auth.config(dict(os.environ));print(auth.SESSION_COOKIE);print(auth.new_session(sys.argv[1],'시험',c))", sub], { env: authEnv }).toString().trim().split("\n");
+    const as = async (sub) => { const q = await open({}, AUTH); if (sub) { const [k, v] = cookie(sub); await q.context().addCookies([{ name: k, value: v, url: AUTH }]); } await q.at("/"); return q; };
+    const g = await as(null), gt = await g.locator("main").innerText();
+    check("손님: 회원 해설·관리자 요청 없음, 관찰은 안내만", g.u().pathname === "/home" && !g.reqs.some((r) => /market-stories|\/api\/(data|monitor|ops)/.test(r)) && gt.includes("로그인하면 관찰 상태를"), [...new Set(g.reqs)].join(","));
+    check("손님 메뉴에 데이터 관리 없음", !(await g.locator("nav.areas").innerText()).includes("데이터 관리"));
+    const mm = await as("11111111-1111-4111-8111-111111111111");
+    check("회원: 해설은 부르고 관리자 요청·메뉴 없음", mm.reqs.includes("GET /api/market-stories/story") && !mm.reqs.some((r) => /\/api\/(data|monitor|ops)/.test(r)) && !(await mm.locator("nav.areas").innerText()).includes("데이터 관리") && (await mm.locator(".btn-settings").count()) === 1, [...new Set(mm.reqs)].join(","));
+    await mm.at("/learn"); await mm.locator(".learn-list .fav").first().click();
+    const keys = await mm.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("stockapp.learn")));
+    check("회원 기록은 계정별 칸(회원 ID 원문 없음)", keys.length === 1 && !keys[0].includes("1111") && (await mm.locator("main").innerText()).includes("이 기기에서만"));
+    await mm.context().clearCookies(); await mm.at("/learn");
+    check("로그아웃하면 앞 계정 기록이 보이지 않음", (await mm.locator('.learn-list .fav[aria-pressed="true"]').count()) === 0);
+    const ad = await as("22222222-2222-4222-8222-222222222222");
+    check("관리자: 데이터 관리 메뉴가 있고 홈은 관리자 요청 없음", (await ad.locator("nav.areas").innerText()).includes("데이터 관리") && !ad.reqs.some((r) => /\/api\/(data|ops)/.test(r)), [...new Set(ad.reqs)].join(","));
+    check("화면 오류 없음", errors.length === 0, errors.slice(0, 3).join(" | "));
+  } finally {
+    await browser?.close(); srv.forEach((s) => s.kill());
+    dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+  }
+  console.log(`\n${n - fails}/${n} 통과 · 화면 사진 ${SHOTS}`);
+  process.exit(fails ? 1 : 0);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

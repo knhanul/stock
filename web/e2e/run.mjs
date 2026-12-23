@@ -57,7 +57,7 @@ async function main() {
     };
 
     // 1. 시장
-    await page.goto(BASE + "/");
+    await page.goto(BASE + "/market");
     await page.locator(".lede").first().waitFor();
     check("합성 배지 표시", await page.getByText("합성 자료 · 실제 시장 아님").isVisible());
     check("기준 시각 09:30 표시", (await page.locator(".tb-ctx").innerText()).includes("09:30:00"));
@@ -177,7 +177,7 @@ async function main() {
     await shot("10-ops");
 
     // 11. 수신 상태: 빈 데이터·지연·끊김
-    await page.goto(BASE + "/");
+    await page.goto(BASE + "/market");
     await page.locator(".lede").first().waitFor();
     await page.getByRole("button", { name: "개발자 도구" }).click(); // 장애 주입은 개발자 도구 안에 있다
     const feed = page.getByLabel("피드 장면");
