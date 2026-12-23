@@ -240,7 +240,11 @@ class MarketStoryService:
             raise ValueError("구분은 pre·intraday·post")
         if req.get("id"):
             s: dict[str, Any] | None = self.row(str(req["id"]))
-            limit, live = self.now(), False
+            # 특정 버전 링크도 기준 시각 검사를 받는다(시각 고정·재생에서 뒤에 만든 기준의 이야기를 열지 않음)
+            limit, live = self._limit(req)[0], False
+            if req.get("date") and s["as_of"] > limit:
+                return {"empty": True, "code": "later", "reason": "고른 이야기는 지금 보고 있는 기준 시각보다 뒤의 자료로 만든 것입니다. 현재 시점으로 돌아가면 볼 수 있습니다.",
+                        "date": req["date"], "phase": phase, "nav": self.nav(date.fromisoformat(req["date"])), "can_build": False, "live": None}
         else:
             limit, live = self._limit(req)
             w, p = ["as_of<=?"], [limit]
@@ -260,7 +264,7 @@ class MarketStoryService:
             why = "국내 증시가 쉬는 날입니다. 이전 거래일이나 다음 거래일을 골라 주세요." if not nav["session"] and req.get("date") else "이 날짜와 구분으로 만든 이야기가 아직 없습니다."
             return {"empty": True, "code": "holiday" if not nav["session"] and req.get("date") else "none", "reason": why, "date": d.isoformat(), "phase": phase, "nav": nav,
                     "can_build": nav["session"] and d <= self.today(), "live": self._live(live)}
-        return {**self.view(s), "nav": nav, "live": self._live(live), "fresh": self._fresh(s) if live else None}
+        return {**self.view(s, None if live else limit), "nav": nav, "live": self._live(live), "fresh": self._fresh(s) if live else None}
 
     def _unsaved(self, phase: str | None) -> dict[str, Any] | None:
         """저장된 이야기가 없을 때: 마지막 분석 결과로 그 자리에서 엮는다(저장하지 않음)."""
@@ -278,9 +282,10 @@ class MarketStoryService:
     def _public(p: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in p.items() if k not in ("sentences", "base_hash")} | {"provider_names": {x: BY_ID[x].name for x in p["sources"] if x in BY_ID}}
 
-    def view(self, s: dict[str, Any]) -> dict[str, Any]:
+    def view(self, s: dict[str, Any], limit: int | None = None) -> dict[str, Any]:
         p = json.loads(s["payload"])
         vs = self.db.query("SELECT story_id, version, origin, title, created_at, as_of FROM st_story WHERE story_date=? AND phase=? ORDER BY version DESC", (s["story_date"], s["phase"]))
+        vs = [v for v in vs if limit is None or v["as_of"] <= limit]
         ph = {x[0]: x[1] for x in self.db.rows("SELECT phase, MAX(version) FROM st_story WHERE story_date=? GROUP BY phase", (s["story_date"],))}
         return {**self._public(p), "stored": True, "story_id": s["story_id"], "version": s["version"], "origin": s["origin"], "origin_label": ORIGIN_KO[s["origin"]], "created_at": s["created_at"],
                 "versions": [{**v, "origin_label": ORIGIN_KO[v["origin"]]} for v in vs], "phases": [k for k in PHASE_KO if k in ph], "research": self._research(p)}

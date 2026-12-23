@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import logging
 import os
 import threading
 import time
@@ -644,6 +645,24 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         ctx = C(date, t, mode)
         with st.lock:
             return _ok(st, ctx, monitor.monitor(st.repo, ctx, st.settings.alert_cooldown_min))
+
+    # 홈 첫 화면(STOCK-UX-HOME-01): 장 구분과 관찰 요약만. 알림을 만들지 않는 읽기 전용 경로
+    from . import homeview
+    home_cal = homeview.CalendarCache(st.db)
+
+    @app.get("/api/home")
+    def home_view(request: Request, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        cfg = app.state.auth
+        allowed = not auth.enabled(cfg) or auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg) is not None
+        with st.lock:
+            data: dict[str, Any] = {"session": homeview.session(st.repo, ctx, home_cal.get())}
+            try:
+                data["watch"] = homeview.watch_summary(st.repo, ctx, allowed=allowed)
+            except (KeyError, ValueError) as e:   # 관찰 하나의 문제로 홈 전체가 비지 않게 한다(값을 지어내지 않고 못 읽었다고 알림)
+                logging.getLogger("stockapp").warning("home watch summary: %r", e)
+                data["watch"] = {"allowed": True, "error": "관찰 상태를 계산하지 못했습니다"}
+            return _ok(st, ctx, data)
 
     @app.post("/api/watch")
     def watch_add(body: dict = Body(...)) -> dict[str, Any]:
