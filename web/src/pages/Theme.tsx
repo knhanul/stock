@@ -60,14 +60,14 @@ export function Theme() {
                 })}
               </div>
             </Card>
-            <Card title="숫자" sub={d.changes.note}>
+            <Card id="theme-numbers" title="숫자" sub={d.changes.note}>
               <div className="stats">
                 <div className="stat"><div className="stat-l">평균 등락률(전일 대비)</div><div className={`stat-v ${signClass(d.changes.vs_prev_close_pct)}`}>{fmt.pct(d.changes.vs_prev_close_pct)}</div></div>
                 <div className="stat"><div className="stat-l">최근 1·3·5분 평균 등락 변화</div><div className="stat-v" style={{ fontSize: 22 }}>{["1", "3", "5"].map((n) => d.changes.recent_pp?.[n] == null ? "—" : `${d.changes.recent_pp[n] > 0 ? "+" : ""}${d.changes.recent_pp[n].toFixed(2)}`).join(" · ")}<span className="small">%p</span></div></div>
                 <div className="stat"><div className="stat-l">구성 종목 수</div><div className="stat-v">{d.counts.total}</div><div className="stat-s">관측 {d.counts.observed} · 유효 {d.counts.valid} — {d.counts.note}</div></div>
               </div>
               <KV items={[
-                ["거래대금 점유율", `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p)`],
+                [<>거래대금 점유율 <ConceptButton k="share" /></>, `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p)`],
                 ["상승 종목", `${d.theme.up}/${d.theme.members_priced ?? d.theme.members_observed}${d.theme.members_priced != null && d.theme.members_priced !== d.theme.members_observed ? `(등락 확인 종목 기준, 관측 구성 ${d.theme.members_observed})` : ""} · 2% 이상 ${d.theme.up2}개`],
                 ["평균 등락률", <span className={signClass(d.theme.avg_change_pct)}>{fmt.pct(d.theme.avg_change_pct)}</span>],
                 ["시장 대비", d.theme.rel_strength_pp == null ? "—" : `${d.theme.rel_strength_pp > 0 ? "+" : ""}${d.theme.rel_strength_pp.toFixed(2)}%p`],
@@ -99,7 +99,7 @@ export function Theme() {
                 { k: "v", h: "거래대금 배수", num: true, r: (r) => fmt.x(r.value_ratio) },
               ]} rows={d.theme.state_history} />
             </Card>
-            <Card title="구성 종목" sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지)">
+            <Card id="theme-members" title={<>구성 종목 <span className="small muted">상대 거래량 <ConceptButton k="relvol" /></span></>} sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지)">
               <Table caption="구성 종목" rowKey={(r) => r.symbol} selected={sel.symbol} onRow={(r) => openSym(r.symbol)} rowLabel={(r) => `${r.name} 종목 열기`} cols={[
                 { k: "name", h: "종목", r: (r) => <><b>{r.name}</b> <span className="muted small">{r.symbol}</span></> },
                 { k: "c", h: "등락률", num: true, r: (r) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },

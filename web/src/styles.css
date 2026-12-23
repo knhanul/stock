@@ -764,3 +764,9 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .comic-all { display: block; width: 100%; height: auto; border-radius: var(--r); }
 .comic-cut { position: relative; overflow: hidden; margin-bottom: 6px; } .comic-cut img { position: absolute; max-width: none; height: auto; }
 .learn-script > summary { cursor: pointer; color: var(--accent-2); font-size: var(--fs-sm); min-height: 32px; display: list-item; }
+/* 투자 이야기 체험: 독립 막대 */
+.hbars { display: grid; gap: 10px; } .hbars > div { display: grid; grid-template-columns: 96px minmax(0, 1fr) 118px; gap: 10px; align-items: center; font-size: var(--fs-sm); }
+.hbar { height: 26px; border-bottom: 0; border-left: 2px solid #c3c9d3; } .hbar i { display: block; height: 100%; background: #b9cff0; border-radius: 0 4px 4px 0; overflow: hidden; } .hbar b { display: block; height: 100%; background: var(--accent); }
+.hbars strong { font-variant-numeric: tabular-nums; }
+.lab-key .hot { background: var(--accent); } .lab-key .rest { background: #b9cff0; }
+@media (max-width: 860px) { .hbars > div { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .hbars .hbar { grid-column: 1 / -1; grid-row: 2; } }

@@ -117,7 +117,7 @@ async function main() {
     check("투자 이야기는 시장 자료를 반복해서 부르지 않고 출발 시점을 알림", p.u().pathname === "/learn/index-and-my-stock" && p.reqs.length === 0 && (await text("header.topbar")).includes("10:30"), p.reqs.join(","));
     await p.locator("button.back").click(); await p.waitForTimeout(900);
     check("원래 분석 화면으로: 주소·정렬·스크롤 복원", p.url() === url0 && (await p.locator('select[aria-label="테마 정렬"]').inputValue()) === "breadth" && Math.abs((await p.evaluate(() => scrollY)) - 260) < 3);
-    for (const [u, k] of [["/theme?theme=T04", "상승 종목 비율"], ["/symbol?symbol=900402&sid=builtin:vwap_cross", "VWAP"], ["/watch", "첫 범위 돌파"], ["/story?symbol=900402&sid=builtin:orb5", "VWAP"], ["/lab?sid=builtin:orb5", "첫 범위 돌파"], ["/experiment?sid=builtin:orb5&symbol=900402", "첫 범위 돌파"]]) {
+    for (const [u, k] of [["/theme?theme=T04", "상승 종목 비율"], ["/theme?theme=T04", "테마 거래대금 점유율"], ["/theme?theme=T04", "동시간 상대 거래량"], ["/market", "테마 거래대금 점유율"], ["/symbol?symbol=900402&sid=builtin:vwap_cross", "VWAP"], ["/watch", "첫 범위 돌파"], ["/story?symbol=900402&sid=builtin:orb5", "VWAP"], ["/lab?sid=builtin:orb5", "첫 범위 돌파"], ["/experiment?sid=builtin:orb5&symbol=900402", "첫 범위 돌파"]]) {
       await p.at(u);
       const c = await p.locator(`main button.cb[aria-label^="${k}"]`).count();
       check(`${u.split("?")[0]} 에 '${k}' 설명 한 번`, c === 1, String(c));
@@ -129,13 +129,14 @@ async function main() {
     await p.at("/home"); const homePics = (await webp0(p)).length;
     await p.at("/learn");
     check("홈·목록에서는 만화를 받지 않음", homePics === 0 && (await webp0(p)).length === 0);
-    check("목록 3편, 빈 분류 없음", (await p.locator(".learn-list li").count()) === 3);
+    check("목록 6편, 기존 3편이 먼저", (await p.locator(".learn-list a").evaluateAll((x) => x.map((e) => new URL(e.href).pathname.split("/").pop()).join())) === "index-and-my-stock,vwap-and-volume,after-first-range,theme-value-share,relative-volume,foreign-net-buy");
+    for (const [w, t] of [["중복 테마", "100%를 넘을까"], ["RVOL", "두 배라는"], ["외국인 수급", "순매수했는데"]]) { await p.locator(".learn-find input").fill(w); check(`검색: ${w}`, (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes(t)); }
     await p.locator(".learn-find input").fill("오프닝레인지"); check("별칭으로 검색", (await p.locator(".learn-list li").count()) === 1 && (await text(".learn-list")).includes("첫 5분"));
     await p.locator(".learn-find input").fill(""); await p.locator(".learn-list .fav").first().click(); await p.locator(".chip", { hasText: "즐겨찾기" }).click();
     check("즐겨찾기만 보기, 계정이 없으면 이 창에서만", (await p.locator(".learn-list li").count()) === 1 && (await text()).includes("이 창을 닫을 때까지만") && !(await p.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("stockapp.learn")))));
     await p.at("/learn/index-and-my-stock");
     // 도입부 만화: 넓은 화면은 받은 그림 한 장, 글 대화는 만화가 대신한다. 만화가 없는 편은 글 대화 그대로
-    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
+    for (const [s, say, key, w1] of [["vwap-and-volume", "가중평균", "도현", "아홉 주"], ["after-first-range", "첫 5분 고점", "도현", "기준선이 확정"], ["theme-value-share", "중복 소속", "도현", "여러 테마에"], ["relative-volume", "이전 5거래일", "도현", "같은 시각과"], ["foreign-net-buy", "지수 하락이", "도현", "매도를 뺀"], ["index-and-my-stock", "하나씩 세므로", "도현", "하나씩 세거든"]]) {
       await p.at(`/learn/${s}`);
       const pic = await p.locator(".comic-all").evaluate((e) => ({ src: e.src, nw: e.naturalWidth, nh: e.naturalHeight, w: e.clientWidth, h: e.clientHeight, alt: e.alt, load: e.loading })), got = await webp0(p);
       check(`${s} 만화: 제 그림, 원본 비율, 대체 설명, 한 번만 받음`, pic.src.includes(`/${s}-1-`) && pic.nw === 1200 && pic.nh === 800 && pic.w >= 800 && Math.abs(pic.w / pic.h - 1.5) < 0.01 && pic.alt.includes(say) && pic.load === "eager" && got.length === 1 && got[0][1] < 200000, JSON.stringify([pic, got]));
@@ -186,7 +187,35 @@ async function main() {
     await p.evaluate(() => sessionStorage.setItem("stockapp.view.replay", JSON.stringify({ reveal: "review" })));
     await p.locator(".learn-pick select").first().selectOption("2026-12-16"); await p.getByRole("button", { name: "시장 다시보기에서 한 봉씩 확인하기" }).click(); await p.waitForTimeout(1200);
     check("고른 날을 모의훈련으로 엶", p.u().pathname === "/replay" && p.u().searchParams.get("date") === "2026-12-16" && p.u().searchParams.get("mode") === "replay" && (await p.evaluate(() => sessionStorage.getItem("stockapp.view.replay"))).includes("training"));
-    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
+    // ---- 4~6편: 원고(STOCK-EDU-04-06)의 검증값과 화면 연결
+    await p.at(`/learn/theme-value-share?mode=fixed&date=${D}&t=10:30&theme=T04`);
+    check("4편: 처음 값 40, 가상 표시", (await p.locator(".lab input[type=range]").inputValue()) === "40" && (await text(".lab")).includes("교육용 가상 사례"));
+    for (const [a, d, ga, sum, say] of [[0, 50, 50, 100, "공유하는 종목 A의 거래대금이 0이어서"], [10, 40, 60, 110, "100%를 넘습니다"], [40, 10, 90, 140, "100%를 넘습니다"], [50, 0, 100, 150, "100%를 넘습니다"]]) {
+      l = await slide(a); check(`4편 검증값 A ${a}억 → D ${d}억, ${ga}% + 50% = ${sum}%`, l.includes(`두 점유율 합 ${sum}% ${ga}% + 50%`) && l.includes(`${a}억 원 · ${d}억 원`) && l.includes("관측 시장 100억 원") && l.includes(say), l);
+    }
+    await p.getByRole("button", { name: "주도 테마에서 점유율 확인하기" }).click(); await p.waitForTimeout(1300);
+    const top = (id) => p.evaluate((i) => document.getElementById(i)?.getBoundingClientRect().top, id);
+    check("4편 → 주도 테마의 숫자: 테마·시각 유지, 가상 숫자 없음", p.u().pathname === "/theme" && p.u().hash === "#theme-numbers" && p.u().searchParams.get("theme") === "T04" && p.u().searchParams.get("t") === "10:30" && [...p.u().searchParams.keys()].every((k) => ["mode", "date", "t", "theme", "symbol", "sid", "v"].includes(k)) && (await top("theme-numbers")) >= 0 && (await top("theme-numbers")) < 400, p.url());
+    await p.locator("button.back").click(); await p.waitForTimeout(900); check("돌아오면 4편", p.u().pathname === "/learn/theme-value-share");
+    await p.getByRole("button", { name: "시장 테마 순위 보기" }).click(); await p.waitForTimeout(1300);
+    check("4편 → 시장 테마 순위", p.u().pathname === "/market" && (await top("market-themes")) >= 0 && (await top("market-themes")) < 500, String(await top("market-themes")));
+    await p.at("/learn/relative-volume");
+    for (const [v, x, say] of [[0, "0.0", "적게 거래"], [5000, "0.5", "적게 거래"], [10000, "1.0", "평균과 같습니다"], [17000, "1.7", "많이 거래"], [30000, "3.0", "많이 거래"], [20000, "2.0", "많이 거래"]]) {
+      l = await slide(v); check(`5편 검증값 ${v}주 → ${x}배`, l.includes(`누적 상대 거래량 ${x}배 ${v.toLocaleString("ko-KR")}주 ÷ 10,000주`) && l.includes(say), l);
+    }
+    await p.getByRole("button", { name: "종목 발굴에서 비교 구간 확인하기" }).click(); await p.waitForTimeout(1200);
+    check("5편 → 종목 발굴: 조건을 바꾸지 않음", p.u().pathname === "/symbol" && /거래대금 15위 이내 · 15분 상대 거래량 ≥ 2배/.test(await text()));
+    await p.at("/learn/relative-volume?theme=T04"); await p.getByRole("button", { name: "테마 구성 종목에서 상대 거래량 보기" }).click(); await p.waitForTimeout(1300);
+    check("5편 → 구성 종목 표", p.u().pathname === "/theme" && (await top("theme-members")) >= 0 && (await top("theme-members")) < 900, String(await top("theme-members")));
+    await p.locator("#theme-members .cb").click(); const cpText = await text(".cp"); await p.getByRole("button", { name: "그림과 이야기로 보기" }).click(); await p.waitForTimeout(500);
+    check("구성 종목 옆 설명 → 5편", cpText.includes("이전 5거래일") && p.u().pathname === "/learn/relative-volume");
+    await p.at("/learn/foreign-net-buy");
+    for (const [b, net, dir, say] of [[800, "-200", "순매도", "순매도입니다"], [1000, "0", "차이 없음", "순매수 금액은 0입니다"], [1400, "+400", "순매수", "순매수입니다"], [1200, "+200", "순매수", "순매수입니다"]]) {
+      l = await slide(b); check(`6편 검증값 매수 ${b}억 → ${net}억 ${dir}`, l.includes(`매수 - 매도 ${net}억 원 ${dir}`) && l.includes(say) && l.includes("▼ -0.7%"), l);
+    }
+    await p.getByRole("button", { name: "오늘의 시장 이야기에서 수급 확인하기" }).click(); await p.waitForTimeout(1300);
+    check("6편 → 오늘의 시장 이야기", p.u().pathname === "/stories" && (await text()).includes("시장 이야기"));
+    const learnText = await (async () => { let s = ""; for (const u of ["", "/index-and-my-stock", "/vwap-and-volume", "/after-first-range", "/theme-value-share", "/relative-volume", "/foreign-net-buy"]) { await p.at("/learn" + u); s += await p.locator("main").textContent(); }  /* 접힌 대본까지 */ return s; })();
     check("문제 풀이·점수·진도·수료 문구 없음", !/정답|오답|퀴즈|점수|진도|수료|이어서 학습/.test(learnText.replace("움직임을 예고하는 정답은 아닙니다", "")));
     check("정식 등장인물만 나옴", ["지우", "도현", "서연"].every((x) => learnText.includes(x)) && !/하나\n|두리|세찬/.test(learnText));
 
@@ -203,6 +232,13 @@ async function main() {
     await at("10:30");
     await p.at(`/home?mode=fixed&date=2026-12-16&t=11:00`); check("해설 없는 날도 나머지는 표시", (await p.locator('ul[aria-label="주도 테마"] li').count()) > 0);
     const env = async (body, base = "/api/home") => { await p.route(`**${base}*`, async (r) => { const x = await (await r.fetch()).json(); body(x); await r.fulfill({ json: x }); }); };
+    // 6편: 수급이 있는 이야기에서는 방향·연속일만 보이고 옆 설명이 6편으로 이어진다
+    await env((x) => { x.data.scenes.korea.flows = [{ series_id: "FLOW.KR.KOSPI.FOREIGN_NET", name: "외국인", direction: "순매수", streak: 3, obs_date: "2026-12-16" }]; }, "/api/market-stories/story");
+    await p.at("/learn/foreign-net-buy"); await p.getByRole("button", { name: "오늘의 시장 이야기에서 수급 확인하기" }).click(); await p.waitForTimeout(1500);
+    const kr = (await text("#st-korea")).replace(/\s+/g, " "), krTop = await top("st-korea");
+    await p.locator("#st-korea .cb").click(); const nb = await text(".cp");
+    check("6편 → 우리 시장 구역: 방향·연속일과 설명 버튼", krTop >= 0 && krTop < 500 && kr.includes("외국인(코스피) 순매수 3거래일 연속") && !/억 ?원/.test(kr) && nb.includes("매수 거래대금에서 매도 거래대금을 뺀 값"), `${krTop} ${kr.slice(0, 200)}`);
+    await p.unroute("**/api/market-stories/story*");
     await env((x) => { Object.assign(x.data.session, { today: "2026-12-19", phase: "closed", label: "휴장", calendar: "closed", waiting: false }); });
     await p.at("/home"); h = await text(); check("휴장: 휴장과 최근 거래일을 함께 표시", h.includes("최근 거래일의 시장 흐름") && h.includes("12월 19일 휴장") && h.includes("최근 거래일 12월 17일"));
     await p.unroute("**/api/home*");
@@ -222,7 +258,7 @@ async function main() {
     await Promise.all([[1440, 900], [1366, 768], [390, 844], [360, 800]].map(async ([w, hh]) => {
       const q = await open({ viewport: { width: w, height: hh }, deviceScaleFactor: 2, hasTouch: w < 600 });
       const bad = [];
-      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/market"]) {
+      for (const u of ["/home", `/home?mode=fixed&date=${D}&t=10:00`, "/learn", "/learn/index-and-my-stock", "/learn/vwap-and-volume", "/learn/after-first-range", "/learn/theme-value-share", "/learn/relative-volume", "/learn/foreign-net-buy", "/market"]) {
         await q.at(u);
         if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(u);
         if (u !== "/market" && !(await q.locator("nav.areas").evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.clientHeight > 0))) bad.push(`${u} 메뉴 잘림`);
@@ -251,7 +287,7 @@ async function main() {
       if (w === 1440 || w === 390) await q.screenshot({ path: path.join(SHOTS, `home-${w}.png`), fullPage: true });
       if (w === 1440) {
         await q.at("/market"); await q.locator("button.cb").first().click(); await q.screenshot({ path: path.join(SHOTS, "concept-desktop.png") });
-        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
+        for (const [s, f] of [["index-and-my-stock", "lab-breadth"], ["vwap-and-volume", "lab-vwap"], ["after-first-range", "lab-breakout"], ["theme-value-share", "lab-share"], ["relative-volume", "lab-relvol"], ["foreign-net-buy", "lab-netbuy"]]) { await q.at(`/learn/${s}`); await q.screenshot({ path: path.join(SHOTS, `${f}.png`), fullPage: true }); }
       }
       await q.context().close();
     }));

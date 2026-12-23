@@ -1,5 +1,6 @@
 // 오늘의 시장 이야기(/stories, STOCK-13). 저장된 이야기를 읽기만 한다: 화면을 열 때 NAS·외부 AI 를 부르지 않는다.
 // 상단 기준 시각(시점 고정·재생)을 따르며, 그 시각보다 뒤에 만든 기준의 이야기는 보이지 않는다.
+import { ConceptButton } from "../learn/Concept";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
@@ -145,6 +146,7 @@ function Body({ o, reload, similarLink }: { o: Json; reload: () => void; similar
           {s.korea.rows.map((r: Json) => <Stat key={r.series_id} label={r.name} value={<Chg v={r.d1} />} sub={`${num(r.value)} · ${r.obs_date.slice(5)}${r.method === "minute" ? " · 분봉 집계" : ""}`} />)}
           {s.korea.flows.map((r: Json) => <Stat key={r.series_id} label={`${r.name}(코스피)`} value={<span className={r.direction === "순매수" ? "up" : "down"}>{r.direction}</span>} sub={`${r.streak}거래일 연속 · ${r.obs_date.slice(5)}`} />)}
         </div> : <Empty>국내 지수 자료가 없습니다.</Empty>}
+        {s.korea.flows.length > 0 && <div className="cb-line small muted">용어 설명 투자자별 순매수 <ConceptButton k="netbuy" /></div>}
         {s.korea.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
         <div className="st-two">
           <Factors title="도움이 되는 조건" list={s.korea.good} names={names} none="지금 뚜렷하게 도움이 되는 조건은 보이지 않습니다." />

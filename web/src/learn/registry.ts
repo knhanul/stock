@@ -4,7 +4,7 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy";
 
 export interface Concept {
   term: string;
@@ -38,6 +38,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "장 초반에 형성된 가격 범위와 이후 가격의 관계를 공통 기준으로 비교할 수 있습니다.",
     hard: "구간 완성 전의 고점은 최종 기준이 아닙니다. 돌파 발생, 유지, 거래량, 무효 등 구체적 조건은 기법의 정의마다 다르며 수익을 보장하지 않습니다.",
     article: "after-first-range", match: /ORB|장 초반 범위|첫 ?\d+분|첫 범위|or_high|or_low/,
+  },
+  share: {
+    term: "테마 거래대금 점유율",
+    easy: "테마 거래대금 점유율은 같은 시각과 관측 범위에서 테마 구성 종목의 누적 거래대금을 시장 누적 거래대금으로 나눈 값입니다. 시장 합계에는 종목당 한 번만 반영합니다.",
+    why: "어느 테마에 거래 활동이 집중됐는지 상대적으로 살펴볼 수 있습니다.",
+    hard: "종목이 여러 테마에 속할 수 있어 테마별 점유율을 합해도 100%가 아닐 수 있습니다. 거래대금은 순매수 금액이나 자금 순유입이 아닙니다.",
+    article: "theme-value-share", match: /테마 거래대금 점유/,
+  },
+  relvol: {
+    term: "동시간 상대 거래량(누적)",
+    easy: "동시간 상대 거래량(누적)은 당일 같은 시점까지의 누적 거래량을 이전 거래일 같은 시점까지의 평균 누적 거래량으로 나눈 배수입니다. 기존 엔진은 이전 5거래일을 기준으로 합니다.",
+    why: "시간대에 따른 거래량 차이를 고려해 해당 종목이 평소보다 활발히 거래되는지 비교할 수 있습니다.",
+    hard: "거래량 배수는 가격 방향이나 매수·매도 체결의 우위를 직접 나타내지 않습니다. 비교 표본 부족, 분봉 누락, 기준 거래량 0이면 해석할 수 없거나 주의가 필요합니다.",
+    article: "relative-volume", match: /rel_volume_cum|상대 거래량\(누적\)/,
+  },
+  netbuy: {
+    term: "투자자별 순매수",
+    easy: "투자자 집단의 순매수 거래대금은 같은 기간·시장 범위에서 집단의 매수 거래대금에서 매도 거래대금을 뺀 값입니다.",
+    why: "집단별 매수·매도 금액의 차이와 그 방향이 일정 기간 어떻게 변했는지 살펴볼 수 있습니다.",
+    hard: "순매수는 전체 매수 규모, 순수 자금 유입액 또는 그 집단의 모든 종목 매수를 뜻하지 않습니다. 순매수만으로 지수 등락 원인이나 이후 방향을 단정할 수 없습니다.",
+    article: "foreign-net-buy", match: /순매수/,
   },
 };
 

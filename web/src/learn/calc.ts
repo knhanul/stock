@@ -20,3 +20,22 @@ export const BO = { line: 10_000, base: 9_950, first: 10_050, start: 9_970, min:
 export function breakout(next: number) {
   return { next, diff: next - BO.line, twice: BO.first > BO.line && next > BO.line, back: next < BO.line };
 }
+
+export const SHARE = { market: 100, b: 30, c: 20, aPlusD: 50, min: 0, max: 50, step: 5, start: 40 };
+/** 겹치는 종목 A(억 원). 테마 가 = A·B·C, 테마 나 = A·D. 시장 합계에는 A 를 한 번만 넣는다 */
+export function themeShare(a: number) {
+  const d = SHARE.aPlusD - a, ga = a + SHARE.b + SHARE.c, na = a + d, market = a + SHARE.b + SHARE.c + d;
+  const gaPct = (ga / market) * 100, naPct = (na / market) * 100;
+  return { a, d, ga, na, market, gaPct, naPct, sum: gaPct + naPct };
+}
+
+export const RV = { prev: [8_000, 12_000, 11_000, 9_000, 10_000], min: 0, max: 30_000, step: 1_000, start: 20_000 };
+export const RV_AVG = RV.prev.reduce((x, y) => x + y, 0) / RV.prev.length;
+/** 누적 상대 거래량(배) = 오늘 동시간 누적 ÷ 이전 5거래일 동시간 평균 */
+export const relVolume = (today: number) => today / RV_AVG;
+
+export const NB = { sell: 1_000, index: -0.7, min: 800, max: 1_400, step: 100, start: 1_200 };
+export function netBuy(buy: number) {
+  const net = buy - NB.sell;
+  return { net, dir: net > 0 ? "순매수" : net < 0 ? "순매도" : "차이 없음" };
+}

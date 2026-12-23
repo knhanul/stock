@@ -1,8 +1,8 @@
-// 직접 바꿔 보기 3종. 값을 바꾸면 숫자·그림·설명이 바로 바뀐다. 맞히기·점수·다음 단계 잠금은 없다.
+// 직접 바꿔 보기. 값을 바꾸면 숫자·그림·설명이 바로 바뀐다. 맞히기·점수·다음 단계 잠금은 없다.
 import { useId, useState, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { BO, breadth, BREADTH, breakout, VW, vwap } from "./calc";
+import { BO, breadth, BREADTH, breakout, NB, netBuy, relVolume, RV, RV_AVG, SHARE, themeShare, VW, vwap } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -10,7 +10,14 @@ const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 const state = (t: LabText, v: number, at: number) => t.states[v < at ? 0 : v === at ? 1 : 2];
 
 export function Lab({ t }: { t: LabText }) {
-  return t.kind === "breadth" ? <BreadthLab t={t} /> : t.kind === "vwap" ? <VwapLab t={t} /> : <BreakoutLab t={t} />;
+  switch (t.kind) {
+    case "breadth": return <BreadthLab t={t} />;
+    case "vwap": return <VwapLab t={t} />;
+    case "breakout": return <BreakoutLab t={t} />;
+    case "share": return <ShareLab t={t} />;
+    case "relvol": return <RelVolLab t={t} />;
+    case "netbuy": return <NetBuyLab t={t} />;
+  }
 }
 
 function Frame({ t, control, children, text, compare, changed, reset }: { t: LabText; control: ReactNode; children: ReactNode; text: string; compare: [string, string, string][]; changed: boolean; reset: () => void }) {
@@ -115,6 +122,68 @@ function BreakoutLab({ t }: { t: LabText }) {
         <div className={r.twice ? "yes" : ""}><b>두 종가 모두 고점 초과</b><span>{r.twice ? "✓ 해당" : "해당 없음"}</span><small>돌파 종가와 다음 종가가 모두 기준선보다 높을 때</small></div>
         <div className={r.back ? "yes" : ""}><b>돌파 후 되돌림</b><span>{r.back ? "✓ 해당" : "해당 없음"}</span><small>다음 종가가 기준선보다 낮을 때</small></div>
       </div>
+    </Frame>
+  );
+}
+
+/** 0에서 시작하는 서로 독립된 막대. hot 은 막대 안에서 진하게 칠할 부분의 값 */
+function Bars({ max, rows, label }: { max: number; rows: { l: string; v: number; text: string; hot?: number }[]; label: string }) {
+  return (
+    <div className="hbars" role="img" aria-label={`${label}: ${rows.map((r) => `${r.l} ${r.text}`).join(", ")}`}>
+      {rows.map((r) => <div key={r.l}><span>{r.l}</span><span className="hbar"><i style={{ width: `${(r.v / max) * 100}%` }}>{!!r.hot && <b style={{ width: `${(r.hot / r.v) * 100}%` }} />}</i></span><strong>{r.text}</strong></div>)}
+    </div>
+  );
+}
+
+const eok = (v: number) => `${v.toLocaleString("ko-KR")}억 원`;
+const signed = (v: number) => `${v > 0 ? "+" : ""}${eok(v)}`;
+
+function ShareLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SHARE.start);
+  const v = themeShare(n), o = themeShare(SHARE.start);
+  return (
+    <Frame t={t} changed={n !== SHARE.start} reset={() => setN(SHARE.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={SHARE.min} max={SHARE.max} step={SHARE.step} onChange={setN} />} text={t.states[n > 0 ? 1 : 0]}
+      compare={[["A · D 거래대금", `${eok(o.a)} · ${eok(o.d)}`, `${eok(v.a)} · ${eok(v.d)}`], ["시장 합계(중복 제거)", eok(o.market), eok(v.market)], ["테마 가 점유율", `${o.gaPct}%`, `${v.gaPct}%`], ["테마 나 점유율", `${o.naPct}%`, `${v.naPct}%`], ["두 점유율 합", `${o.sum}%`, `${v.sum}%`]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">두 점유율 합</span><b>{v.sum}%</b><span className="small">{v.gaPct}% + {v.naPct}%</span></div>
+        <div>
+          <Bars label="누적 거래대금" max={SHARE.market} rows={[{ l: "관측 시장", v: v.market, text: eok(v.market), hot: v.a }, { l: "테마 가", v: v.ga, text: `${eok(v.ga)} · ${v.gaPct}%`, hot: v.a }, { l: "테마 나", v: v.na, text: `${eok(v.na)} · ${v.naPct}%`, hot: v.a }]} />
+          <div className="lab-key small"><span><i className="hot" />겹치는 종목 A</span><span><i className="rest" />나머지 종목</span></div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function RelVolLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(RV.start);
+  const ju = (v: number) => `${v.toLocaleString("ko-KR")}주`, x = (v: number) => `${relVolume(v).toFixed(1)}배`;
+  return (
+    <Frame t={t} changed={n !== RV.start} reset={() => setN(RV.start)}
+      control={<Slider label={t.input} value={n} text={ju(n)} min={RV.min} max={RV.max} step={RV.step} onChange={setN} />} text={state(t, n, RV_AVG)}
+      compare={[["이전 5거래일 평균", ju(RV_AVG), ju(RV_AVG)], ["오늘 동시간 누적", ju(RV.start), ju(n)], ["누적 상대 거래량", x(RV.start), x(n)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">누적 상대 거래량</span><b>{x(n)}</b><span className="small">{ju(n)} ÷ {ju(RV_AVG)}</span></div>
+        <Bars label="같은 시각까지의 누적 거래량" max={RV.max} rows={[{ l: "이전 5거래일 동시간 평균", v: RV_AVG, text: ju(RV_AVG) }, { l: "오늘 동시간 누적", v: n, text: ju(n), hot: n }]} />
+      </div>
+    </Frame>
+  );
+}
+
+function NetBuyLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(NB.start);
+  const v = netBuy(n), o = netBuy(NB.start);
+  const idx = `${NB.index}%`;
+  return (
+    <Frame t={t} changed={n !== NB.start} reset={() => setN(NB.start)}
+      control={<Slider label={t.input} value={n} text={eok(n)} min={NB.min} max={NB.max} step={NB.step} onChange={setN} />} text={state(t, n, NB.sell)}
+      compare={[["매수 거래대금", eok(NB.start), eok(n)], ["매도 거래대금", eok(NB.sell), eok(NB.sell)], ["순매수 거래대금", signed(o.net), signed(v.net)], ["방향", o.dir, v.dir], ["가상 지수(고정)", idx, idx]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">매수 - 매도</span><b>{signed(v.net)}</b><span className="small">{v.dir}</span></div>
+        <Bars label="거래대금" max={NB.max} rows={[{ l: "매수", v: n, text: eok(n), hot: n }, { l: "매도", v: NB.sell, text: eok(NB.sell) }]} />
+      </div>
+      <p className="small lab-side">가상 지수 등락률 <span className="down">▼ {idx}</span> <span className="muted">수급으로 계산한 값이 아니라 따로 고정한 숫자입니다.</span></p>
     </Frame>
   );
 }

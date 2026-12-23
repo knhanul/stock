@@ -2,6 +2,9 @@
 // 콘텐츠별 완성 만화 등록표. 그림은 고치지 않고 받은 파일 그대로 comics/ 에 둔다.
 // 추가하는 법: ① comics/ 에 '<원고 id>-<번호>.webp'(웹용: 긴 변 1200px) 를 넣고 ② 아래에서 가져와 ③ 그 원고의 목록에 한 줄 더한다(화면 코드는 고치지 않는다).
 import afterFirstRange1 from "./comics/after-first-range-1.webp";
+import themeValueShare1 from "./comics/theme-value-share-1.webp";
+import relativeVolume1 from "./comics/relative-volume-1.webp";
+import foreignNetBuy1 from "./comics/foreign-net-buy-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -54,6 +57,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 고점을 넘는 것과 유지하는 건 달라.",
         "서연: 다음 봉에서 다시 내려올 수도 있어.",
         "지우: 돌파한 뒤의 움직임도 봐야겠네!",
+      ] },
+  ],
+  "theme-value-share": [
+    { src: themeValueShare1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "지우가 테마 점유율 합이 100%를 넘는 이유를 묻고 도현과 서연이 종목의 중복 소속과 시장 합계의 중복 제거를 설명하는 만화.",
+      lines: [
+        "지우: 테마 점유율을 더하니 100%가 넘네?",
+        "도현: 한 종목이 여러 테마에 속할 수 있어.",
+        "서연: 시장 합계에는 한 번만 들어가.",
+        "지우: 테마끼리 겹칠 수도 있구나!",
+      ] },
+  ],
+  "relative-volume": [
+    { src: relativeVolume1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "같은 종목의 이전 5거래일 동시간 거래량과 오늘의 거래량을 비교하며 가격 방향은 별개의 정보라는 점을 이해하는 만화.",
+      lines: [
+        "지우: 거래량이 평소의 두 배래!",
+        "도현: 지난 5일의 같은 시각과 비교한 거야.",
+        "서연: 거래가 늘어도 주가는 내릴 수 있어.",
+        "지우: 거래량과 가격을 따로 봐야겠네!",
+      ] },
+  ],
+  "foreign-net-buy": [
+    { src: foreignNetBuy1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "외국인 순매수와 지수 하락이 함께 나타날 수 있고 순매수와 가격 변화가 별개임을 이해하는 만화.",
+      lines: [
+        "지우: 외국인이 순매수했는데 지수는 내렸네?",
+        "도현: 순매수는 매수에서 매도를 뺀 값이야.",
+        "서연: 거래 주체와 가격 변화는 다른 정보야.",
+        "지우: 두 숫자를 함께 해석해야겠네!",
       ] },
   ],
 };

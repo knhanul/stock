@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSel } from "../ctx";
 import { useApi, useMeta, useViewState } from "../hooks";
-import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article, type Talk } from "../learn/articles";
+import { bySlug, PUBLISHED, searchArticles, TOPICS, type Article, type Talk, type TargetKey } from "../learn/articles";
 import { CONCEPTS } from "../learn/registry";
 import { comicsAt } from "../learn/comics";
 import { Comics } from "../learn/ComicView";
@@ -110,12 +110,23 @@ const FROM = { from: "투자 이야기" };
 
 function Real({ a }: { a: Article }) {
   return <>{a.links.map((l) => <div key={l.to} className="learn-to"><p>{l.purpose}</p>
-    {l.to === "market-numbers" ? <ToMarket l={l} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} orb={l.to === "story-orb"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
+    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" ? <ToReplay l={l} /> : l.to === "story-vwap" || l.to === "story-orb" ? <ToStory l={l} orb={l.to === "story-orb"} /> : <ToLab l={l} orb={l.to === "lab-orb"} />}</div>)}</>;
 }
 
-function ToMarket({ l }: { l: Link1 }) {
+/** 고를 것 없이 바로 여는 화면. 지금 선택·날짜·시각은 그대로 이어지고 체험의 가상 숫자는 넘기지 않는다 */
+const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: string }>> = {
+  "market-numbers": { path: "/market", hash: "market-numbers" },
+  "market-themes": { path: "/market", hash: "market-themes" },
+  "theme-share": { path: "/theme", hash: "theme-numbers", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
+  "theme-members": { path: "/theme", hash: "theme-members", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
+  "symbol-find": { path: "/symbol", note: "종목 발굴의 조건은 '최근 15분' 상대 거래량이라 위 체험의 누적 배수와 다릅니다. 조건은 바꾸지 않습니다." },
+  "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
+};
+
+function ToScreen({ l, first }: { l: Link1; first: boolean }) {
   const { go } = useSel();
-  return <button type="button" className="primary" onClick={() => go("/market", {}, { ...FROM, hash: "market-numbers" })}>{l.label}</button>;
+  const s = SCREENS[l.to]!;
+  return <>{s.note && <p className="small muted">{s.note}</p>}<button type="button" className={first ? "primary" : "ghost"} onClick={() => go(s.path, {}, { ...FROM, hash: s.hash })}>{l.label}</button></>;
 }
 
 const isOrb = (s: any) => CONCEPTS.orb.match.test(`${s.name} ${s.description || ""}`);
