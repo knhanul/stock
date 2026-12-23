@@ -84,7 +84,7 @@ STOCK-07 까지의 합성 시험 결과는 [HANDOFF](HANDOFF.md) 5절과 `stages
 
 ### STOCK-FIX-01
 
-- [ ] 운영 DB(이용조건 기록 17건)에서 수집 가능 수: ECOS 10·공공데이터포털 2, FRED 는 제한으로 표시되는지
+- [ ] 운영 DB(이용조건 기록 17건)에서 수집 가능 수: FRED 18·ECOS 10·공공데이터포털 2, FRED VIX·하이일드는 제한으로 표시되는지
 - [ ] e2e 기대값 갱신: `stock03.mjs` 의 '이용조건' 탭, `stock06.mjs` 의 `.bulk-terms` 적용 흐름, `stock07.mjs`·`stock07_server.py` 의 ECOS 꺼짐 기대(입력 화면이 없어지고 ECOS 는 기본 수집 가능)
 - [ ] `/data/providers` 이용안내 표와 `/data/catalog` 정책 칸 휴대폰 폭
 - [ ] PostgreSQL 운영 DB 에서 같은 판정

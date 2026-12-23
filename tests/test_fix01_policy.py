@@ -43,12 +43,12 @@ def test_empty_terms_collectable_by_default_policy_only(live):
     verified(db)
     rows = rows_of(app, c)
     ok = {k for k, r in rows.items() if r["collectable"]}
-    assert ok and {p for _, p in ok} == {"ecos", "datago"}
+    assert ok and {p for _, p in ok} == {"ecos", "datago", "fred"} and sum(p == "fred" for _, p in ok) == 18      # FRED 저장은 사용자 결정
     assert ("RATE.KR.KTB3Y", "ecos") in ok and ("IDX.KR.KOSPI", "datago") in ok
     # 막힌 연결은 저마다 구체적인 이유를 보인다. 한 공급처의 제한이 다른 공급처를 막지 않는다
     for k, r in rows.items():
         assert r["collectable"] or r["blocked"], k
-    assert any("제한" in b and "서면 동의" in b for b in rows[("RATE.US.UST10Y", "fred")]["blocked"])
+    assert any("제한" in b and "서면 동의" in b for b in rows[("IDX.US.VIX", "fred")]["blocked"])
     assert any("확인 필요" in b for b in rows[("IDX.US.SPX", "kis")]["blocked"])
     assert not rows[("CMD.WTI", "yahoo")]["collectable"] and not rows[("RATE.US.HY_OAS", "fred")]["collectable"]
     assert db.scalar("SELECT COUNT(*) FROM provider_terms") == 0 and w.calls == []       # 승인 기록을 만들지 않음
@@ -75,7 +75,7 @@ def test_auto_collect_toggle_without_terms(live):
     assert enabled() == set()
     assert toggle("RATE.KR.KTB3Y", "ecos", True)["changed"] == 1 and enabled() == {("RATE.KR.KTB3Y", "ecos")}
     assert toggle("RATE.KR.KTB3Y", "ecos", False)["changed"] == 1 and enabled() == set()
-    d = toggle("RATE.US.UST10Y", "fred", True)
+    d = toggle("IDX.US.VIX", "fred", True)
     assert d["changed"] == 0 and "제한" in d["refused"][0]["reason"]
 
 
@@ -116,7 +116,7 @@ def test_provider_detail_and_catalog_show_guide(live):
     t = c.get("/api/data/providers/datago").json()["data"]["terms"]
     assert t["overall"] == "저장·수집 가능" and "제4유형" in t["summary"] and {i["item"]: i["use"] for i in t["items"]}["public"] == "차단"
     src = {x["provider_id"]: x for x in c.get("/api/data/catalog/items/RATE.US.UST10Y").json()["data"]["sources"]}
-    assert src["fred"]["restricted"] and src["fred"]["collectable"] is False and src["kis"]["to_confirm"]
+    assert src["fred"]["conditions"] and src["fred"]["collectable"] is True and src["kis"]["to_confirm"]
 
 
 def test_records_without_evidence_do_not_open_anything(live):
@@ -131,7 +131,7 @@ def test_records_without_evidence_do_not_open_anything(live):
     hub = app.state.hub
     assert not any(hub.terms_allow(p, k) for p in ("ecos", "fred") for k in ("external_ai", "public", "redistribute"))
     rows = rows_of(app, c)
-    assert rows[("RATE.KR.KTB3Y", "ecos")]["collectable"] and not rows[("RATE.US.UST10Y", "fred")]["collectable"]
+    assert rows[("RATE.KR.KTB3Y", "ecos")]["collectable"] and rows[("RATE.US.UST10Y", "fred")]["collectable"] and not rows[("IDX.US.VIX", "fred")]["collectable"]
     assert hub.terms("ecos")["ignored_records"] == 9 and db.scalar("SELECT COUNT(*) FROM provider_terms") == 17      # 기록은 그대로
     r = c.put("/api/data/providers/ecos/terms", json={"changes": [{"item": "external_ai", "status": "allowed", "basis": "확인 전(D-032: 임의 확정 금지)"}]})
     assert r.status_code == 400

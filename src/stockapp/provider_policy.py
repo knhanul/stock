@@ -20,6 +20,8 @@ _NURI4 = "공공누리 제4유형(출처표시·상업적 이용금지·변경�
 _KRX = "포털 안내: 상업적 목적과 관계없이 제3자 무단 제공·재배포 금지"
 _BOK = "한국은행 저작권 안내: 공개한 공공데이터는 별도 절차 없이 이용 가능"
 _FRED_STORE = "FRED 이용약관이 사전 서면 동의 없는 저장·캐시·보관과 데이터베이스 편입을 금지(금지 조항 p, API 조항 l)"
+_FRED_USER = "사용자 결정(D-139 보완, 2026-12-23): 저장 허용. FRED 이용약관은 사전 서면 동의 없는 저장을 금지(금지 조항 p, API 조항 l)하며 동의는 받지 않은 상태"
+_FRED_KEEP = "개인 비상업 이용, FRED 출처와 저작권 고지 유지, 제3자 제공·외부 AI 전달 금지"
 _FRED_COPY = "FRED 이용약관: 사전 서면 허가 없는 배포·재게시 금지"
 _D029 = "사용자 결정 D-029: 야후 원본 외부 공개·외부 AI 전송 제외"
 _KIS_UNK = "공개 안내에서 장기 저장 조항을 찾지 못함. 로그인 뒤 볼 수 있는 약관 전문이나 고객센터 확인 필요(U8a)"
@@ -70,16 +72,16 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         _c("derived", "unknown", f"{_NURI4}. 개인 분석용 계산값이 변경금지에 해당하는지 확인 필요"),
     ]},
     "fred": {"label": "FRED", "url": "https://fred.stlouisfed.org/legal/terms/", "checked_on": "2026-12-23", "source_ref": _RECHECK,
-             "summary": "개인 비상업 용도로 조회할 수 있습니다. 약관이 사전 서면 동의 없는 저장·보관·데이터베이스 편입을 금지하므로 NAS 에 적재하지 않습니다.", "items": [
+             "summary": "개인 비상업 용도로 조회할 수 있습니다. 약관은 사전 서면 동의 없는 저장을 금지하지만, 사용자 결정으로 NAS 에 저장합니다. VIX 와 하이일드 스프레드는 제외합니다.", "items": [
         _c("personal_view", "allowed", "FRED 이용약관: 개인 비상업 이용"),
         _c("internal_stats", "conditional", "FRED 이용약관: 개인 비상업 이용", "개인 비상업 이용, 저작권 고지 유지, AI 개발·학습에 사용 금지"),
-        _c("long_term", "forbidden", _FRED_STORE),
+        _c("long_term", "conditional", _FRED_USER, _FRED_KEEP),
         _c("auto_collect", "conditional", "공식 API 분당 120회(FRED 오류 코드 문서)", "공식 API 로만, 분당 120회 미만"),
         _c("internal_display", "conditional", "FRED 이용약관: 개인 비상업 이용", "FRED 출처와 저작권 고지 표시"),
         _c("external_ai", "forbidden", "FRED 이용약관: AI 개발·학습 사용 금지, 저장본 제3자 제공 금지"),
         _c("public", "forbidden", _FRED_COPY),
         _c("redistribute", "forbidden", _FRED_COPY),
-        _c("raw_store", "forbidden", _FRED_STORE),
+        _c("raw_store", "conditional", _FRED_USER, _FRED_KEEP),
     ], "exceptions": [
         {"dataset": "VIXCLS", "series_id": "IDX.US.VIX", "review": True, "url": "https://fred.stlouisfed.org/series/VIXCLS", "items": [
             _c("long_term", "forbidden", f"{_FRED_STORE}. CBOE 저작권 자료"),

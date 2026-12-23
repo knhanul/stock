@@ -181,16 +181,16 @@ def test_terms_items_and_status_labels():
 def test_restricted_default_policy_blocks_and_writes_nothing(live):
     s, db, _ = live
     app, c, w = make(s, db)
-    run(c, {"keys": ["RATE.US.UST10Y|fred|DGS10"], "period": "5d"})
+    run(c, {"keys": ["IDX.US.VIX|kis|VIX"], "period": "5d"})
     app.state.extract._hold_cache = None
     hub = app.state.hub
-    assert hub.terms_effective("fred", "long_term", "DGS10")["status"] == "forbidden"         # FRED 약관의 저장 금지(기본 정책)
+    assert hub.terms_effective("kis", "long_term")["status"] == "unknown"         # 근거 확인 전(기본 정책)
     cand = c.get("/api/data/terms/candidates").json()["data"]
     assert {p["provider"] for p in cand["providers"]} >= {"fred", "ecos", "datago", "kis", "yahoo"}
     assert db.scalar("SELECT COUNT(*) FROM provider_terms") == 0                              # 기본 정책 조회는 쓰기 없음
-    row = next(r for r in c.get("/api/data/backfill/overview").json()["data"]["rows"] if r["series_id"] == "RATE.US.UST10Y" and r["provider_id"] == "fred")
+    row = next(r for r in c.get("/api/data/backfill/overview").json()["data"]["rows"] if r["series_id"] == "IDX.US.VIX" and r["provider_id"] == "kis")
     assert not row["collectable"] and any("장기 데이터 저장" in b for b in row["blocked"])
-    r = c.post("/api/data/backfill/jobs", json={"links": [FRED10], "period": "1y"})
+    r = c.post("/api/data/backfill/jobs", json={"links": [VIXK], "period": "1y"})
     assert r.status_code == 400 and "이용조건" in r.text or "장기" in r.text
     # 근거를 찾지 못한 항목은 미확인 그대로(허용으로 바꾸지 않음)
     assert next(x for x in POL.candidate_changes("kis") if x["item"] == "long_term")["status"] == "unknown"
@@ -202,26 +202,26 @@ def test_restricted_default_policy_blocks_and_writes_nothing(live):
 def test_preview_token_apply_and_tally(live):
     s, db, _ = live
     app, c, _ = make(s, db)
-    run(c, {"keys": ["RATE.US.UST10Y|fred|DGS10"], "period": "5d"})
+    run(c, {"keys": ["IDX.US.VIX|kis|VIX"], "period": "5d"})
     app.state.extract._hold_cache = None
-    ch = [{"provider": "fred", "item": i, "status": "conditional", "basis": "시험: 서면 동의 받음", "restriction": "동의 범위 안에서만"} for i in ("long_term", "auto_collect")]
+    ch = [{"provider": "kis", "item": i, "status": "conditional", "basis": "시험: 서면 동의 받음", "restriction": "동의 범위 안에서만"} for i in ("long_term", "auto_collect")]
     p = c.post("/api/data/terms/preview", json={"changes": ch}).json()["data"]
     assert p["count"] == 2 and p["token"]
     assert p["tally_after"].get("READY", 0) >= p["tally_before"].get("READY", 0) + 1
-    assert any(x["series_id"] == "RATE.US.UST10Y" and x["after"] == "READY" for x in p["ready_changes"])
-    assert app.state.hub.terms_effective("fred", "long_term", "DGS10")["status"] == "forbidden"   # 미리보기는 쓰기 없음
+    assert any(x["series_id"] == "IDX.US.VIX" and x["after"] == "READY" for x in p["ready_changes"])
+    assert app.state.hub.terms_effective("kis", "long_term")["status"] == "unknown"   # 미리보기는 쓰기 없음
     bad = c.post("/api/data/terms/apply", json={"changes": ch, "token": "0" * 24})
     assert bad.status_code == 400
     ok = c.post("/api/data/terms/apply", json={"changes": ch, "token": p["token"]})
     assert ok.status_code == 200 and ok.json()["data"]["applied"] == 2
-    e = app.state.hub.terms_effective("fred", "long_term", "DGS10")
+    e = app.state.hub.terms_effective("kis", "long_term")
     assert e["status"] == "conditional" and e["permitted"] and e["restriction"]
     # 개별 검토 대상(VIXCLS·BAMLH0A0HYM2)은 공급처 기본을 물려받지 않음
     v = app.state.hub.terms_effective("fred", "long_term", "VIXCLS")
     assert not v["permitted"] and v["individual_review"]
     assert not app.state.hub.terms_effective("fred", "long_term", "BAMLH0A0HYM2")["permitted"]
     # 이전 값은 이력으로 남음(추가만)
-    assert db.scalar("SELECT COUNT(*) FROM provider_terms WHERE provider='fred'") >= 2
+    assert db.scalar("SELECT COUNT(*) FROM provider_terms WHERE provider='kis'") >= 2
     assert db.scalar("SELECT COUNT(*) FROM provider_terms_detail WHERE restriction IS NOT NULL") >= 2
 
 

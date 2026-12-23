@@ -354,9 +354,9 @@ def test_terms_metadata(live):
     c, app, *_ = make(s, db)
     login(c)
     t = c.get("/api/data/providers/fred").json()["data"]["terms"]
-    assert t["overall"] == "저장·수집 제한" and {i["item"]: i["status"] for i in t["items"]}["long_term"] == "forbidden"   # 프로그램 기본 정책
+    assert t["overall"] == "저장·수집 가능" and {i["item"]: i["status"] for i in t["items"]}["long_term"] == "conditional"   # 프로그램 기본 정책
     hub = app.state.hub
-    assert hub.terms_allow("fred", "long_term") is False and hub.terms_allow("yahoo", "external_ai") is False
+    assert hub.terms_allow("fred", "long_term", "VIXCLS") is False and hub.terms_allow("yahoo", "external_ai") is False
     # 근거 없이 허용으로 바꿀 수 없음
     assert c.put("/api/data/providers/fred/terms", json={"changes": [{"item": "auto_collect", "status": "allowed"}]}).status_code == 400
     r = c.put("/api/data/providers/fred/terms", json={"changes": [{"item": "auto_collect", "status": "allowed", "basis": "시험용 근거",
