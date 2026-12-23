@@ -2,9 +2,11 @@
 // 거래 표(행 선택), 거래 상세(신호·부분 체결·청산 시점의 차트·재생으로 이동).
 import { fmt, signClass } from "../api";
 import { LineChart } from "../Chart";
+import { ConceptButton } from "../learn/Concept";
 import { Card, Empty, Stat, Table } from "../ui";
 
-export function ReportView({ rp, title = "결과" }: { rp: any; title?: string }) {
+/** help: 용어 설명 버튼. 보고서를 나란히 둘 때는 하나에만 켠다 */
+export function ReportView({ rp, title = "결과", help = true }: { rp: any; title?: string; help?: boolean }) {
   if (!rp) return null;
   const s = rp.sample;
   const p = rp.perf;
@@ -15,7 +17,7 @@ export function ReportView({ rp, title = "결과" }: { rp: any; title?: string }
         <h4>1. 표본</h4>
         <div className="stats">
           <Stat label="신호" value={`${s.signals}건`} sub={`${s.days}거래일`} />
-          <Stat label="체결" value={`${s.filled}건`} sub={s.partial ? `부분 체결 ${s.partial}건` : ""} />
+          <Stat label={<>체결 {help && <ConceptButton k="fill" />}</>} value={`${s.filled}건`} sub={s.partial ? `부분 체결 ${s.partial}건` : ""} />
           <Stat label="미체결" value={`${s.unfilled}건`} sub={Object.entries(s.unfilled_by_reason || {}).map(([k, v]) => `${k} ${v}`).join(", ")} />
         </div>
         <p className={s.small_sample ? "note warn-text" : "small muted"} role="note">{s.note}</p>
@@ -25,11 +27,11 @@ export function ReportView({ rp, title = "결과" }: { rp: any; title?: string }
         {!p ? <Empty>체결된 거래가 없어 성과가 없습니다</Empty> : (
           <div className="stats">
             <Stat label="비용 전 손익" value={fmt.won(p.gross)} cls={signClass(p.gross)} sub={`평균 ${fmt.pct(p.avg_ret_gross_pct)}`} />
-            <Stat label="비용" value={fmt.won(p.cost)} sub="수수료·세금·슬리피지" />
+            <Stat label="비용" value={fmt.won(p.cost)} sub="수수료·세금(슬리피지는 체결가에 이미 반영)" />
             <Stat label="비용 후 손익" value={fmt.won(p.net)} cls={signClass(p.net)} sub={`평균 ${fmt.pct(p.avg_ret_net_pct)}`} />
             {p.win_rate !== null && p.win_rate !== undefined
-              ? <div className={`stat ${s.small_sample ? "muted-stat" : ""}`}><div className="stat-l">승률</div><div className="stat-v small">{fmt.ratio(p.win_rate)}</div>{p.win_rate_note && <div className="stat-s">{p.win_rate_note}</div>}</div>
-              : <div className="stat muted-stat"><div className="stat-l">승률</div><div className="stat-v small">—</div><div className="stat-s">{p.win_rate_note}</div></div>}
+              ? <div className={`stat ${s.small_sample ? "muted-stat" : ""}`}><div className="stat-l">승률 {help && <ConceptButton k="winrate" />}</div><div className="stat-v small">{fmt.ratio(p.win_rate)}</div>{p.win_rate_note && <div className="stat-s">{p.win_rate_note}</div>}</div>
+              : <div className="stat muted-stat"><div className="stat-l">승률 {help && <ConceptButton k="winrate" />}</div><div className="stat-v small">—</div><div className="stat-s">{p.win_rate_note}</div></div>}
           </div>
         )}
       </section>

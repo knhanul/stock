@@ -169,7 +169,7 @@ export function Batch() {
                 <div className="grid g2">
                   {(["개발", "검증"] as const).map((p) => (
                     <Card key={p} title={`${p} 구간`} sub={p === "개발" ? "기법을 만들고 고칠 때 본 구간" : "고친 뒤 처음 보는 구간(결론은 여기서)"}>
-                      <ReportView rp={res.period_reports?.[p]} title={`${p} 구간`} />
+                      <ReportView rp={res.period_reports?.[p]} title={`${p} 구간`} help={p === "개발"} />
                     </Card>
                   ))}
                 </div>

@@ -14,6 +14,9 @@ import failedBreakout1 from "./comics/failed-breakout-1.webp";
 import tradingValueRank1 from "./comics/trading-value-rank-1.webp";
 import themeValueRatio1 from "./comics/theme-value-ratio-1.webp";
 import themeBreadth1 from "./comics/theme-breadth-1.webp";
+import similarMarketScore1 from "./comics/similar-market-score-1.webp";
+import signalVsFill1 from "./comics/signal-vs-fill-1.webp";
+import winRateNetPnl1 from "./comics/win-rate-net-pnl-1.webp";
 import indexAndMyStock1 from "./comics/index-and-my-stock-1.webp";
 import vwapAndVolume1 from "./comics/vwap-and-volume-1.webp";
 
@@ -186,6 +189,36 @@ const COMICS: Record<string, Comic[]> = {
         "도현: 한 종목이 크게 오르면 평균이 달라져.",
         "서연: 오른 종목의 비율은 별도야.",
         "지우: 평균과 상승 종목 수를 함께 보는 거네!",
+      ] },
+  ],
+  "similar-market-score": [
+    { src: similarMarketScore1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "비슷한 과거 시장을 찾는 유사도 점수와 미래 상승 확률이 서로 다름을 설명하는 대화.",
+      lines: [
+        "지우: 유사도 80점이면 오를 확률 80%야?",
+        "도현: 점수는 시장이 닮은 정도야.",
+        "서연: 비슷하게 시작해도 결과는 다를 수 있어.",
+        "지우: 유사도와 미래 확률은 다르구나!",
+      ] },
+  ],
+  "signal-vs-fill": [
+    { src: signalVsFill1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "신호 확정과 이후 가상 체결 시도, 가격 및 수량의 차이를 설명하는 대화.",
+      lines: [
+        "지우: 신호가 떴는데 왜 그 가격에 못 사?",
+        "도현: 신호가 확정된 뒤에 체결을 시도해.",
+        "서연: 다음 봉 가격과 거래량은 다를 수 있어.",
+        "지우: 신호와 체결 기록은 따로 봐야겠네!",
+      ] },
+  ],
+  "win-rate-net-pnl": [
+    { src: winRateNetPnl1, w: 1200, h: 800, at: "intro", cuts: [2, 2],
+      alt: "8승 2패라도 손실 크기와 비용 때문에 총순손익이 음수가 될 수 있음을 설명하는 대화.",
+      lines: [
+        "지우: 열 번 중 여덟 번 이겼는데 손실이야?",
+        "도현: 손실 두 번이 이익보다 클 수도 있어.",
+        "서연: 수수료와 세금 같은 비용도 빠져.",
+        "지우: 승률만으로 성과를 알 수 없네!",
       ] },
   ],
 };

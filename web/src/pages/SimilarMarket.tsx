@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, signClass, type Envelope, type Json } from "../api";
 import { useSel } from "../ctx";
+import { ConceptButton } from "../learn/Concept";
 import { useApi, useViewState } from "../hooks";
 import { PathChart, type Line } from "../PathChart";
 import { useViewer } from "../SideNav";
@@ -160,7 +161,7 @@ function Result({ r, saved, count, pick, setPick }: { r: Json; saved: boolean; c
         {s.when.note && <span>{s.when.note}</span>}{s.warning && <span>{s.warning}</span>}
       </div>
       {st && <Now st={st} />}
-      <Card title="가장 유사했던 과거" sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
+      <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
         {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.{s.population && ` 상대 순위는 ${s.population.text} 전체에서 셉니다.`}</p>}
         {cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>

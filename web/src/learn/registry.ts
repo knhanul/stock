@@ -4,7 +4,7 @@ import type { Context, Json } from "../api";
 import { isHeld } from "../homeview";
 import { PUBLISHED, type Article } from "./articles";
 
-export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth";
+export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netbuy" | "rsi" | "atr" | "relstrength" | "exec" | "pullback" | "failed" | "valuerank" | "valueratio" | "themebreadth" | "similar" | "fill" | "winrate";
 
 export interface Concept {
   term: string;
@@ -122,6 +122,27 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "평균이 몇 %인지와 상승이 얼마나 넓게 분포하는지는 각각 다른 정보를 제공합니다. 시장 대비 상대강도는 평균 등락률과 시장 등락률의 차이입니다.",
     hard: "평균 상승이 다수 종목 상승을 의미하지 않습니다. 등락률 미확인 종목을 0%나 하락으로 처리하지 않으며 테마의 실제 투자 수익률과도 다릅니다.",
     article: "theme-breadth", match: /테마 상승 종목|테마 동반 상승|theme_breadth/,
+  },
+  similar: {
+    term: "시장 유사도 점수",
+    easy: "과거 유사 시장의 점수는 선택된 지표의 움직임·방향·경로 같은 특징이 기준 시점과 얼마나 닮았는지 나타내는 비교 점수입니다.",
+    why: "현재 상황과 닮은 과거를 찾고, 어떤 항목이 비슷했거나 달랐는지, 이후에는 어떤 다양한 움직임이 있었는지 살펴볼 수 있습니다.",
+    hard: "80점은 상승 확률 80%가 아닙니다. 자료 충족률, 비교 조건, 후보 날짜 선정, 이후 성과의 유효 표본 수를 구분합니다.",
+    article: "similar-market-score", match: /유사 시장|유사도/,
+  },
+  fill: {
+    term: "신호와 가상 체결",
+    easy: "신호는 일정 조건이 충족되었다는 관측 결과입니다. 가상 체결은 그 신호의 자료가 이용 가능해진 뒤, 실험이 가정한 가격과 수량으로 거래되었다고 놓는 별도 사건입니다.",
+    why: "같은 신호라도 자료 도착, 체결 지연, 다음 봉 시가, 유동성 가정에 따라 실험 손익의 출발점이 달라질 수 있습니다.",
+    hard: "조건 충족은 주문이나 체결이 아닙니다. 분봉은 실제 호가 대기열 및 틱 순서를 완전히 보여 주지 못합니다. 가상 실험 결과는 실제 주문 체결을 보장하지 않습니다.",
+    article: "signal-vs-fill", match: /가상 체결|부분 체결|미체결/,
+  },
+  winrate: {
+    term: "승률과 순손익",
+    easy: "승률은 이익을 낸 완료 거래 수를 완료된 거래 수로 나눈 비율입니다. 확인한 가상 실험에서는 비용 후 순손익이 0보다 큰 거래만 이익 거래로 셉니다.",
+    why: "승률은 이익이 발생한 빈도를 알려줍니다. 각 이익·손실 크기와 비용, 총순손익 및 표본 수를 함께 비교하면 과거 실험의 구조를 읽을 수 있습니다.",
+    hard: "높은 승률은 총손익이 양수이거나 미래 수익을 낼 가능성을 보장하지 않습니다. 미체결은 완료 거래 분모에 포함하지 않으며 표본이 너무 적으면 판단을 제한합니다.",
+    article: "win-rate-net-pnl", match: /승률/,
   },
 };
 

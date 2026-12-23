@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { ATR, BO, breadth, BREADTH, breakout, EX, execStrength, failedBreakout, FB, firstRsi, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap } from "./calc";
+import { ATR, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -26,6 +26,9 @@ export function Lab({ t }: { t: LabText }) {
     case "valuerank": return <ValueRankLab t={t} />;
     case "valueratio": return <ValueRatioLab t={t} />;
     case "themebreadth": return <ThemeBreadthLab t={t} />;
+    case "similar": return <SimilarLab t={t} />;
+    case "fill": return <FillLab t={t} />;
+    case "winrate": return <WinRateLab t={t} />;
   }
 }
 
@@ -356,18 +359,20 @@ function FailedLab({ t }: { t: LabText }) {
 
 const ABC = ["A", "B", "C", "D", "E"];
 
-/** 종목별 등락률 막대: 0% 기준선 양쪽으로 그리고, 평균선은 점선으로 따로 표시한다. 방향은 색이 아니라 위치와 부호로 읽는다 */
-function Returns({ label, rows, min, max, avg }: { label: string; rows: number[]; min: number; max: number; avg?: number }) {
+/** 0 기준선 양쪽으로 그리는 막대. 평균선은 점선으로 따로 표시한다. 방향은 색이 아니라 위치와 부호로 읽는다 */
+function Signed({ label, rows, min, max, fmtV, tick = fmtV, avg }: { label: string; rows: { l: string; v: number }[]; min: number; max: number; fmtV: (v: number) => string; tick?: (v: number) => string; avg?: number }) {
   const at = (x: number) => ((x - min) / (max - min)) * 100, zero = at(0);
   return (
-    <div className="hbars dbars plain" role="img" aria-label={`${label}: ${rows.map((x, i) => `${ABC[i]} ${plus(x, "%")}`).join(", ")}. 0% 기준선${avg === undefined ? "" : `, 평균선 ${plus(avg, "%")}`}`}>
-      {rows.map((x, i) => <div key={ABC[i]}><span>{ABC[i]}</span>
+    <div className="hbars dbars plain" role="img" aria-label={`${label}: ${rows.map((r) => `${r.l} ${fmtV(r.v)}`).join(", ")}. 0 기준선${avg === undefined ? "" : `, 평균선 ${fmtV(avg)}`}`}>
+      {rows.map(({ l, v: x }) => <div key={l}><span>{l}</span>
         <span className="dbar"><i className={x < 0 ? "d" : "u"} style={{ left: `${Math.min(at(x), zero)}%`, width: `${Math.abs(at(x) - zero)}%` }} /><em style={{ left: `${zero}%` }} />{avg !== undefined && <em className="avg" style={{ left: `${at(avg)}%` }} />}</span>
-        <strong>{plus(x, "%")}</strong></div>)}
-      <div aria-hidden><span /><span className="dbar-n"><span style={{ left: 0 }}>{min}%</span><span style={{ left: `${zero}%` }}>0%</span><span style={{ left: "100%" }}>+{max}%</span></span><strong /></div>
+        <strong>{fmtV(x)}</strong></div>)}
+      <div aria-hidden><span /><span className="dbar-n"><span style={{ left: 0 }}>{tick(min)}</span><span style={{ left: `${zero}%` }}>{tick(0)}</span><span style={{ left: "100%" }}>{tick(max)}</span></span><strong /></div>
     </div>
   );
 }
+
+const Returns = ({ rows, ...p }: { label: string; rows: number[]; min: number; max: number; avg?: number }) => <Signed {...p} rows={rows.map((v, i) => ({ l: ABC[i], v }))} fmtV={(v) => plus(v, "%")} />;
 
 function ValueRankLab({ t }: { t: LabText }) {
   const [n, setN] = useState(VR.start);
@@ -427,6 +432,75 @@ function ThemeBreadthLab({ t }: { t: LabText }) {
       </div>
       <div className="lab-panels"><div><h4>종목별 등락률</h4><Returns label="종목별 등락률" rows={v.all} min={TB.min} max={TB.max} avg={v.avg} />
         <div className="lab-key small"><span><i className="avg" />테마 평균 {plus(v.avg, "%")}</span></div></div></div>
+    </Frame>
+  );
+}
+
+function SimilarLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(SM.start);
+  const v = similarScore(n), o = similarScore(SM.start);
+  const pt = (x: number | null) => (x === null ? "계산하지 않음" : `${x}점`);
+  const part = (label: string, line: number) => (
+    <div className="refbars" style={{ "--ref": line / 100 } as CSSProperties}><Bars label={`${label}. 점선은 기준 ${line}%`} max={100} rows={[{ l: label, v: n, text: `${n}%`, hot: n }]} />
+      <p className="small muted">점선은 기준 {line}%({n >= line ? "이상" : "미달"})</p></div>
+  );
+  return (
+    <Frame t={t} changed={n !== SM.start} reset={() => setN(SM.start)}
+      control={<Slider label={t.input} value={n} text={`${n}%`} min={SM.min} max={SM.max} step={SM.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["원점수(고정 가정)", `${SM.raw}점`, `${SM.raw}점`], ["보정 점수", pt(o.score), pt(v.score)], ["비교 상태", o.status, v.status], ["미래 상승 확률", "계산하지 않음", "계산하지 않음"]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">보정 점수</span><b>{v.score === null ? "자료 부족" : `${v.score}점`}</b><span className="small">{v.status}</span><span className="small muted">확률이 아니라 닮은 정도</span></div>
+        <div className="lab-panels">
+          <div><h4>유사도(0~100점)</h4><Bars label="유사도" max={100} rows={[{ l: "원점수", v: SM.raw, text: `${SM.raw}점` }, ...(v.score === null ? [] : [{ l: "보정 점수", v: v.score, text: `${v.score}점`, hot: v.score }])]} />
+            {v.score === null && <p className="small">보정 점수: 자료 부족(비중 {SM.minScore}% 미만)</p>}</div>
+          <div><h4>비교한 자료의 비중(%)</h4>{part("충족률", SM.minCoverage)}{part("비교 가능 비중", SM.minComparable)}</div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function FillLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(FL.start);
+  const v = signalFill(n), o = signalFill(FL.start), end = FL.end * 5;
+  const ju = (x: number) => `${x.toLocaleString("ko-KR")}주`, done = (x: typeof v) => (x.at ? `${clock(x.attempt)} · ${won(x.open)}` : "없음(미체결)");
+  const marks: [string, number, number?][] = [["신호 봉 시작", 0], ["봉 마감", FL.end], ["자료 이용 가능", v.confirm, FL.end], ["체결 시도", v.attempt, v.confirm]];
+  return (
+    <Frame t={t} changed={n !== FL.start} reset={() => setN(FL.start)}
+      control={<Slider label={t.input} value={n} text={`${n}초`} min={FL.min} max={FL.max} step={FL.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["신호 확정(자료 이용 가능)", clock(o.confirm), clock(v.confirm)], ["체결 시도 시각 · 가정 가격", `${clock(o.attempt)} · ${won(o.open)}`, `${clock(v.attempt)} · ${won(v.open)}`], ["가상 체결 시각 · 가격", done(o), done(v)], ["희망 · 참여 상한", `${ju(o.want)} · ${ju(o.cap)}`, `${ju(v.want)} · ${ju(v.cap)}`], ["체결 · 취소", `${ju(o.qty)} · ${ju(o.cancel)}`, `${ju(v.qty)} · ${ju(v.cancel)}`], ["가상 체결금액", won(o.amount), won(v.amount)]]}>
+      <div className="lab-two">
+        <div className="lab-big"><span className="small muted">가상 시도 결과</span><b>{v.status}</b><span className="small">시도 가격 {won(v.open)}</span><span className="small">신호 종가 {won(FL.close)}보다 {plus(v.open - FL.close, "원")}</span></div>
+        <div className="lab-panels">
+          <div><h4>시각(가상 09:00~09:05)</h4>
+            <div className="hbars dbars times" role="img" aria-label={marks.map(([l, x]) => `${l} ${clock(x)}`).join(", ")}>
+              {marks.map(([l, x, from]) => <div key={l}><span>{l}</span>
+                <span className="dbar">{from !== undefined && x > from && <i className="wait" style={{ left: `${(from / end) * 100}%`, width: `${((x - from) / end) * 100}%` }} />}<i className="dot" style={{ left: `${(x / end) * 100}%` }} /></span><strong>{clock(x)}</strong></div>)}
+              <div aria-hidden><span /><span className="dbar-n">{[0, 1, 2, 3, 4, 5].map((m) => <span key={m} style={{ left: `${m * 20}%` }}>09:0{m}</span>)}</span><strong /></div>
+            </div></div>
+          <div><h4>수량(시도 봉 거래량 {ju(v.volume)}의 {FL.share}%까지)</h4>
+            <Bars label="수량" max={150} rows={[{ l: "희망", v: v.want, text: ju(v.want) }, { l: "참여 상한", v: v.cap, text: ju(v.cap) }, { l: "가상 체결", v: v.qty, text: ju(v.qty), hot: v.qty }, { l: "취소", v: v.cancel, text: ju(v.cancel) }]} />
+            <p className="small">가상 체결금액 <b>{won(v.amount)}</b> <span className="muted">· 비용과 청산은 계산하지 않습니다.</span></p></div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function WinRateLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(WR.start);
+  const v = winRate(n), o = winRate(WR.start), w = (x: number) => plus(x, "원");
+  return (
+    <Frame t={t} changed={n !== WR.start} reset={() => setN(WR.start)}
+      control={<Slider label={t.input} value={n} text={won(n)} min={WR.min} max={WR.max} step={WR.step} onChange={setN} />} text={t.states[v.at]}
+      compare={[["비용 전 총손익", w(o.gross), w(v.gross)], ["총비용(고정)", won(o.cost), won(v.cost)], ["비용 후 총손익", w(o.net), w(v.net)], ["완료 거래당 평균 순손익", w(o.avg), w(v.avg)], ["승률", `${o.pct}%`, `${v.pct}%`]]}>
+      <div className="lab-trio">
+        <div className="lab-big"><span className="small muted">승률</span><b>{v.pct}%</b><span className="small">비용 후 이익 {WR.wins}건 ÷ 완료 {v.n}건</span></div>
+        <div className="lab-big"><span className="small muted">비용 후 총손익</span><b>{w(v.net)}</b><span className="small">비용 전 {w(v.gross)} - 비용 {won(v.cost)}</span></div>
+        <div className="lab-big"><span className="small muted">완료 거래</span><b>{v.n}건</b><span className="small">{WR.small}건 미만이라 작은 표본</span></div>
+      </div>
+      <div className="lab-panels"><div><h4>비용 후 금액</h4>
+        <Signed label="비용 후 금액" min={-110_000} max={80_000} fmtV={w} tick={(x) => (x ? `${plus(x / 10_000, "만")}` : "0원")} rows={[{ l: `이익 ${WR.wins}건 합`, v: v.won }, { l: `손실 ${WR.losses}건 합`, v: v.lost }, { l: "총 순손익", v: v.net }]} /></div></div>
     </Frame>
   );
 }

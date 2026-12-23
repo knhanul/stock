@@ -110,12 +110,12 @@ const FROM = { from: "투자 이야기" };
 
 function Real({ a }: { a: Article }) {
   return <>{a.links.map((l) => l.to === "story-rsi" ? <RsiStory key={l.to} l={l} /> : <div key={l.to} className="learn-to"><p>{l.purpose}</p>
-    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to === "replay-training" || l.to === "replay-failed" ? <ToReplay l={l} failed={l.to === "replay-failed"} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
+    {SCREENS[l.to] ? <ToScreen l={l} first={l === a.links[0]} /> : l.to.startsWith("replay-") ? <ToReplay l={l} kind={l.to.slice(7) as ReplayKind} /> : l.to === "lab-rsi" ? <ToLabInd l={l} ind="rsi" name="RSI" /> : l.to === "lab-atr" ? <ToLabInd l={l} ind="atr" name="ATR" />
       : l.to === "lab-themebreadth" ? <><p className="small">{l.label}: 비율(%) 조건과 시장 대비(%p) 조건은 서로 다른 기법이라 따로 엽니다.</p><p><ToLab l={{ ...l, label: "테마 동반 상승 조건 보기" }} k="themebreadth" first={false} /></p><p><ToLab l={{ ...l, label: "테마 상대강도 조건 보기" }} k="themers" first={false} /></p></>
       : STORY[l.to] ? <ToStory l={l} by={STORY[l.to]!} /> : <ToLab l={l} k={l.to.replace("lab-", "") as TechKey} first={l === a.links[0]} />}</div>)}</>;
 }
 
-const STORY: Partial<Record<TargetKey, keyof typeof isBy>> = { "story-vwap": "vwap", "story-orb": "orb", "story-pullback": "pullback" };
+const STORY: Partial<Record<TargetKey, keyof typeof isBy>> = { "story-vwap": "vwap", "story-orb": "orb", "story-pullback": "pullback", "story-signal": "any" };
 
 /** 고를 것 없이 바로 여는 화면. 지금 선택·날짜·시각은 그대로 이어지고 체험의 가상 숫자는 넘기지 않는다 */
 const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: string }>> = {
@@ -131,6 +131,11 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "theme-roles": { path: "/theme", hash: "theme-roles", note: "역할 카드의 거래대금 1위와 상승률 1위는 이 테마의 구성 종목 안에서만 비교합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "theme-ratio": { path: "/theme", hash: "theme-numbers", note: "배수는 그날 장 시작 때의 구성 종목으로, 최근 10분 비중은 기준 시각의 구성 종목으로 계산합니다. 일부 종목만 관측하는 설정이거나 직전 거래일 분봉이 없는 종목이 있으면 배수 대신 '—'로 표시합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "theme-average": { path: "/theme", hash: "theme-numbers", note: "'상승 종목'의 분모는 등락률이 확인된 종목 수입니다. 확인하지 못한 종목은 넣지 않고 관측 종목 수를 따로 적습니다. 고른 테마가 없으면 첫 테마가 열립니다." },
+  "similar-score": { path: "/stories/similar", note: "로그인한 회원에게 보입니다. 마지막으로 저장된 결과와 전에 고른 조건을 그대로 열고, 분석을 새로 실행하지 않습니다." },
+  "similar-compare": { path: "/stories/similar", hash: "sim-compare", note: "저장된 결과가 있을 때 '현재와 과거 비교'로 갑니다. 현재의 이후는 비워 두고, 아직 확인할 수 없는 값은 '계산 불가'로 표시합니다." },
+  "experiment-fill": { path: "/experiment", note: "지난 실험을 고르면 거래마다 신호 확정, 부분 체결, 미체결 사유와 계산 규칙 버전을 볼 수 있습니다. 실험을 자동으로 실행하지 않고 설정도 바꾸지 않습니다. 실험의 처음 설정은 체결 시도 3봉, 슬리피지 1틱이라 위 체험과 다릅니다." },
+  "experiment-report": { path: "/experiment", note: "지난 실험의 보고서에서 표본과 비용 전후 손익을 봅니다. 완료 거래가 1건 이하이면 승률을 보여 주지 않습니다. 실험을 자동으로 실행하지 않습니다." },
+  "batch-compare": { path: "/batch", note: "지난 실행을 연 뒤 '전략 비교'에서 기간·대상·비용·자료가 같은 실행끼리 비교합니다. 검증을 자동으로 실행하지 않습니다." },
   "stories-korea": { path: "/stories", hash: "st-korea", note: "로그인한 회원에게 보입니다. 수급은 일별 자료의 방향과 연속 거래일만 기준일과 함께 표시합니다." },
 };
 
@@ -144,7 +149,7 @@ function ToScreen({ l, first }: { l: Link1; first: boolean }) {
 const isTech = (k: ConceptKey | "themers") => (s: any) => (k === "themers" ? /테마 상대강도|theme_rel_strength/ : CONCEPTS[k].match).test(`${s.name} ${s.description || ""}`);
 const isOrb = isTech("orb");
 /** 이야기 차트로 열 수 있는 기법 */
-const isBy: Record<"vwap" | "orb" | "rsi" | "pullback", (s: any) => boolean> = { vwap: () => true, orb: isOrb, pullback: isTech("pullback"), rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
+const isBy: Record<"any" | "vwap" | "orb" | "rsi" | "pullback", (s: any) => boolean> = { any: () => true, vwap: () => true, orb: isOrb, pullback: isTech("pullback"), rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
 
 /** 개념에 맞는 기법: 보던 기법이 같은 개념이면 그 버전 그대로, 아니면 이름을 밝힌 기본 기법. 체결강도는 자료가 없는 날에도 조건은 볼 수 있게 한다 */
 const TECH = { vwap: "vwap_cross", orb: "orb_story", exec: "exec_strength", pullback: "pullback_rebound", failed: "failed_breakout", valuerank: "value_top", valueratio: "theme_value_up", themebreadth: "theme_corise", themers: "theme_rs" } as const;
@@ -190,7 +195,7 @@ function RsiStory({ l }: { l: Link1 }) {
 
 /** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 이야기 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
 function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
-  const orb = by === "orb", pullback = by === "pullback", rsi = by === "rsi";
+  const orb = by === "orb", pullback = by === "pullback", rsi = by === "rsi", any = by === "any";
   const { sel, set, go } = useSel();
   const meta = useMeta();
   const st = useApi<any[]>("/api/strategies");
@@ -208,7 +213,7 @@ function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
   const choose = (s: string) => { set({ symbol: s, theme: sel.theme && (meta.data.theme_members?.[sel.theme] || []).includes(s) ? sel.theme : undefined }, { replace: true }); setQ(""); setPick(false); };
   return (
     <>
-      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : pullback ? "볼 종목과 눌림목 반등 기법을 골라 주세요. 기준 시각까지 나온 봉과 그때까지 확인된 단계만 보입니다." : rsi ? "볼 종목과 RSI 조건을 쓰는 기법을 골라 주세요. 기법은 저장된 최신 버전으로 열고, RSI는 차트의 지표 칸에 나옵니다." : "볼 종목과 기법을 골라 주세요."}</p>
+      <p className="small muted">{orb ? "볼 종목과 기법을 골라 주세요. 저장된 기법의 유지 시간과 기준선 판정은 위 체험의 '두 종가 모두 초과'와 다를 수 있습니다." : pullback ? "볼 종목과 눌림목 반등 기법을 골라 주세요. 기준 시각까지 나온 봉과 그때까지 확인된 단계만 보입니다." : rsi ? "볼 종목과 RSI 조건을 쓰는 기법을 골라 주세요. 기법은 저장된 최신 버전으로 열고, RSI는 차트의 지표 칸에 나옵니다." : any ? "볼 종목과 기법을 골라 주세요. 차트의 신호는 조건이 충족된 시각이며 매수나 체결을 뜻하지 않습니다." : "볼 종목과 기법을 골라 주세요."}</p>
       <div className="learn-pick">
         <div><b>종목</b> {symbol && !pick ? <>{names[symbol].name} <button type="button" className="ghost small-btn" onClick={() => setPick(true)}>바꾸기</button></> : <>
           <input type="search" aria-label="종목 이름이나 코드" placeholder="종목 이름이나 코드" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -218,18 +223,20 @@ function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
             <option value="">기법 고르기</option>{usable.map((s) => <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>)}
           </select>) : <button type="button" className="ghost small-btn" onClick={() => go("/lab", {}, FROM)}>기법 연구소에서 만들기</button>}</div>
       </div>
-      <button type="button" className={by === "vwap" ? "primary" : "ghost"} disabled={!symbol || !strat} onClick={() => go(orb || pullback ? "/story" : rsi ? "/story?view=indicator" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: (!rsi && sel.v) || String(strat.latest) }, FROM)}>{l.label}</button>
+      <button type="button" className={by === "vwap" ? "primary" : "ghost"} disabled={!symbol || !strat} onClick={() => go(orb || pullback || any ? "/story" : rsi ? "/story?view=indicator" : "/story?view=vwap", { symbol, sid: strat.strategy_id, v: (!rsi && sel.v) || String(strat.latest) }, FROM)}>{l.label}</button>
       {(!symbol || !strat) && <span className="small muted"> 종목과 기법을 모두 고르면 열 수 있습니다.</span>}
     </>
   );
 }
 
-function ToReplay({ l, failed }: { l: Link1; failed: boolean }) {
+type ReplayKind = "training" | "failed" | "signal";
+function ToReplay({ l, kind }: { l: Link1; kind: ReplayKind }) {
+  const failed = kind === "failed";
   const { sel, go } = useSel();
   const tech = useTech("failed");
   const c = useApi<any>("/api/context");
   const [d, setD] = useState<string | null>(null);
-  const [t, setT] = useState(failed && sel.mode !== "live" && sel.t ? sel.t : "09:05");
+  const [t, setT] = useState(kind !== "training" && sel.mode !== "live" && sel.t ? sel.t : "09:05");
   if (c.error) return <ErrorBox error={c.error} what="재생할 수 있는 날" onRetry={c.reload} />;
   if (!c.data) return <Loading />;
   const days: string[] = c.data.days || [], past: string[] = c.data.past_days || [];
@@ -243,6 +250,7 @@ function ToReplay({ l, failed }: { l: Link1; failed: boolean }) {
     <>
       <p className="small muted">지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
       {failed && tech.s && <p className="small muted">'{tech.s.name}' 기법을 함께 열어 후보 종목의 진행 단계를 봅니다. 전일 고가 선과 종가는 같은 시각의 이야기 차트에서 볼 수 있습니다. 거래가 없던 분은 직전 종가로 이어 판단합니다.</p>}
+      {kind === "signal" && <p className="small muted">보던 종목과 기법은 그대로 둡니다. '다음 봉'은 봉 이름이 아니라 그 봉의 자료가 실제로 이용 가능해진 시각으로 넘어갑니다.</p>}
       <div className="learn-pick">
         <label><b>재생할 날</b> <select value={date} onChange={(e) => setD(e.target.value)}><DayOptions days={days} past={past} /></select></label>
         <label><b>시작 시각</b> <input type="time" min="09:01" max="15:30" step={60} value={t} onChange={(e) => e.target.value && setT(e.target.value)} /></label>

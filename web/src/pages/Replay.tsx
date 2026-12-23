@@ -1,3 +1,4 @@
+import { ConceptButton } from "../learn/Concept";
 import { useEffect, useRef, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
@@ -148,7 +149,7 @@ export function Replay() {
               ) : <Empty>후보 없음</Empty>}
             </Card>
             {sid && (
-              <Card title={`전략 신호(${sid})`}>
+              <Card title={<>전략 신호({sid}) <ConceptButton k="fill" /></>}>
                 {F.signals.length ? <Table cols={[{ k: "name", h: "종목" }, { k: "s", h: "상태", r: (r) => <Pill s={r.status} /> }, { k: "p", h: "진행", r: (r) => r.progress || r.reason }]} rows={F.signals} /> : <Empty>후보 종목에 대한 신호 없음</Empty>}
               </Card>
             )}

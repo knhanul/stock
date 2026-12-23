@@ -774,7 +774,7 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .gauge { margin-top: 16px; padding: 0 10px 0 2px; } .gauge-t { font-size: var(--fs-sm); }
 .gauge-b { position: relative; height: 12px; margin: 10px 0 0; border-radius: 6px; background: #e6e9ef; }
 .gauge-b i { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed var(--text2); } .gauge-b b { position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--accent); box-sizing: border-box; }
-.gauge-n, .dbar-n { position: relative; height: 20px; font-size: 12px; color: var(--text2); } .gauge-n { margin-top: 8px; } .gauge-n span, .dbar-n span { position: absolute; transform: translateX(-50%); }
+.gauge-n, .dbar-n { position: relative; height: 20px; font-size: 12px; color: var(--text2); } .gauge-n { margin-top: 8px; } .gauge-n span, .dbar-n span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
 .dbar { position: relative; height: 26px; background: #f4f6f9; } .dbar i { position: absolute; top: 0; bottom: 0; } .dbar .u { background: var(--up); border-radius: 0 4px 4px 0; } .dbar .d { background: var(--down); border-radius: 4px 0 0 4px; }
 .dbar em { position: absolute; top: -5px; bottom: -5px; border-left: 2px solid var(--text); margin-left: -1px; }
 @media (max-width: 860px) { .dbars .dbar, .dbars .dbar-n { grid-column: 1 / -1; grid-row: 2; } .dbars { padding: 0 12px; } }
@@ -787,3 +787,5 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .lab-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; margin-bottom: 18px; } @media (max-width: 600px) { .lab-trio { grid-template-columns: minmax(0, 1fr); } }
 .plain .dbar .u, .plain .dbar .d { background: #7f8ba0; } .dbar em.avg { border-left: 2px dashed #c2570c; } .lab-key i.avg { width: 0; height: 14px; border-radius: 0; border-left: 2px dashed #c2570c; vertical-align: -2px; }
 .refbars .hbar { position: relative; } .refbars .hbar::after { content: ""; position: absolute; left: calc(var(--ref) * 100%); top: -4px; bottom: -4px; border-left: 2px dashed var(--text); }
+.times .dbar { background: none; } .times .dbar::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; border-top: 2px solid #dfe3ea; } .times .dbar .wait { top: 9px; bottom: 9px; background: #b9cff0; border-radius: 4px; }
+.times .dbar .dot { top: 5px; bottom: 5px; width: 16px; margin-left: -8px; border-radius: 50%; background: var(--accent); }

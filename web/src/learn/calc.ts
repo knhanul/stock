@@ -104,3 +104,29 @@ export function themeAverage(a: number) {
   const up = count((x) => x > 0);
   return { all, n, avg: sum / n, up, down: count((x) => x < 0), flat: count((x) => x === 0), pct: (up / n) * 100, rel: (sum - TB.market * n) / n, at: up === 0 ? 0 : sum <= 0 ? 1 : 2 };
 }
+
+export const SM = { raw: 80, neutral: 50, minScore: 30, minCoverage: 70, minComparable: 85, min: 20, max: 100, step: 5, start: 100 };
+/** 유사도 보정 점수 = 50 + (원점수 - 50) × 비교 가능 비중(분석 엔진과 같은 식). 현재 자료를 100% 로 두어 충족률과 비교 가능 비중이 같다. 비중 30% 미만은 점수를 내지 않는다(null). at: 비교 불가 0, 제한 1, 충족 2 */
+export function similarScore(coverage: number) {
+  const at = coverage < SM.minScore ? 0 : coverage < SM.minCoverage || coverage < SM.minComparable ? 1 : 2;
+  return { score: at ? SM.neutral + ((SM.raw - SM.neutral) * coverage) / 100 : null, at, status: ["비교 불가", "비교 제한", "비교 조건 충족"][at] };
+}
+
+export const FL = { close: 10_000, end: 60, capital: 1_000_000, share: 10, bars: [{ open: 10_100, volume: 200 }, { open: 10_200, volume: 600 }, { open: 9_900, volume: 5 }, { open: 10_050, volume: 1_500 }], min: 0, max: 180, step: 15, start: 15 };
+/** 09:00:00 부터 센 초 → 시각 */
+export const clock = (s: number) => `09:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+/** 신호 봉 마감 뒤 delay 초에 자료가 도착하면, 시작 시각이 그 이후인 첫 봉 시가에 한 번만 체결을 시도한다(정각 도착은 그 봉 포함). 시각은 09:00:00 부터의 초. at: 미체결 0, 부분 1, 전량 2 */
+export function signalFill(delay: number) {
+  const j = Math.ceil(delay / 60), { open, volume } = FL.bars[j];
+  const want = Math.floor(FL.capital / open), cap = Math.floor((volume * FL.share) / 100), qty = Math.min(want, cap);
+  const at = qty === 0 ? 0 : qty < want ? 1 : 2;
+  return { confirm: FL.end + delay, attempt: FL.end + 60 * j, open, volume, want, cap, qty, cancel: want - qty, amount: open * qty, at, status: ["미체결", "부분 체결", "전량 체결"][at] };
+}
+
+export const WR = { wins: 8, losses: 2, gain: 10_000, fee: 1_000, small: 30, min: 10_000, max: 50_000, step: 5_000, start: 45_000 };
+/** 완료 거래 10건의 승률(비용 후 순손익이 0보다 큰 비율)과 총손익. at: 총순손익 양수 0, 0원 1, 음수 2 */
+export function winRate(loss: number) {
+  const nets = [...Array(WR.wins).fill(WR.gain - WR.fee), ...Array(WR.losses).fill(-loss - WR.fee)] as number[], n = nets.length;
+  const sum = (x: number[]) => x.reduce((a, b) => a + b, 0), net = sum(nets), cost = WR.fee * n;
+  return { n, gross: net + cost, cost, net, won: sum(nets.filter((x) => x > 0)), lost: sum(nets.filter((x) => x <= 0)), pct: (nets.filter((x) => x > 0).length * 100) / n, avg: net / n, at: net > 0 ? 0 : net === 0 ? 1 : 2 };
+}
