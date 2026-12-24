@@ -5,7 +5,7 @@ import { ConceptButton } from "../learn/Concept";
 import { TechIntro } from "../learn/TechIntro";
 import { techGuide } from "../learn/techguide";
 import type { ConceptKey } from "../learn/registry";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { StoryChart } from "../Chart";
 import { useSel } from "../ctx";
@@ -56,6 +56,15 @@ export function Lab() {
     setCmp(null);
     setSaved(null);
   }, [S?.strategy_id, S?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 목록은 따로 스크롤된다: 다른 화면에서 들어왔을 때 고른 기법이 가려져 있으면 목록 안에서만 움직여 보이게 한다
+  const picker = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const ul = picker.current, on = ul?.querySelector("button.on");
+    if (!ul || !on) return;
+    const a = ul.getBoundingClientRect(), b = on.getBoundingClientRect();
+    if (b.top < a.top || b.bottom > a.bottom) ul.scrollTop += b.top - a.top - (a.height - b.height) / 2;
+  }, [sid, !!list.data]);
 
   const dirty = useMemo(() => !!S && !!spec && JSON.stringify(spec) !== JSON.stringify(S.spec), [S, spec]);
   // 초안 보존(화면 이동·새로고침·저장 실패에도 유지)
@@ -143,15 +152,15 @@ export function Lab() {
 
   const G = gq.data;
   return (
-    <div className="grid g-side-left">
-      <div className="col side">
-        <Card title="전략 목록" sub={list.data ? `기본 제공 ${list.data.filter((s: any) => String(s.strategy_id).startsWith("builtin:")).length}개(실험용 설정) + 내 전략 ${list.data.filter((s: any) => !String(s.strategy_id).startsWith("builtin:")).length}개` : "기본 제공(실험용 설정) + 내 전략"}>
+    <div className="grid g-side-left lab-page">
+      <div className="col side lab-side">
+        <Card className="lab-list" title="전략 목록" sub={list.data ? `기본 제공 ${list.data.filter((s: any) => String(s.strategy_id).startsWith("builtin:")).length}개(실험용 설정) + 내 전략 ${list.data.filter((s: any) => !String(s.strategy_id).startsWith("builtin:")).length}개` : "기본 제공(실험용 설정) + 내 전략"}>
           {guest && <GuestNote>로그인 없이 보기에서는 조건을 고쳐 볼 수는 있지만 저장은 안 돼요.</GuestNote>}
           {list.error && <ErrorBox error={list.error} />}
-          <ul className="picker">
+          <ul className="picker" ref={picker}>
             {(list.data || []).map((s: any) => (
               <li key={s.strategy_id}>
-                <button className={s.strategy_id === sid ? "on" : ""} onClick={() => set({ sid: s.strategy_id, v: undefined })}>
+                <button className={s.strategy_id === sid ? "on" : ""} onClick={() => { set({ sid: s.strategy_id, v: undefined }); if (window.matchMedia("(min-width: 1101px)").matches) window.scrollTo(0, 0); }}>
                   <span>{s.name} <span className="muted small">v{s.latest}</span>{techGuide(s.strategy_id, s.latest) && <span className="nick">{techGuide(s.strategy_id, s.latest)!.nick}</span>}</span> <Pill s={SHORT[s.status] || s.label} title={s.label} />
                 </button>
               </li>
