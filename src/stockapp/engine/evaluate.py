@@ -8,7 +8,7 @@ from typing import Any
 
 from ..repo import Ctx, Repo
 from ..timeutil import MINUTES, day_open_ts, kst, minute_label
-from .conditions import Evaluator, analyze, describe_leaf, leaves
+from .conditions import INF, Evaluator, Interval, analyze, describe_leaf, leaves
 from .indicators import IND, SeriesEngine, fmt_num, node_key
 
 
@@ -82,6 +82,32 @@ def missing_source(eng, spec: dict, symbol: str) -> str | None:
     return ", ".join(names) + f" — {eng.date} {symbol} 는 키움 실시간 체결(매수·매도 구분) 자료가 없음(실시간 구독 종목·저장 시작일부터만 있음)"
 
 
+def gap_text(leaf: dict, unit: str, val: Any, ref_val: Any, ok: Any) -> str | None:
+    """조건까지 남은 거리(마지막 완성 봉 기준). 가격은 현재값 대비 %, 나머지는 지표 단위의 차이. 말할 수 없으면 None."""
+    if ok is not False or isinstance(val, bool) or not isinstance(val, (int, float)) or unit not in ("원", "%", "%p", "배", "비율"):
+        return None
+    if leaf.get("op") == "CROSS":
+        ref = leaf.get("ref") or {}
+        target, up = (ref_val if "ind" in ref else ref.get("value")), leaf.get("dir", "up") == "up"
+        if not isinstance(target, (int, float)):
+            return None
+        if (val > target) if up else (val < target):
+            return f"이미 기준 {'위' if up else '아래'}(다시 돌파해야 충족)"
+    else:
+        iv = Interval.of_leaf(leaf)
+        target, up = (iv.lo, True) if iv.lo != -INF and val <= iv.lo else (iv.hi, False)
+        if target in (INF, -INF):
+            return None
+    diff = abs(target - val)
+    if unit == "원":
+        if val <= 0:
+            return None
+        txt = f"{diff / val * 100:.2f}%"
+    else:
+        txt = f"{diff * 100:.1f}%p" if unit == "비율" else f"{diff:.2f}{'%p' if unit == '%' else unit}"
+    return f"{txt} 더 {'올라야' if up else '내려야'} 함" if float(txt.rstrip("%p배")) > 0 else "기준에 거의 닿음"
+
+
 def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict | None = None) -> dict[str, Any]:
     an = analysis or analyze(spec, symbol, data_level=repo.data_level)
     base = {"symbol": symbol, "as_of_kst": kst(ctx.as_of), "analysis_status": an["status"], "analysis_label": an["label"]}
@@ -117,7 +143,7 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
                       "current": val, "current_text": fmt_num(val, d.unit), "reference": ref_val,
                       "reference_text": fmt_num(ref_val, d.unit) if ref_val is not None else None,
                       "satisfied_now": cur, "first_satisfied_kst": kst(day_open_ts(ctx.date) + 60 * (first + 1)) if first is not None else None,
-                      "data_level": d.level, "missing": val is None,
+                      "data_level": d.level, "missing": val is None, "gap_text": gap_text(lf, d.unit, val, ref_val, cur),
                       "role": role.get(lf["id"], ("condition", None))[0], "step": role.get(lf["id"], ("condition", None))[1]})
     if an["status"] == "data_missing":
         return base | {"status": "평가 불가", "reason": "필요 데이터 없음: " + "; ".join(x["reason"] for x in an["data_missing"]),

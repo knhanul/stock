@@ -833,3 +833,12 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .flow-n { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: var(--fs-sm); }
 .flow-bar { height: 10px; border-radius: 5px; background: var(--down); overflow: hidden; margin: 8px 0 4px; } .flow-bar i { display: block; height: 100%; background: var(--up); border-right: 2px solid var(--surface); }
 .flow-l { display: flex; justify-content: space-between; gap: 10px; }
+/* PC 관찰·시장 화면 정리 */
+.g-watch { grid-template-columns: minmax(420px, 5fr) minmax(0, 7fr); }
+@media (max-width: 1100px) { .g-watch { grid-template-columns: minmax(0, 1fr); } }
+.w-gap { display: block; color: var(--accent); } .w-sub { font-weight: 400; }
+.move-line { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-2); }
+.move-n { display: flex; flex-wrap: wrap; gap: 6px; }
+.fold-card > summary { cursor: pointer; } .fold-card[open] > summary { margin-bottom: 10px; }
+.th-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 860px) { .move-line { grid-template-columns: minmax(0, 1fr); } }

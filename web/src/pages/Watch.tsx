@@ -1,4 +1,4 @@
-// 실시간 관찰: 요약(전체·근접·충족·무효·지연·관찰 중) → 목록(상태와 남은 조건 먼저) → 상세 패널(조건표·상태 이력·이 관찰의 알림·차트).
+// 실시간 관찰: 요약(전체·근접·충족·무효·지연·관찰 중) → 왼쪽 목록(현재가·상태·남은 조건과 거리)과 알림 이력, 오른쪽 넓은 칸에 상세(차트·조건표·상태 이력·이 관찰의 알림).
 // 관찰 해제는 되돌리기를 제공한다. 새 알림은 새로고침 없이 같은 응답(같은 날짜·기준 시각)에서 갱신된다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -33,6 +33,7 @@ export function Watch() {
   const [msg, setMsg] = useState<string | null>(null);
   useScrollMemory("watch", !!d);
   const narrow = useNarrow();
+  const stack = useNarrow(1100);   // 한 줄 배치에서는 상세가 알림 이력보다 먼저
   // 좁은 화면: 목록은 상태·다음 조건 먼저, 상세는 별도 패널(시트). 닫으면 원래 행으로 포커스 복귀
   const [sheet, setSheet] = useState(false);
   const lastBtn = useRef<HTMLElement | null>(null);
@@ -112,6 +113,22 @@ export function Watch() {
   if (!d) return <Loading />;
 
   const sum = d.summary ?? {};
+  const alertCard = (
+      <Card title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub={d.alert_policy?.channel}>
+        <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
+        {d.pin_room != null && d.alerts_generated && <p className="small muted">{d.auto_alerts?.on ? `이 화면을 닫아도 서버가 장중에 스스로 판정해 기록합니다${d.auto_alerts.last_run_kst ? ` · 마지막 판정 ${d.auto_alerts.last_run_kst.slice(11, 16)}` : ""}` : "자동 판정이 꺼져 있어 이 화면을 여는 동안에만 새 알림을 기록합니다."}</p>}
+        <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
+        {d.alerts?.length ? (
+          <Table caption="알림 이력" rowKey={(a) => a.alert_key} onRow={openAlert}
+            rowLabel={(a) => `${a.date} ${a.kst.slice(11, 16)} 알림 시각으로 이동`}
+            cols={[
+              { k: "t", h: "날짜·시각", r: (a) => <span className="num">{fresh.has(a.alert_key) && <span className="badge-new">새</span>} {a.date.slice(5)} {a.kst.slice(11, 16)}</span> },
+              { k: "s", h: "상태", r: (a) => <Pill s={a.state} /> },
+              { k: "m", h: "내용", r: (a) => <span className="small">{a.message}{a.suppressed_repeats ? ` (반복 ${a.suppressed_repeats}회 억제)` : ""}</span> },
+            ]} rows={[...d.alerts].reverse()} />
+        ) : <Empty>이 시각까지 알림이 없습니다.</Empty>}
+      </Card>
+  );
   return (
     <div className="col">
       <StaleBar on={!!q.stale} />
@@ -141,7 +158,7 @@ export function Watch() {
       )}
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
 
-      <div className="grid g-main">
+      <div className="grid g-watch">
         <div className="col">
           <Card title={`관찰 목록 · ${view.bucket} ${shown.length}개`}>
             {items.length === 0 ? (
@@ -171,16 +188,14 @@ export function Watch() {
                 onRow={(w) => setView({ ...view, sel: w.watch_id })}
                 rowLabel={(w) => `${w.name} ${w.strategy_name} 상세 보기`}
                 cols={[
-                  { k: "name", h: "종목", r: (w) => <><b>{w.name}</b> <span className="muted small">{w.symbol}</span></> },
+                  { k: "name", h: "종목·기법", r: (w) => <><b>{w.name}</b><div className="xs muted w-sub">{w.strategy_name} v{w.version}{w.registered_date !== w.date && ` · ${w.registered_date.slice(5)} 등록`}</div></> },
                   { k: "px", h: "현재가", num: true, r: (w) => <PriceCell q={quotes[w.symbol]} price={w.last_price} pct={w.change_pct} /> },
-                  { k: "st", h: "기법", r: (w) => <span className="small">{w.strategy_name} v{w.version}{w.registered_date !== w.date && <span className="muted"> · {w.registered_date.slice(5)} 등록</span>}</span> },
-                  { k: "state", h: "상태", r: (w) => <><Pill s={w.state} />{w.bucket !== w.state && <span className="small muted"> {w.bucket}</span>}{w.hold_reason && <div className="small muted">보류: {w.hold_reason}</div>}</> },
-                  { k: "prog", h: "진행", r: (w) => <span className="small">{w.progress ?? "-"}</span> },
-                  { k: "rem", h: "남은 조건", r: (w) => <span className="small">{remainText(w)}</span> },
-                  { k: "upd", h: "변화 시각", r: (w) => <span className="small num">{(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}</span> },
+                  { k: "state", h: "상태", r: (w) => <><Pill s={w.state} />{w.bucket !== w.state && w.bucket !== "관찰 중" && <div className="xs muted">{w.bucket}</div>}<div className="xs muted">{(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}</div></> },
+                  { k: "rem", h: "남은 조건", r: (w) => <span className="small">{w.hold_reason ? <span className="muted">{w.hold_reason}</span> : remainText(w)}{gapOf(w) && <b className="w-gap">{gapOf(w)}</b>}</span> },
                 ]} rows={shown} />
             )}
           </Card>
+          {!stack && alertCard}
         </div>
         <div className="col side">
           {narrow && sheet && cur && (
@@ -200,20 +215,7 @@ export function Watch() {
             onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
             onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
             : !narrow && items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
-          <Card title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub={d.alert_policy?.channel}>
-            <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
-            {d.pin_room != null && d.alerts_generated && <p className="small muted">{d.auto_alerts?.on ? `이 화면을 닫아도 서버가 장중에 스스로 판정해 기록합니다${d.auto_alerts.last_run_kst ? ` · 마지막 판정 ${d.auto_alerts.last_run_kst.slice(11, 16)}` : ""}` : "자동 판정이 꺼져 있어 이 화면을 여는 동안에만 새 알림을 기록합니다."}</p>}
-            <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
-            {d.alerts?.length ? (
-              <Table caption="알림 이력" rowKey={(a) => a.alert_key} onRow={openAlert}
-                rowLabel={(a) => `${a.date} ${a.kst.slice(11, 16)} 알림 시각으로 이동`}
-                cols={[
-                  { k: "t", h: "날짜·시각", r: (a) => <span className="num">{fresh.has(a.alert_key) && <span className="badge-new">새</span>} {a.date.slice(5)} {a.kst.slice(11, 16)}</span> },
-                  { k: "s", h: "상태", r: (a) => <Pill s={a.state} /> },
-                  { k: "m", h: "내용", r: (a) => <span className="small">{a.message}{a.suppressed_repeats ? ` (반복 ${a.suppressed_repeats}회 억제)` : ""}</span> },
-                ]} rows={[...d.alerts].reverse()} />
-            ) : <Empty>이 시각까지 알림이 없습니다.</Empty>}
-          </Card>
+          {stack && alertCard}
         </div>
       </div>
     </div>
@@ -226,6 +228,12 @@ export function remainText(w: any): string {
   const r: string[] = w.remaining ?? [];
   if (!r.length) return "-";
   return r.length === 1 ? r[0] : `${r[0]} 외 ${r.length - 1}개`;
+}
+
+/** 첫 번째 남은 조건까지의 거리(마지막 완성 봉 기준). 자료가 늦으면 말하지 않는다. */
+function gapOf(w: any): string | null {
+  if (w.hold_reason || !w.remaining?.length || w.state === "충족" || w.state === "결과 추적" || w.state === "무효") return null;
+  return w.evaluation?.conditions?.find((c: any) => c.role !== "invalidate" && w.remaining[0].endsWith(c.text))?.gap_text ?? null;
 }
 
 function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLab }: {

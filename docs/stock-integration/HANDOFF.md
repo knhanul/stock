@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-RT-02 종료 시점(main `c9d63e5` 위, main 미반영)
+- 갱신: 2026-12-24, STOCK-RT-02·STOCK-UX-PC-01 종료 시점(main `c9d63e5` 위, main 미반영)
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -81,6 +81,13 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
+
+### STOCK-UX-PC-01 PC 관찰·시장 화면 정리(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, STOCK-RT-02 위)
+
+- 관찰(`pages/Watch.tsx`): 상세를 넓은 칸으로, 목록은 4열(종목·기법, 현재가, 상태, 남은 조건과 거리), 알림 이력은 목록 아래. 폭 1100px 이하는 목록, 상세, 알림 순서.
+- 남은 거리: `engine/evaluate.py` 의 `gap_text`(조건마다 새 키, 기존 키 그대로). 조건표에도 남은 조건에만 표시.
+- 시장(`pages/Market.tsx`): 요약, 숫자, 변화 시간표(최근 8개), 장중 흐름, 테마 움직임(이름만), 순위(주요 7열) 순서. 해설·판정 기준은 접기. 전 종목 상승률·거래대금 상위에서 종목 화면으로 이동.
+- DB·설정: 없음. 휴대폰 화면(`web/src/m/`)은 바꾸지 않음(2차는 별도 스레드에서 진행).
 
 ### STOCK-RT-02 구독 밖 종목 보완과 매수·매도 체결대금(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, main `c9d63e5` 위)
 

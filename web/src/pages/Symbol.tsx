@@ -21,7 +21,7 @@ export function EvalView({ ev, name = "", concepts = true }: { ev: any; name?: s
       {concepts && <ConceptsFor text={[name, ...(ev.conditions || []).map((c: any) => c.text)].join(" ")} />}
       <Table caption="조건표" cols={[
         { k: "role", h: "구분", r: (r) => (r.role === "invalidate" ? <span className="bad-text small">무효 조건</span> : r.role === "step" ? <span className="small">{r.step}단계</span> : "") },
-        { k: "text", h: "조건" },
+        { k: "text", h: "조건", r: (r) => <>{r.text}{r.gap_text && ev.remaining?.some((x: string) => x.endsWith(r.text)) && <div className="xs muted">{r.gap_text}</div>}</> },
         { k: "cur", h: "현재값", num: true, r: (r) => (r.missing ? <span className="muted">판단 불가</span> : r.current_text ?? "—") },
         { k: "ref", h: "기준", num: true, r: (r) => r.reference_text ?? "—" },
         { k: "ok", h: "지금", r: (r) => (r.missing ? <Pill s="판단 불가" /> : r.role === "invalidate" ? (r.satisfied_now ? <span className="bad-text">■ 무효 발생</span> : <span className="muted">해당 없음</span>) : r.satisfied_now ? <span className="ok-text">✓ 충족</span> : <span className="muted">✗ 미충족</span>) },
