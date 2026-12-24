@@ -350,4 +350,4 @@ def test_diag_admin_only_and_separates_raw_from_missing(live, tmp_path):  # noqa
     r = c.get("/api/data/story-readiness")
     assert r.status_code == 200, r.text
     d = r.json()["data"]
-    assert [x["key"] for x in d["steps"]] == ["connected", "received", "raw", "standard", "features", "story", "similar", "ai"] and next(x for x in d["steps"] if x["key"] == "features")["state"] == "확인 전"
+    assert [x["key"] for x in d["steps"]] == ["connected", "received", "raw", "standard", "features", "story", "schedule", "similar", "ai"] and next(x for x in d["steps"] if x["key"] == "features")["state"] == "확인 전"

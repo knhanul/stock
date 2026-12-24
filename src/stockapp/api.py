@@ -1777,6 +1777,12 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
             app.state.marketstory = _ms_routes.register(app, nocache=_nocache, svc=_MarketStoryService(
                 db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _ms_cal.load(st.db), now=st.clock.now))
+            # 정해진 시각 생성(D-176): 스레드 시작은 stockapp serve 가 한다
+            from .marketstory.schedule import StorySchedule as _StorySchedule
+            from .marketstory.schedule import parse_times as _parse_times
+
+            app.state.story_schedule = _StorySchedule(app.state.marketstory, _parse_times(st.settings.md_story_times), live=st.live)
+            app.state.marketstory.next_auto = app.state.story_schedule.next_time
 
             @app.get("/api/data/story-readiness")
             def data_story_readiness(request: Request) -> JSONResponse:
@@ -1785,7 +1791,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
                 _require_admin(request)
                 ms = app.state.marketstory
-                return _nocache(_ms_diag.report(db=st.db, catalog=xsvc.catalog(), analysis=app.state.analysis, ai=ai_svc, cal_basis=_ms_cal.basis(ms.cal(), ms.today()), now=ms.now()))
+                return _nocache(_ms_diag.report(db=st.db, catalog=xsvc.catalog(), analysis=app.state.analysis, ai=ai_svc, cal_basis=_ms_cal.basis(ms.cal(), ms.today()), now=ms.now(),
+                                                 schedule=app.state.story_schedule.report()))
 
     # ------------------------------------------------------------ 정적 화면
     if os.path.isdir(STATIC_DIR) and os.path.exists(os.path.join(STATIC_DIR, "index.html")):

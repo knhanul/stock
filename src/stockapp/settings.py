@@ -134,6 +134,7 @@ class Settings:
     md_ai_config: str = ""                 # AI 작업 한도 JSON 파일(aistory/config.LIMIT_SPEC 이름). 관리자 화면 값이 우선
     md_ai_agent: str = "stock-research"    # 금융 조사 전용 OpenClaw 에이전트 ID(STOCKAPP_MD_AI_AGENT). 빈 값·main·iyagitock 이면 작업을 내주지 않음(D-129)
     md_story_enabled: bool = True          # 0 이면 시장 이야기 API 를 붙이지 않음(md_analysis_enabled 필요)
+    md_story_times: str = "08:30,10:30,13:30,16:10,18:30"  # 거래일에 웹 서버가 그때 있는 자료로 이야기를 만드는 시각(한국 시각, 실시세 모드만). 빈 값이면 끔
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 
     @property
@@ -213,6 +214,8 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
     if not 1 <= s.md_nas_connect_timeout_s <= 60 or not 1 <= s.md_nas_query_timeout_s <= 600 or s.md_nas_cooldown_s < 0 \
             or not 0 <= s.md_nas_retries <= 5 or s.md_temp_max_mb < 16:
         raise ValueError("md_nas_* 설정 범위 오류(connect_timeout 1~60, query_timeout 1~600, cooldown≥0, retries 0~5, temp_max_mb≥16)")
+    if not all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", x.strip()) for x in s.md_story_times.split(",") if x.strip()):
+        raise ValueError("md_story_times 는 HH:MM 을 쉼표로 나열(빈 값이면 끔)")
     if not 1 <= s.md_analysis_cache_keep <= 1000:
         raise ValueError("md_analysis_cache_keep 은 1~1000")
     if s.hot_retention_days < 1 or s.backup_keep < 1:

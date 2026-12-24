@@ -42,6 +42,7 @@ MARKET_SERIES = {"us_equity": ("IDX.US.SPX", "IDX.US.COMP"), "kr_equity": ("IDX.
 class MarketStoryService:
     def __init__(self, *, db: Any, analysis: AnalysisService, ai: Any | None, cal: Callable[[], Calendar], now: Callable[[], float]) -> None:
         self.db, self.an, self.ai, self.cal, self.now_fn = db, analysis, ai, cal, now
+        self.next_auto: Callable[[], str | None] = lambda: None      # 오늘 남은 자동 생성 시각(웹에서 StorySchedule 이 붙임)
         if ai is not None:
             ai.story_input = self.story_input
             ai.on_result.append(self.on_ai_result)
@@ -119,7 +120,7 @@ class MarketStoryService:
                 if x["series_id"].startswith("IDX.KR.") and (o := old.get(x["series_id"])) and o["provider_id"] != x["provider_id"]]
 
     def auto(self) -> dict[str, Any]:
-        """자료가 새로 들어온 뒤 수집 워커가 부른다(일정 주체는 워커 하나). 지금 구분(장전·장중·장후)의 이야기를 자료가 바뀐 때만 만든다."""
+        """자료가 새로 들어온 뒤 수집 워커가 부른다(정해진 시각의 생성은 schedule.py). 지금 구분(장전·장중·장후)의 이야기를 자료가 바뀐 때만 만든다."""
         w = self.an.when({})
         if not self.cal().is_session("KRX", date.fromisoformat(w["date"])):
             return {"ok": True, "state": "holiday"}
@@ -262,6 +263,8 @@ class MarketStoryService:
             if r is not None:
                 return {**r, "nav": nav, "live": self._live(live)}
             why = "국내 증시가 쉬는 날입니다. 이전 거래일이나 다음 거래일을 골라 주세요." if not nav["session"] and req.get("date") else "이 날짜와 구분으로 만든 이야기가 아직 없습니다."
+            if nav["session"] and d == self.today() and (nx := self.next_auto()):
+                why += f" 다음 자동 생성은 오늘 {nx}입니다."
             return {"empty": True, "code": "holiday" if not nav["session"] and req.get("date") else "none", "reason": why, "date": d.isoformat(), "phase": phase, "nav": nav,
                     "can_build": nav["session"] and d <= self.today(), "live": self._live(live)}
         return {**self.view(s, None if live else limit), "nav": nav, "live": self._live(live), "fresh": self._fresh(s) if live else None}

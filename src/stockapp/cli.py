@@ -88,6 +88,8 @@ def cmd_serve(a) -> int:
     else:
         print(f"이야기가 있는 스톡(합성) {__version__} → http://{s.host}:{s.port}  (합성 자료, 실제 시장 아님, 외부 통신 없음)")
     try:
+        if (sched := getattr(app.state, "story_schedule", None)) is not None:
+            sched.start()                 # 정해진 시각의 시장 이야기(D-176). 데몬 스레드라 서버와 함께 끝난다
         uvicorn.run(app, host=s.host, port=s.port, log_level="warning")
     finally:
         info = ops.read_pid(s.data_dir)

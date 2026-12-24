@@ -66,7 +66,8 @@ def series_rows(catalog: dict[str, Any], nas: dict[str, Any], src: dict[str, Any
     return out
 
 
-def report(*, db: Any, catalog: dict[str, Any], analysis: Any, ai: Any | None, cal_basis: dict[str, Any], now: int) -> dict[str, Any]:
+def report(*, db: Any, catalog: dict[str, Any], analysis: Any, ai: Any | None, cal_basis: dict[str, Any], now: int,
+           schedule: tuple[bool | None, str] | None = None) -> dict[str, Any]:
     src, nas = S.load_meta(db, META_SOURCES) or {}, S.load_meta(db, S.META_NAS) or {}
     last = db.one("SELECT * FROM st_story ORDER BY as_of DESC, version DESC LIMIT 1")
     p = json.loads(last["payload"]) if last else {}
@@ -89,6 +90,7 @@ def report(*, db: Any, catalog: dict[str, Any], analysis: Any, ai: Any | None, c
         step("features", "특징값 계산", n("features") > 0 if src else None, f"{n('features')}개(저장된 특징값 또는 읽을 때 집계) · 마지막 분석 {_kst(src.get('at'))}" if src else "이 판으로 분석을 실행한 적이 없음"),
         step("story", "시장 이야기 생성", story_ok, (f"마지막 이야기 {last['story_date']} {p['phase_ko']} · {LEVEL_KO.get(rd.get('level'), '수준 기록 없음')}" if last else "만든 이야기 없음")
              + (f" · 지금 쓸 수 있는 묶음: {', '.join(GROUP_KO[g] for g in ok_groups)}" if ok_groups else "")),
+        *([step("schedule", "정해진 시각 생성", *schedule)] if schedule else []),
         step("similar", "과거 유사 시장 탐색", None if sim is None else sim["state"] == "ok", "마지막 이야기에 기록 없음" if sim is None else (sim["reason"] or "최근 이야기에서 닮은 때를 찾음")),
         step("ai", "AI 사건 연결", False if ai is None else ai.online(), "기능 꺼짐" if ai is None else "조사 도우미가 최근 접속함" if ai.online() else "조사 도우미가 최근 접속하지 않음(규칙으로 만든 이야기는 계속 나옴)"),
     ]
