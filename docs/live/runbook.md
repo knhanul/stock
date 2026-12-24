@@ -41,6 +41,9 @@
 | `STOCKAPP_SECRETS_KEY` | 선택 | 운영·설정 > 데이터 공급처 연결에서 등록한 키를 DB에 암호화해 둘 서버 측 키(`stockapp provider-keys gen-key`). 웹·수집기 둘 다. 화면 등록 키가 위 증권사 환경변수보다 우선. 백업과 따로 보관 — `docs/ops/provider-keys.md` |
 | `NAS_STOCK_DB_HOST/PORT/USER/PASSWORD/NAME` | ○(archive) | NAS MySQL. `NAME=nuni_stock` |
 | `STOCKAPP_LIVE_UNIVERSE_TOP_N` | 선택 | 실시간 구독 종목 수(기본 100, 키움 세션당 200 한도 안. 관찰 목록 종목은 추가) |
+| `STOCKAPP_LIVE_QUOTE_WRITE_S` | 선택 | 구독 종목의 마지막 체결가를 화면용 표에 덮어쓰는 간격(초, 기본 2, 0 이면 끔) |
+| `STOCKAPP_ALERT_EVAL_S` | 선택 | 웹 서버가 관찰 알림을 스스로 판정하는 간격(초, 기본 20, 0 이면 끔) |
+| `STOCKAPP_WATCH_CARRY` | 선택 | 관찰을 해제할 때까지 다음 거래일에도 이어서 봄(기본 1) |
 | `STOCKAPP_KIWOOM_BAR_LABEL`, `STOCKAPP_KIS_BAR_LABEL` | 선택 | 분봉 시각 해석 `end`(기본)·`start` — 첫 실측일에 6절로 확정 |
 | `STOCKAPP_KIS_FALLBACK` | 선택 | 한투 보완 사용(기본 true) |
 

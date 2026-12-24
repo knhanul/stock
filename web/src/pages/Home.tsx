@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { fmt, qs, signClass, type Context, type Json } from "../api";
 import { themeSwitch, useSel } from "../ctx";
 import { headNumbers, isHeld, macroRows, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
+import { PriceCell, useQuotes } from "../live";
 import { relatedArticle } from "../learn/registry";
 import { useApi, useMeta, useTimed, type Loaded } from "../hooks";
 import { useViewer } from "../SideNav";
@@ -189,6 +190,7 @@ function Cands({ mk, held }: { mk: Loaded<Json>; held: boolean }) {
 function Watches({ hq }: { hq: Loaded<Json> }) {
   const { go } = useSel();
   const w = hq.data?.watch;
+  const quotes = useQuotes((w?.items || []).map((x: Json) => x.symbol));
   const open = <button type="button" className="ghost small-btn" onClick={() => go("/watch", {}, FROM)}>관찰 목록 열기</button>;
   const n = (k: string) => w.summary[k] ?? 0;
   return (
@@ -200,7 +202,7 @@ function Watches({ hq }: { hq: Loaded<Json> }) {
           <div className="home-counts">{["충족", "근접", "무효", "지연", "관찰 중"].map((k) => <span key={k}>{k} <b>{n(k)}</b></span>)}</div>
           <Rows label="최근 관찰">{w.items.map((x: Json) => (
             <li key={x.watch_id}><button type="button" className="home-row" aria-label={`${x.name} ${x.strategy_name} 관찰 열기`} onClick={() => go(`/watch?watch_id=${x.watch_id}`, {}, FROM)}>
-              <span><b>{x.name}</b> <span className="muted small">{x.strategy_name}</span></span>
+              <span><b>{x.name}</b> <span className="muted small">{x.strategy_name}</span> <PriceCell q={quotes[x.symbol]} price={x.last_price} pct={x.change_pct} /></span>
               <span><Pill s={x.state} />{x.bucket !== x.state && <span className="small muted"> {x.bucket}</span>}</span>
               <span className="sub">{[x.hold_reason || (remainText(x) !== "-" && `남은 조건: ${remainText(x)}`), x.last_change_kst && `${x.last_change_kst.slice(11, 16)}에 바뀜`].filter(Boolean).join(" · ") || "아직 상태 변화가 없습니다"}</span>
             </button></li>))}</Rows>

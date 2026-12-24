@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-STORY-TIME-01 종료 시점
+- 갱신: 2026-12-24, STOCK-RT-01·STOCK-STORY-TIME-01 종료, main 반영 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -82,6 +82,15 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
 
+### STOCK-RT-01 관찰·알림과 실시간 현재가(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, `18832b3` 위)
+
+- 기능: 관찰 이어가기(`watchlist.py`, D-173), 화면 없이 하는 알림 판정(`alertwatch.py`, D-174)과 모든 화면의 새 알림 표시, 실시간 현재가(`livequote.py`, `live/collector.py`, `web/src/live.tsx`, D-175), PC 종목 화면의 현재가·당일 차트·종목 검색. 새로 등록한 관찰은 15초 안에 실시간 구독(빈자리가 있을 때).
+- API 추가: `/api/live/quotes?symbols=`, `/api/alerts/recent`(회원만). `/api/monitor` 항목에 `registered_date`·`last_price`·`change_pct` 추가, `date` 는 보고 있는 날짜.
+- DB·설정: 운영 DB 013 `live_quotes`. `STOCKAPP_WATCH_CARRY`(1), `STOCKAPP_ALERT_EVAL_S`(20), `STOCKAPP_LIVE_QUOTE_WRITE_S`(2).
+- 운영 적용(별도 요청 때): 웹과 키움 수집기를 모두 새 판으로 바꿔야 한다. 웹만 바꾸면 현재가는 토스 1분 시세로 나온다. 수집기 재시작은 장 마감 뒤에 한다.
+- 알려진 점: 예전 관찰이 한꺼번에 다시 보일 수 있다. 관찰이 20종목(기본 설정)을 넘으면 추세 종목의 구독 자리가 줄어 화면에 안내한다. '새 알림 확인'은 기기마다 따로 기억한다.
+- 다음 후보: 구독 밖 종목 보완, PC 관찰·시장 화면 정리와 휴대폰 2차.
+
 ### STOCK-UX-MOBILE-01 스마트폰 전용 화면 1차(2026-12-24, 브랜치 `claude/project-thread-eg6084`, `3bb756c` 위)
 
 - 경로: `/m`(홈)·`/m/story`(시장 이야기, 한 장면씩)·`/m/find`(종목 발굴)·`/m/symbol`·`/m/watch`·`/m/watch/:id`·`/m/learn`·`/m/learn/:slug`·`/m/market`·`/m/theme`·`/m/more`. 휴대폰에서는 짝이 있는 기존 주소(`/home`·`/market`·`/symbol` 등)도 고른 종목·시점을 지닌 채 `/m` 화면으로 열고, 짝이 없는 기존 화면(`/lab` 등)에는 아래 메뉴만 붙인다(`m/path.ts` `preferPhone`·`phoneOf`, D-171). PC 폭에서는 기존과 같다. 첫 문서(`index.html`)는 `Cache-Control: no-cache` 로 보내 배포 뒤 예전 화면이 남지 않게 한다. 좁은 폭의 PC 화면을 시험할 때는 `stockapp.ui=pc` 를 넣는다. '더보기'에서 PC 화면을 고르면 이 기기(`localStorage` `stockapp.ui`)에 기억하고, 좁은 화면의 기존 화면 맨 아래에 '스마트폰 화면으로 보기'가 있다.
@@ -107,7 +116,7 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 설정: `STOCKAPP_MD_STORY_TIMES`(쉼표로 나열, 빈 값이면 끔). 새 표·새 API 없음. 실시세 모드에서만 돈다.
 - 운영 적용(별도 요청 때): 웹(`story-stock`)만 새 판으로 바꾸면 된다. n8n 변경 없음. `STOCKAPP_MD_ANALYSIS_AUTO=1` 은 자료가 들어온 뒤의 갱신과 특징값 계산에 여전히 필요하다.
 - 알려진 제약: NAS 에 연결하지 못하고 서버 메모리에도 자료가 없으면 만들지 못한다(다시 시도하고 진단에 표시). 수집이 오래 멈추면 이야기는 나오지만 오래된 지표가 빠진다. 휴장일 목록에 없는 평일 휴장일에는 거래일로 보고 만들 수 있다. 서버가 장전 내내 꺼져 있었으면 그날 장전 이야기는 없다.
-- `claude/project-thread-wu7r98`(STOCK-RT-01, D-173~D-175)과 따로 개발했다. 합칠 때 문서의 같은 자리(DECISIONS·PROGRESS·HANDOFF·체크리스트)는 양쪽을 모두 남긴다.
+- `claude/project-thread-wu7r98`(STOCK-RT-01, D-173~D-175)과 합쳐 2026-12-24 main 에 반영했다. 함께 배포할 때는 웹과 키움 수집기를 모두 새 판으로 바꾼다.
 
 ## 2. 구현 기능(STOCK-08·09)
 

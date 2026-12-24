@@ -130,3 +130,4 @@
 .m-sheet { position: absolute; left: 0; right: 0; bottom: 0; max-width: 560px; max-height: 86vh; margin: 0 auto; overflow: auto; padding: 14px 18px calc(20px + env(safe-area-inset-bottom)); background: var(--surface); border-radius: 20px 20px 0 0; }
 .m-sheet-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .m-sheet .m-acts { margin-top: 16px; }
 .m-login { display: block; padding: 12px; border-radius: var(--r-sm); background: var(--accent); color: #fff; text-align: center; } .m-user { display: flex; justify-content: space-between; align-items: center; }
+.m-tab-i { position: relative; display: inline-flex; } .m-badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--up); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }

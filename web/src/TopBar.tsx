@@ -8,6 +8,7 @@ import { AREAS, MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
 import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
 import { bySlug } from "./learn/articles";
+import { AlertBell } from "./live";
 import { DayOptions } from "./DayOptions";
 
 /** 이전 버전 호환: 직접 주소 목록(화면 이름). 메뉴 정의는 menu.ts 한 곳에서 관리한다. */
@@ -80,6 +81,7 @@ export function TopBar() {
           <Icon name={drawer ? "close" : "menu"} size={16} /> {drawer ? "닫기" : "메뉴"}
         </button>}
         <div className="tb-tools">
+          <AlertBell />
           {origin === "synthetic" && (
             <button className={`ghost small-btn ${dev ? "on" : ""}`} aria-pressed={dev} onClick={toggleDev} title="합성 시계·장애 주입(시험용)">개발자 도구</button>
           )}

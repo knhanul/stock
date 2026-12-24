@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Json } from "../api";
 import { useSel } from "../ctx";
+import { PriceCell, PriceLine, useQuotes } from "../live";
 import { useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { ConceptButton } from "../learn/Concept";
 import { remainText } from "../pages/Watch";
@@ -23,6 +24,7 @@ export function MWatch() {
   const [undo, setUndo] = useState<Undo | null>(readUndo);
   const [msg, setMsg] = useState("");
   const d = q.data;
+  const quotes = useQuotes((d?.items || []).map((w: Json) => w.symbol));
   useScrollMemory("m.watch", !!d);
   useEffect(() => { sessionStorage.removeItem(UNDO); }, []);
   if (!d) return q.error ? <ErrorBox error={q.error} what="관찰 목록" onRetry={q.reload} /> : <Loading />;
@@ -46,7 +48,7 @@ export function MWatch() {
         : shown.length === 0 ? <section className="m-card"><Empty>'{v.b}' 상태인 관찰이 없습니다.</Empty></section>
         : <ul className="m-cards" aria-label="관찰 목록">{shown.map((w) => (
           <li key={w.watch_id}><button type="button" className="m-wcard" onClick={() => go(`/watch?watch_id=${w.watch_id}`)}>
-            <span className="m-w1"><b>{w.name}</b><Pill s={w.state} /></span><span className="small muted">{w.strategy_name} v{w.version}{w.bucket !== w.state && ` · ${w.bucket}`}</span>
+            <span className="m-w1"><b>{w.name}</b><Pill s={w.state} /></span><PriceCell q={quotes[w.symbol]} price={w.last_price} pct={w.change_pct} /><span className="small muted">{w.strategy_name} v{w.version}{w.bucket !== w.state && ` · ${w.bucket}`}</span>
             <span className="m-w2">{w.hold_reason ? `보류: ${w.hold_reason}` : `남은 조건: ${remainText(w)}`}</span>
             <span className="small muted">{(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}에 바뀜</span></button></li>))}</ul>}
       <MCard title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub="서비스 안에만 남는 기록입니다. 밖으로 보내지 않습니다">
@@ -65,6 +67,7 @@ export function MWatchOne() {
   const q = useTimed<Json>("/api/monitor");
   const w: Json | undefined = (q.data?.items || []).find((x: Json) => String(x.watch_id) === id);
   const b = useTimed<Json>(w ? `/api/bars/${w.symbol}` : null);
+  const quote = useQuotes([w?.symbol])[w?.symbol];
   const [ask, setAsk] = useState(false);
   const [err, setErr] = useState<Error | null>(null);
   if (!q.data) return q.error ? <ErrorBox error={q.error} what="관찰" onRetry={q.reload} /> : <Loading />;
@@ -85,7 +88,8 @@ export function MWatchOne() {
       <ErrorBox error={err || q.error} what="관찰" />
       <section className="m-card m-sym">
         <div className="m-sym-h"><h1>{w.name}</h1><Pill s={w.state} /></div>
-        <div className="small muted">{w.symbol} · {w.strategy_name} v{w.version} · 자료 {w.data_state.state}</div>
+        <div className="small muted">{w.symbol} · {w.strategy_name} v{w.version}{w.registered_date !== w.date && ` · ${w.registered_date.slice(5)} 등록`} · 자료 {w.data_state.state}</div>
+        <PriceLine q={quote} bar={{ price: w.last_price, pct: w.change_pct, t: w.last_price_t }} />
         {(w.hold_reason || w.data_state.state !== "정상") && <p className="notice notice-warn small">{w.hold_reason ? `판단 보류: ${w.hold_reason}` : `자료 ${w.data_state.state}${w.data_state.reason ? ` — ${w.data_state.reason}` : ""}`}. 가격과 조건은 마지막 분봉 기준입니다. <ConceptButton k="quotelag" /></p>}
         {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? <PriceChart bars={bars} /> : b.data ? <Empty>기준 시각까지 이용할 수 있는 분봉이 없습니다.</Empty> : <Loading />}
       </section>

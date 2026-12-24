@@ -132,6 +132,21 @@ class HotStore:
         self.db.executemany(sql, [(date, s, m, *rest, avail) for s, m, *rest in rows])
         return len(rows)
 
+    def write_live_quotes(self, date: str, rows: list[tuple], *, at: int) -> int:
+        """구독 종목의 마지막 체결가를 종목마다 한 줄로 덮어쓴다(화면 표시용). rows: (종목, 가격, 체결 시각, 체결강도)."""
+        if rows:
+            with self.db.tx():   # 200종목이라도 쓰기 한 번
+                self.db.upsert("live_quotes", ["symbol", "date", "price", "ts", "strength", "active", "updated_at"], ["symbol"],
+                               [(s, date, p, ts, st, 1, at) for s, p, ts, st in rows])
+        return len(rows)
+
+    def drop_live_quotes(self, symbols: Iterable[str] | None = None) -> None:
+        """구독에서 빠진 종목(None = 전부)은 더 갱신되지 않는다고 표시한다. 값은 남긴다."""
+        if symbols is None:
+            self.db.execute("UPDATE live_quotes SET active=0 WHERE active=1")
+        else:
+            self.db.executemany("UPDATE live_quotes SET active=0 WHERE symbol=?", [(s,) for s in symbols])
+
     def write_prev_close(self, date: str, rows: Iterable[tuple[str, int]]) -> int:
         data = [(s, date, int(c)) for s, c in rows if c]
         self.db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], data)

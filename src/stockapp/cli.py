@@ -83,6 +83,7 @@ def cmd_serve(a) -> int:
         return 2
     app = create_app(s)
     ops.write_pid(s.data_dir, s.port)
+    app.state.alert_watch.start()
     if s.is_live:
         print(f"이야기가 있는 스톡(실시세) {__version__} → http://{s.host}:{s.port}  (OVH DB 의 실시세를 읽음. 수집은 stockapp collect)")
     else:
@@ -92,6 +93,7 @@ def cmd_serve(a) -> int:
             sched.start()                 # 정해진 시각의 시장 이야기(D-176). 데몬 스레드라 서버와 함께 끝난다
         uvicorn.run(app, host=s.host, port=s.port, log_level="warning")
     finally:
+        app.state.alert_watch.stop()
         info = ops.read_pid(s.data_dir)
         if info and info.get("pid") == os.getpid():
             os.remove(ops.pid_path(s.data_dir))
