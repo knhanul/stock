@@ -37,6 +37,8 @@ class Settings:
     theme_refresh_s: int = 30
     market_comment_refresh_s: int = 60
     alert_cooldown_min: int = 30
+    alert_eval_s: int = 20                 # 실시세: 관찰 알림을 웹 서버가 스스로 판정하는 간격(초). 0 이면 끔(관찰 화면을 열 때만 판정)
+    watch_carry: bool = True               # 관찰을 해제할 때까지 다음 거래일에도 이어서 봄. 0 이면 등록한 날짜에만(실시간 구독도 그날 것만)
     measured: bool = False                 # 위 값이 실측 근거로 확정됐는지
     # 실제 연동 스위치(이번 실행은 모두 차단)
     real_provider_enabled: bool = False
@@ -60,6 +62,7 @@ class Settings:
     live_universe_rebalance_s: int = 600   # 교체 주기
     live_universe_min_hold_s: int = 1800   # 구독 뒤 이 시간 안에는 빼지 않음
     live_universe_trend_stale_s: int = 1800  # 추세 표가 이보다 낡으면 예전 방식으로 복귀
+    live_quote_write_s: int = 2            # 구독 종목의 마지막 체결가를 화면용 표(live_quotes)에 덮어쓰는 간격(초). 0 이면 끔(화면은 분봉 가격만)
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
     live_bar_grace_s: int = 3              # 분이 바뀐 뒤 이만큼 기다렸다가 직전 분봉을 확정 저장
@@ -207,6 +210,8 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
             raise ValueError("toss_deep_quiet·toss_deep_nas_quiet 은 HH:MM-HH:MM")
     if s.live_exchange not in ("KRX", "NXT", "INTEGRATED"):
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
+    if not (s.alert_eval_s == 0 or 5 <= s.alert_eval_s <= 600) or not 0 <= s.live_quote_write_s <= 60:
+        raise ValueError("alert_eval_s 는 0 또는 5~600, live_quote_write_s 는 0~60")
     from .storage import parse_levels
 
     parse_levels(s.storage_levels)

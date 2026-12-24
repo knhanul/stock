@@ -810,3 +810,21 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 }
 .picker .nick { display: block; font-size: var(--fs-sm); color: var(--text2); font-weight: 400; }
 @media (max-width: 700px) { .ti-two, .ti-words > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* 실시간 현재가·새 알림(STOCK-RT-01) */
+.price-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0 10px; font-weight: 700; }
+.price-line > b { font-size: 28px; letter-spacing: -.5px; }
+.price-line .small { font-weight: 400; }
+.price-cell { white-space: nowrap; }
+.q-tag { font-size: var(--fs-xs); font-weight: 700; border-radius: 6px; padding: 2px 7px; border: 1px solid var(--line); color: var(--text2); }
+.q-live { color: var(--accent); border-color: currentColor; } .q-late { color: var(--warn, #9a5b00); border-color: currentColor; }
+.q-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 5px; vertical-align: middle; }
+.btn-alert { display: inline-flex; align-items: center; gap: 4px; background: var(--accent); color: #fff; border-radius: var(--r-sm); padding: 5px 10px; font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; }
+.btn-alert .lbl { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .btn-alert .lbl { display: none; } }
+.sym-search { position: relative; }
+.sym-search input { width: 100%; min-height: 40px; padding: 0 12px; }
+.sym-hits { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgb(0 0 0 / 12%); max-height: 380px; overflow: auto; }
+.sym-hits ul { list-style: none; margin: 0; padding: 4px; } .sym-hits p { margin: 0; padding: 12px; }
+.sym-hits button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 6px; color: var(--text); font-weight: 400; }
+.sym-hits button:hover, .sym-hits button:focus-visible { background: var(--bg, #f4f6f9); }

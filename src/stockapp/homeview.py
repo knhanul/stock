@@ -11,7 +11,7 @@ import time
 from datetime import date
 from typing import Any
 
-from . import monitor
+from . import monitor, watchlist
 from .marketstory import cal as mcal
 from .repo import Ctx, Repo
 from .timeutil import kst
@@ -55,7 +55,7 @@ def session(repo: Repo, ctx: Ctx, cal: Any) -> dict[str, Any]:
 def _line(it: dict[str, Any]) -> dict[str, Any]:
     last = it["transitions"][-1] if it["transitions"] else None
     return {"watch_id": it["watch_id"], "symbol": it["symbol"], "name": it["name"], "strategy_name": it["strategy_name"], "version": it["version"],
-            "state": it["state"], "bucket": it["bucket"], "last_change_kst": it["last_change_kst"], "change_reason": (last or {}).get("reason") or None,
+            "last_price": it["last_price"], "change_pct": it["change_pct"], "state": it["state"], "bucket": it["bucket"], "last_change_kst": it["last_change_kst"], "change_reason": (last or {}).get("reason") or None,
             "remaining": it["remaining"], "hold_reason": it["hold_reason"], "data_state": it["data_state"]["state"]}
 
 
@@ -63,7 +63,7 @@ def watch_summary(repo: Repo, ctx: Ctx, *, allowed: bool) -> dict[str, Any]:
     """관찰 요약(최근에 상태가 바뀐 순 3건). 알림 행·반복 억제 수를 만들거나 바꾸지 않는다."""
     if not allowed:
         return {"allowed": False}
-    ws = repo.db.query("SELECT * FROM watchlist WHERE active=1 AND date=? ORDER BY watch_id", (ctx.date,))
+    ws = watchlist.active(repo.db, ctx.date, carry=repo.watch_carry)
     items = [monitor.watch_view(repo, ctx, w, make_alerts=False) for w in ws]
     for it in items:
         it["bucket"] = monitor._bucket(it)

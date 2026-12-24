@@ -28,6 +28,7 @@ from stockp0.providers.base import ProviderError
 from stockp0.ratelimit import RetryPolicy
 from stockp0.realtime import ConnectionLost, RealtimeSession
 
+from .. import watchlist
 from ..db import Database
 from ..timeutil import KST, MINUTES, day_open_ts, minute_index
 from .source import LiveSource, classify_kind
@@ -35,6 +36,7 @@ from .store import HotStore
 from .universe import UniversePlanner, read_trend_picks
 
 log = logging.getLogger("stockapp.collect")
+WATCH_CHECK_S = 15     # 새로 등록한 관찰을 확인하는 간격(초)
 WS_SYMBOL_LIMIT = 200  # 키움 이용안내: 세션당 200종목(0차 evidence, 미실측)
 
 
@@ -52,15 +54,21 @@ class MinuteAggregator:
         self.last_event_wall: float | None = None
         # 매수·매도 구분(0B FID 15 부호)과 체결강도(228): (종목, 분) → [매수량, 매도량, 매수건, 매도건, 매수대금, 매도대금, 228, 228 시각(초)]
         self.side: dict[tuple[str, int], list] = {}
+        # 화면용 마지막 체결: 종목 → (가격, 체결 시각, 228). fresh = 아직 표에 쓰지 않은 종목
+        self.last: dict[str, tuple[int, int, float | None]] = {}
+        self.fresh: set[str] = set()
         self._partial_seen: set[tuple[str, int]] = set()  # 일부만 받은 분(체결 구분 complete=0 표시용)
 
-    def minute_of(self, ev: MarketEvent) -> int | None:
+    def _trade_ts(self, ev: MarketEvent) -> float:
+        """체결 시각(공급처 시각, 없으면 받은 시각)."""
         st = ev.source_time
         if st and len(st) >= 6 and st[:6].isdigit():
             hh, mm, ss = int(st[:2]), int(st[2:4]), int(st[4:6])
-            ts = self.base + (hh - 9) * 3600 + mm * 60 + ss
-        else:
-            ts = ev.recv_wall_ns / 1e9
+            return self.base + (hh - 9) * 3600 + mm * 60 + ss
+        return ev.recv_wall_ns / 1e9
+
+    def minute_of(self, ev: MarketEvent) -> int | None:
+        ts = self._trade_ts(ev)
         if ts < self.base - 600 or ts > self.base + MINUTES * 60 + 600:
             return None
         return max(0, minute_index(ts, self.date))
@@ -73,6 +81,10 @@ class MinuteAggregator:
             return
         self.events += 1
         self.last_event_wall = ev.recv_wall_ns / 1e9
+        ts, old = int(self._trade_ts(ev)), self.last.get(ev.symbol)
+        if old is None or ts >= old[1]:
+            self.last[ev.symbol] = (int(ev.price), ts, ev.strength if ev.strength is not None else old[2] if old else None)
+            self.fresh.add(ev.symbol)
         self._add_side(ev, m)  # 늦게 온 체결도 매수·매도 집계에는 더한다(분봉은 REST로 다시 받지만 체결 구분은 REST에 없음)
         if m < self.flushed_upto:
             self.late.add((ev.symbol, m))
@@ -98,6 +110,12 @@ class MinuteAggregator:
             x[1] -= q; x[3] += 1; x[5] -= p * q  # noqa: E702
         if ev.strength is not None and (x[7] is None or sec is None or sec >= x[7]):
             x[6], x[7] = ev.strength, sec if sec is not None else x[7]
+
+    def take_quotes(self) -> list[tuple]:
+        """지난번 뒤로 체결이 있었던 종목의 마지막 체결: (종목, 가격, 체결 시각, 228)."""
+        out = [(s, *self.last[s]) for s in sorted(self.fresh)]
+        self.fresh.clear()
+        return out
 
     def flush_side(self, upto: int) -> list[tuple]:
         """upto 미만 분의 매수·매도 집계를 꺼낸다: (종목, 분, 매수량, 매도량, 매수건, 매도건, 매수대금, 매도대금, 228, 228 시각, 완전한 분)."""
@@ -155,6 +173,8 @@ class Collector:
         self.errors: list[str] = []
         self._last_heartbeat = 0.0
         self.started_at = int(time.time())
+        self._quotes_at = 0.0
+        self._watch_at = 0.0
         self.date: str | None = None
         self.agg: MinuteAggregator | None = None
         self.planner = UniversePlanner(settings, WS_SYMBOL_LIMIT)
@@ -240,6 +260,7 @@ class Collector:
         self.heartbeat("starting", force=True)
         self.universe = self._initial_universe(date)
         self.store.ensure_placeholder_symbols(self.universe, date)
+        self.store.drop_live_quotes()   # 지난 실행의 표시는 끄고, 새 체결이 오면 다시 켠다
         started_m = self._cur_m(date)
         if started_m > 0:
             for s in self.universe:
@@ -299,6 +320,7 @@ class Collector:
                 self.ws_state = "connected" if session.connected and not session.stats.gave_up else "reconnecting"
             else:
                 self._sleep(1.0)
+            self._write_quotes(date)
             # --- 분봉 확정
             upto = min(MINUTES, minute_index(self.now() - self.s.live_bar_grace_s, date)) if self.now() - self.s.live_bar_grace_s >= base else 0
             if self.now() >= close + self.s.live_bar_grace_s:
@@ -316,6 +338,8 @@ class Collector:
                     self._rebalance(session, date)
                 else:
                     self._grow_universe(session, date)
+            if session is not None and session.connected and self.now() < close:
+                self._pin_watched(session, date)
             self._work(date, budget_s=0.0)
             self.heartbeat("collecting")
         if session is not None:
@@ -324,6 +348,7 @@ class Collector:
             except Exception:  # noqa: BLE001
                 pass
         self.ws_state = "closed"
+        self._write_quotes(date, force=True)
         self._flush(date, MINUTES)
         self._refresh_index(date)
         self._work(date, budget_s=None)  # 남은 보완 모두
@@ -384,7 +409,30 @@ class Collector:
         return out[:WS_SYMBOL_LIMIT]
 
     def _watched(self) -> list[str]:
-        return [r[0] for r in self.db.rows("SELECT DISTINCT symbol FROM watchlist WHERE active=1")]
+        """늘 구독할 관찰 종목. 관찰 화면에 보이는 목록과 같은 규칙(watchlist.py)."""
+        return watchlist.symbols(self.db, self.date or self.now_kst().date().isoformat(), carry=self.s.watch_carry)
+
+    def _pin_watched(self, session: RealtimeSession, date: str) -> None:
+        """새로 등록한 관찰은 10분 주기 교체를 기다리지 않고 빈자리에 바로 구독한다(자리가 없으면 다음 교체 때)."""
+        if self.now() - self._watch_at < WATCH_CHECK_S:
+            return
+        self._watch_at = self.now()
+        new = [s for s in self._watched() if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
+        if new:
+            self._add(session, new, date)
+
+    def _write_quotes(self, date: str, force: bool = False) -> None:
+        """화면용 마지막 체결가 저장. 표시용이라 실패해도 수집은 계속한다(다음 차례에 다시 쓴다)."""
+        every = self.s.live_quote_write_s
+        if every <= 0 or self.agg is None or not (force or self.now() - self._quotes_at >= every):
+            return
+        self._quotes_at = self.now()
+        rows = [r for r in self.agg.take_quotes() if r[0] not in self._dropped]
+        try:
+            self.store.write_live_quotes(date, rows, at=int(self.now()))
+        except Exception as e:  # noqa: BLE001
+            self.agg.fresh.update(r[0] for r in rows)
+            self._err(f"현재가 저장 실패: {type(e).__name__}")
 
     def _trend(self, date: str) -> tuple[list[str] | None, str]:
         kinds = {r[0]: r[1] for r in self.db.rows("SELECT symbol, kind FROM symbols")}
@@ -423,6 +471,7 @@ class Collector:
             session.connected = False
         gone = set(syms)
         self._dropped |= gone
+        self.store.drop_live_quotes(gone)
         self.universe = [s for s in self.universe if s not in gone]
         cm = self._cur_m(date)
         if self.agg is not None and 0 <= cm < MINUTES:

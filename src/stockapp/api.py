@@ -109,6 +109,7 @@ class State:
         self.live = settings.is_live
         self.repo = Repo(self.db, live_date=settings.live_date, bar_latency_s=settings.bar_latency_s, seed=settings.seed,
                          origin=settings.mode, today=lambda: date_of(int(wall())))
+        self.repo.watch_carry = settings.watch_carry
         if self.live:
             init = self.repo.init_live()
             self.repo.assert_origin()
@@ -644,7 +645,35 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     def monitor_view(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
         ctx = C(date, t, mode)
         with st.lock:
-            return _ok(st, ctx, monitor.monitor(st.repo, ctx, st.settings.alert_cooldown_min))
+            return _ok(st, ctx, monitor.monitor(st.repo, ctx, st.settings.alert_cooldown_min) | {
+                "auto_alerts": app.state.alert_watch.info(), "pin_room": live_quotes.pin_room})
+
+    # 실시간 현재가(D-174): 보이는 종목만, 잠금·무거운 계산 없이
+    from .livequote import LiveQuotes, parse_symbols
+    live_quotes = LiveQuotes(st)
+
+    @app.get("/api/live/quotes")
+    async def live_quotes_view(symbols: str = "") -> dict[str, Any]:
+        return {"data": await _light(live_quotes.get, parse_symbols(symbols))}
+
+    # 관찰 알림 자동 판정(D-173): 스레드 시작은 stockapp serve 가 한다
+    from .alertwatch import AlertWatcher
+    app.state.alert_watch = AlertWatcher(st)
+
+    def _alerts_recent() -> dict[str, Any]:
+        ctx = C(None, None, "live")
+        names = st.repo.symbols()
+        rows = [a for a in monitor.alert_log(st.repo, ctx.date, upto_ts=ctx.as_of) if a["state"] in ("충족", "무효")]
+        return _ok(st, ctx, {"date": ctx.date, "alerts": [{k: a[k] for k in ("alert_key", "watch_id", "symbol", "state", "kst", "created_at")}
+                                                          | {"name": names.get(a["symbol"], {}).get("name", a["symbol"])} for a in rows[-50:]]})
+
+    @app.get("/api/alerts/recent")
+    async def alerts_recent(request: Request) -> Any:
+        """오늘 기록된 충족·무효 알림(모든 화면의 새 알림 표시용). 읽기만 하고 무거운 계산과 잠금을 쓰지 않는다. 로그인 회원만."""
+        cfg = app.state.auth
+        if auth.enabled(cfg) and auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg) is None:
+            return {"data": {"allowed": False, "alerts": []}}
+        return await _light(_alerts_recent)
 
     # 홈 첫 화면(STOCK-UX-HOME-01): 장 구분과 관찰 요약만. 알림을 만들지 않는 읽기 전용 경로
     from . import homeview

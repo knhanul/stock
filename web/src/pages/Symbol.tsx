@@ -2,6 +2,8 @@ import { ConceptButton, ConceptsFor } from "../learn/Concept";
 import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
+import { LineChart } from "../Chart";
+import { PriceLine, SymbolSearch, useQuotes } from "../live";
 import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
@@ -48,6 +50,9 @@ export function Symbol() {
   const disc = useTimed<any>("/api/discovery", f);
   const sid = sel.sid || "builtin:orb_story";
   const sq = useTimed<any>(sel.symbol ? `/api/symbols/${sel.symbol}` : null, { sid, version: sel.v });
+  const bq = useTimed<any>(sel.symbol ? `/api/bars/${sel.symbol}` : null);
+  const quote = useQuotes([sel.symbol])[sel.symbol || ""];
+  const bars: any[] = bq.data?.bars ?? [];
   const strategies = useApi<any[]>("/api/strategies");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const D = disc.data;
@@ -62,7 +67,7 @@ export function Symbol() {
     try {
       const r = await api<any>("/api/watch", { method: "POST", body: { sid, version: sel.v, symbol: sel.symbol, date: sq.env?.context.date } });
       const d = r.data;
-      setMsg({ ok: true, text: d.existing ? `이미 관찰 중입니다: ${d.strategy_name} v${d.version} (${d.date})` : `관찰 등록: ${S.symbol.name} · ${d.strategy_name} v${d.version} · ${d.date}` });
+      setMsg({ ok: true, text: d.existing ? `이미 관찰 중입니다: ${d.strategy_name} v${d.version} (${d.registered_date} 등록)` : `관찰 등록: ${S.symbol.name} · ${d.strategy_name} v${d.version}. 해제할 때까지 다음 거래일에도 이어집니다.` });
       sq.reload();
     } catch (e: any) {
       setMsg({ ok: false, text: `등록 실패: ${e.message}` });
@@ -84,6 +89,7 @@ export function Symbol() {
   return (
     <div className="grid g-side-left wide-side">
       <div className="col side">
+        <SymbolSearch onPick={(s) => set({ symbol: s })} />
         <Card title={<>종목 발굴 <ConceptButton k="candidate" /></>} sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
           right={<button className="ghost small-btn" onClick={snapshot} disabled={guest} title={guest ? "로그인하면 저장할 수 있어요" : undefined}>후보 저장</button>}>
           <StaleBar on={disc.stale} />
@@ -139,7 +145,7 @@ export function Symbol() {
         {trendOk(D?.trend) && <TrendCands t={D.trend} title="전 종목 추세 후보" sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
       </div>
       <div className="col">
-        {!sel.symbol && <Card title="종목"><Empty>왼쪽 후보나 테마 화면에서 종목을 고르세요.</Empty></Card>}
+        {!sel.symbol && <Card title="종목"><Empty>종목을 이름이나 코드로 찾거나, 후보 목록에서 고르세요.</Empty></Card>}
         {sq.error && <ErrorBox error={sq.error} what="종목" onRetry={sq.reload} />}
         {sel.symbol && !S && !sq.error && <Loading />}
         {S && (
@@ -147,6 +153,12 @@ export function Symbol() {
             <StaleBar on={sq.stale} />
             <Card className="hero" title={<>{S.symbol.name} <span className="muted small">{S.symbol.market} · {S.symbol.kind === "stock" ? "보통주" : S.symbol.kind}</span></>}
               right={<Pill s={S.data_state.state} title={S.data_state.reason} />}>
+              <PriceLine q={quote} bar={{ price: ds?.now?.inputs.close ?? bars.at(-1)?.c, pct: ds?.now?.inputs.change_pct, t: bars.at(-1)?.t }} />
+              {bq.error ? <ErrorBox error={bq.error} what="분봉" onRetry={bq.reload} /> : bars.length > 1 ? (
+                <LineChart height={190} xLabels={bars.map((r) => r.t)} yFmt={(v) => v.toLocaleString("ko-KR")}
+                  ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
+                  series={[{ name: "1분봉 종가(원)", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
+              ) : <p className="small muted">{bq.data ? "기준 시각까지 이용할 수 있는 분봉이 없습니다." : "분봉을 불러오는 중입니다."}</p>}
               {ds && (
                 <div className="found">
                   {ds.origin === "발굴" ? (
@@ -188,7 +200,7 @@ export function Symbol() {
               </div>
               {msg && <div className={msg.ok ? "note ok-text" : "errorbox"} role="status">{msg.text}</div>}
               {S.watches?.length > 0 && (
-                <div className="note small">이미 관찰 중({S.watches[0].date}): {S.watches.map((w: any) => `${w.strategy_name} v${w.version}`).join(" · ")}{" "}
+                <div className="note small">관찰 중({S.watches[0].date} 등록): {S.watches.map((w: any) => `${w.strategy_name} v${w.version}`).join(" · ")}{" "}
                   <button className="link" onClick={() => go("/watch", {}, { from: "종목" })}>관찰 목록 보기</button></div>
               )}
             </Card>

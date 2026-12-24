@@ -84,6 +84,7 @@ class Repo:
         # 자료가 바뀔 때마다 1씩 오르는 세대 번호. 화면 계산 결과 캐시(스냅샷·테마 상태·발굴 이력)의 열쇠에 넣는다.
         self.generation = 0
         self._stamp: tuple | None = None
+        self.watch_carry = True  # 관찰을 다음 거래일에도 이어서 볼지(watchlist.py, 설정 watch_carry)
         self.past: Any = None  # 실시세: 로컬 보관 기간 밖의 날을 NAS 에서 읽는 창구(pastdays.PastDays). 없으면 로컬만
 
     @property

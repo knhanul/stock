@@ -7,6 +7,7 @@ import { qs, type Json } from "../api";
 import { PathMap, useSel } from "../ctx";
 import { DayOptions } from "../DayOptions";
 import { useApi } from "../hooks";
+import { useNewAlerts } from "../live";
 import { Icon } from "../icons";
 import { bySlug } from "../learn/articles";
 import { ConceptProvider } from "../learn/Concept";
@@ -71,11 +72,12 @@ function Article() {
 export function TabBar() {
   const { pathname } = useLocation();
   const { link } = useSel();
+  const fresh = useNewAlerts().length;
   const on = SUB.find(([re]) => re.test(pathname))?.[3] ?? pathname;
   return (
     <nav className="m-tabs" aria-label="주요 화면">{TABS.map(([p, l, i]) => (
       <NavLink key={p} to={link(p)} className={on === p ? "on" : ""} aria-current={pathname === p ? "page" : undefined}
-        onClick={(e) => { if (pathname === p) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}><Icon name={i} size={22} /><span>{l}</span></NavLink>))}</nav>
+        onClick={(e) => { if (pathname === p) { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } }}><span className="m-tab-i"><Icon name={i} size={22} />{p === "/m/watch" && fresh > 0 && <b className="m-badge" aria-label={`새 알림 ${fresh}건`}>{fresh > 9 ? "9+" : fresh}</b>}</span><span>{l}</span></NavLink>))}</nav>
   );
 }
 

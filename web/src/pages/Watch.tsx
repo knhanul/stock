@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
+import { PriceCell, PriceLine, useQuotes, type Quote } from "../live";
 import { ConceptButton } from "../learn/Concept";
 import { useApi, useGuest, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
@@ -83,6 +84,7 @@ export function Watch() {
   }, [d?.alerts]);
 
   const items: any[] = d?.items ?? [];
+  const quotes = useQuotes(items.map((w) => w.symbol));
   const shown = useMemo(() => (view.bucket === "전체" ? items : items.filter((w) => w.bucket === view.bucket)), [items, view.bucket]);
   const cur = items.find((w) => w.watch_id === view.sel) ?? (shown.length ? shown[0] : null);
 
@@ -123,6 +125,7 @@ export function Watch() {
             </button>
           ))}
         </div>
+        {d.carry && items.length > 0 && <p className="small muted">관찰은 해제할 때까지 다음 거래일에도 이어집니다.{d.pin_room != null && <> 지금 {d.symbols}종목이 실시간 구독 자리를 씁니다.{d.symbols > d.pin_room && <span className="warn-text"> {d.pin_room}종목을 넘으면 추세 종목을 실시간으로 받을 자리가 줄어드니, 오래된 관찰은 해제하는 편이 좋습니다.</span>}</>}</p>}
         <details className="more small">
           <summary>집계 기준</summary>
           <p>{d.bucket_rule}</p>
@@ -156,6 +159,7 @@ export function Watch() {
                     <button aria-current={cur?.watch_id === w.watch_id} aria-haspopup="dialog"
                       onClick={(e) => { lastBtn.current = e.currentTarget; setView({ ...view, sel: w.watch_id }); setSheet(true); }}>
                       <span className="w-name">{w.name} <span className="muted small">{w.strategy_name} v{w.version}</span></span>
+                      <PriceCell q={quotes[w.symbol]} price={w.last_price} pct={w.change_pct} />
                       <span><Pill s={w.state} />{w.bucket !== w.state && <span className="small muted"> {w.bucket}</span>}</span>
                       <span className="w-next">다음: {remainText(w)} · {(w.last_change_kst ?? w.updated_kst)?.slice(11, 16)}</span>
                     </button>
@@ -168,7 +172,8 @@ export function Watch() {
                 rowLabel={(w) => `${w.name} ${w.strategy_name} 상세 보기`}
                 cols={[
                   { k: "name", h: "종목", r: (w) => <><b>{w.name}</b> <span className="muted small">{w.symbol}</span></> },
-                  { k: "st", h: "기법", r: (w) => <span className="small">{w.strategy_name} v{w.version}</span> },
+                  { k: "px", h: "현재가", num: true, r: (w) => <PriceCell q={quotes[w.symbol]} price={w.last_price} pct={w.change_pct} /> },
+                  { k: "st", h: "기법", r: (w) => <span className="small">{w.strategy_name} v{w.version}{w.registered_date !== w.date && <span className="muted"> · {w.registered_date.slice(5)} 등록</span>}</span> },
                   { k: "state", h: "상태", r: (w) => <><Pill s={w.state} />{w.bucket !== w.state && <span className="small muted"> {w.bucket}</span>}{w.hold_reason && <div className="small muted">보류: {w.hold_reason}</div>}</> },
                   { k: "prog", h: "진행", r: (w) => <span className="small">{w.progress ?? "-"}</span> },
                   { k: "rem", h: "남은 조건", r: (w) => <span className="small">{remainText(w)}</span> },
@@ -183,20 +188,21 @@ export function Watch() {
               <div className="drawer-scrim" aria-hidden onClick={closeSheet} />
               <div className="sheet" role="dialog" aria-modal="true" aria-label={`${cur.name} 관찰 상세`}>
                 <div className="sheet-h"><b>{cur.name} 상세</b><button className="ghost sheet-close" onClick={closeSheet}>닫기</button></div>
-                <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
+                <Detail w={cur} quote={quotes[cur.symbol]} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
                   timeParams={timeParams} onRemove={() => { closeSheet(); remove(cur); }} onAlert={openAlert}
                   onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
                   onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
               </div>
             </>
           )}
-          {!narrow && cur ? <Detail w={cur} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
+          {!narrow && cur ? <Detail w={cur} quote={quotes[cur.symbol]} alerts={(d.alerts ?? []).filter((a: any) => a.watch_id === cur.watch_id)} fresh={fresh}
             timeParams={timeParams} onRemove={() => remove(cur)} onAlert={openAlert}
             onStory={() => go("/story", { symbol: cur.symbol, sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })}
             onLab={() => go("/lab", { sid: cur.strategy_id, v: String(cur.version) }, { from: "실시간 관찰", row: String(cur.watch_id) })} />
             : !narrow && items.length > 0 && <Card title="상세"><Empty>목록에서 관찰을 고르세요.</Empty></Card>}
           <Card title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub={d.alert_policy?.channel}>
             <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
+            {d.pin_room != null && d.alerts_generated && <p className="small muted">{d.auto_alerts?.on ? `이 화면을 닫아도 서버가 장중에 스스로 판정해 기록합니다${d.auto_alerts.last_run_kst ? ` · 마지막 판정 ${d.auto_alerts.last_run_kst.slice(11, 16)}` : ""}` : "자동 판정이 꺼져 있어 이 화면을 여는 동안에만 새 알림을 기록합니다."}</p>}
             <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
             {d.alerts?.length ? (
               <Table caption="알림 이력" rowKey={(a) => a.alert_key} onRow={openAlert}
@@ -222,8 +228,8 @@ export function remainText(w: any): string {
   return r.length === 1 ? r[0] : `${r[0]} 외 ${r.length - 1}개`;
 }
 
-function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLab }: {
-  w: any; alerts: any[]; fresh: Set<string>; timeParams: Record<string, string | undefined>;
+function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLab }: {
+  w: any; quote?: Quote; alerts: any[]; fresh: Set<string>; timeParams: Record<string, string | undefined>;
   onRemove: () => void; onAlert: (a: any) => void; onStory: () => void; onLab: () => void;
 }) {
   const guest = useGuest();
@@ -234,7 +240,8 @@ function Detail({ w, alerts, fresh, timeParams, onRemove, onAlert, onStory, onLa
   useEffect(() => setConfirm(false), [w.watch_id]);
   return (
     <Card title={<>{w.name} <span className="muted small">{w.symbol}</span> <Pill s={w.state} /></>}
-      sub={`${w.strategy_name} v${w.version} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}>
+      sub={`${w.strategy_name} v${w.version}${w.registered_date !== w.date ? ` · ${w.registered_date} 등록` : ""} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}>
+      <PriceLine q={quote} bar={{ price: w.last_price, pct: w.change_pct, t: w.last_price_t }} />
       <div className="rowbtn btns">
         <button onClick={onStory}>이야기 차트</button>
         <button className="ghost" onClick={onLab}>기법 수정</button>

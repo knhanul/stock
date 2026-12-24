@@ -2,6 +2,7 @@
 import { fmt, qs, signClass, type Json } from "../api";
 import { themeSwitch, useSel } from "../ctx";
 import { headNumbers, isHeld, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
+import { PriceCell, useQuotes } from "../live";
 import { useApi, useMeta, useScrollMemory, useTimed } from "../hooks";
 import { PUBLISHED } from "../learn/articles";
 import { relatedArticle } from "../learn/registry";
@@ -22,6 +23,7 @@ export function MHome() {
   const hq = useApi<Json>(`/api/home${qs(timeParams)}`, { poll: live ? 15000 : undefined });
   const st = useApi<Json>(v.ready && v.member ? `/api/market-stories/story${qs({ date: live ? undefined : sel.date, t: live ? undefined : sel.t })}` : null, { poll: live ? 60000 : undefined });
   const m = mk.data, c = mk.env?.context, s = hq.data?.session, w = hq.data?.watch;
+  const quotes = useQuotes((w?.items || []).map((x: Json) => x.symbol));
   const story: Json | null = storyUsable(st.data) ? st.data : null;
   useScrollMemory("m.home", !!m);
   const held = isHeld(c), ok = m?.status === "ok";
@@ -75,7 +77,7 @@ export function MHome() {
         {!w ? (hq.error ? <ErrorBox error={hq.error} what="관찰 상태" onRetry={hq.reload} /> : <Loading />) : !w.allowed ? <GuestNote>관찰 상태는 내 목록이라 로그인이 필요해요.</GuestNote>
           : w.error ? <Empty>{w.error}. 관찰 화면에서 확인해 주세요.</Empty> : w.total === 0 ? <Empty>이날 관찰 중인 종목이 없습니다.</Empty> : <>
             <div className="m-counts">{["충족", "근접", "무효", "지연", "관찰 중"].map((k) => <span key={k}><b>{w.summary[k] ?? 0}</b>{k}</span>)}</div>
-            <ul className="m-list">{w.items.map((x: Json) => <Row key={x.watch_id} name={x.name} value={<Pill s={x.state} />} sub={`${x.strategy_name} · ${x.hold_reason || (remainText(x) !== "-" ? `남은 조건: ${remainText(x)}` : "아직 상태 변화가 없습니다")}`} onClick={() => go(`/watch?watch_id=${x.watch_id}`)} />)}</ul></>}
+            <ul className="m-list">{w.items.map((x: Json) => <Row key={x.watch_id} name={x.name} tag={<Pill s={x.state} />} value={<PriceCell q={quotes[x.symbol]} price={x.last_price} pct={x.change_pct} />} sub={`${x.strategy_name} · ${x.hold_reason || (remainText(x) !== "-" ? `남은 조건: ${remainText(x)}` : "아직 상태 변화가 없습니다")}`} onClick={() => go(`/watch?watch_id=${x.watch_id}`)} />)}</ul></>}
       </MCard>
 
       <MCard title="지금 달라진 것" more={changes.length ? ["전체", () => go("/market", {}, { hash: "market-changes" })] : undefined}>
