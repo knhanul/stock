@@ -46,6 +46,9 @@
 | `STOCKAPP_WATCH_CARRY` | 선택 | 관찰을 해제할 때까지 다음 거래일에도 이어서 봄(기본 1) |
 | `STOCKAPP_LIVE_VIEW_MAX` | 선택 | 종목 화면을 열어 둔 종목을 빈자리에서 잠깐 실시간 구독하는 최대 수(기본 10, 0 이면 끔, 최대 50). 웹과 수집기에 같은 값 |
 | `STOCKAPP_LIVE_VIEW_TTL_S` | 선택 | 화면을 닫은 뒤 임시 구독을 유지하는 시간(초, 기본 180, 90~3600) |
+| `STOCKAPP_TOSS_EXT_INTERVAL_S` | 선택 | 장전(08:00~08:50)·장후(15:40~20:00) 전 종목 현재가를 받는 간격(초, 기본 120, 30~1800, 0=끔). 토스 워커가 쓴다 |
+| `STOCKAPP_TREND_PAST` | 선택 | 과거 같은 시각 비교용 하루 요약을 장이 끝난 뒤 NAS 에서 읽어 `quotes.db` 에 둔다(기본 1, 0=끔). 토스 워커가 쓴다 |
+| `STOCKAPP_LIVE_BOOK_MAX` | 선택 | 호가를 받을 관찰 종목 수(기본 0=끔, 최대 30). 호가가 키움 구독 한도에 함께 세어지는지 확인하기 전에는 켜지 않는다. 웹과 수집기에 같은 값을 넣는다 |
 | `STOCKAPP_KIWOOM_BAR_LABEL`, `STOCKAPP_KIS_BAR_LABEL` | 선택 | 분봉 시각 해석 `end`(기본)·`start` — 첫 실측일에 6절로 확정 |
 | `STOCKAPP_KIS_FALLBACK` | 선택 | 한투 보완 사용(기본 true) |
 

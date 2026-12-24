@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-RT-02·STOCK-UX-PC-01 종료 시점(main `c9d63e5` 위, main 미반영)
+- 갱신: 2026-12-24, STOCK-FLOW-01 종료 시점(main `a62e871` 위, main 미반영)
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -81,6 +81,16 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
+
+### STOCK-FLOW-01 장전·장후 시세, 과거 장중 비교, 수급·호가(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, main `a62e871` 위)
+
+- 장전·장후(D-182): 토스 워커 `live/quotes.py` `round_ext` → `quotes_ext`. 화면용은 `extended.py`, `GET /api/market/context` 의 `ext` 와 `/api/live/detail/{symbol}` 의 `ext`.
+- 과거 비교(D-183): `pastcompare.py`. 밤에 `live/tossdeep.py` 가 하루 한 번 NAS(`trend_market_hist`·`trend_market`·`toss_index_1m`)를 읽어 `trend_past` 에 요약한다. NAS 에는 쓰지 않는다. `/api/market/context` 의 `past`.
+- 수급·호가(D-184): `symbolflow.py` `ranking`·`book`, `GET /api/flows`, 화면 `/flows`(`pages/Flows.tsx`). 호가는 수집기 `_follow_books`(기본 끔).
+- 화면: `pages/MarketExtra.tsx`(오늘의 시장 두 묶음), `live.tsx` `SymbolExtra`(장전·장후, 호가. 휴대폰 종목·관찰에도 같이 나온다). 휴대폰의 `/flows` 와 `/m/market` 짝 화면은 없음.
+- 함께 고친 결함: STOCK-RT-02 의 토스 분봉 차트가 과거 시각으로 고정했을 때 그 뒤의 봉까지 보일 수 있던 것(백필 봉의 `avail` 이 0). 이제 봉이 끝난 시각으로도 거른다.
+- DB·설정: `live_books`(015), `quotes.db` 의 `quotes_ext`·`trend_past`. 설정 `STOCKAPP_TOSS_EXT_INTERVAL_S`(120)·`STOCKAPP_TREND_PAST`(1)·`STOCKAPP_LIVE_BOOK_MAX`(0). 웹·키움 수집기·토스 워커를 함께 새 판으로 바꾼다.
+- 검증: 새 `tests/test_flow01.py` 와 관련 시험, 타입 검사·빌드, PC 화면 3개와 휴대폰 종목 화면 확인. 운영 미검증.
 
 ### STOCK-UX-PC-01 PC 관찰·시장 화면 정리(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, STOCK-RT-02 위)
 

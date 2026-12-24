@@ -87,6 +87,26 @@ export const BarSource = ({ d }: { d: Json | null | undefined }) => (d?.source =
 
 const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt.big(v)}`;
 
+/** 관찰 종목의 호가 5단계. 서버 설정으로 켰을 때만 온다 */
+function Book({ b }: { b: Json }) {
+  const n = (v: number | null) => (v == null ? "—" : v.toLocaleString("ko-KR"));
+  const sum = (b.ask_total || 0) + (b.bid_total || 0);
+  return (
+    <>
+      <h4>호가</h4>
+      {sum > 0 && <>
+        <div className="flow-bar" aria-hidden><i style={{ width: `${(b.bid_total / sum) * 100}%` }} /></div>
+        <div className="flow-l small"><span className="up">살 주문 {n(b.bid_total)}주</span><span className="down">팔 주문 {n(b.ask_total)}주</span></div>
+      </>}
+      <table className="tbl book"><caption className="sr-only">호가 5단계</caption>
+        <thead><tr><th className="num">살 수량</th><th className="num">살 가격</th><th className="num">팔 가격</th><th className="num">팔 수량</th></tr></thead>
+        <tbody>{b.levels.map((x: (number | null)[], i: number) => <tr key={i}><td className="num">{n(x[3])}</td><td className="num up">{n(x[2])}</td><td className="num down">{n(x[0])}</td><td className="num">{n(x[1])}</td></tr>)}</tbody>
+      </table>
+      <p className="small muted">{b.kst.slice(11, 19)} 키움 호가(한국거래소) · 15초마다 갱신. 주문은 언제든 취소될 수 있어 실제 거래와 다릅니다.</p>
+    </>
+  );
+}
+
 /** 매수·매도 체결대금과 전 종목 추세. 자료가 없으면 그 이유를 적고, 과거 시각·합성에서 둘 다 없으면 아무것도 그리지 않는다 */
 export function SymbolExtra({ symbol }: { symbol: string }) {
   const { sel, isLive, timeParams } = useSel();
@@ -96,6 +116,23 @@ export function SymbolExtra({ symbol }: { symbol: string }) {
   if (!q.data) return q.error ? <p className="small muted">체결대금과 추세를 받지 못했습니다.</p> : null;
   return (
     <div className="sym-extra">
+      {q.data.ext?.length > 0 && <>
+        <h4>장전·장후 시세</h4>
+        {q.data.ext.map((e: Json) => (
+          <div key={e.session} className="ext-row">
+            <div className="flow-n">
+              <span>{e.label} <b>{e.price.toLocaleString("ko-KR")}원</b></span>
+              <span>{e.basis} <b className={signClass(e.change_pct)}>{fmt.pct(e.change_pct)}</b></span>
+              <span className="muted">{e.t} 체결{e.value_est != null && ` · 거래대금 약 ${fmt.big(e.value_est)}(추정)`}</span>
+            </div>
+            {e.bars.length > 2 && <LineChart height={90} xLabels={e.bars.map((x: Json) => x.t)} yFmt={(v) => v.toLocaleString("ko-KR")}
+              ymin={Math.min(...e.bars.map((x: Json) => x.c))} ymax={Math.max(...e.bars.map((x: Json) => x.c))}
+              series={[{ name: `${e.label} 가격`, color: "#1c64d1", pts: e.bars.map((x: Json) => x.c) }]} />}
+          </div>
+        ))}
+        <p className="small muted">넥스트레이드 장전 08:00~08:50, 장후 15:40~20:00의 토스 시세입니다. 기법 평가와 알림에는 쓰지 않습니다.</p>
+      </>}
+      {q.data.book && <Book b={q.data.book} />}
       {f ? <>
         <h4>매수·매도 체결대금</h4>
         <div className="flow-n">

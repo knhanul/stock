@@ -82,7 +82,7 @@ export const MENU: MenuItem[] = [
   P({ id: "symbol", area: "invest", label: "종목 발굴", icon: "search", path: "/symbol", order: 20, status: "existing", legacy: "종목 발굴 > 종목(/symbol)", desc: "종목 상세·조건 평가·관심 종목 등록" }),
   P({ id: "theme", area: "invest", label: "주도주 및 테마", icon: "flame", path: "/theme", order: 30, status: "existing", legacy: "종목 발굴 > 테마 탐색(/theme)", desc: "테마 순위와 구성 종목" }),
   P({ id: "watch", area: "invest", label: "실시간 관찰", icon: "eye", path: "/watch", order: 40, status: "existing", legacy: "실시간 관찰 > 관찰 목록(/watch)", desc: "관찰 목록과 조건 충족 흐름" }),
-  P({ id: "flows", area: "invest", label: "수급 분석", icon: "swap", path: "/flows", order: 50, status: "planned", desc: "투자자별 매매 동향(데이터 확보 후)" }),
+  P({ id: "flows", area: "invest", label: "수급 분석", icon: "swap", path: "/flows", order: 50, status: "ready", desc: "실시간으로 받은 종목의 매수·매도 체결대금 순위" }),
   P({
     id: "lab", area: "invest", label: "기법 연구소", icon: "flask", path: "/lab", order: 60, status: "existing", legacy: "기법 연구소(/lab·/story·/trend-lab)",
     tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"], ["/trend-lab", "추세 백테스트"]], desc: "투자기법 편집·이야기 차트·추세 백테스트",

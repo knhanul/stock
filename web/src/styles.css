@@ -842,3 +842,8 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .fold-card > summary { cursor: pointer; } .fold-card[open] > summary { margin-bottom: 10px; }
 .th-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @media (max-width: 860px) { .move-line { grid-template-columns: minmax(0, 1fr); } }
+/* 과거 같은 시각 비교·장전장후·호가 */
+.past-l { list-style: none; margin: 0; padding: 0; } .past-l li { display: grid; grid-template-columns: 120px 72px minmax(80px, 1fr) minmax(0, 1.4fr); gap: 4px 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line-2); }
+.past-bar { position: relative; height: 6px; border-radius: 3px; background: var(--muted-bg); } .past-bar i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); }
+.ext-row { margin-bottom: 8px; } .book { max-width: 460px; }
+@media (max-width: 860px) { .past-l li { grid-template-columns: 1fr auto; } .past-l li > :nth-child(n+3) { grid-column: 1 / -1; } }

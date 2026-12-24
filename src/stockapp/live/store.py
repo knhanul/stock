@@ -147,6 +147,17 @@ class HotStore:
         else:
             self.db.executemany("UPDATE live_quotes SET active=0 WHERE symbol=?", [(s,) for s in symbols])
 
+    def write_live_books(self, date: str, rows: list[tuple], *, at: int) -> int:
+        """관찰 종목의 마지막 호가. rows: (종목, 시각, 매도 총잔량, 매수 총잔량, 단계 JSON)."""
+        if rows:
+            with self.db.tx():
+                self.db.upsert("live_books", ["symbol", "date", "ts", "ask_total", "bid_total", "levels", "updated_at"], ["symbol"],
+                               [(s, date, ts, a, b, lv, at) for s, ts, a, b, lv in rows])
+        return len(rows)
+
+    def drop_live_books(self) -> None:
+        self.db.execute("DELETE FROM live_books")
+
     def write_prev_close(self, date: str, rows: Iterable[tuple[str, int]]) -> int:
         data = [(s, date, int(c)) for s, c in rows if c]
         self.db.upsert("prev_close", ["symbol", "date", "close"], ["symbol", "date"], data)

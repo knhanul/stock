@@ -305,6 +305,11 @@ class RealtimeSession:
                 return "rejected", reason, None
         return "timeout", "승인 응답 없음(추정하지 않음)", None
 
+    def request(self, pkt: str) -> tuple[str, str | None]:
+        """종목 구독 목록에 넣지 않는 보조 등록(호가 등). (ok|rejected|timeout, 사유)"""
+        st, reason, _ = self._send_and_wait_ack(pkt)
+        return st, reason
+
     def unsubscribe(self, symbols: list[str], reason: str = "후보 이탈") -> list[SubscriptionRecord]:
         recs = [self.subscribed.pop(s) for s in symbols if s in self.subscribed]
         ok = [r.symbol for r in recs if r.status == "ok"]

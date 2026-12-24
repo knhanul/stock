@@ -4,6 +4,7 @@ import { themeSwitch, useSel } from "../ctx";
 import { ConceptButton } from "../learn/Concept";
 import { useMeta, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, fold, Loading, Pill, StaleBar, Stat, Table, useFoldState } from "../ui";
+import { ExtCard, PastCard, useMarketExtra } from "./MarketExtra";
 import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
 const idx2 = (v?: number | null) => (v == null ? "—" : v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -21,7 +22,8 @@ const SORTS: [string, string, (r: any) => number][] = [
 const BASIC = new Set(["name", "state", "share", "breadth", "avg", "t_r30", "leader"]);
 
 export function Market() {
-  const { sel, set, go } = useSel();
+  const { sel, set, go, isLive } = useSel();
+  const extra = useMarketExtra(isLive && sel.mode === "live");
   const meta = useMeta().data;
   const q = useTimed<any>("/api/market");
   const aiq = useTimed<any>("/api/ai/market");
@@ -40,11 +42,12 @@ export function Market() {
   const ctx = q.env?.context;
   if (m.status !== "ok") {
     return (
-      <Card title="오늘의 시장">
+      <div className="col"><Card title="오늘의 시장">
         <Empty action={sel.mode !== "live" && <button className="ghost" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로</button>}>
           {m.status} — 기준 시각({ctx?.as_of_kst?.slice(11)})에 이용할 수 있는 분봉이 없습니다. 값을 0으로 채우지 않고 비워 둡니다.
         </Empty>
       </Card>
+      <ExtCard e={extra?.ext} onPick={openSym} /></div>
     );
   }
   const st = m.story;
@@ -140,6 +143,8 @@ export function Market() {
 
         {m.trend && !tr && <div className="note muted small">전 종목 추세: {m.trend.message || m.trend.status}</div>}
         {tr && <TrendMarketCard t={tr} onTheme={openTheme} />}
+        <PastCard p={extra?.past} />
+        <ExtCard e={extra?.ext} onPick={openSym} />
 
         <Card title="테마 움직임" sub="이름을 누르면 테마 화면으로 갑니다. 나누는 기준은 아래 '판정 기준'에 있습니다.">
           {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}

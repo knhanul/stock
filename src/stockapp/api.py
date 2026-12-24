@@ -659,6 +659,36 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # 보고 있는 종목의 임시 구독 요청과 장중 보조 자료(STOCK-RT-02)
     from .symbolflow import SymbolFlow
     flow = SymbolFlow(st, live_quotes.reader)
+    # 장전·장후 시세와 과거 같은 시각 비교(STOCK-FLOW-01)
+    from .extended import Extended
+    from .live.quotes import quotes_db_path as _qpath
+    from .pastcompare import PastCompare
+    ext, past_cmp = Extended(st), PastCompare(_qpath(st.settings))
+
+    def _market_context(date: str | None, t: str | None, mode: str | None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        past = None
+        tr = trend.market(ctx, st.repo)
+        if tr and tr["status"] == "ok" and tr.get("regime") and not tr["final"]:
+            r, w = tr["regime"], wide.get(ctx, st.repo) or {}
+            k = (w.get("indices") or {}).get("KOSPI") or {}
+            past = past_cmp.compare(ctx.date, ctx.as_of - max(0, tr["age_s"]), {**{x: r[x] for x in ("up30", "above_vwap", "mkt_ret30")},
+                                    "idx_pct": k.get("change_pct") if k.get("date") == ctx.date else None})
+        return _ok(st, ctx, {"ext": ext.market(ctx), "past": past})
+
+    @app.get("/api/market/context")
+    async def market_context(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """오늘의 시장에 덧붙이는 장전·장후 요약과 과거 같은 시각 비교. 실시간 화면에서만 내용이 있다."""
+        return await _light(_market_context, date, t, mode)
+
+    def _flow_rank(date: str | None, t: str | None, mode: str | None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        return _ok(st, ctx, flow.ranking(ctx))
+
+    @app.get("/api/flows")
+    async def flows(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """실시간으로 받은 종목의 매수·매도 체결대금 순위(외국인·기관 순매수가 아님)."""
+        return await _light(_flow_rank, date, t, mode)
 
     @app.post("/api/live/view")
     async def live_view(body: dict = Body(...)) -> dict[str, Any]:
@@ -669,7 +699,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         ctx = C(date, t, mode)
         if symbol not in st.repo.symbols():
             raise KeyError(symbol)
-        return _ok(st, ctx, {"symbol": symbol, "flow": flow.side(ctx, symbol), "trend": trend.symbol(ctx, st.repo, symbol)})
+        return _ok(st, ctx, {"symbol": symbol, "flow": flow.side(ctx, symbol), "trend": trend.symbol(ctx, st.repo, symbol),
+                             "ext": ext.symbol(ctx, symbol), "book": flow.book(ctx, symbol)})
 
     @app.get("/api/live/detail/{symbol}")
     async def live_detail(symbol: str, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:

@@ -206,6 +206,7 @@ class DeepBackfill:
                 self.set_meta("deep_phase", "bars")
             return {"phase": "index", **r}
         self._sync_daily_once(deadline)
+        self._sync_past_once(deadline)
         if phase == "bars":
             return {"phase": "bars", **self.bars(deadline)}
         if phase == "trend":
@@ -420,6 +421,23 @@ class DeepBackfill:
             self.index(deadline, sync=True)
         self._calendar_to_nas()
         self.set_meta("deep_sync_on", today)
+
+    def _sync_past_once(self, deadline: float) -> None:
+        """하루 한 번: 과거 같은 시각 비교용 요약(quotes.db trend_past)을 NAS 추세 기록에서 이어 붙인다. 실패해도 백필은 계속한다."""
+        today = _kst_date(self.feed.wall())
+        if not getattr(self.s, "trend_past", True) or self.meta("past_sync_on") == today:
+            return
+        from ..pastcompare import sync
+        from .quotes import quotes_db_path
+
+        try:
+            r = sync(self.nas(), quotes_db_path(self.s), today, since=self.floor(), deadline=self._real_deadline(deadline))
+            if not r["left"]:
+                self.set_meta("past_sync_on", today)
+        except Exception as e:  # noqa: BLE001
+            self._drop_nas()
+            self.set_meta("past_sync_on", today)
+            self.feed._err(f"과거 흐름 요약 가져오기 실패: {type(e).__name__}")
 
     # ---------------------------------------------------------------- 3. 1분봉 구간
     def _plan(self) -> dict[str, Any]:

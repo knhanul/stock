@@ -386,6 +386,17 @@ def _to_float(v: Any) -> float | None:
 RAW_TRADE_FIDS = ("20", "10", "15", "228", "290", "9081")
 
 
+BOOK_LEVELS = 10
+
+
+def parse_book(vals: dict[str, Any]) -> dict[str, Any]:
+    """0D 주식호가잔량 → 단계별 (매도가, 매도잔량, 매수가, 매수잔량)과 총잔량. FID 21·41~50·51~60·61~70·71~80·121·125
+    (키움 Open API+ 개발가이드 1.7 의 8.4, 2026-12-24 확인). 기본 61~80 은 접미사 없는 KRX 등록 기준."""
+    n = lambda k: to_abs_int(vals.get(str(k)))  # noqa: E731
+    lv = [(n(41 + i), n(61 + i), n(51 + i), n(71 + i)) for i in range(BOOK_LEVELS)]
+    return {"time": vals.get("21"), "ask_total": n(121), "bid_total": n(125), "levels": [x for x in lv if x[0] or x[2]]}
+
+
 class KiwoomWsProtocol:
     """키움 WebSocket 패킷 생성·해석. 연결 관리는 stockp0.realtime.RealtimeSession이 맡는다."""
 
@@ -398,6 +409,7 @@ class KiwoomWsProtocol:
         self.group = group
         # 진단용: 0B 원본 값 일부(체결시각·가격·부호 있는 체결량·체결강도 등)를 받는 콜백. None 이면 아무것도 하지 않는다.
         self.on_raw_trade = None
+        self.on_book = None      # 0D 호가를 받는 콜백 (종목, parse_book 결과). None 이면 풀지 않는다
 
     def subscribe_packets(self, symbols: list[str]) -> list[str]:
         # 한 번의 REG에 여러 종목을 싣는다. refresh=1로 기존 등록을 유지한다(기존 구독과 신규 편입 구분).
@@ -473,6 +485,11 @@ class KiwoomWsProtocol:
                     )
                 )
             elif t == "0D":
+                if self.on_book is not None:
+                    try:
+                        self.on_book(symbol, parse_book(vals))
+                    except Exception:  # noqa: BLE001 - 호가 표시 실패가 수신을 막지 않게
+                        pass
                 out.append(
                     MarketEvent(
                         provider=PROVIDER,

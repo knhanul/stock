@@ -507,6 +507,7 @@ def _start_quotes(s, feed) -> None:
 
     qs = QuoteStore(quotes_db_path(s))
     qf = QuoteFeed(s, feed.db, feed.client, qs, universe=feed.universe)
+    qf.prev_day = feed.prev_trading_day
 
     eng = None
     if s.toss_trend:

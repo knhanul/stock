@@ -64,6 +64,7 @@ class Settings:
     live_universe_trend_stale_s: int = 1800  # 추세 표가 이보다 낡으면 예전 방식으로 복귀
     live_quote_write_s: int = 2            # 구독 종목의 마지막 체결가를 화면용 표(live_quotes)에 덮어쓰는 간격(초). 0 이면 끔(화면은 분봉 가격만)
     live_view_max: int = 10                # 회원이 열어 둔 구독 밖 종목을 빈자리에서 잠깐 실시간으로 받는 최대 수. 0 이면 끔
+    live_book_max: int = 0                 # 호가를 함께 받을 관찰 종목 수(0 이면 끔, 최대 30). 구독 한도에 어떻게 세는지 확인 전이라 기본 끔
     live_view_ttl_s: int = 180             # 그 종목 화면을 닫은 뒤(마지막 신호 뒤) 이만큼 지나면 구독을 뺌
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
@@ -104,6 +105,8 @@ class Settings:
     toss_deep_path: str = ""               # 3년 백필 임시 파일·상태. 빈 값이면 <data_dir>/toss_deep.db
     toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
+    toss_ext_interval_s: int = 120         # 장전(08:00~08:50)·장후(15:40~20:00) 전 종목 현재가 주기(초, quotes.db quotes_ext). 0 이면 끔
+    trend_past: bool = True                # 과거 같은 시각 시장 흐름 비교용 요약을 하루 한 번 NAS 추세 기록에서 가져옴(quotes.db trend_past, 토스 워커)
     toss_trend: bool = True                # 전 종목 장중 추세(현재가 바퀴마다, quotes.db 의 trend_* 표) — 분봉 최대 10분 지연
     toss_quotes_path: str = ""               # 빈 값이면 <data_dir>/quotes.db
     # ---- NAS 통합 금융데이터·저장공간 관리(STOCK-04). NAS 접속 정보는 기존 NAS_STOCK_DB_* 를 그대로 쓴다(다시 입력받지 않음)
@@ -217,6 +220,8 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
         raise ValueError("alert_eval_s 는 0 또는 5~600, live_quote_write_s 는 0~60")
     if not 0 <= s.live_view_max <= 50 or not 90 <= s.live_view_ttl_s <= 3600:
         raise ValueError("live_view_max 는 0~50, live_view_ttl_s 는 90~3600")
+    if not 0 <= s.live_book_max <= 30 or not (s.toss_ext_interval_s == 0 or 30 <= s.toss_ext_interval_s <= 1800):
+        raise ValueError("live_book_max 는 0~30, toss_ext_interval_s 는 0 또는 30~1800")
     from .storage import parse_levels
 
     parse_levels(s.storage_levels)

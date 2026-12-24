@@ -37,6 +37,8 @@ from .universe import UniversePlanner, read_trend_picks
 
 log = logging.getLogger("stockapp.collect")
 VIEW_CHECK_S = 3       # 회원이 열어 둔 종목(임시 구독 요청)을 확인하는 간격(초)
+BOOK_CHECK_S = 10.0  # 호가를 받을 관찰 종목을 다시 고르는 간격
+BOOK_GROUP = "2"     # 체결(그룹 1)과 따로 등록해 체결 구독을 건드리지 않는다
 VIEW_ADD_MAX = 3       # 한 번에 새로 넣는 임시 구독 수(종목마다 분봉을 REST 로 한 번 받으므로)
 WATCH_CHECK_S = 15     # 새로 등록한 관찰을 확인하는 간격(초)
 WS_SYMBOL_LIMIT = 200  # 키움 이용안내: 세션당 200종목(0차 evidence, 미실측)
@@ -179,6 +181,11 @@ class Collector:
         self._watch_at = 0.0
         self._view_at = 0.0
         self.views: dict[str, float] = {}     # 임시 구독 종목 → 마지막으로 본 시각. 몫 배정(planner)에는 넣지 않는다
+        self.books: dict[str, dict[str, Any]] = {}   # 아직 저장하지 않은 마지막 호가
+        self.book_syms: list[str] = []
+        self._book_on: tuple[int, int] | None = None  # 호가를 등록한 연결(세션, 재접속 횟수)
+        self._book_at = 0.0
+        self._book_off = False
         self.date: str | None = None
         self.agg: MinuteAggregator | None = None
         self.planner = UniversePlanner(settings, WS_SYMBOL_LIMIT)
@@ -257,6 +264,8 @@ class Collector:
     def run_session(self, date: str) -> dict[str, Any]:
         self.date = date
         self.views.clear()
+        self.books.clear()
+        self.book_syms, self._book_on, self._book_off = [], None, False
         self.agg = agg = MinuteAggregator(date)
         base = day_open_ts(date)
         close = base + MINUTES * 60
@@ -265,6 +274,7 @@ class Collector:
         self.heartbeat("starting", force=True)
         self.universe = self._initial_universe(date)
         self.store.ensure_placeholder_symbols(self.universe, date)
+        self.store.drop_live_books()
         self.store.drop_live_quotes()   # 지난 실행의 표시는 끄고, 새 체결이 오면 다시 켠다
         started_m = self._cur_m(date)
         if started_m > 0:
@@ -346,6 +356,7 @@ class Collector:
             if session is not None and session.connected and self.now() < close:
                 self._pin_watched(session, date)
                 self._follow_views(session, date)
+                self._follow_books(session, date)
             self._work(date, budget_s=0.0)
             self.heartbeat("collecting")
         if session is not None:
@@ -469,12 +480,54 @@ class Collector:
             self.views.update({s: seen[s] for s in new})
             self.refetch = defaultdict(set, {**{s: self.refetch[s] for s in new}, **self.refetch})   # 보고 있는 종목의 분봉을 먼저 받는다
 
+    def _follow_books(self, session: RealtimeSession, date: str) -> None:
+        """관찰 종목 몇 개의 호가(0D)를 따로 등록한다. 체결 구독 한도에 같이 세는지 확인되지 않아 합이 한도를 넘지 않게만 받는다."""
+        cap, proto = self.s.live_book_max, session.p
+        if cap <= 0 or self._book_off or not hasattr(proto, "on_book") or self.now() - self._book_at < BOOK_CHECK_S:
+            return
+        self._book_at = self.now()
+        want = [s for s in self._watched() if s in self.universe][: max(0, min(cap, WS_SYMBOL_LIMIT - len(self.universe)))]
+        link = (id(session), len(session.stats.reconnects))
+        have = self.book_syms if self._book_on == link else []     # 다시 연결되면 등록이 사라진다
+        gone, new = [s for s in have if s not in want], [s for s in want if s not in have]
+        proto.on_book = self._on_book
+        self.book_syms, self._book_on = want, link
+        try:
+            if gone:
+                session.conn.send(proto.unsubscribe_packet(gone, ["0D"], BOOK_GROUP))
+            if new:
+                st, why = session.request(proto.subscribe_packet(new, ["0D"], BOOK_GROUP))
+                if st != "ok":
+                    self.book_syms, self._book_off = [], True     # 체결 수신이 먼저다. 이 날은 호가를 다시 시도하지 않는다
+                    self._err(f"호가 등록 실패({st}): {why}")
+        except ConnectionLost:
+            session.connected = False
+
+    def _on_book(self, symbol: str, b: dict[str, Any]) -> None:
+        if symbol in self.book_syms and b["levels"]:
+            self.books[symbol] = b
+
+    def _write_books(self, date: str) -> None:
+        if not self.books:
+            return
+        rows, self.books, now = list(self.books.items()), {}, int(self.now())
+        out = []
+        for s, b in rows:
+            t = str(b["time"] or "")
+            ts = day_open_ts(date) - 9 * 3600 + int(t[:2]) * 3600 + int(t[2:4]) * 60 + int(t[4:6]) if len(t) >= 6 and t[:6].isdigit() else now
+            out.append((s, ts, b["ask_total"], b["bid_total"], json.dumps(b["levels"])))
+        try:
+            self.store.write_live_books(date, out, at=now)
+        except Exception as e:  # noqa: BLE001
+            self._err(f"호가 저장 실패: {type(e).__name__}")
+
     def _write_quotes(self, date: str, force: bool = False) -> None:
         """화면용 마지막 체결가 저장. 표시용이라 실패해도 수집은 계속한다(다음 차례에 다시 쓴다)."""
         every = self.s.live_quote_write_s
         if every <= 0 or self.agg is None or not (force or self.now() - self._quotes_at >= every):
             return
         self._quotes_at = self.now()
+        self._write_books(date)
         rows = [r for r in self.agg.take_quotes() if r[0] not in self._dropped]
         try:
             self.store.write_live_quotes(date, rows, at=int(self.now()))

@@ -116,8 +116,8 @@ async function main() {
     await shot(page, "02-stories-1440", true);
     await page.goto(A.base + "/stories/world");
     check("준비 중 주소(/stories/world): 같은 안내 화면에서 준비 중 표시", (await page.locator(".area-note").innerText()).includes("세계시장 이야기") && (await page.locator("nav.areas a.on").innerText()).includes("시장 이야기"));
-    await page.goto(A.base + "/flows");
-    check("투자 분석 준비 중 주소(/flows): 준비 중 안내", (await page.locator(".empty").innerText()).includes("준비 중"));
+    await page.goto(A.base + "/performance");
+    check("투자 분석 준비 중 주소(/performance): 준비 중 안내", (await page.locator(".empty").innerText()).includes("준비 중"));
 
     // 데이터 관리
     let ctxCalls = 0;

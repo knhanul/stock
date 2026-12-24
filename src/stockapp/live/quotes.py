@@ -28,7 +28,18 @@ CREATE TABLE IF NOT EXISTS quotes (
   symbol TEXT PRIMARY KEY, date TEXT NOT NULL, price INTEGER NOT NULL, prev_close INTEGER, change_pct REAL,
   price_ts INTEGER, value_cum INTEGER, value_asof INTEGER, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS quotes_meta (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS quotes_ext (
+  session TEXT NOT NULL, symbol TEXT NOT NULL, date TEXT NOT NULL, price INTEGER NOT NULL, base INTEGER, change_pct REAL,
+  price_ts INTEGER NOT NULL, base_value INTEGER, updated_at INTEGER NOT NULL, PRIMARY KEY (session, symbol)) WITHOUT ROWID;
 """
+
+# 넥스트레이드 장전·장후(그날 0시부터 분). 끝은 마지막 체결을 한 번 더 받을 여유 2분
+EXT_SESSIONS = {"pre": (480, 530), "post": (940, 1200)}
+EXT_GRACE_MIN = 2
+
+
+def ext_session(minute: int, *, grace: int = 0) -> str | None:
+    return next((k for k, (a, b) in EXT_SESSIONS.items() if a <= minute < b + grace), None)
 
 
 def quotes_db_path(settings) -> str:
@@ -95,6 +106,20 @@ class QuoteStore:
                 raise
         return n
 
+    def write_ext(self, date: str, session: str, rows: list[tuple], now: int) -> int:
+        """장전·장후 마지막 체결. rows: (종목, 가격, 기준 종가, 등락률, 체결 시각, 기준일 거래대금). 구간마다 종목당 한 줄(지난 날짜 줄은 지운다)."""
+        with self._lock:
+            self.conn.execute("BEGIN")
+            try:
+                self.conn.execute("DELETE FROM quotes_ext WHERE session=? AND date<>?", (session, date))
+                self.conn.executemany("INSERT OR REPLACE INTO quotes_ext (session, symbol, date, price, base, change_pct, price_ts, base_value, updated_at) "
+                                      "VALUES (?,?,?,?,?,?,?,?,?)", [(session, s, date, p, b, ch, ts, v, now) for s, p, b, ch, ts, v in rows])
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+        return len(rows)
+
     def set_meta(self, k: str, v: Any) -> None:
         with self._lock:
             self.conn.execute("INSERT INTO quotes_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
@@ -114,12 +139,10 @@ class QuoteFeed:
         self.universe = universe
         self.wall = wall
         self.last: dict[str, Any] | None = None
+        self.prev_day: Callable[[str], str] | None = None         # 직전 거래일(장전 등락률의 기준 종가 확인용)
         self.on_round: Callable[[str, int], None] | None = None  # 바퀴 끝난 뒤(date, at) — 전 종목 추세 계산
 
-    def round(self, date: str) -> dict[str, Any]:
-        t0 = time.monotonic()
-        syms = self.universe()
-        pc = {s: c for s, c in self.db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (date,))}
+    def _prices(self, syms: list[str]) -> tuple[list, int, int]:
         chunks = [syms[i:i + PRICE_BATCH] for i in range(0, len(syms), PRICE_BATCH)]
         quotes, errors = [], 0
         with ThreadPoolExecutor(max_workers=4, thread_name_prefix="quote") as ex:
@@ -129,6 +152,45 @@ class QuoteFeed:
                 except TossError as e:
                     errors += 1
                     log.warning("토스 현재가 실패: %s", e.safe_message)
+        return quotes, len(chunks), errors
+
+    def _ext_base(self, date: str, session: str) -> dict[str, tuple[int | None, int | None]]:
+        """종목 → (기준 종가, 기준일 거래대금). 장전은 전일 종가, 장후는 오늘 정규장 종가. 확정된 종가를 모르면 비운다(짐작하지 않음)."""
+        want = date if session == "post" else (self.prev_day(date) if self.prev_day else None)
+        fin = self.store.get_meta("last_values") or {}
+        out: dict[str, tuple[int | None, int | None]] = {}
+        if want and fin.get("date") == want and fin.get("final"):
+            out = {s: (p, v) for s, p, v in self.store.conn.execute("SELECT symbol, price, value_cum FROM quotes WHERE date=?", (want,))}
+        if session == "pre":   # 08:40 종목 정보 갱신 뒤에는 그날의 전일 종가(권리락 등이 반영된 기준)를 쓴다
+            for s, c in self.db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (date,)):
+                out[s] = (c, out.get(s, (None, None))[1])
+        return out
+
+    def round_ext(self, date: str, session: str) -> dict[str, Any]:
+        """장전·장후 현재가 한 바퀴. 체결 시각이 그 구간에 든 종목만 남긴다(정규장 가격을 장전·장후로 보이지 않게)."""
+        t0 = time.monotonic()
+        quotes, calls, errors = self._prices(self.universe())
+        midnight = day_open_ts(date) - 9 * 3600
+        a, b = EXT_SESSIONS[session]
+        base = self._ext_base(date, session)
+        rows = []
+        for q in quotes:
+            if q.ts is None or not midnight + 60 * a <= q.ts <= midnight + 60 * b + 59:
+                continue
+            c, v = base.get(q.symbol, (None, None))
+            rows.append((q.symbol, q.price, c, round((q.price / c - 1) * 100, 3) if c else None, int(q.ts), v))
+        now = int(self.wall())
+        self.store.write_ext(date, session, rows, now)
+        res = {"date": date, "session": session, "at": now, "traded": len(rows), "based": sum(1 for r in rows if r[2]), "calls": calls,
+               "errors": errors, "seconds": round(time.monotonic() - t0, 1)}
+        self.store.set_meta(f"last_ext_{session}", res)
+        return res
+
+    def round(self, date: str) -> dict[str, Any]:
+        t0 = time.monotonic()
+        syms = self.universe()
+        pc = {s: c for s, c in self.db.rows("SELECT symbol, close FROM prev_close WHERE date=?", (date,))}
+        quotes, calls, errors = self._prices(syms)
         rows = []
         for q in quotes:
             if q.ts is not None and datetime.fromtimestamp(q.ts, tz=KST).date().isoformat() != date:
@@ -141,7 +203,7 @@ class QuoteFeed:
         now = int(self.wall())
         self.store.write_prices(date, rows, now)
         self.last = {"date": date, "at": now, "symbols": len(syms), "quoted": len(rows), "traded_today": sum(1 for r in rows if r[4]),
-                     "calls": len(chunks), "errors": errors, "seconds": round(time.monotonic() - t0, 1)}
+                     "calls": calls, "errors": errors, "seconds": round(time.monotonic() - t0, 1)}
         self.store.set_meta("last_round", self.last)
         if self.on_round:
             try:
@@ -154,8 +216,9 @@ class QuoteFeed:
 
     def run(self, *, is_trading_day: Callable[[str], bool], stop: Callable[[], bool],
             sleep: Callable[[float], None] = time.sleep) -> None:
-        """장중(09:00~15:31) toss_quote_interval_s 마다 한 바퀴. 마감 종가는 장 마감 채우기 뒤 finalize_close 가 덮어쓴다."""
-        last_at = 0.0
+        """장중(09:00~15:31) toss_quote_interval_s 마다 한 바퀴. 마감 종가는 장 마감 채우기 뒤 finalize_close 가 덮어쓴다.
+        장전·장후에는 toss_ext_interval_s 마다 별도 표(quotes_ext)에만 쓴다."""
+        last_at = last_ext = 0.0
         while not stop():
             now = self.wall()
             today = datetime.fromtimestamp(now, tz=KST).date().isoformat()
@@ -168,6 +231,16 @@ class QuoteFeed:
                         log.info("토스 전 종목 현재가 %s", json.dumps(r, ensure_ascii=False))
                     except Exception as e:  # noqa: BLE001
                         log.warning("토스 전 종목 현재가 실패: %s: %s", type(e).__name__, e)
+                        self.store.set_meta("last_error", {"at": int(now), "error": f"{type(e).__name__}: {e}"[:300]})
+                    continue
+                every = int(getattr(self.s, "toss_ext_interval_s", 0) or 0)
+                ses = ext_session(int((now - base) // 60) + 540, grace=EXT_GRACE_MIN)
+                if every > 0 and self.s.toss_store_ext and ses and now - last_ext >= every:
+                    last_ext = now
+                    try:
+                        log.info("토스 장전·장후 현재가 %s", json.dumps(self.round_ext(today, ses), ensure_ascii=False))
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("토스 장전·장후 현재가 실패: %s: %s", type(e).__name__, e)
                         self.store.set_meta("last_error", {"at": int(now), "error": f"{type(e).__name__}: {e}"[:300]})
                     continue
             sleep(1.0)

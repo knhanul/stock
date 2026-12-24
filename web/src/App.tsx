@@ -15,6 +15,7 @@ import { Story } from "./pages/Story";
 import { Symbol } from "./pages/Symbol";
 import { Theme } from "./pages/Theme";
 import { Watch } from "./pages/Watch";
+import { Flows } from "./pages/Flows";
 import { SectionTabs, TopBar } from "./TopBar";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
@@ -68,6 +69,7 @@ function Main() {
           <Route path="/theme" element={<Theme />} />
           <Route path="/symbol" element={<Symbol />} />
           <Route path="/watch" element={<Watch />} />
+          <Route path="/flows" element={<Flows />} />
           <Route path="/story" element={<Story />} />
           <Route path="/lab" element={<Lab />} />
           <Route path="/trend-lab" element={<TrendLab />} />
