@@ -648,7 +648,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             return _ok(st, ctx, monitor.monitor(st.repo, ctx, st.settings.alert_cooldown_min) | {
                 "auto_alerts": app.state.alert_watch.info(), "pin_room": live_quotes.pin_room})
 
-    # 실시간 현재가(D-174): 보이는 종목만, 잠금·무거운 계산 없이
+    # 실시간 현재가(D-175): 보이는 종목만, 잠금·무거운 계산 없이
     from .livequote import LiveQuotes, parse_symbols
     live_quotes = LiveQuotes(st)
 
@@ -656,7 +656,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     async def live_quotes_view(symbols: str = "") -> dict[str, Any]:
         return {"data": await _light(live_quotes.get, parse_symbols(symbols))}
 
-    # 관찰 알림 자동 판정(D-173): 스레드 시작은 stockapp serve 가 한다
+    # 관찰 알림 자동 판정(D-174): 스레드 시작은 stockapp serve 가 한다
     from .alertwatch import AlertWatcher
     app.state.alert_watch = AlertWatcher(st)
 

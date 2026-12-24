@@ -113,6 +113,12 @@ class AutoWorker(Worker):
             self._refine(t)
         super()._run_collect(t)
 
+    def _before_yahoo(self, t: dict[str, Any]) -> None:
+        if t["mode"] in ("auto", "repair"):
+            from .yahoo_daily import collect
+
+            collect(self, t)
+
     def _dispatch(self, t: dict[str, Any], src: Any, s: Any, vintage: bool, cursor: str | None) -> None:
         self._ctx = (src, s, vintage)
         if t["mode"] == "repair":

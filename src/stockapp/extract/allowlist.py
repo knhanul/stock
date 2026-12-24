@@ -3,7 +3,7 @@
 웹 서버가 외부 공급처에 보내는 요청은 이 목록에 있는 (공급처, 방식, 호스트, 경로[, TR·api-id])만 허용한다.
 - 화면에서 주소를 입력받아 서버가 호출하는 기능은 없다. 경로는 코드에 고정된 것만, 인자는 형식 검사를 통과한 값만.
 - 주문·정정·취소·계좌·잔고·자금 이동 경로는 목록에 없고, 경로에 그런 낱말이 있으면 목록과 관계없이 막는다(FORBIDDEN_WORDS).
-- 토스: 웹은 토스에 연결하지 않는다(토큰은 토스 워커만 발급). 야후: 추출 검증은 저장 자료만 읽는다(기존 수집 버튼은 별도 모듈 그대로).
+- 토스: 웹은 토스에 연결하지 않는다(토큰은 토스 워커만 발급). 야후: 추출 검증은 저장 자료만 읽는다. 아래 경로는 자동 수집 워커만 쓴다(기존 수집 버튼은 별도 모듈 그대로).
 - 키움: 웹 직접 호출은 기존 설정(STOCKAPP_MACRO_KIWOOM_LIVE)이 켜졌을 때만 기존 매크로 기능이 쓰는 두 경로. 추출 검증은 수집기 저장 자료만 읽는다.
 
 근거(확인일): provider_registry·macro·fred 모듈 머리말과 docs/stock-integration/operations/PROVIDER-COVERAGE.md.
@@ -101,6 +101,9 @@ RULES: tuple[Rule, ...] = (
          code_format="시리즈 ID", min_interval_s=0.6, max_calls_per_run=30, basis="FRED API v1 fred/series"),
     Rule("fred", "GET", ("api.stlouisfed.org",), "/fred/series/vintagedates", "발표판 날짜 목록(ALFRED)", ("역사적 발표판",),
          code_format="시리즈 ID", min_interval_s=0.6, max_calls_per_run=10, basis="FRED API v1 series_vintagedates"),
+    Rule("yahoo", "GET", ("query1.finance.yahoo.com", "query2.finance.yahoo.com"), "^/v8/finance/chart/[A-Z]{2}(?:=|%3D)F",
+         "원자재 선물 일별 시세(자동 수집 워커)", ("원자재",), code_format="선물 심볼(CL=F 형식, 등록된 9종)", min_interval_s=1.0, max_calls_per_run=0,
+         basis="비공식 공개 조회(공식 API 아님). 사용자 결정 D-172", enabled_note="자동 수집 워커만 사용. 추출 검증은 저장 자료만 읽음"),
 )
 
 CODE_RE = {

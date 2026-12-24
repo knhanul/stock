@@ -251,8 +251,8 @@ DATASETS: dict[str, list[Dataset]] = {
         Dataset("toss_calendar", "거래일·휴장일", "거래일 정보", None, None, None, None, SUP_UNKNOWN, note="미확인 U5"),
         Dataset("toss_investor", "투자자별 매매", "투자자 수급", None, None, None, None, SUP_UNKNOWN, note="미확인 U5"),
     ],
-    "yahoo": [Dataset(sym, name, "원자재", sym, std, "일별", None, SUP_EXISTING, "기존 구현(버튼 조회·yahoo.db 저장)", "2000~ 저장(사용자 확인)",
-                      basis="src/stockapp/yahoo.py", note="비공식 경로 — 신규 자동 수집 안 함(기존 저장분만 조회)") for sym, name, std in YAHOO_SYMBOLS],
+    "yahoo": [Dataset(sym, name, "원자재", sym, std, "일별", None, SUP_EXISTING, "매일 자동 수집과 버튼 조회(yahoo.db 저장, NAS 적재)", "2000~ 저장(사용자 확인)",
+                      basis="src/stockapp/yahoo.py", note="비공식 경로 — 사용자 결정으로 하루 한 번 자동 수집(D-172)") for sym, name, std in YAHOO_SYMBOLS],
 }
 
 
@@ -322,10 +322,10 @@ PROVIDERS: list[ProviderDef] = [
     ProviderDef(
         "yahoo", "Yahoo Finance", "인증키 없음(비공식 공개 조회)", "none", "stored",
         "원자재 선물 일별 시세 9종(yahoo.db)",
-        "외부에 새로 요청하지 않습니다. yahoo.db 의 저장 결과(마지막 저장 시각·성공 여부·건수)만 읽습니다. 새 조회는 데이터 수집 화면의 기존 버튼으로만 합니다.",
+        "이 확인은 외부에 새로 요청하지 않습니다. yahoo.db 의 저장 결과(마지막 저장 시각·성공 여부·건수)만 읽습니다. 새 자료는 자동 수집 워커와 데이터 수집 화면의 버튼이 받습니다.",
         (),
-        docs=(Doc("야후 파이낸스(비공식 경로)", "https://finance.yahoo.com", "공식 API 아님(기존 저장분만 조회)"),),
-        unverified=("자동 수집·원본 저장·장기 보관 허용 범위(U15)",),
+        docs=(Doc("야후 파이낸스(비공식 경로)", "https://finance.yahoo.com", "공식 API 아님"),),
+        unverified=("자동 수집·장기 보관에 대한 야후의 동의(없음, 사용자 판단으로 허용 D-172)",),
         terms_note="인증키가 필요 없다는 것은 연결 성공을 뜻하지 않습니다."),
 ]
 BY_ID: dict[str, ProviderDef] = {p.id: p for p in PROVIDERS}

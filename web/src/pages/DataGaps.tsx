@@ -6,7 +6,7 @@ import { api, type ApiError } from "../api";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, Loading, Pill, Table } from "../ui";
 
-const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후(기존 자료)" };
+const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후 파이낸스" };
 const prov = (p: string) => PROV[p] || p;
 const EV: Record<string, string> = { gap_scan: "누락 탐색", gap_repair: "누락 복구", done: "완료", error: "오류", plan: "기간 계산" };
 const gkey = (r: any) => `${r.series_id}|${r.provider_id}|${r.from}|${r.kind}`;

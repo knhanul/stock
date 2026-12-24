@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-RT-01 종료 시점
+- 갱신: 2026-12-24, STOCK-RT-01·STOCK-YAHOO-AUTO-01 종료 시점
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -84,7 +84,7 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 
 ### STOCK-RT-01 관찰·알림과 실시간 현재가(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, `18832b3` 위)
 
-- 기능: 관찰 이어가기(`watchlist.py`, D-172), 화면 없이 하는 알림 판정(`alertwatch.py`, D-173)과 모든 화면의 새 알림 표시, 실시간 현재가(`livequote.py`, `live/collector.py`, `web/src/live.tsx`, D-174), PC 종목 화면의 현재가·당일 차트·종목 검색. 새로 등록한 관찰은 15초 안에 실시간 구독(빈자리가 있을 때).
+- 기능: 관찰 이어가기(`watchlist.py`, D-173), 화면 없이 하는 알림 판정(`alertwatch.py`, D-174)과 모든 화면의 새 알림 표시, 실시간 현재가(`livequote.py`, `live/collector.py`, `web/src/live.tsx`, D-175), PC 종목 화면의 현재가·당일 차트·종목 검색. 새로 등록한 관찰은 15초 안에 실시간 구독(빈자리가 있을 때).
 - API 추가: `/api/live/quotes?symbols=`, `/api/alerts/recent`(회원만). `/api/monitor` 항목에 `registered_date`·`last_price`·`change_pct` 추가, `date` 는 보고 있는 날짜.
 - DB·설정: 운영 DB 013 `live_quotes`. `STOCKAPP_WATCH_CARRY`(1), `STOCKAPP_ALERT_EVAL_S`(20), `STOCKAPP_LIVE_QUOTE_WRITE_S`(2).
 - 운영 적용(별도 요청 때): 웹과 키움 수집기를 모두 새 판으로 바꿔야 한다. 웹만 바꾸면 현재가는 토스 1분 시세로 나온다. 수집기 재시작은 장 마감 뒤에 한다.
@@ -99,6 +99,16 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 2차 후보(지금은 기존 화면으로 열림): 과거 유사 시장, 시장 사건 기록, 지난 이야기, 이야기 차트, 시장 다시보기, 기법 연구소, 시뮬레이션. 데이터 관리는 PC 에 둔다.
 - DB·API·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 81/81(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`).
+
+### STOCK-YAHOO-AUTO-01 야후 원자재 매일 자동 수집(2026-12-24, 브랜치 `claude/project-thread-g30nq1`, `18832b3` 위)
+
+- 기능: 원자재 9종을 미국 선물 장 마감 30분 뒤(한국 07:30, 서머타임 06:30)부터 하루 한 번 받는다. `/data/schedule` 에서 지표별로 끄고 켠다. **기본으로 켜져 있어 배포하면 바로 시작한다**(D-172).
+- 흐름: 실행 신호(md-auto) → 수집 워커 → `autocollect/yahoo_daily.py` 가 받아 `yahoo.db` 저장 → `backfill/yahoo_migrate.run_task` 가 NAS 적재. 빠진 날은 다음 실행에서 메운다. NAS 가 비어 있으면 첫 실행에서 `yahoo.db` 전체를 옮긴다.
+- 주요 파일: 위 두 개와 `autocollect/rules.py`(일정), `provider_policy.py`(허용 근거), `extract/allowlist.py`(허용 주소), `backfill/plan.py`(하루 120회 상한).
+- DB·설정: 새 표·새 설정 없음. 동작 조건은 `md-auto` 워커와 실행 신호, 종목마다 `yahoo.db` 저장 자료가 한 번 이상 있을 것.
+- 부수 효과: 과거 데이터 수집 화면에서 야후 기존 자료 이관도 할 수 있게 됐다.
+- 알려진 문제: 비공식 경로라 막히거나 형식이 바뀔 수 있다(화면에 실패로 표시, 기존 값 유지). 미국 휴장일 달력(CME)이 없으면 휴장일에 3시간마다 다시 확인한다.
+- 최소 검증: 관련 pytest 선별, 타입 검사·빌드. 실제 야후 호출은 하지 않음.
 
 ## 2. 구현 기능(STOCK-08·09)
 

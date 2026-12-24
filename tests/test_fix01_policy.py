@@ -43,14 +43,14 @@ def test_empty_terms_collectable_by_default_policy_only(live):
     verified(db)
     rows = rows_of(app, c)
     ok = {k for k, r in rows.items() if r["collectable"]}
-    assert ok and {p for _, p in ok} == {"ecos", "datago", "fred"} and sum(p == "fred" for _, p in ok) == 18      # FRED 저장은 사용자 결정
+    assert ok and {p for _, p in ok} == {"ecos", "datago", "fred", "yahoo"} and sum(p == "fred" for _, p in ok) == 18      # FRED(D-139)·야후(D-172) 저장은 사용자 결정
     assert ("RATE.KR.KTB3Y", "ecos") in ok and ("IDX.KR.KOSPI", "datago") in ok
     # 막힌 연결은 저마다 구체적인 이유를 보인다. 한 공급처의 제한이 다른 공급처를 막지 않는다
     for k, r in rows.items():
         assert r["collectable"] or r["blocked"], k
     assert any("제한" in b and "서면 동의" in b for b in rows[("IDX.US.VIX", "fred")]["blocked"])
     assert any("확인 필요" in b for b in rows[("IDX.US.SPX", "kis")]["blocked"])
-    assert not rows[("CMD.WTI", "yahoo")]["collectable"] and not rows[("RATE.US.HY_OAS", "fred")]["collectable"]
+    assert rows[("CMD.WTI", "yahoo")]["collectable"] and not rows[("RATE.US.HY_OAS", "fred")]["collectable"]
     assert db.scalar("SELECT COUNT(*) FROM provider_terms") == 0 and w.calls == []       # 승인 기록을 만들지 않음
 
 
@@ -71,7 +71,7 @@ def test_auto_collect_toggle_without_terms(live):
         return c.post("/api/data/autocollect/enable", json={"enabled": on, "links": [{"series_id": sid, "provider_id": pid}]}).json()["data"]
 
     def enabled():
-        return {(r["series_id"], r["provider_id"]) for r in c.get("/api/data/autocollect/overview").json()["data"]["rows"] if r["enabled"]}
+        return {(r["series_id"], r["provider_id"]) for r in c.get("/api/data/autocollect/overview").json()["data"]["rows"] if r["enabled"] and r["provider_id"] != "yahoo"}      # 야후는 기본으로 켜짐(D-172)
     assert enabled() == set()
     assert toggle("RATE.KR.KTB3Y", "ecos", True)["changed"] == 1 and enabled() == {("RATE.KR.KTB3Y", "ecos")}
     assert toggle("RATE.KR.KTB3Y", "ecos", False)["changed"] == 1 and enabled() == set()

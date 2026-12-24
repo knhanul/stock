@@ -6,7 +6,7 @@
 - range=max 는 월봉으로 내려오므로 쓰지 않고 period1=0&period2=지금 으로 2000년부터의 일봉을 받는다.
 - 저장: <data_dir>/yahoo.db (화면 DB stockapp.db·토스 DB 와 분리한 새 파일). 기존 DB 파일·표는 건드리지 않는다.
   yahoo_daily(symbol, trade_date) 기본키로 UPSERT 하므로 다시 받아도 중복되지 않는다.
-- 조회·저장은 사용자가 화면에서 버튼을 눌렀을 때만 한다(스스로 호출하지 않음, 배치 없음). 주문·계좌 API 없음.
+- 이 모듈은 스스로 호출하지 않는다. 화면의 버튼과 매일 자동 수집(autocollect.yahoo_daily, D-172)이 부른다. 주문·계좌 API 없음.
 """
 from __future__ import annotations
 
@@ -217,6 +217,12 @@ class YahooStore:
                     c.execute(stmt)
             self._conn = c
         return self._conn
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
     def q(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         with self._lock:

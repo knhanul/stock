@@ -1,4 +1,4 @@
-// 운영·설정 > 야후 파이낸스 원자재. 야후 호출·저장은 '야후에서 가져와 저장' 버튼을 누를 때만 한다.
+// 운영·설정 > 야후 파이낸스 원자재. 이 화면은 '야후에서 가져와 저장' 버튼을 누를 때만 야후를 부른다(매일 자동 수집은 수집 워커).
 // 조회 결과는 sessionStorage 에 남겨 다른 화면(탭)에 갔다가 돌아와도 그대로 보인다.
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -72,7 +72,7 @@ export function YahooPanel() {
 
   return (
     <div className="macro yahoo">
-      <Card title="원자재와 기간 선택" sub={<>야후 파이낸스 공개 자료(API 키 필요 없음)입니다. <b>야후에서 가져와 저장</b>을 누를 때만 야후에 접속하고, 받은 일별 시세는 서버 DB(<code>{C.db_file}</code>)에 저장합니다. <b>저장된 자료 보기</b>는 야후에 접속하지 않고 저장된 자료만 읽습니다.</>}>
+      <Card title="원자재와 기간 선택" sub={<>야후 파이낸스 공개 자료(API 키 필요 없음)입니다. <b>야후에서 가져와 저장</b>을 누르면 바로 받아 오고, 자동 수집이 켜져 있으면 매일 미국 선물 장 마감 뒤에도 받습니다. 받은 일별 시세는 서버 DB(<code>{C.db_file}</code>)에 저장합니다. <b>저장된 자료 보기</b>는 야후에 접속하지 않고 저장된 자료만 읽습니다.</>}>
         <div className="macro-inds">
           {items.map((i) => (
             <label key={i.symbol} className="macro-ind" title={`${i.group} · ${i.unit}`}>

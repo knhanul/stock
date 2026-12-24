@@ -294,9 +294,10 @@ class Worker:
     def run_task(self, t: dict[str, Any]) -> None:
         tid = int(t["id"])
         try:
-            if t["provider_id"] == "yahoo":
+            if t["provider_id"] == "yahoo" and t["mode"] != "scan":
                 from .yahoo_migrate import run_task as _ym
 
+                self._before_yahoo(t)
                 _ym(self, t)
                 return
             from . import convert
@@ -348,6 +349,9 @@ class Worker:
     def _job_kind(self, t: dict[str, Any]) -> str:
         """NAS md_collection.job_kind(확장 워커가 자동 수집을 'auto' 로 구분)."""
         return JOB_KIND
+
+    def _before_yahoo(self, t: dict[str, Any]) -> None:
+        """yahoo.db → NAS 적재 전에 할 일. 기본은 없음(기존 자료 이관은 야후를 부르지 않는다). 확장 워커가 매일 자동 수집에서 새 자료를 먼저 받는다."""
 
     def _permission(self, t: dict[str, Any]) -> None:
         if self.hub is None:

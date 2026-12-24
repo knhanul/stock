@@ -38,7 +38,7 @@ def build(s: Any, db: Any) -> dict[str, Any]:
     from ..extract import allowlist as AL
     from ..extract.service import ExtractService
     from ..provider_keys import ProviderKeyStore
-    from ..yahoo import DB_FILE
+    from ..yahoo import DB_FILE, YahooStore
 
     keys = ProviderKeyStore(db, os.environ)
     tr = AL.GuardedTransport(UrllibTransport())
@@ -52,7 +52,8 @@ def build(s: Any, db: Any) -> dict[str, Any]:
 
     md = mdnas.MdNasService(enabled=s.md_nas_enabled, configured=cfg.configured, db=db, query_limit_s=max(30.0, s.md_nas_query_timeout_s),
                             connect=connect if cfg.configured else None, gate=mdnas.NasGate(cooldown_s=s.md_nas_cooldown_s))
-    xsvc = ExtractService(db=db, hub=hub, macro_svc=msvc, keys=keys, md_svc=md, transport=tr, external_allowed=msvc.allowed, mode=s.mode)
+    xsvc = ExtractService(db=db, hub=hub, macro_svc=msvc, keys=keys, md_svc=md, transport=tr, external_allowed=msvc.allowed, mode=s.mode,
+                          yahoo_store=YahooStore(os.path.join(s.data_dir, DB_FILE)))      # 보유 확인용(파일이 있을 때만 열린다)
     return {"keys": keys, "tr": tr, "macro": msvc, "hub": hub, "xsvc": xsvc, "md": md, "nas_cfg": cfg,
             "connect_nas": (lambda: NasStore(mdnas.with_retry(connect, retries=s.md_nas_retries), "mysql")) if cfg.configured and s.md_nas_enabled else None,
             "yahoo_path": os.path.join(s.data_dir, DB_FILE)}

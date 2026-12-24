@@ -24,6 +24,7 @@ _FRED_USER = "사용자 결정(D-139 보완, 2026-12-23): 저장 허용. FRED �
 _FRED_KEEP = "개인 비상업 이용, FRED 출처와 저작권 고지 유지, 제3자 제공·외부 AI 전달 금지"
 _FRED_COPY = "FRED 이용약관: 사전 서면 허가 없는 배포·재게시 금지"
 _D029 = "사용자 결정 D-029: 야후 원본 외부 공개·외부 AI 전송 제외"
+_YAHOO_USER = "사용자 결정(D-172, 2026-12-24): 원자재 9종의 매일 자동 수집과 저장 허용. 비공식 경로이고 야후 약관은 자동화 수집을 제한(운영 조사 2026-12-21)하며 동의는 받지 않은 상태"
 _KIS_UNK = "공개 안내에서 장기 저장 조항을 찾지 못함. 로그인 뒤 볼 수 있는 약관 전문이나 고객센터 확인 필요(U8a)"
 _NO_BASIS = "공개 안내에서 근거를 찾지 못함"
 
@@ -108,11 +109,11 @@ DEFAULTS: dict[str, dict[str, Any]] = {
              "summary": "개인 계좌로 조회하고 분석할 수 있습니다. 장기 저장 근거는 확인이 필요합니다. 수집은 기존 토스 워커가 맡습니다.",
              "items": _broker("공식 호출 한도 준수(토스 워커만 호출)")},
     "yahoo": {"label": "Yahoo Finance", "url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "checked_on": "2026-12-21", "source_ref": _SURVEY,
-              "summary": "비공식 경로이며 비상업 개인 이용만 가능합니다. 새로 자동 수집하지 않고 기존 저장분만 조회합니다.", "items": [
+              "summary": "비공식 경로이며 비상업 개인 이용만 가능합니다. 약관은 자동화 수집을 제한하지만, 사용자 결정으로 원자재 9종을 하루 한 번 받아 저장합니다. 외부 공개와 외부 AI 전달은 막습니다.", "items": [
         _c("personal_view", "allowed", "Yahoo 이용약관: 비상업 개인 이용"),
         _c("internal_stats", "conditional", "Yahoo 이용약관: 비상업 개인 이용", "비상업 개인 분석만"),
-        _c("long_term", "forbidden", "비공식 경로의 장기 저장 제한(운영 조사 2026-12-21)"),
-        _c("auto_collect", "forbidden", "자동화 수집 금지(운영 조사 2026-12-21)"),
+        _c("long_term", "conditional", _YAHOO_USER, "개인 내부 조회·분석용, 외부 공개·외부 AI 전달 금지"),
+        _c("auto_collect", "conditional", _YAHOO_USER, "원자재 9종 일별 시세만, 하루 한 번과 재확인, 하루 호출 상한 준수"),
         _c("internal_display", "forbidden", "운영 조사 2026-12-21: 금지 확인. 본인 조회만"),
         _c("external_ai", "policy_block", _D029),
         _c("public", "policy_block", _D029),

@@ -1,6 +1,7 @@
 """기존 Yahoo 저장 자료(OVH yahoo.db, 원자재 9종) → NAS md_daily 이관(STOCK-06 10절).
 
-- yahoo.db 는 읽기 전용으로만 연다(`file:...?mode=ro`). 지우거나 고치지 않는다. 야후에 새로 요청하지 않는다.
+- yahoo.db 는 읽기 전용으로만 연다(`file:...?mode=ro`). 지우거나 고치지 않는다. 이 모듈은 야후에 새로 요청하지 않는다
+  (매일 자동 수집은 autocollect.yahoo_daily 가 먼저 받아 yahoo.db 에 넣고, 여기의 run_task 로 NAS 에 적재한다).
 - 미리보기: 종목별 원본 건수·기간·NULL·날짜 오류, NAS 기존 건수, 새로 들어갈 건수·같은 값·다른 값·예상 용량(읽기만).
 - 실행: 관리자가 명시적으로 작업을 만들고(이용조건 '장기 데이터 저장'이 허용·조건부 허용일 때만) 수집 워커가 연 단위 구간으로 적재.
   같은 값은 쓰지 않고, 다른 값은 md_value_revision 에 이전 값을 남긴다(mdnas.upsert_daily).
@@ -173,7 +174,7 @@ def run_task(w: Any, t: dict[str, Any]) -> None:
         raise TaskError("stored_empty", str(e), retryable=False) from None
     tid = int(t["id"])
     try:
-        run = w._nas_call(lambda nas: mdnas.start_or_resume(nas, job_kind="yahoo_migrate", provider_id=PID, series_id=t["series_id"],
+        run = w._nas_call(lambda nas: mdnas.start_or_resume(nas, job_kind="yahoo_migrate" if t.get("mode") == "full" else w._job_kind(t), provider_id=PID, series_id=t["series_id"],
                                                              target_from=t["target_from"], target_to=t["target_to"], now=int(w.wall())))
         cursor = t.get("cursor_from")
         if run.get("cursor_pos") and (cursor is None or str(run["cursor_pos"]) < cursor):

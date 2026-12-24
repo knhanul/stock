@@ -231,7 +231,7 @@ def test_conditional_needs_restriction_and_yahoo_rules(live):
     r = c.post("/api/data/terms/preview", json={"changes": [{"provider": "fred", "item": "long_term", "status": "conditional", "basis": "x"}]})
     assert r.status_code == 400 and "제한" in r.text
     r = c.post("/api/data/terms/preview", json={"changes": [{"provider": "yahoo", "item": "auto_collect", "status": "allowed", "basis": "x"}]})
-    assert r.status_code == 400
+    assert r.status_code == 200                       # 사용자 결정 D-172: 야후 자동 수집 허용
     r = c.post("/api/data/terms/preview", json={"changes": [{"provider": "yahoo", "item": "external_ai", "status": "allowed", "basis": "x"}]})
     assert r.status_code == 400
 
@@ -683,7 +683,8 @@ def test_yahoo_preview_migrate_verify_readonly(live, env):  # noqa: F811
     assert wti["source_rows"] == n and wti["nas_rows"] is None and wti["errors"] == 0
     pv2 = Y.preview(path, nas, now=1_700_000_000, today=TODAY)
     assert next(x for x in pv2["symbols"] if x["symbol"] == "CL=F")["new"] == n
-    # 이용조건 미확인이면 이관 대상 아님
+    # 이용조건을 금지로 기록하면 이관 대상 아님
+    allow(c, "yahoo", items=("long_term",), status="forbidden")
     app.state.extract._hold_cache = None
     app.state.backfill.yahoo_path = path
     rows = {(r["series_id"], r["provider_id"]): r for r in c.get("/api/data/backfill/overview").json()["data"]["rows"]}
