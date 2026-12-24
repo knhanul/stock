@@ -789,3 +789,19 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .refbars .hbar { position: relative; } .refbars .hbar::after { content: ""; position: absolute; left: calc(var(--ref) * 100%); top: -4px; bottom: -4px; border-left: 2px dashed var(--text); }
 .times .dbar { background: none; } .times .dbar::before { content: ""; position: absolute; left: 0; right: 0; top: 12px; border-top: 2px solid #dfe3ea; } .times .dbar .wait { top: 9px; bottom: 9px; background: #b9cff0; border-radius: 4px; }
 .times .dbar .dot { top: 5px; bottom: 5px; width: 16px; margin-left: -8px; border-radius: 50%; background: var(--accent); }
+/* 기법 연구소의 쉬운 설명 */
+.ti { margin: 10px 0 12px; } .ti h4 { margin: 12px 0 4px; }
+.ti-easy { margin: 0; line-height: 1.7; font-size: var(--fs-lg); } .ti-easy b { color: var(--accent); margin-right: 6px; }
+.ti-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 8px 28px; align-items: center; }
+.ti-steps { margin: 0; padding: 0; list-style: none; counter-reset: ti; }
+.ti-steps li { counter-increment: ti; position: relative; padding: 5px 0 5px 34px; line-height: 1.65; }
+.ti-steps li::before { content: counter(ti); position: absolute; left: 0; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: var(--fs-sm); font-weight: 700; line-height: 24px; text-align: center; }
+.ti-pic { margin: 8px 0 0; } .ti-pic figcaption { text-align: center; }
+.ti-svg { display: block; width: 100%; height: auto; } .ti-t { font-size: 13px; fill: var(--text2); } .ti-t.strong, .ti-t .strong { fill: var(--text); font-weight: 700; } .ti-t.ref { fill: #a8430c; font-weight: 700; }
+.ti-t.strong { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+.ti-words { margin: 12px 0 0; padding: 10px 14px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r); font-size: var(--fs-sm); }
+.ti-words > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 2px 12px; padding: 4px 0; } .ti-words dt { font-weight: 700; } .ti-words dd { margin: 0; line-height: 1.6; }
+.ti-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .ti-tabs .on { border-color: var(--accent); background: var(--accent-bg); }
+.ti-body { margin-top: 10px; } .ti-body .comic { max-width: 820px; }
+.picker .nick { display: block; font-size: var(--fs-sm); color: var(--text2); font-weight: 400; }
+@media (max-width: 700px) { .ti-two, .ti-words > div { grid-template-columns: minmax(0, 1fr); } }

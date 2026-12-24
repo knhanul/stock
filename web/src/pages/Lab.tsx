@@ -1,7 +1,9 @@
-// 기법 연구소: 기법 안내(목적·필요 자료·성립/무효 예시·차트로 배우기) → 편집(기본·고급·전문가, 하나의 초안) →
+// 기법 연구소: 기법 안내(목적·쉬운 설명·성립/무효 예시·필요 자료·차트로 배우기) → 편집(기본·고급·전문가, 하나의 초안) →
 // 실시간 요약·문제 위치·같은 시점 차트 미리보기 → 변경표 확인 후 저장(기본 전략은 복사, 사용자 전략은 새 버전 또는 복사) → 실험·일괄 검증·관찰.
 // 초안은 차트와 공유하며 화면 이동·새로고침·동시 편집 충돌에도 보존된다.
-import { ConceptButton, ConceptsFor } from "../learn/Concept";
+import { ConceptButton } from "../learn/Concept";
+import { TechIntro } from "../learn/TechIntro";
+import { techGuide } from "../learn/techguide";
 import type { ConceptKey } from "../learn/registry";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
@@ -150,7 +152,7 @@ export function Lab() {
             {(list.data || []).map((s: any) => (
               <li key={s.strategy_id}>
                 <button className={s.strategy_id === sid ? "on" : ""} onClick={() => set({ sid: s.strategy_id, v: undefined })}>
-                  <span>{s.name} <span className="muted small">v{s.latest}</span></span> <Pill s={SHORT[s.status] || s.label} title={s.label} />
+                  <span>{s.name} <span className="muted small">v{s.latest}</span>{techGuide(s.strategy_id, s.latest) && <span className="nick">{techGuide(s.strategy_id, s.latest)!.nick}</span>}</span> <Pill s={SHORT[s.status] || s.label} title={s.label} />
                 </button>
               </li>
             ))}
@@ -167,12 +169,13 @@ export function Lab() {
               {G ? (
                 <div className="guide">
                   <p className="lede">{G.purpose}</p>
+                  <TechIntro key={S.strategy_id} sid={S.strategy_id} version={S.version} text={`${S.name} ${JSON.stringify(S.spec)}`} summary={G.summary || []} />
+                  {dirty && <p className="small muted">위 설명은 저장된 v{S.version} 기준입니다. 지금 고친 조건은 '이 초안은 이렇게 동작합니다'에서 확인하세요.</p>}
                   <dl className="kv2">
-                    <dt>필요 자료</dt><dd>{G.needs.join(", ") || "—"}</dd>
                     {G.ok_example && <><dt>성립 예시</dt><dd className="ok-text">{G.ok_example}</dd></>}
                     {G.bad_example && <><dt>무효 예시</dt><dd className="bad-text">{G.bad_example}</dd></>}
+                    <dt>필요 자료</dt><dd>{G.needs.join(", ") || "—"}</dd>
                   </dl>
-                  <ConceptsFor text={`${S.name} ${JSON.stringify(spec)}`} />
                   <button onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 배우기</button>
                 </div>
               ) : gq.error ? <ErrorBox error={gq.error} what="기법 안내" /> : <Loading />}
