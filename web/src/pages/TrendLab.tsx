@@ -93,7 +93,7 @@ export function TrendLab() {
         </Card>
       </div>
       <div className="col">
-        {!run && <Card title="결과"><Empty>왼쪽에서 조건을 정하고 실행하세요. 같은 기간·지연·간격·유동성이면 두 번째부터는 바로 나옵니다.</Empty></Card>}
+        {!run && <Card title="결과"><Empty>조건을 정하고 실행하세요. 같은 기간·지연·간격·유동성이면 두 번째부터는 바로 나옵니다.</Empty></Card>}
         {run?.status === "running" && <Card title="계산 중"><div>{run.done}/{run.days.length}일 · {run.days[run.done] || ""}</div><Loading /></Card>}
         {run?.status === "error" && <Card title="실패"><div className="warn-text">{run.error}</div></Card>}
         {R && <Result R={R} P={run.params} />}

@@ -6,7 +6,7 @@ import { useApi, useGuest, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, Table } from "../ui";
 import { DayOptions } from "../DayOptions";
 
-const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
+export const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
 type Reveal = "training" | "review";
 const EXPOSED = "stockapp.replay.exposed";
 function exposedAt(key: string): string | null {
@@ -17,7 +17,8 @@ function markExposed(key: string) {
   if (!m[key]) { m[key] = new Date().toLocaleString("ko-KR"); localStorage.setItem(EXPOSED, JSON.stringify(m)); }
 }
 
-export function Replay() {
+/** 재생의 상태와 이동. 휴대폰 화면(m/MReplay)과 같이 쓴다 */
+export function useReplay() {
   const guest = useGuest();
   const { sel, set } = useSel();
   const ctx = useApi<any>("/api/context");
@@ -88,6 +89,34 @@ export function Replay() {
   }
   const F = fq.data;
   const minutes = (() => { const [h, m] = t.split(":").map(Number); return (h - 9) * 60 + m; })();
+  return { guest, sel, set, days, ctx, date, t, sid, fq, reveal, setRv, exposed, evq, recs, playing, setPlaying, rec, busy, events, stepMsg, step, recordVerify, F, minutes };
+}
+type X = ReturnType<typeof useReplay>;
+
+export function ReplayRecord({ x: { sid, date, recordVerify, busy, guest, rec, recs } }: { x: X }) {
+  return (
+    <Card title="기록 대조" sub="실시간처럼 매 분 계산해 기록한 신호를 재생 결과와 자동 대조">
+      {!sid ? <Empty>전략을 먼저 고르세요(연구소)</Empty> : (<>
+        <button onClick={recordVerify} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "기록·대조 중…" : `${date} 기록 후 대조`}</button>
+        {guest && <GuestNote>기록 후 대조는 결과를 저장하므로 로그인한 사용자만 쓸 수 있어요. 재생·이전/다음 봉은 그대로 쓸 수 있어요.</GuestNote>}
+      </>)}
+      {rec?.error && <ErrorBox error={rec.error} />}
+      {rec?.verify && (
+        <div className="note">
+          <Pill s={rec.verify.match ? "일치" : "무효"} /> 기록 {rec.verify.recorded}건 · 재생 {rec.verify.replayed}건 · 불일치 {rec.verify.mismatches?.length ?? 0}건
+          <div className="small muted">{rec.rec_id} · 종목 {rec.symbols.join(", ")}</div>
+        </div>
+      )}
+      {recs.data?.length ? (
+        <Table cols={[{ k: "rec_id", h: "기록", r: (r) => <span className="small">{r.rec_id}</span> }, { k: "n", h: "행", num: true }]} rows={recs.data.slice(0, 8)} />
+      ) : null}
+    </Card>
+  );
+}
+
+export function Replay() {
+  const x = useReplay();
+  const { sel, set, days, ctx, date, t, sid, fq, reveal, setRv, exposed, playing, setPlaying, events, stepMsg, step, F, minutes } = x;
   return (
     <div className="grid g-main">
       <div className="col">
@@ -157,22 +186,7 @@ export function Replay() {
         )}
       </div>
       <div className="col side">
-        <Card title="기록 대조" sub="실시간처럼 매 분 계산해 기록한 신호를 재생 결과와 자동 대조">
-          {!sid ? <Empty>전략을 먼저 고르세요(연구소)</Empty> : (<>
-            <button onClick={recordVerify} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "기록·대조 중…" : `${date} 기록 후 대조`}</button>
-            {guest && <GuestNote>기록 후 대조는 결과를 저장하므로 로그인한 사용자만 쓸 수 있어요. 재생·이전/다음 봉은 그대로 쓸 수 있어요.</GuestNote>}
-          </>)}
-          {rec?.error && <ErrorBox error={rec.error} />}
-          {rec?.verify && (
-            <div className="note">
-              <Pill s={rec.verify.match ? "일치" : "무효"} /> 기록 {rec.verify.recorded}건 · 재생 {rec.verify.replayed}건 · 불일치 {rec.verify.mismatches?.length ?? 0}건
-              <div className="small muted">{rec.rec_id} · 종목 {rec.symbols.join(", ")}</div>
-            </div>
-          )}
-          {recs.data?.length ? (
-            <Table cols={[{ k: "rec_id", h: "기록", r: (r) => <span className="small">{r.rec_id}</span> }, { k: "n", h: "행", num: true }]} rows={recs.data.slice(0, 8)} />
-          ) : null}
-        </Card>
+        <ReplayRecord x={x} />
         <Card title="이력(편입·탈락·재진입)">
           {F?.history?.length ? <Table cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "a", h: "", r: (r) => <Pill s={r.action} /> }]} rows={F.history} /> : <Empty>없음</Empty>}
         </Card>

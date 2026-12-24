@@ -54,7 +54,7 @@ function Main() {
           {o.versions.length > 1 && <select className="m-pick" aria-label="저장된 버전" value={o.story_id} onChange={(e) => pick({ id: e.target.value })}>{o.versions.map((v: Json) => <option key={v.story_id} value={v.story_id}>{v.version}번째 · {v.origin_label}</option>)}</select>}
           <button type="button" className="ghost m-wide" disabled={busy} onClick={() => make(o.phase, o.date)}>{busy ? "만드는 중…" : "새 자료로 다시 만들기"}</button></section>
       </>}
-      <MCard title="함께 볼 것" sub="아래 화면은 PC용 화면으로 열립니다"><ul className="m-list">
+      <MCard title="함께 볼 것"><ul className="m-list">
         <Row name="과거 유사 시장" sub="지금과 닮은 과거를 찾아 비교하기" onClick={() => go("/stories/similar", {}, { from: "시장 이야기" })} />
         <Row name="시장 사건 기록" sub="출처를 확인한 과거 사건 찾기" onClick={() => go("/stories/events", {}, { from: "시장 이야기" })} />
         <Row name="지난 이야기" sub="날짜별로 저장한 이야기" onClick={() => go("/stories/archive", {}, { from: "시장 이야기" })} />

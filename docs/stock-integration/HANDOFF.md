@@ -109,12 +109,20 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 알려진 점: 예전 관찰이 한꺼번에 다시 보일 수 있다. 관찰이 20종목(기본 설정)을 넘으면 추세 종목의 구독 자리가 줄어 화면에 안내한다. '새 알림 확인'은 기기마다 따로 기억한다.
 - 다음 후보: 구독 밖 종목 보완, PC 관찰·시장 화면 정리와 휴대폰 2차.
 
+### STOCK-UX-MOBILE-02 스마트폰 전용 화면 2차(2026-12-24, 브랜치 `claude/project-thread-eg6084`, STOCK-UX-PC-01 `7a247f4` 위)
+
+- 기능: 1차에서 PC 화면으로 열리던 분석 화면을 모두 스마트폰 화면으로 만들었다. `/m/chart`(이야기 차트, 실시간 현재가)·`/m/replay`(시장 다시보기)·`/m/similar`·`/m/events`·`/m/archive`·`/m/lab`·`/m/trend-lab`·`/m/experiment`·`/m/batch`. 기존 주소도 휴대폰에서는 이 화면으로 연다. 데이터 관리(`/data`)와 운영·설정(`/ops`)만 PC 화면이다.
+- 구조: 상태·실행은 PC 화면과 같은 훅을 쓴다(`useStoryChart`·`useReplay`·`useLab`·`useExperiment`·`useBatch`·`useSimilar`, 각 `pages/*.tsx`). 새 파일 `web/src/m/`의 `MChart`·`MReplay`·`MSimilar`·`MLab`·`MSim`. 사건 기록·지난 이야기·추세 백테스트는 PC 조각을 `.m-stack` 안에 그대로 쓴다.
+- 공용 변경: `Table` 칸에 `data-h`(열 이름, 휴대폰에서 표를 줄마다 한 칸으로 바꿔 보일 때 씀), `StoryChart` 의 `compact`·`from`(휴대폰 폭, 보일 구간). PC 화면 내용은 그대로다.
+- DB·API·설정·패키지: 변경 없음.
+- 검증: 타입 검사·빌드, `web/e2e/mobile.mjs` 136/136. PC 14개 주소(1440px·390px)의 화면 내용이 이전 판과 같음(추세 백테스트의 안내 한 문장에서 '왼쪽에서'를 뺀 것만 다름). 실제 휴대폰·실시세는 미검증.
+
 ### STOCK-UX-MOBILE-01 스마트폰 전용 화면 1차(2026-12-24, 브랜치 `claude/project-thread-eg6084`, `3bb756c` 위)
 
 - 경로: `/m`(홈)·`/m/story`(시장 이야기, 한 장면씩)·`/m/find`(종목 발굴)·`/m/symbol`·`/m/watch`·`/m/watch/:id`·`/m/learn`·`/m/learn/:slug`·`/m/market`·`/m/theme`·`/m/more`. 휴대폰에서는 짝이 있는 기존 주소(`/home`·`/market`·`/symbol` 등)도 고른 종목·시점을 지닌 채 `/m` 화면으로 열고, 짝이 없는 기존 화면(`/lab` 등)에는 아래 메뉴만 붙인다(`m/path.ts` `preferPhone`·`phoneOf`, D-171). PC 폭에서는 기존과 같다. 첫 문서(`index.html`)는 `Cache-Control: no-cache` 로 보내 배포 뒤 예전 화면이 남지 않게 한다. 좁은 폭의 PC 화면을 시험할 때는 `stockapp.ui=pc` 를 넣는다. '더보기'에서 PC 화면을 고르면 이 기기(`localStorage` `stockapp.ui`)에 기억하고, 좁은 화면의 기존 화면 맨 아래에 '스마트폰 화면으로 보기'가 있다.
 - 파일: `web/src/m/`(`MobileApp.tsx` 틀·탭·시점, `MHome`·`MMarket`(테마 포함)·`MFind`(종목 포함)·`MWatch`·`MStory`·`MMore`, 공통 `parts.tsx`, 모양 `m.css`). 고친 기존 파일은 `App.tsx`(분기·바닥글), `ctx.tsx`(`PathMap`), `pages/StoryToday.tsx`(`useStory`·`StoryBasis`·`Body only` 로 나눔, PC 표시는 같음).
 - 재사용 규칙: 계산·고르는 규칙은 `homeview.ts` 등 기존 것을 쓰고 화면만 새로 둔다. `PathMap` 이 기존 조각 안의 `go`·`link` 를 짝이 되는 `/m` 주소로 바꾼다. 스마트폰 화면을 더할 때는 `path.ts` `PAIR` 와 `MobileApp.tsx` 경로에 한 줄씩 넣으면 '더보기'에서 자동으로 빠진다. 투자 이야기의 연결 구역 이름(`market-themes`·`theme-numbers` 등)은 스마트폰 화면에도 같은 id 로 둔다.
-- 2차 후보(지금은 기존 화면으로 열림): 과거 유사 시장, 시장 사건 기록, 지난 이야기, 이야기 차트, 시장 다시보기, 기법 연구소, 시뮬레이션. 데이터 관리는 PC 에 둔다.
+- 나머지 분석 화면은 STOCK-UX-MOBILE-02 에서 만들었다. 데이터 관리는 PC 에 둔다.
 - DB·API·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 81/81(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`).
 

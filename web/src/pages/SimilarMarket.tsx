@@ -47,7 +47,8 @@ export function SimilarMarket() {
   );
 }
 
-function Main() {
+/** 과거 유사 시장의 조건·실행·결과. 휴대폰 화면(m/MSimilar)과 같이 쓴다 */
+export function useSimilar() {
   const { sel } = useSel();
   const opt = useApi<Json>("/api/market-analysis/options");
   // 시장 이야기에서 넘어오면 그 이야기가 쓴 결과(key)와 고른 날(pick)을 연다. 캐시에서 밀려났으면 마지막 결과로
@@ -75,6 +76,11 @@ function Main() {
   const saved = !res && !!shown;
   const o = opt.data;
 
+  return { f, setF, o, opt, busy, run, err, fail, shown, saved, last, pick, setPick };
+}
+
+function Main() {
+  const { f, setF, o, opt, busy, run, err, fail, shown, saved, last, pick, setPick } = useSimilar();
   return (
     <div className="sim">
       <Card title="과거 유사 시장" sub="지금 시장의 움직임과 닮았던 과거를 찾고, 그 뒤 국내 시장이 실제로 어땠는지 봅니다">
@@ -88,7 +94,7 @@ function Main() {
   );
 }
 
-function Controls({ f, setF, o, busy, run }: { f: Form; setF: (f: Form) => void; o: Json; busy: boolean; run: () => void }) {
+export function Controls({ f, setF, o, busy, run }: { f: Form; setF: (f: Form) => void; o: Json; busy: boolean; run: () => void }) {
   const { sel } = useSel();
   const up = (p: Partial<Form>) => setF({ ...f, ...p });
   const base = o?.group_weights?.[f.type] || {};
@@ -148,20 +154,23 @@ function Controls({ f, setF, o, busy, run }: { f: Form; setF: (f: Form) => void;
   );
 }
 
-function Result({ r, saved, count, pick, setPick }: { r: Json; saved: boolean; count: number; pick: string | null; setPick: (d: string | null) => void }) {
+export type SimPart = "now" | "cases" | "after" | "compare" | "basis";
+/** only: 휴대폰에서 한 부분씩 볼 때. onOpen: 사례를 골랐을 때 비교 부분으로 옮기는 방법(PC 는 스크롤) */
+export function Result({ r, saved, count, pick, setPick, only, onOpen }: { r: Json; saved: boolean; count: number; pick: string | null; setPick: (d: string | null) => void; only?: SimPart; onOpen?: () => void }) {
   const s = r.similar, st = r.state;
   const cases: Json[] = s.cases.slice(0, count);
   const all: Json[] = [...cases, ...s.limited];
   const cur = all.find((c) => c.date === pick) || all[0];
-  const open = (d: string) => { setPick(d); document.getElementById("sim-compare")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const has = (k: SimPart) => !only || only === k;
+  const open = (d: string) => { setPick(d); if (onOpen) onOpen(); else document.getElementById("sim-compare")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   return (
     <>
       <div className={`notice ${s.warning ? "notice-warn" : "notice-muted"}`} role="status">
         <span><b>{s.when.as_of_kst} {s.when.phase_ko} 기준</b>{saved && " · 마지막으로 저장된 결과"} · 자료 확인 {s.data_checked_kst} · {s.type_ko} · {s.period.from} ~ {s.period.to}</span>
         {s.when.note && <span>{s.when.note}</span>}{s.warning && <span>{s.warning}</span>}
       </div>
-      {st && <Now st={st} />}
-      <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /> <span className="small muted">상대 순위 <ConceptButton k="simrank" /> 충족률 <ConceptButton k="simcover" /> 날짜 묶기 <ConceptButton k="simgap" /></span></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
+      {has("now") && (st ? <Now st={st} /> : only && <Empty>이 결과에는 지금 시장의 특징이 저장되어 있지 않습니다.</Empty>)}
+      {has("cases") && <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /> <span className="small muted">상대 순위 <ConceptButton k="simrank" /> 충족률 <ConceptButton k="simcover" /> 날짜 묶기 <ConceptButton k="simgap" /></span></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
         {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.{s.population && ` 상대 순위는 ${s.population.text} 전체에서 셉니다.`}</p>}
         {cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>
@@ -170,10 +179,10 @@ function Result({ r, saved, count, pick, setPick }: { r: Json; saved: boolean; c
           <Table rows={s.limited} rowKey={(c) => c.date} onRow={(c) => open(c.date)} rowLabel={(c) => `${c.date} 비교 보기`} cols={[
             { k: "date", h: "날짜" }, { k: "score", h: "유사도", num: true, r: (c) => n1(c.score, 0) }, { k: "coverage", h: "충족률", num: true, r: (c) => `${n1(c.coverage, 0)}%` },
             { k: "limited", h: "제한 이유", r: (c) => c.limited.join(", ") }]} /></details>}
-      </Card>
-      {cases.length > 0 && <After s={s} cases={cases} count={count} />}
-      {cur && <Compare s={s} c={cur} cases={all} setPick={setPick} />}
-      <Basis s={s} st={st} />
+      </Card>}
+      {has("after") && (cases.length > 0 ? <After s={s} cases={cases} count={count} /> : only && <Empty>비교할 수 있는 과거가 없습니다.</Empty>)}
+      {has("compare") && (cur ? <Compare s={s} c={cur} cases={all} setPick={setPick} brief={!!only} /> : only && <Empty>비교할 수 있는 과거가 없습니다.</Empty>)}
+      {has("basis") && <Basis s={s} st={st} />}
     </>
   );
 }
@@ -288,7 +297,7 @@ function After({ s, cases, count }: { s: Json; cases: Json[]; count: number }) {
 }
 
 /** ④ 현재와 과거 비교 */
-function Compare({ s, c, cases, setPick }: { s: Json; c: Json; cases: Json[]; setPick: (d: string) => void }) {
+function Compare({ s, c, cases, setPick, brief }: { s: Json; c: Json; cases: Json[]; setPick: (d: string) => void; brief?: boolean }) {
   const { link } = useSel();
   const ids = Object.keys(s.current_paths).filter((k) => c.paths[k]);
   const [sid, setSid] = useState("IDX.KR.KOSPI");
@@ -311,7 +320,7 @@ function Compare({ s, c, cases, setPick }: { s: Json; c: Json; cases: Json[]; se
       <h4>그룹별 닮은 정도 <ConceptButton k="simweight" /></h4>
       <div className="sim-groups">{[...c.groups].sort((x: Json, y: Json) => y.weight - x.weight).map((g: Json) => (
         <div key={g.group}><span>{g.name}</span><span className="sim-bar"><i style={{ width: `${Math.max(1, g.score)}%` }} /></span><b>{n1(g.score, 0)}점</b><span className="muted small">비중 {n1(g.weight, 0)}%</span></div>))}</div>
-      <details className="more" open><summary>지표별 비교</summary>
+      <details className="more" open={!brief}><summary>지표별 비교</summary>
         <Table rows={[...c.items].sort((x: Json, y: Json) => y.score - x.score)} rowKey={(x) => x.item} cols={[
           { k: "name", h: "지표" }, { k: "now", h: "현재 5일 / 20일", num: true, r: (x) => cell(x.now, x) ?? n1(x.level_now) }, { k: "then", h: "당시 5일 / 20일", num: true, r: (x) => cell(x.then, x) ?? n1(x.level_then) },
           { k: "gap", h: "20일 차이", num: true, r: (x) => x.mode !== "move" ? (x.level_now != null && x.level_then != null ? n1(x.level_now - x.level_then) : "—") : x.now.r20 == null || x.then.r20 == null ? "—" : `${n1(Math.abs(x.now.r20 - x.then.r20), x.kind === "rate" ? 0 : 1)}${x.kind === "rate" ? "bp" : "%p"}` },

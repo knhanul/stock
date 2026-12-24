@@ -168,7 +168,7 @@ export function Table({ cols, rows, onRow, rowKey, selected, caption, rowLabel, 
               <tr key={key} onClick={onRow ? () => onRow(row) : undefined} className={`${onRow ? "click" : ""} ${selected === key ? "sel" : ""}`}
                 aria-selected={onRow ? selected === key : undefined}>
                 {cols.map((c, ci) => (
-                  <td key={c.k} className={c.num ? "num" : ""}>
+                  <td key={c.k} className={c.num ? "num" : ""} data-h={typeof c.h === "string" && c.h ? c.h : undefined}>
                     {onRow && ci === 0 ? (
                       <button className="rowlink" aria-label={rowLabel ? rowLabel(row) : undefined} aria-pressed={selected === key}
                         onClick={(e) => { e.stopPropagation(); onRow(row); }}>{c.r ? c.r(row) : row[c.k]}</button>

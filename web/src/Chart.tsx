@@ -21,19 +21,28 @@ interface Props {
   risk?: { from: number; to: number; below: number; label: string }[];
   focus?: [number, number] | null;
   height?: number;
+  /** 휴대폰 폭에 맞춘 그림(글자가 작아지지 않게 가로를 줄여 그린다) */
+  compact?: boolean;
+  /** 이 분(09:00=0)부터만 그린다 */
+  from?: number;
 }
 
-const W = 880;
-const PADL = 64;
-const PADR = 16;
 const UP = "#ec4647";
 const DOWN = "#257de0";
 const VWAP = "#f47230";
 const GRID = "#e6e8ec";
 const TEXT2 = "#666666";
 
-export function StoryChart(p: Props) {
+export function StoryChart(all: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const f = all.from || 0;
+  const p = useMemo<Props>(() => {
+    if (!f) return all;
+    const cut = <T extends { i: number }>(xs?: T[]) => xs?.filter((x) => x.i >= f);
+    return { ...all, bars: cut(all.bars)!, vwap: cut(all.vwap), relvol: cut(all.relvol), ind: all.ind && { ...all.ind, pts: cut(all.ind.pts)! }, theme: cut(all.theme), events: cut(all.events),
+      range: all.range && all.range.until_i > f ? all.range : null, risk: all.risk?.filter((r) => r.to >= f).map((r) => ({ ...r, from: Math.max(r.from, f) })) };
+  }, [all, f]);
+  const [W, PADL, PADR] = p.compact ? [400, 52, 8] : [880, 64, 16];
   const n = Math.max(p.total || 0, (p.bars.at(-1)?.i ?? 0) + 1, 30);
   const showVol = p.layers.volume;
   const indPts = p.ind ? p.ind.pts : p.relvol;
@@ -44,8 +53,8 @@ export function StoryChart(p: Props) {
   const gap = 18;
   const H = priceH + (showVol ? subH + gap : 0) + (showInd ? subH + gap : 0) + (showTheme ? subH + gap : 0) + 28;
 
-  const x = (i: number) => PADL + ((i + 0.5) / n) * (W - PADL - PADR);
-  const bw = Math.max(1.5, ((W - PADL - PADR) / n) * 0.7);
+  const x = (i: number) => PADL + ((i - f + 0.5) / (n - f)) * (W - PADL - PADR);
+  const bw = Math.max(p.compact ? 0.8 : 1.5, ((W - PADL - PADR) / (n - f)) * 0.7);
 
   const [lo, hi] = useMemo(() => {
     let a = Infinity, b = -Infinity;
@@ -67,7 +76,8 @@ export function StoryChart(p: Props) {
   const thTop = showTheme ? top : 0;
 
   const ticks = niceTicks(lo, hi, 5);
-  const timeTicks = [0, 30, 60, 90, 120, 180, 240, 300, 360].filter((i) => i < n);
+  const timeTicks = p.compact ? Array.from({ length: 27 }, (_, k) => k * 15).filter((i) => i >= f && i < n && i % (n - f > 240 ? 120 : n - f > 120 ? 60 : n - f > 60 ? 30 : 15) === 0)
+    : [0, 30, 60, 90, 120, 180, 240, 300, 360].filter((i) => i < n);
   const hb = hover !== null ? p.bars.find((b) => b.i === hover) : null;
 
   function line(pts: Pt[] | undefined, top0: number, h: number, vmin: number, vmax2: number): string {
@@ -88,12 +98,12 @@ export function StoryChart(p: Props) {
   const rvMax = p.ind ? Math.max(...indVals, thr ?? -Infinity, rvMin + 1e-9) * 1.05 || 1 : Math.max(3, ...(p.relvol || []).map((q) => q.v || 0));
 
   return (
-    <div className="chart" onMouseLeave={() => setHover(null)}>
+    <div className={p.compact ? "chart compact" : "chart"} onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="1분봉 이야기 차트"
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
           const px = ((e.clientX - r.left) / r.width) * W;
-          const i = Math.round(((px - PADL) / (W - PADL - PADR)) * n - 0.5);
+          const i = Math.round(((px - PADL) / (W - PADL - PADR)) * (n - f) - 0.5) + f;
           setHover(p.bars.some((b) => b.i === i) ? i : null);
         }}>
         {/* 격자·축 */}
@@ -124,8 +134,8 @@ export function StoryChart(p: Props) {
         {/* 장 초반 범위 */}
         {p.layers.range && p.range && (
           <g>
-            <rect x={x(0) - bw / 2} width={x(p.range.until_i) - x(0) + bw} y={y(p.range.high)} height={Math.max(1, y(p.range.low) - y(p.range.high))} fill="#257de0" opacity={0.1} />
-            <text x={x(0)} y={y(p.range.low) + 14} fontSize={11} fill={TEXT2}>첫 범위 {fmt.num(p.range.low)}~{fmt.num(p.range.high)}</text>
+            <rect x={x(f) - bw / 2} width={x(p.range.until_i) - x(f) + bw} y={y(p.range.high)} height={Math.max(1, y(p.range.low) - y(p.range.high))} fill="#257de0" opacity={0.1} />
+            <text x={x(f)} y={y(p.range.low) + 14} fontSize={11} fill={TEXT2}>첫 범위 {fmt.num(p.range.low)}~{fmt.num(p.range.high)}</text>
           </g>
         )}
         {p.layers.baseline && p.baseline && (
@@ -158,7 +168,7 @@ export function StoryChart(p: Props) {
           return (
             <g key={k}>
               <path d={`M${x(e.i)},${yy + 8} l-6,-10 h12 z`} fill="#008a17" stroke="#fff" strokeWidth={2} />
-              <text x={x(e.i)} y={yy - 6} textAnchor="middle" fontSize={11} fill="#0b5c18" fontWeight={600}>{e.t} {e.label}</text>
+              <text x={x(e.i)} y={yy - 6} textAnchor={!p.compact ? "middle" : x(e.i) < 150 ? "start" : x(e.i) > W - 80 ? "end" : "middle"} fontSize={11} fill="#0b5c18" fontWeight={600}>{e.t} {e.label}</text>
             </g>
           );
         })}

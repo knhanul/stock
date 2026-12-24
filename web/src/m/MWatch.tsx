@@ -101,7 +101,7 @@ export function MWatchOne() {
       {alerts.length > 0 && <MCard title="이 관찰의 알림" sub="누르면 그 시각의 상태를 보여 드립니다"><ul className="m-list">{alerts.map((a) => <Row key={a.alert_key} name={`${a.date.slice(5)} ${a.kst.slice(11, 16)}`} value={<Pill s={a.state} />} sub={a.message} onClick={() => { set({ mode: "fixed", date: a.date, t: a.kst.slice(11, 16) }); window.scrollTo(0, 0); }} />)}</ul></MCard>}
       <div className="m-acts">
         <button type="button" onClick={() => go("/symbol", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) })}>종목 보기</button>
-        <button type="button" className="ghost" onClick={() => go("/story", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) }, FROM)}>이야기 차트(PC 화면)</button>
+        <button type="button" className="ghost" onClick={() => go("/story", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) }, FROM)}>이야기 차트</button>
         {!guest && (ask ? <span className="m-ask">관찰을 해제할까요? <button type="button" className="ghost" onClick={remove}>해제</button><button type="button" className="ghost" onClick={() => setAsk(false)}>취소</button></span> : <button type="button" className="ghost" onClick={() => setAsk(true)}>관찰 해제</button>)}
       </div>
     </div>

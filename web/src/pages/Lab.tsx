@@ -14,7 +14,7 @@ import { useApi, useGuest, useMeta, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Loading, Pill, Table } from "../ui";
 import { BasicEditor, JsonEditor, NodeEditor, TEMPLATES, type Issue, type IssueMap } from "./LabEditors";
 
-const SHORT: Record<string, string> = { valid: "실행 가능", data_missing: "자료 없음", conflict: "논리 충돌", unsupported: "미지원", invalid: "형식 오류", unit_mismatch: "단위 불일치" };
+export const SHORT: Record<string, string> = { valid: "실행 가능", data_missing: "자료 없음", conflict: "논리 충돌", unsupported: "미지원", invalid: "형식 오류", unit_mismatch: "단위 불일치" };
 type Level = "basic" | "advanced" | "expert";
 const LEVELS: [Level, string][] = [["basic", "기본(문장)"], ["advanced", "고급(구조)"], ["expert", "직접 입력(JSON)"]];
 
@@ -22,7 +22,8 @@ function clone<T>(x: T): T {
   return JSON.parse(JSON.stringify(x));
 }
 
-export function Lab() {
+/** 기법 연구소의 편집 상태·저장. 휴대폰 화면(m/MLab)과 같이 쓴다 */
+export function useLab() {
   const guest = useGuest();
   const { sel, set, go, timeParams } = useSel();
   const list = useApi<any[]>("/api/strategies");
@@ -56,15 +57,6 @@ export function Lab() {
     setCmp(null);
     setSaved(null);
   }, [S?.strategy_id, S?.version]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 목록은 따로 스크롤된다: 다른 화면에서 들어왔을 때 고른 기법이 가려져 있으면 목록 안에서만 움직여 보이게 한다
-  const picker = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    const ul = picker.current, on = ul?.querySelector("button.on");
-    if (!ul || !on) return;
-    const a = ul.getBoundingClientRect(), b = on.getBoundingClientRect();
-    if (b.top < a.top || b.bottom > a.bottom) ul.scrollTop += b.top - a.top - (a.height - b.height) / 2;
-  }, [sid, !!list.data]);
 
   const dirty = useMemo(() => !!S && !!spec && JSON.stringify(spec) !== JSON.stringify(S.spec), [S, spec]);
   // 초안 보존(화면 이동·새로고침·저장 실패에도 유지)
@@ -151,6 +143,145 @@ export function Lab() {
   }
 
   const G = gq.data;
+  return { guest, sel, set, go, timeParams, list, inds, sid, sq, S, gq, G, view, setView, spec, setSpec, name, setName, note, setNote, chk, diff, msg, saved, cmp, draftNote, dirty, iss, blocking, runnable, builtin, latest, saveVersion, saveAs, restore, compare, revert, jump };
+}
+type X = ReturnType<typeof useLab>;
+
+export function LabGuide({ x: { S, G, gq, latest, builtin, dirty, go, sid } }: { x: X }) {
+  return (
+    <Card className="hero" title={<>{S.name} <span className="muted small">v{S.version}{S.version !== latest ? ` (최신 v${latest})` : ""}{builtin ? " · 기본 제공" : " · 내 전략"}</span></>}
+      sub={G?.no_returns}>
+      {G ? (
+        <div className="guide">
+          <p className="lede">{G.purpose}</p>
+          <TechIntro key={S.strategy_id} sid={S.strategy_id} version={S.version} text={`${S.name} ${JSON.stringify(S.spec)}`} summary={G.summary || []} />
+          {dirty && <p className="small muted">위 설명은 저장된 v{S.version} 기준입니다. 지금 고친 조건은 '이 초안은 이렇게 동작합니다'에서 확인하세요.</p>}
+          <dl className="kv2">
+            {G.ok_example && <><dt>성립 예시</dt><dd className="ok-text">{G.ok_example}</dd></>}
+            {G.bad_example && <><dt>무효 예시</dt><dd className="bad-text">{G.bad_example}</dd></>}
+            <dt>필요 자료</dt><dd>{G.needs.join(", ") || "—"}</dd>
+          </dl>
+          <button onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 배우기</button>
+        </div>
+      ) : gq.error ? <ErrorBox error={gq.error} what="기법 안내" /> : <Loading />}
+    </Card>
+  );
+}
+
+export function LabEdit({ x: { view, setView, spec, setSpec, inds, iss, draftNote, dirty, blocking, jump } }: { x: X }) {
+  return (
+    <Card title="조건 편집" sub="세 편집 방식은 같은 초안을 고칩니다. 표현할 수 없는 조건은 지우지 않고 그대로 둡니다"
+      right={view.level === "advanced" && <label className="small">시험용 예시
+        <select value="" onChange={(e) => e.target.value && setSpec({ ...spec, root: clone(TEMPLATES[e.target.value]) })}>
+          <option value="">고르기…</option>
+          {Object.keys(TEMPLATES).map((k) => <option key={k}>{k}</option>)}
+        </select></label>}>
+      <div className="tabs" role="tablist" aria-label="편집 수준">
+        {LEVELS.map(([v, l]) => (
+          <button key={v} role="tab" aria-selected={view.level === v} className={view.level === v ? "on" : ""} onClick={() => setView({ level: v })}>{l}</button>
+        ))}
+      </div>
+      {draftNote && dirty && <div className="notice notice-warn" role="status">{draftNote}</div>}
+      <div className="editor">
+        {view.level === "basic" && <BasicEditor root={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
+        {view.level === "advanced" && <NodeEditor n={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
+        {view.level === "expert" && <JsonEditor spec={spec} onApply={(s) => setSpec(s)} />}
+      </div>
+      {view.level !== "expert" && (
+        <div className="exitrow" id="lab-exit">
+          가상 실험 청산 가정 <ConceptButton k="payoff" />: 손절 <input type="number" step={0.1} aria-label="손절(%)" value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
+          · 목표 <input type="number" step={0.1} aria-label="목표(%)" value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
+          · 시간 <input type="number" aria-label="시간 청산(분)" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
+        </div>
+      )}
+      {blocking.length > 0 && (
+        <div className="notice notice-bad issues" role="alert">
+          <b>실행이 차단됩니다</b> — 실험·관찰·일괄 검증에 쓸 수 없습니다.
+          <ul className="plain">
+            {blocking.map((x, i) => (
+              <li key={i}><b>{x.kind}</b>{x.cond ? ` (${x.cond})` : ""}: {x.reason} {x.cond && <button className="link" onClick={() => jump(x.cond)}>위치로 이동</button>}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function LabSave({ x }: { x: X }) {
+  const { guest, builtin, dirty, diff, S, note, setNote, name, setName, saveVersion, saveAs, revert, msg, set, sq, latest, runnable, saved, go, sid } = x;
+  return (
+    <Card title="저장" sub={builtin ? "기본 제공 전략은 바꾸지 않고 복사해서 저장합니다" : "새 버전으로 저장하거나 복사해서 새 전략을 만듭니다"}>
+      {guest && <GuestNote>로그인 없이 보기에서는 고친 조건을 저장할 수 없어요(조건 검사·이야기 차트 미리보기는 됩니다).</GuestNote>}
+      {dirty ? (
+        diff && diff.length ? (
+          <Table caption="변경표" cols={[{ k: "what", h: "항목" }, { k: "change", h: "변경" }, { k: "before", h: `저장본 v${S.version}` }, { k: "after", h: "초안" }]} rows={diff} />
+        ) : <p className="small muted">변경표를 만드는 중…</p>
+      ) : <p className="small muted">저장본과 같습니다.</p>}
+      <div className="actions">
+        <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} aria-label="변경 메모" />
+        {!builtin && <button onClick={saveVersion} disabled={!dirty || guest}>새 버전 저장(v{latest + 1})</button>}
+        <label className="small">새 전략 이름 <input value={name} onChange={(e) => setName(e.target.value)} aria-label="새 전략 이름" /></label>
+        <button className={builtin ? "" : "ghost"} onClick={saveAs} disabled={guest}>{builtin ? "복사해서 내 전략으로 저장" : "복사해서 새 전략"}</button>
+        <button className="ghost" onClick={revert} disabled={!dirty}>저장한 버전으로 되돌리기</button>
+      </div>
+      {msg && (
+        <div className={msg.ok ? "notice notice-ok" : "notice notice-bad"} role="status">{msg.text}
+          {msg.conflict && <button className="ghost" onClick={() => { set({ v: String(latest) }); sq.reload(); }}>최신 버전 열기</button>}
+        </div>
+      )}
+      <div className="actions">
+        <span className="small muted">{dirty ? "저장한 뒤 실행할 수 있습니다" : runnable ? "이 버전으로:" : "실행 차단 상태"}</span>
+        <button className={saved ? "" : "ghost"} disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) }, { from: "기법 연구소" })}>가상 실험</button>
+        <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) }, { from: "기법 연구소" })}>일괄 검증</button>
+        <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/symbol", { sid, v: String(S.version) }, { from: "기법 연구소" })}>종목에 관찰 등록</button>
+        <button className="ghost" onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 확인</button>
+      </div>
+    </Card>
+  );
+}
+
+export function LabVersions({ x: { S, latest, guest, set, restore, compare, cmp } }: { x: X }) {
+  return (
+    <Card id="lab-versions" title="버전" sub="버전은 바뀌지 않습니다. 복원하면 옛 내용으로 새 버전을 만듭니다">
+      <Table caption="버전 목록" rowKey={(r) => String(r.version)} selected={String(S.version)} cols={[
+        { k: "version", h: "버전", r: (r) => `v${r.version}` },
+        { k: "status", h: "검증", r: (r) => <Pill s={r.status === "valid" ? "실행 가능" : SHORT[r.status] || r.status} /> },
+        { k: "note", h: "메모" },
+        { k: "p", h: "이전", r: (r) => (r.parent_version ? `v${r.parent_version}` : "—") },
+        { k: "a", h: "", r: (r) => (
+          <span className="rowbtn">
+            <button className="ghost" onClick={() => set({ v: String(r.version) })}>열기</button>
+            {r.version !== latest && <button className="ghost" onClick={() => restore(r.version)} disabled={guest}>복원</button>}
+            {r.version !== S.version && <button className="ghost" onClick={() => compare(Math.min(r.version, S.version), Math.max(r.version, S.version))}>비교</button>}
+          </span>
+        ) },
+      ]} rows={S.versions} />
+      {cmp && (
+        <div className="compare">
+          <b>v{cmp.a.version} ↔ v{cmp.b.version}</b> {cmp.same && "(내용 같음)"}
+          <ul>
+            {cmp.conditions.map((c: any) => <li key={c.id}><b>{c.change}</b> {c.id}: {c.a || "—"} → {c.b || "—"}</li>)}
+            {Object.entries(cmp.exit).map(([k, v]: any) => <li key={k}>청산 {k}: {String(v[0])} → {String(v[1])}</li>)}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function Lab() {
+  const x = useLab();
+  const { guest, sel, set, timeParams, list, inds, sid, sq, S, spec, chk } = x;
+  // 목록은 따로 스크롤된다: 다른 화면에서 들어왔을 때 고른 기법이 가려져 있으면 목록 안에서만 움직여 보이게 한다
+  const picker = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const ul = picker.current, on = ul?.querySelector("button.on");
+    if (!ul || !on) return;
+    const a = ul.getBoundingClientRect(), b = on.getBoundingClientRect();
+    if (b.top < a.top || b.bottom > a.bottom) ul.scrollTop += b.top - a.top - (a.height - b.height) / 2;
+  }, [sid, !!list.data]);
+
   return (
     <div className="grid g-side-left lab-page">
       <div className="col side lab-side">
@@ -173,116 +304,18 @@ export function Lab() {
         {!S && !sq.error && <Loading />}
         {S && spec && (
           <>
-            <Card className="hero" title={<>{S.name} <span className="muted small">v{S.version}{S.version !== latest ? ` (최신 v${latest})` : ""}{builtin ? " · 기본 제공" : " · 내 전략"}</span></>}
-              sub={G?.no_returns}>
-              {G ? (
-                <div className="guide">
-                  <p className="lede">{G.purpose}</p>
-                  <TechIntro key={S.strategy_id} sid={S.strategy_id} version={S.version} text={`${S.name} ${JSON.stringify(S.spec)}`} summary={G.summary || []} />
-                  {dirty && <p className="small muted">위 설명은 저장된 v{S.version} 기준입니다. 지금 고친 조건은 '이 초안은 이렇게 동작합니다'에서 확인하세요.</p>}
-                  <dl className="kv2">
-                    {G.ok_example && <><dt>성립 예시</dt><dd className="ok-text">{G.ok_example}</dd></>}
-                    {G.bad_example && <><dt>무효 예시</dt><dd className="bad-text">{G.bad_example}</dd></>}
-                    <dt>필요 자료</dt><dd>{G.needs.join(", ") || "—"}</dd>
-                  </dl>
-                  <button onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 배우기</button>
-                </div>
-              ) : gq.error ? <ErrorBox error={gq.error} what="기법 안내" /> : <Loading />}
-            </Card>
+            <LabGuide x={x} />
             <div className="grid g-main">
               <div className="col">
-                <Card title="조건 편집" sub="세 편집 방식은 같은 초안을 고칩니다. 표현할 수 없는 조건은 지우지 않고 그대로 둡니다"
-                  right={view.level === "advanced" && <label className="small">시험용 예시
-                    <select value="" onChange={(e) => e.target.value && setSpec({ ...spec, root: clone(TEMPLATES[e.target.value]) })}>
-                      <option value="">고르기…</option>
-                      {Object.keys(TEMPLATES).map((k) => <option key={k}>{k}</option>)}
-                    </select></label>}>
-                  <div className="tabs" role="tablist" aria-label="편집 수준">
-                    {LEVELS.map(([v, l]) => (
-                      <button key={v} role="tab" aria-selected={view.level === v} className={view.level === v ? "on" : ""} onClick={() => setView({ level: v })}>{l}</button>
-                    ))}
-                  </div>
-                  {draftNote && dirty && <div className="notice notice-warn" role="status">{draftNote}</div>}
-                  <div className="editor">
-                    {view.level === "basic" && <BasicEditor root={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
-                    {view.level === "advanced" && <NodeEditor n={spec.root} inds={inds.data || []} iss={iss} onChange={(root) => setSpec({ ...spec, root })} />}
-                    {view.level === "expert" && <JsonEditor spec={spec} onApply={(s) => setSpec(s)} />}
-                  </div>
-                  {view.level !== "expert" && (
-                    <div className="exitrow" id="lab-exit">
-                      가상 실험 청산 가정 <ConceptButton k="payoff" />: 손절 <input type="number" step={0.1} aria-label="손절(%)" value={spec.exit?.stop_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, stop_pct: Number(e.target.value) } })} />%
-                      · 목표 <input type="number" step={0.1} aria-label="목표(%)" value={spec.exit?.target_pct ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, target_pct: Number(e.target.value) } })} />%
-                      · 시간 <input type="number" aria-label="시간 청산(분)" value={spec.exit?.time_exit_min ?? ""} onChange={(e) => setSpec({ ...spec, exit: { ...spec.exit, time_exit_min: Number(e.target.value) } })} />분
-                    </div>
-                  )}
-                  {blocking.length > 0 && (
-                    <div className="notice notice-bad issues" role="alert">
-                      <b>실행이 차단됩니다</b> — 실험·관찰·일괄 검증에 쓸 수 없습니다.
-                      <ul className="plain">
-                        {blocking.map((x, i) => (
-                          <li key={i}><b>{x.kind}</b>{x.cond ? ` (${x.cond})` : ""}: {x.reason} {x.cond && <button className="link" onClick={() => jump(x.cond)}>위치로 이동</button>}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </Card>
-                <Card title="저장" sub={builtin ? "기본 제공 전략은 바꾸지 않고 복사해서 저장합니다" : "새 버전으로 저장하거나 복사해서 새 전략을 만듭니다"}>
-                  {guest && <GuestNote>로그인 없이 보기에서는 고친 조건을 저장할 수 없어요(조건 검사·이야기 차트 미리보기는 됩니다).</GuestNote>}
-                  {dirty ? (
-                    diff && diff.length ? (
-                      <Table caption="변경표" cols={[{ k: "what", h: "항목" }, { k: "change", h: "변경" }, { k: "before", h: `저장본 v${S.version}` }, { k: "after", h: "초안" }]} rows={diff} />
-                    ) : <p className="small muted">변경표를 만드는 중…</p>
-                  ) : <p className="small muted">저장본과 같습니다.</p>}
-                  <div className="actions">
-                    <input placeholder="변경 메모" value={note} onChange={(e) => setNote(e.target.value)} aria-label="변경 메모" />
-                    {!builtin && <button onClick={saveVersion} disabled={!dirty || guest}>새 버전 저장(v{latest + 1})</button>}
-                    <label className="small">새 전략 이름 <input value={name} onChange={(e) => setName(e.target.value)} aria-label="새 전략 이름" /></label>
-                    <button className={builtin ? "" : "ghost"} onClick={saveAs} disabled={guest}>{builtin ? "복사해서 내 전략으로 저장" : "복사해서 새 전략"}</button>
-                    <button className="ghost" onClick={revert} disabled={!dirty}>저장한 버전으로 되돌리기</button>
-                  </div>
-                  {msg && (
-                    <div className={msg.ok ? "notice notice-ok" : "notice notice-bad"} role="status">{msg.text}
-                      {msg.conflict && <button className="ghost" onClick={() => { set({ v: String(latest) }); sq.reload(); }}>최신 버전 열기</button>}
-                    </div>
-                  )}
-                  <div className="actions">
-                    <span className="small muted">{dirty ? "저장한 뒤 실행할 수 있습니다" : runnable ? "이 버전으로:" : "실행 차단 상태"}</span>
-                    <button className={saved ? "" : "ghost"} disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) }, { from: "기법 연구소" })}>가상 실험</button>
-                    <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) }, { from: "기법 연구소" })}>일괄 검증</button>
-                    <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/symbol", { sid, v: String(S.version) }, { from: "기법 연구소" })}>종목에 관찰 등록</button>
-                    <button className="ghost" onClick={() => go("/story", { sid, v: String(S.version) }, { from: "기법 연구소" })}>차트로 확인</button>
-                  </div>
-                </Card>
+                <LabEdit x={x} />
+                <LabSave x={x} />
               </div>
               <div className="col side">
                 <LivePanel spec={spec} chk={chk} sid={sid} symbol={sel.symbol} timeParams={timeParams} />
               </div>
             </div>
             <IndGuide inds={inds.data || []} />
-            <Card id="lab-versions" title="버전" sub="버전은 바뀌지 않습니다. 복원하면 옛 내용으로 새 버전을 만듭니다">
-              <Table caption="버전 목록" rowKey={(r) => String(r.version)} selected={String(S.version)} cols={[
-                { k: "version", h: "버전", r: (r) => `v${r.version}` },
-                { k: "status", h: "검증", r: (r) => <Pill s={r.status === "valid" ? "실행 가능" : SHORT[r.status] || r.status} /> },
-                { k: "note", h: "메모" },
-                { k: "p", h: "이전", r: (r) => (r.parent_version ? `v${r.parent_version}` : "—") },
-                { k: "a", h: "", r: (r) => (
-                  <span className="rowbtn">
-                    <button className="ghost" onClick={() => set({ v: String(r.version) })}>열기</button>
-                    {r.version !== latest && <button className="ghost" onClick={() => restore(r.version)} disabled={guest}>복원</button>}
-                    {r.version !== S.version && <button className="ghost" onClick={() => compare(Math.min(r.version, S.version), Math.max(r.version, S.version))}>비교</button>}
-                  </span>
-                ) },
-              ]} rows={S.versions} />
-              {cmp && (
-                <div className="compare">
-                  <b>v{cmp.a.version} ↔ v{cmp.b.version}</b> {cmp.same && "(내용 같음)"}
-                  <ul>
-                    {cmp.conditions.map((c: any) => <li key={c.id}><b>{c.change}</b> {c.id}: {c.a || "—"} → {c.b || "—"}</li>)}
-                    {Object.entries(cmp.exit).map(([k, v]: any) => <li key={k}>청산 {k}: {String(v[0])} → {String(v[1])}</li>)}
-                  </ul>
-                </div>
-              )}
-            </Card>
+            <LabVersions x={x} />
           </>
         )}
       </div>
@@ -300,7 +333,7 @@ const IND_GUIDE: [string, ConceptKey, string][] = [
   ["theme_value_ratio", "valueratio", "장 시작 때의 구성 종목으로 오늘 누적 거래대금을 직전 거래일 같은 시각의 누적으로 나눕니다. 직전 거래일 분봉이 없는 종목이 하나라도 있거나 직전 합계가 0이면 비워 둡니다."],
   ["theme_breadth", "themebreadth", "등락률이 확인된 구성 종목 중 0%보다 오른 종목의 비율입니다. 보합은 분모에만 들어가고 확인하지 못한 종목은 뺍니다. 조건 값 0.6은 60%입니다."],
 ];
-function IndGuide({ inds }: { inds: any[] }) {
+export function IndGuide({ inds }: { inds: any[] }) {
   const rows = IND_GUIDE.flatMap(([name, k, how]) => { const d = inds.find((i) => i.name === name); return d ? [{ ...d, k, how }] : []; });
   if (!rows.length) return null;
   return (
@@ -315,7 +348,7 @@ function IndGuide({ inds }: { inds: any[] }) {
 }
 
 /** 실시간 동기화: 자연어 요약 · 기준값 · 충돌·문제 · 같은 기준 시각의 차트 미리보기 */
-function LivePanel({ spec, chk, sid, symbol, timeParams }: { spec: any; chk: any; sid: string; symbol?: string; timeParams: Record<string, string | undefined> }) {
+export function LivePanel({ spec, chk, sid, symbol, timeParams, compact }: { spec: any; chk: any; sid: string; symbol?: string; timeParams: Record<string, string | undefined>; compact?: boolean }) {
   const { isLive } = useSel();
   const meta = useMeta();
   const fallbackSym = isLive
@@ -364,7 +397,7 @@ function LivePanel({ spec, chk, sid, symbol, timeParams }: { spec: any; chk: any
               <div className="preview">
                 <p className="small"><b>{pv.d.cursor_kst.slice(11, 16)}</b> 기준 판단 <Pill s={pv.d.state_now} /> {pv.d.judgement?.progress}</p>
                 {pv.d.bars.length ? (
-                  <StoryChart bars={pv.d.bars} total={Math.max(60, pv.d.bars.length + 10)} layers={{ price: true, volume: false, indicator: false, range: true, baseline: true, events: true, signals: true, risk: false, vwap: false, theme: false }}
+                  <StoryChart compact={compact} bars={pv.d.bars} total={Math.max(60, pv.d.bars.length + 10)} layers={{ price: true, volume: false, indicator: false, range: true, baseline: true, events: true, signals: true, risk: false, vwap: false, theme: false }}
                     range={pv.d.range} baseline={pv.d.baseline} events={pv.d.events} risk={pv.d.risk} vwap={pv.d.series.vwap} />
                 ) : <Empty>기준 시각까지 봉이 없습니다</Empty>}
                 <p className="small muted">{pv.d.scenes?.[2]?.ready ? pv.d.scenes[2].text : pv.d.scenes?.[2]?.reason}</p>

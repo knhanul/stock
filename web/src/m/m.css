@@ -131,3 +131,39 @@
 .m-sheet-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; } .m-sheet .m-acts { margin-top: 16px; }
 .m-login { display: block; padding: 12px; border-radius: var(--r-sm); background: var(--accent); color: #fff; text-align: center; } .m-user { display: flex; justify-content: space-between; align-items: center; }
 .m-tab-i { position: relative; display: inline-flex; } .m-badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--up); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+
+/* 2차: PC 화면의 조각을 다시 쓰는 곳(.m-stack). 표는 가로로 미는 대신 줄마다 한 칸으로 바꾸고, 열 이름(data-h)을 값 위에 적는다 */
+.m-stack { display: flex; flex-direction: column; gap: 12px; } .m-stack > * { min-width: 0; } .m-stack .grid, .m-stack .col, .m-stack .story { display: flex; flex-direction: column; gap: 12px; min-width: 0; } .m-stack .card { margin: 0; }
+.m-stack .card-h { flex-direction: column; align-items: stretch; gap: 8px; } .m-stack .card-h h3 { font-size: 18px; } .m-stack h4 { font-size: 16px; }
+.m-stack .tablewrap { overflow: visible; } .m-stack .chart-table .tablewrap { overflow: auto; }
+.m-stack .tbl, .m-stack .tbl tbody { display: block; } .m-stack .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.m-stack .tbl tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 12px 0; border-top: 1px solid var(--line-2); }
+.m-stack .tbl tbody tr:first-child { border-top: 0; }
+.m-stack .tbl td { display: block; min-width: 0; padding: 0; border: 0; background: none; text-align: left; white-space: normal; font-size: 15px; position: static; }
+.m-stack .tbl td::before { content: attr(data-h); display: block; font-size: 13px; font-weight: 400; color: var(--text2); }
+.m-stack .tbl td:first-child { grid-column: 1 / -1; font-weight: 700; font-size: 16px; } .m-stack .tbl td:first-child::before, .m-stack .tbl td:not([data-h])::before { content: none; }
+.m-stack .tbl tr.sel { background: var(--accent-bg); margin: 0 -8px; padding: 12px 8px; border-radius: 12px; } .m-stack .tbl .rowlink { min-height: 44px; text-align: left; }
+.m-stack .form label, .m-stack .filters label { white-space: normal; } .m-stack .form { gap: 12px; }
+.m-stack .form > label, .m-stack .form fieldset label { display: grid; gap: 6px; justify-content: stretch; align-items: start; font-size: 14px; }
+.m-stack :is(.form, .filters, .actions, .exitrow) :is(select, input:not([type=checkbox]):not([type=range])) { min-height: 46px; font-size: 16px; } .m-stack :is(.form, .filters) :is(select, input:not([type=checkbox]):not([type=range])) { width: 100% !important; max-width: none; min-width: 0; }
+.m-stack .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; } .m-stack .filters > label { display: grid; gap: 6px; align-content: start; font-size: 14px; } .m-stack .filters > :is(button, fieldset, .actions, .muted) { grid-column: 1 / -1; }
+.m-stack .filters > label:has(> .seg), .m-stack .filters > label:has(> input[type=search]) { grid-column: 1 / -1; } .m-stack .filters .seg { display: flex; } .m-stack .filters .seg button { flex: 1; min-height: 44px; }
+.m-stack .filters > label:has(> input[type=checkbox]) { display: flex; align-items: center; grid-column: 1 / -1; min-height: 44px; } .m-stack input[type=checkbox] { width: 20px; height: 20px; }
+.m-stack :is(.form, .filters) > button, .m-stack .actions > button { min-height: 48px; font-weight: 700; } .m-stack .actions > button { flex: 1 1 40%; } .m-stack .actions > label { flex: 1 1 100%; display: grid; gap: 6px; } .m-stack .actions > input { flex: 1 1 100%; }
+.m-stack .rowbtn button, .m-stack .small-btn, .m-stack .tabs button, .m-stack .notice button { min-height: 40px; }
+.m-stack details.more > summary { min-height: 40px; display: flex; align-items: center; } .m-stack details.m-card > summary { color: var(--text); font-size: 17px; }
+.m-stack .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .m-stack .stat-v { font-size: 19px; } .m-stack .report h4 { margin: 18px 0 8px; }
+.m-stack .chart:not(.compact) svg text { font-size: 15px; } .m-stack .chart svg { touch-action: pan-y; } .m .chart .tooltip { left: 0 !important; right: 0; top: 0; transform: none; max-width: none; font-size: 13px; } .m-stack .preview .chart svg { max-height: none; }
+.m-stack .layers label { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.m-stack .kv2 { grid-template-columns: 76px minmax(0, 1fr); font-size: 15px; } .m-stack .moments { list-style: none; padding: 0; } .m-stack .moments li { padding: 8px 0; }
+.m-stack .editor { padding: 0; border: 0; background: none; } .m-stack .editor .inl { min-height: 44px; font-size: 16px; } .m-stack .sent { line-height: 3; } .m-stack .json { width: 100%; font-size: 14px; } .m-stack .editor code { overflow-wrap: anywhere; }
+.m-stack .st-cal button { min-height: 50px; padding: 2px; } .m-stack .st-day li { padding: 14px 16px; border-radius: 16px; } .m-stack .st-pick input { flex: 1; min-height: 40px; font-size: 16px; }
+.m-stack .sim-cases li { border: 0; border-top: 1px solid var(--line-2); border-radius: 0; padding: 14px 0; box-shadow: none; } .m-stack .sim-cases li:first-child { border-top: 0; } .m-stack .sim-cases { gap: 0; } .m-stack .sim-cases li button { min-height: 44px; justify-self: stretch; }
+.m-stack .sim-axes { grid-template-columns: minmax(0, 1fr); } .m-stack .sim-groups > div { grid-template-columns: 84px minmax(0, 1fr) 44px; } .m-stack .sim-groups .muted { display: none; } .m-stack .pathchart text { font-size: 22px; }
+.m-over .m-stack .card { padding: 0; border: 0; border-radius: 0; }
+.m-seg { display: flex; } .m-seg button { flex: 1; min-height: 44px; } .m-choose .link { font-size: 14px; font-weight: 700; flex: none; } .m-tele .scene { min-height: 92px; } .m-tele .story-text { margin: 4px 0; font-size: 16px; line-height: 1.6; }
+.m-rp { padding-bottom: 112px; } .m-rp-top { display: flex; gap: 8px; align-items: center; } .m-rp-top .m-pick { flex: 1; min-width: 0; } .m-rp-top .seg { flex: none; } .m-rp-top .seg button { min-height: 46px; padding: 0 10px; }
+.m-play { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 25; max-width: 560px; margin: 0 auto; padding: 8px 14px 10px; background: var(--surface); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+.m-play-t { display: flex; align-items: center; gap: 12px; } .m-play-t b { font-size: 20px; font-variant-numeric: tabular-nums; } .m-play-t input { flex: 1; min-width: 0; height: 40px; accent-color: var(--accent); }
+.m-play-b { display: flex; gap: 6px; } .m-play-b button { flex: 1; min-width: 0; min-height: 46px; padding: 0 4px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.m-stack .sim-cases > li.on { box-shadow: none; } .m-checks .pill { flex: none; align-self: center; } .m-stack .st-pick { flex-wrap: nowrap; } .m-stack .st-pick input { min-width: 0; padding: 0 6px; } .m-stack .st-pick button { flex: none; padding: 0 8px; }

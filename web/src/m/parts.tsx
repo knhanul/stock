@@ -73,6 +73,7 @@ export function Conds({ ev, name = "" }: { ev: Json | null | undefined; name?: s
             <div className="m-cond-h"><span>{bad ? "무효 조건" : c.role === "step" ? `${c.step}단계` : "조건"}</span><b>{text}</b></div>
             <p>{c.text}</p>
             <div className="m-cond-v">현재 <b>{c.missing ? "—" : c.current_text ?? "—"}</b>{c.reference_text && <> · 기준 <b>{c.reference_text}</b></>}{c.first_satisfied_kst && <> · 처음 충족 {c.first_satisfied_kst.slice(11, 16)}</>}</div>
+            {c.gap_text && ev.remaining?.some((x: string) => x.endsWith(c.text)) && <div className="m-cond-v">{c.gap_text}</div>}
           </li>);
       })}</ol>
       {ev.remaining?.length > 0 && <p className="small">남은 조건: {ev.remaining.join(" · ")}</p>}

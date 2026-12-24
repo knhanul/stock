@@ -142,7 +142,7 @@ export function MSymbol() {
         {ds.drop_conditions.length > 0 && <><h3>후보에서 빠지는 조건</h3><ul className="m-checks">{ds.drop_conditions.map((c: Json) => <li key={c.cond} className={c.ok ? "ok" : "no"}><span>{c.cond}<small>{c.now}</small></span><b>{c.ok ? "해당 없음" : "걸림"}</b></li>)}</ul></>}
       </MCard>}
 
-      <MCard title="더 깊이 보기" sub="아래 화면은 PC용 화면으로 열립니다"><ul className="m-list">
+      <MCard title="더 깊이 보기"><ul className="m-list">
         <Row name="이야기 차트" sub="기법의 신호를 차트에서 차례로 보기" onClick={() => go("/story", {}, FROM)} />
         <Row name="과거 사례" sub="이 기법을 지난 날에 가상으로 실험하기" onClick={() => go("/experiment", { sid, v: String(st?.version) }, FROM)} />
         <Row name="기법 연구소" sub="이 기법의 뜻과 조건 살펴보기" onClick={() => go("/lab", { sid }, FROM)} />

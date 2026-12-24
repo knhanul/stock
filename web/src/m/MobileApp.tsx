@@ -1,5 +1,5 @@
 // 스마트폰 전용 화면(/m). 서버·로그인·계산·원고는 기존 것을 그대로 쓰고 화면만 휴대폰에 맞는 카드로 새로 배치한다.
-// - 아래 다섯 탭: 홈 · 시장 이야기 · 종목 발굴 · 관찰 · 투자 이야기. 나머지 기능은 '더보기'에서 기존 화면으로 연다.
+// - 아래 다섯 탭: 홈 · 시장 이야기 · 종목 발굴 · 관찰 · 투자 이야기. 나머지 분석 화면은 '더보기'와 관련 화면에서 연다. 데이터 관리·운영 설정만 기존 화면으로 연다.
 // - PathMap 이 기존 조각 안의 이동(/learn, /symbol …)을 짝이 되는 스마트폰 화면으로 바꾼다.
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -12,11 +12,19 @@ import { Icon } from "../icons";
 import { bySlug } from "../learn/articles";
 import { ConceptProvider } from "../learn/Concept";
 import { LearnDetail, LearnList } from "../pages/Learn";
+import { StoryArchive } from "../pages/StoryArchive";
+import { StoryEvents } from "../pages/StoryEvents";
+import { TrendLab } from "../pages/TrendLab";
 import { day } from "../storyparts";
+import { MChart } from "./MChart";
 import { MFind, MSymbol } from "./MFind";
 import { MHome } from "./MHome";
+import { MLab } from "./MLab";
 import { MMarket, MTheme } from "./MMarket";
 import { MMore } from "./MMore";
+import { MReplay } from "./MReplay";
+import { MBatch, MExperiment } from "./MSim";
+import { MSimilar } from "./MSimilar";
 import { MStory } from "./MStory";
 import { MWatch, MWatchOne } from "./MWatch";
 import { Sheet } from "./parts";
@@ -28,6 +36,9 @@ const TABS = [["/m", "홈", "home"], ["/m/story", "시장 이야기", "book"], [
 const SUB: [RegExp, string, string, string][] = [
   [/^\/m\/market$/, "오늘의 시장", "/m", "/m"], [/^\/m\/theme$/, "테마", "/m/market", "/m"], [/^\/m\/symbol$/, "종목", "/m/find", "/m/find"],
   [/^\/m\/watch\/.+/, "관찰 상세", "/m/watch", "/m/watch"], [/^\/m\/learn\/.+/, "투자 이야기", "/m/learn", "/m/learn"], [/^\/m\/more$/, "더보기", "/m", ""],
+  [/^\/m\/similar$/, "과거 유사 시장", "/m/story", "/m/story"], [/^\/m\/events$/, "시장 사건 기록", "/m/story", "/m/story"], [/^\/m\/archive$/, "지난 이야기", "/m/story", "/m/story"],
+  [/^\/m\/chart$/, "이야기 차트", "/m/find", "/m/find"], [/^\/m\/lab$/, "기법 연구소", "/m/more", ""], [/^\/m\/trend-lab$/, "추세 백테스트", "/m/lab", ""],
+  [/^\/m\/(experiment|batch)$/, "시뮬레이션", "/m/more", ""], [/^\/m\/replay$/, "시장 다시보기", "/m/more", ""],
 ];
 
 export function MobileApp({ foot }: { foot: ReactNode }) {
@@ -52,6 +63,15 @@ export function MobileApp({ foot }: { foot: ReactNode }) {
               <Route path="/m/learn" element={<LearnList />} />
               <Route path="/m/learn/:slug" element={<Article />} />
               <Route path="/m/more" element={<MMore />} />
+              <Route path="/m/similar" element={<MSimilar />} />
+              <Route path="/m/events" element={<div className="m-stack"><StoryEvents /></div>} />
+              <Route path="/m/archive" element={<div className="m-stack"><StoryArchive /></div>} />
+              <Route path="/m/chart" element={<MChart />} />
+              <Route path="/m/replay" element={<MReplay />} />
+              <Route path="/m/lab" element={<MLab />} />
+              <Route path="/m/trend-lab" element={<div className="m-stack"><TrendLab /></div>} />
+              <Route path="/m/experiment" element={<MExperiment />} />
+              <Route path="/m/batch" element={<MBatch />} />
               <Route path="*" element={<Navigate to="/m" replace />} />
             </Routes>
           </main>
@@ -68,7 +88,7 @@ function Article() {
   return <LearnDetail key={slug} />;
 }
 
-/** 짝이 없는 기존 화면(기법 연구소 등)을 휴대폰에서 열 때도 App.tsx 가 이 줄을 붙인다 */
+/** 짝이 없는 기존 화면(데이터 관리 등)을 휴대폰에서 열 때도 App.tsx 가 이 줄을 붙인다 */
 export function TabBar() {
   const { pathname } = useLocation();
   const { link } = useSel();
@@ -93,7 +113,8 @@ function Head() {
   }, [pathname, title, origin]);
   // 앱 안에서 옮겨 왔으면 직전 화면으로, 주소로 바로 들어왔거나 PC 화면에서 돌아온 뒤(y 가 있음)면 윗단계 화면으로
   const back = () => ((window.history.state?.idx ?? 0) > 0 && typeof state?.y !== "number" ? nav(-1) : nav(link(sub![2]), { replace: true }));
-  const timed = !pathname.startsWith("/m/learn") && pathname !== "/m/more";
+  // 기준 시각을 쓰지 않거나(글·지난 실행) 화면 안에서 따로 고르는(다시보기) 화면에는 시각 줄을 두지 않는다
+  const timed = !/^\/m\/(learn|more|events|archive|replay|trend-lab|experiment|batch)/.test(pathname);
   return (
     <header className="m-head">
       <div className="m-bar">

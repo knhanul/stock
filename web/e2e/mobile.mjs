@@ -59,10 +59,11 @@ async function main() {
     check("휴대폰 첫 접속은 스마트폰 홈", p.path() === "/m" && (await p.locator(".m-tabs a").count()) === 5);
     await p.at("/?symbol=900402&sid=builtin:orb5");
     check("분석 조건이 붙은 옛 주소는 조건을 지닌 채 오늘의 시장", p.path() === "/m/market" && p.url().includes("symbol=900402"));
-    for (const [u, to] of [["/home", "/m"], ["/market?mode=fixed&date=2026-12-17&t=09%3A40", "/m/market"], ["/theme?theme=T04", "/m/theme"], ["/symbol", "/m/find"], ["/symbol?symbol=900402", "/m/symbol"], ["/watch", "/m/watch"], ["/watch?watch_id=5", "/m/watch/5"], ["/stories#st-fx", "/m/story"], ["/learn", "/m/learn"], ["/learn/rsi#one", "/m/learn/rsi"]]) {
+    for (const [u, to] of [["/home", "/m"], ["/market?mode=fixed&date=2026-12-17&t=09%3A40", "/m/market"], ["/theme?theme=T04", "/m/theme"], ["/symbol", "/m/find"], ["/symbol?symbol=900402", "/m/symbol"], ["/watch", "/m/watch"], ["/watch?watch_id=5", "/m/watch/5"], ["/stories#st-fx", "/m/story"], ["/learn", "/m/learn"], ["/learn/rsi#one", "/m/learn/rsi"],
+      ["/stories/similar?pick=2026-08-31", "/m/similar"], ["/stories/events", "/m/events"], ["/stories/archive", "/m/archive"], ["/story", "/m/chart"], ["/replay", "/m/replay"], ["/lab", "/m/lab"], ["/trend-lab", "/m/trend-lab"], ["/experiment", "/m/experiment"], ["/batch", "/m/batch"]]) {
       await p.at(u); check(`기존 주소 ${u} 도 아래 메뉴가 있는 화면`, p.path() === to && (await p.locator(".m-tabs").isVisible()) && new URL(u, BASE).hash === new URL(p.url()).hash, p.url());
     }
-    for (const u of ["/lab", "/story", "/experiment", "/replay", "/stories/similar", "/data"]) {
+    for (const u of ["/ops", "/data"]) {
       await p.at(u); check(`스마트폰 화면이 없는 ${u} 에도 아래 메뉴`, p.path() === u && (await p.locator(".m-tabs").isVisible()) && (await p.locator(".m-tabs").count()) === 1, p.url());
     }
     await p.screenshot({ path: path.join(SHOTS, "15-pc-screen.png") });
@@ -136,8 +137,8 @@ async function main() {
     check("용어 설명 판", await p.locator(".cp-sheet").isVisible());
     await p.keyboard.press("Escape");
     await p.at("/m/more"); await p.shot("13-more");
-    await p.tap1(p.getByRole("button", { name: "기법 연구소" }));
-    check("더보기에서 기존 화면을 열고 돌아올 수 있다", p.path() === "/lab" && (await p.locator("button.back").count()) === 1);
+    await p.tap1(p.getByRole("button", { name: "운영·설정" }));
+    check("더보기에서 기존 화면을 열고 돌아올 수 있다", p.path() === "/ops" && (await p.locator("button.back").count()) === 1);
     await p.tap1(p.locator("button.back")); check("PC 화면에서 돌아온다", p.path() === "/m/more");
     await p.tap1(p.getByRole("button", { name: "뒤로" })); check("돌아온 뒤의 뒤로는 PC 화면이 아니라 윗단계로 간다", p.path() === "/m");
     await p.at("/m/more"); await p.tap1(p.getByRole("button", { name: "PC 화면으로 보기" }));
@@ -146,14 +147,44 @@ async function main() {
     await p.tap1(p.locator(".to-m")); check("스마트폰 화면으로 보기", p.path() === "/m" && (await p.locator(".m-tabs").isVisible()));
     await p.at("/home"); check("돌아온 뒤에는 기존 주소도 다시 스마트폰 화면", p.path() === "/m");
 
+    // ---- 7-2. 이야기 차트, 다시보기, 과거 유사 시장, 연구소, 시뮬레이션(2차)
+    const q = await open(), chip = (t) => q.locator(".m-chips .chip", { hasText: t }).first(), btn = (name) => q.getByRole("button", { name, exact: true }), sp = (k) => new URL(q.url()).searchParams.get(k);
+    await q.at("/m/symbol?symbol=900402"); await q.tap1(q.locator(".m-row", { hasText: "이야기 차트" }));
+    check("종목에서 이야기 차트", q.path() === "/m/chart" && (await q.locator("h1").innerText()) === "합성조선B" && (await q.locator(".chart.compact svg").isVisible())); await q.shot("16-chart");
+    await q.tap1(q.locator(".m-next button").last()); await q.tap1(q.locator(".m-next button").last());
+    check("장면을 넘기면 글과 차트가 함께 바뀐다", (await chip("2.").getAttribute("aria-pressed")) === "true" && (await q.locator(".story-text").innerText()).length > 5);
+    await q.tap1(chip("전체")); const bars = () => q.locator(".chart.compact rect[rx='1']").count(); const allBars = await bars(); await q.tap1(chip("최근 30분")); check("차트 구간 바꾸기", (await bars()) < allBars, `${allBars} → ${await bars()}`);
+    await q.at("/m/replay?mode=replay&date=2026-12-17&t=10:00"); const steps = () => q.evaluate(() => history.length); const h0 = await steps();
+    for (let i = 0; i < 3; i++) await q.tap1(btn("다음 봉")); check("다시보기 한 봉씩 옮기기, 방문 기록은 쌓지 않음", sp("t") > "10:00" && (await steps()) === h0, q.url());
+    check("모의훈련에서는 이후 사건을 보이지 않는다", (await q.locator(".m-row .pill", { hasText: "이후" }).count()) === 0 && (await btn("다음 사건").count()) === 0);
+    await q.tap1(q.locator("#main .m-row").first()); check("후보를 누르면 그 시각까지의 그래프", await q.locator("#rp-pick .m-chart svg").isVisible()); await q.shot("17-replay");
+    const t0 = sp("t"); await q.tap1(btn("재생")); await q.waitForTimeout(1500); await q.tap1(btn("멈춤")); const t1 = sp("t"); await q.waitForTimeout(1200); check("재생과 멈춤", t1 > t0 && sp("t") === t1, `${t0} ${t1} ${sp("t")}`);
+    await q.getByRole("slider").fill("30"); await q.getByRole("slider").blur(); await q.settle(); check("막대로 시각 옮기기", sp("t") === "09:30", sp("t"));
+    await q.at("/m/similar"); check("닮은 날", (await q.locator(".sim-cases > li").count()) > 0); await q.shot("18-similar");
+    await q.tap1(q.locator(".sim-cases button").nth(1)); check("고른 날과 나란히 비교", (await q.locator("#sim-compare .pathchart svg").isVisible()) && (await q.locator(".sim-cases").count()) === 0); await q.shot("19-similar-compare");
+    for (const l of ["지금 시장", "그 뒤 흐름", "계산 기준"]) { await q.tap1(chip(l)); check(`과거 유사 시장: ${l}`, (await q.locator(".card").count()) === 1 && (await q.wide()) <= 0); }
+    await q.at("/m/archive"); await q.shot("20-archive"); await q.tap1(q.locator(".st-day a").first()); check("지난 이야기를 스마트폰 화면으로 연다", q.path() === "/m/story" && (await q.locator(".m-scene").count()) === 1);
+    await q.at("/m/events"); await q.shot("21-events");
+    await q.at("/m/lab"); await q.shot("22-lab"); await q.tap1(q.locator(".m-choose")); await q.tap1(q.locator(".m-sheet .m-row").nth(2)); check("기법 고르기", (await q.locator(".m-sheet").count()) === 0 && !!sp("sid"), q.url());
+    await q.at("/m/lab?sid=builtin:orb_story"); await q.tap1(chip("조건 고치기")); const inp = q.locator(".editor input[type=number]").nth(1); await inp.fill("3"); await inp.blur(); await q.settle(); await q.shot("23-lab-edit");
+    await q.tap1(chip("미리보기")); await q.waitForTimeout(800); check("고친 조건 미리보기", (await q.locator(".preview .chart.compact svg").isVisible()) && (await q.text()).includes("3배")); await q.shot("24-lab-preview");
+    await q.tap1(chip("저장·실행")); await q.tap1(q.getByRole("button", { name: "복사해서 내 전략으로 저장" })); check("휴대폰에서도 내 전략으로 저장", (await q.text()).includes("(내 수정)") && !sp("sid").startsWith("builtin:")); await q.shot("25-lab-save");
+    await q.at("/m/experiment?symbol=900402&sid=builtin:orb5"); await q.tap1(btn("실험 실행")); await q.locator(".report").waitFor(); await q.settle(); check("실험을 실행하면 결과로 넘어간다", (await chip("결과").getAttribute("aria-pressed")) === "true"); await q.shot("26-experiment");
+    await q.tap1(q.locator("#main .m-row").first()); check("거래를 누르면 상세 판", await q.locator(".m-sheet .moments").isVisible()); await q.screenshot({ path: path.join(SHOTS, "27-trade.png") });
+    await q.tap1(q.locator(".m-sheet .moments button").first()); check("거래에서 그 시각의 차트로", q.path() === "/m/chart" && sp("mode") === "fixed"); await q.goBack(); await q.locator(".m-sheet .moments").waitFor({ timeout: 5000 }).catch(() => {}); check("돌아오면 보던 거래", q.path() === "/m/experiment" && (await q.locator(".m-sheet .moments").isVisible()));
+    await q.at("/m/batch"); await q.tap1(btn("일괄 검증 실행")); await q.locator(".report").first().waitFor({ timeout: 30000 }); await q.settle(); await q.shot("28-batch");
+    for (const l of ["전략 비교", "시장·시간대별", "사례", "상세"]) { await q.tap1(chip(l)); check(`일괄 검증: ${l}`, (await q.wide()) <= 0); }
+
     // ---- 8. 작은 화면과 손님 계정
     const s = await open({ ...PHONE, viewport: { width: 320, height: 640 } });
-    for (const u of ["", "/market", "/theme?theme=T04", "/find", "/symbol?symbol=900402", "/watch", "/story", "/learn", "/more"]) { await s.at(`/m${u}`); check(`320px /m${u}`, (await s.wide()) <= 0, String(await s.wide())); }
+    for (const u of ["", "/market", "/theme?theme=T04", "/find", "/symbol?symbol=900402", "/watch", "/story", "/learn", "/more", "/similar", "/events", "/archive", "/chart?symbol=900402", "/replay?symbol=900402", "/lab", "/trend-lab", "/experiment", "/batch"]) { await s.at(`/m${u}`); check(`320px /m${u}`, (await s.wide()) <= 0, String(await s.wide())); }
     const g = await open(PHONE, AUTH);
     const calls = []; g.on("response", (r) => { if (r.status() >= 400) calls.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     await g.at("/m"); check("손님 홈: 로그인 안내", (await g.text()).includes("로그인")); await g.shot("14-guest-home");
     await g.at("/m/story"); check("손님 이야기: 회원 전용 안내", (await g.text()).includes("로그인한 회원에게만"));
     await g.at("/m/symbol?symbol=900402"); check("손님 종목: 관찰 단추 대신 안내", (await g.getByRole("button", { name: "이 기법으로 관찰하기" }).count()) === 0);
+    for (const u of ["/similar", "/archive", "/events"]) { await g.at(`/m${u}`); check(`손님 /m${u}: 회원 전용 안내`, (await g.text()).includes("로그인한 회원에게만")); }
+    await g.at("/m/experiment"); check("손님 실험: 실행 단추 막음", await g.getByRole("button", { name: "실험 실행" }).isDisabled());
     await g.at("/m/watch"); check("손님 화면에서 거절된 요청이 없다", calls.length === 0, calls.join());
     check("화면 오류 없음", errors.length === 0, errors.join(" / "));
   } finally {
