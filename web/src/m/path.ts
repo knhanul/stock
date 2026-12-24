@@ -1,0 +1,29 @@
+// 스마트폰 화면(/m)의 주소 규칙과 화면 선택. 기존 주소는 바꾸지 않는다.
+import type { Sel } from "../ctx";
+
+const UI = "stockapp.ui";
+
+/** 휴대폰 크기인가(가로로 눕힌 경우 포함) */
+export const isPhone = () => window.matchMedia("(max-width: 600px), (max-height: 500px) and (pointer: coarse)").matches;
+
+/** 첫 접속(/)에서 스마트폰 화면을 열지. 사용자가 PC 화면을 골라 두었으면 따른다 */
+export function preferPhone(): boolean {
+  try { if (localStorage.getItem(UI) === "pc") return false; } catch { /* 저장소를 못 쓰면 화면 크기로만 정한다 */ }
+  return isPhone();
+}
+
+export function setPhoneUi(v: "pc" | "phone") {
+  try { if (v === "pc") localStorage.setItem(UI, "pc"); else localStorage.removeItem(UI); } catch { /* 무시 */ }
+}
+
+/** 짝이 되는 스마트폰 화면이 있는 주소(나머지는 기존 화면이 열린다) */
+const PAIR: Record<string, string> = { "/home": "/m", "/market": "/m/market", "/theme": "/m/theme", "/watch": "/m/watch", "/stories": "/m/story", "/learn": "/m/learn" };
+
+export function toPhone(path: string, patch?: Partial<Sel>): string {
+  const [p, q = ""] = path.split("?");
+  if (p === "/symbol") return patch?.symbol ? "/m/symbol" : "/m/find";
+  if (p === "/watch" && q) { const id = new URLSearchParams(q).get("watch_id"); if (id) return `/m/watch/${id}`; }
+  if (p.startsWith("/learn/")) return `/m${path}`;
+  return PAIR[p] ? PAIR[p] + (q && `?${q}`) : path;
+}
+export const hasPhone = (path: string) => path === "/symbol" || path in PAIR;

@@ -33,15 +33,18 @@ import { DataSchedule } from "./pages/DataSchedule";
 import { DataGaps } from "./pages/DataGaps";
 import { DataExtract } from "./pages/DataExtract";
 import { DataAi } from "./pages/DataAi";
+import { MobileApp } from "./m/MobileApp";
+import { preferPhone, setPhoneUi } from "./m/path";
 
 /** 옛 주소 / 처리. 마지막 선택을 주소에 되살리는 SelProvider 보다 먼저, 처음 받은 주소만 보고 판단한다(저장된 종목 때문에 시장 화면으로 새지 않게).
- *  분석 조건이 붙은 주소(예전 링크·북마크)는 검색 문자열과 해시를 그대로 둔 채 /market 으로, 그 밖에는 홈으로 바꿔치기한다. */
+ *  분석 조건이 붙은 주소(예전 링크·북마크)는 검색 문자열과 해시를 그대로 둔 채 /market 으로, 그 밖에는 홈으로 바꿔치기한다. 휴대폰이면 홈 대신 스마트폰 화면(/m)으로 간다(사용자가 PC 화면을 고르면 그대로 홈). */
 const ANALYSIS_KEYS = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
 
 export function App() {
   const loc = useLocation();
   const [sp] = useSearchParams();
-  if (loc.pathname === "/") return ANALYSIS_KEYS.some((k) => sp.get(k)) ? <Navigate to={{ pathname: "/market", search: loc.search, hash: loc.hash }} replace /> : <Navigate to="/home" replace />;
+  if (loc.pathname === "/") return ANALYSIS_KEYS.some((k) => sp.get(k)) ? <Navigate to={{ pathname: "/market", search: loc.search, hash: loc.hash }} replace /> : <Navigate to={preferPhone() ? "/m" : "/home"} replace />;
+  if (loc.pathname === "/m" || loc.pathname.startsWith("/m/")) return <SelProvider><MobileApp foot={<FootNote />} /></SelProvider>;
   return <Main />;
 }
 
@@ -126,7 +129,13 @@ function NotFound() {
   return <div className="empty">없는 화면입니다<div className="act"><Link to={link("/home")}>홈으로</Link></div></div>;
 }
 
+/** 휴대폰에서 기존(PC) 화면을 열었을 때 스마트폰 화면으로 돌아가는 길(좁은 화면에서만 보인다) */
 function AppFooter() {
+  const { link } = useSel();
+  return <><Link className="to-m" to={link("/m")} onClick={() => setPhoneUi("phone")}>스마트폰 화면으로 보기</Link><FootNote /></>;
+}
+
+function FootNote() {
   const { origin, isLive } = useSel();
   if (isLive) {
     return (

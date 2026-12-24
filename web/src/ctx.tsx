@@ -178,6 +178,13 @@ export function SelProvider({ children }: { children: ReactNode }) {
   return <SelCtx.Provider value={{ sel, set, go, link, timeParams, returnTo, backRow, goBack, origin, isLive: origin === "live" }}>{children}</SelCtx.Provider>;
 }
 
+/** 화면 주소를 다른 화면 묶음으로 바꿔 주는 틀. 스마트폰 화면(/m)에서 기존 조각을 그대로 쓰면 그 안의 이동이 짝이 되는 스마트폰 화면으로 간다. */
+export function PathMap({ map, children }: { map: (path: string, patch?: Partial<Sel>) => string; children: ReactNode }) {
+  const c = useSel();
+  const v = useMemo<Ctx>(() => ({ ...c, link: (p, patch) => c.link(map(p, patch), patch), go: (p, patch, opts) => c.go(map(p, patch), patch, opts) }), [c, map]);
+  return <SelCtx.Provider value={v}>{children}</SelCtx.Provider>;
+}
+
 export function useSel(): Ctx {
   const c = useContext(SelCtx);
   if (!c) throw new Error("SelProvider 없음");
