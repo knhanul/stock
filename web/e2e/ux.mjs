@@ -55,6 +55,7 @@ async function main() {
       if (!want(name)) continue;
       stage = name;
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      await ctx.addInitScript(() => localStorage.setItem("stockapp.ui", "pc")); // 좁은 폭에서도 PC 화면을 시험한다(스마트폰 화면은 mobile.mjs)
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));

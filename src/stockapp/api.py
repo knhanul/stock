@@ -1800,7 +1800,8 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             p = os.path.join(STATIC_DIR, path)
             if path and os.path.isfile(p):
                 return FileResponse(p)
-            return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+            # 첫 문서는 늘 서버에 새 판이 있는지 묻게 한다(배포 뒤에도 휴대폰이 예전 화면을 보이지 않게). 이름에 해시가 있는 assets 는 그대로 둔다
+            return FileResponse(os.path.join(STATIC_DIR, "index.html"), headers={"Cache-Control": "no-cache"})
     else:
         @app.get("/", include_in_schema=False)
         def no_ui() -> dict[str, Any]:

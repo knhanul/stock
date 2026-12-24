@@ -40,6 +40,7 @@ async function main() {
     const errors = [];
     const open = async (opt = {}, base = BASE) => {
       const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opt });
+      await c.addInitScript(() => localStorage.setItem("stockapp.ui", "pc")); // 좁은 폭에서도 PC 화면을 시험한다(스마트폰 화면은 mobile.mjs)
       const p = await c.newPage(); p.reqs = [];
       p.on("pageerror", (e) => errors.push(e.message));
       p.on("request", (r) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) p.reqs.push(`${r.method()} ${u.pathname}`); });

@@ -67,7 +67,8 @@ function Article() {
   return <LearnDetail key={slug} />;
 }
 
-function TabBar() {
+/** 짝이 없는 기존 화면(기법 연구소 등)을 휴대폰에서 열 때도 App.tsx 가 이 줄을 붙인다 */
+export function TabBar() {
   const { pathname } = useLocation();
   const { link } = useSel();
   const on = SUB.find(([re]) => re.test(pathname))?.[3] ?? pathname;

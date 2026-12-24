@@ -84,12 +84,12 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 
 ### STOCK-UX-MOBILE-01 스마트폰 전용 화면 1차(2026-12-24, 브랜치 `claude/project-thread-eg6084`, `3bb756c` 위)
 
-- 경로: `/m`(홈)·`/m/story`(시장 이야기, 한 장면씩)·`/m/find`(종목 발굴)·`/m/symbol`·`/m/watch`·`/m/watch/:id`·`/m/learn`·`/m/learn/:slug`·`/m/market`·`/m/theme`·`/m/more`. 기존 주소와 화면은 그대로다. 휴대폰 크기에서 분석 조건 없이 `/` 로 들어올 때만 `/m` 으로 간다(`m/path.ts` `preferPhone`). '더보기'에서 PC 화면을 고르면 이 기기(`localStorage` `stockapp.ui`)에 기억하고, 좁은 화면의 기존 화면 맨 아래에 '스마트폰 화면으로 보기'가 있다.
+- 경로: `/m`(홈)·`/m/story`(시장 이야기, 한 장면씩)·`/m/find`(종목 발굴)·`/m/symbol`·`/m/watch`·`/m/watch/:id`·`/m/learn`·`/m/learn/:slug`·`/m/market`·`/m/theme`·`/m/more`. 휴대폰에서는 짝이 있는 기존 주소(`/home`·`/market`·`/symbol` 등)도 고른 종목·시점을 지닌 채 `/m` 화면으로 열고, 짝이 없는 기존 화면(`/lab` 등)에는 아래 메뉴만 붙인다(`m/path.ts` `preferPhone`·`phoneOf`, D-171). PC 폭에서는 기존과 같다. 첫 문서(`index.html`)는 `Cache-Control: no-cache` 로 보내 배포 뒤 예전 화면이 남지 않게 한다. 좁은 폭의 PC 화면을 시험할 때는 `stockapp.ui=pc` 를 넣는다. '더보기'에서 PC 화면을 고르면 이 기기(`localStorage` `stockapp.ui`)에 기억하고, 좁은 화면의 기존 화면 맨 아래에 '스마트폰 화면으로 보기'가 있다.
 - 파일: `web/src/m/`(`MobileApp.tsx` 틀·탭·시점, `MHome`·`MMarket`(테마 포함)·`MFind`(종목 포함)·`MWatch`·`MStory`·`MMore`, 공통 `parts.tsx`, 모양 `m.css`). 고친 기존 파일은 `App.tsx`(분기·바닥글), `ctx.tsx`(`PathMap`), `pages/StoryToday.tsx`(`useStory`·`StoryBasis`·`Body only` 로 나눔, PC 표시는 같음).
 - 재사용 규칙: 계산·고르는 규칙은 `homeview.ts` 등 기존 것을 쓰고 화면만 새로 둔다. `PathMap` 이 기존 조각 안의 `go`·`link` 를 짝이 되는 `/m` 주소로 바꾼다. 스마트폰 화면을 더할 때는 `path.ts` `PAIR` 와 `MobileApp.tsx` 경로에 한 줄씩 넣으면 '더보기'에서 자동으로 빠진다. 투자 이야기의 연결 구역 이름(`market-themes`·`theme-numbers` 등)은 스마트폰 화면에도 같은 id 로 둔다.
 - 2차 후보(지금은 기존 화면으로 열림): 과거 유사 시장, 시장 사건 기록, 지난 이야기, 이야기 차트, 시장 다시보기, 기법 연구소, 시뮬레이션. 데이터 관리는 PC 에 둔다.
 - DB·API·설정·패키지: 변경 없음.
-- 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 63/63(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`).
+- 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 81/81(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`).
 
 ## 2. 구현 기능(STOCK-08·09)
 

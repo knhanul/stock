@@ -8,7 +8,8 @@
 .m .foot, .to-m { display: block; text-align: center; }
 .m .foot { padding: 0 20px 16px; margin: 0; }
 .to-m { display: none; padding: 14px; font-weight: 700; }
-@media (max-width: 600px) { .to-m { display: block; } }
+@media (max-width: 720px), (max-height: 500px) and (pointer: coarse) { .to-m { display: block; } }
+.m-tabs-pc { height: calc(62px + env(safe-area-inset-bottom)); } .to-m:has(~ .m-tabs-pc) { display: none; }
 
 .m-head { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
 .m-bar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 6px 0 16px; }

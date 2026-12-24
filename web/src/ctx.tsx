@@ -122,7 +122,7 @@ export function SelProvider({ children }: { children: ReactNode }) {
       try {
         const last = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>;
         const keep: Partial<Sel> = { theme: last.theme, symbol: last.symbol, sid: last.sid, v: last.v };
-        if (keep.theme || keep.symbol || keep.sid) nav(loc.pathname + toQuery({ mode: "live", ...keep }), { replace: true, state: loc.state });
+        if (keep.theme || keep.symbol || keep.sid) nav(loc.pathname + toQuery({ mode: "live", ...keep }) + loc.hash, { replace: true, state: loc.state });
       } catch {
         /* 무시 */
       }

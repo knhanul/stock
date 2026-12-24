@@ -58,11 +58,18 @@ async function main() {
     await p.at("/");
     check("휴대폰 첫 접속은 스마트폰 홈", p.path() === "/m" && (await p.locator(".m-tabs a").count()) === 5);
     await p.at("/?symbol=900402&sid=builtin:orb5");
-    check("분석 조건이 붙은 옛 주소는 휴대폰에서도 /market", p.path() === "/market");
-    await p.at("/home");
-    check("기존 주소는 휴대폰에서도 그대로 열리고 돌아가는 길이 있다", p.path() === "/home" && (await p.locator(".to-m").isVisible()));
-    await p.tap1(p.locator(".to-m"));
-    check("스마트폰 화면으로 보기", p.path() === "/m");
+    check("분석 조건이 붙은 옛 주소는 조건을 지닌 채 오늘의 시장", p.path() === "/m/market" && p.url().includes("symbol=900402"));
+    for (const [u, to] of [["/home", "/m"], ["/market?mode=fixed&date=2026-12-17&t=09%3A40", "/m/market"], ["/theme?theme=T04", "/m/theme"], ["/symbol", "/m/find"], ["/symbol?symbol=900402", "/m/symbol"], ["/watch", "/m/watch"], ["/watch?watch_id=5", "/m/watch/5"], ["/stories#st-fx", "/m/story"], ["/learn", "/m/learn"], ["/learn/rsi#one", "/m/learn/rsi"]]) {
+      await p.at(u); check(`기존 주소 ${u} 도 아래 메뉴가 있는 화면`, p.path() === to && (await p.locator(".m-tabs").isVisible()) && new URL(u, BASE).hash === new URL(p.url()).hash, p.url());
+    }
+    for (const u of ["/lab", "/story", "/experiment", "/replay", "/stories/similar", "/data"]) {
+      await p.at(u); check(`스마트폰 화면이 없는 ${u} 에도 아래 메뉴`, p.path() === u && (await p.locator(".m-tabs").isVisible()) && (await p.locator(".m-tabs").count()) === 1, p.url());
+    }
+    await p.screenshot({ path: path.join(SHOTS, "15-pc-screen.png") });
+    const f = await open({ ...PHONE, viewport: { width: 690, height: 830 } });
+    await f.at("/home"); check("펼친 접이식 휴대폰", f.path() === "/m" && (await f.locator(".m-tabs").isVisible()));
+    const doc = await fetch(`${BASE}/m`); check("첫 문서는 새 판이 있는지 늘 확인한다", doc.headers.get("cache-control") === "no-cache");
+    await p.evaluate(() => localStorage.clear()); await p.at("/");
     await p.shot("01-home");
 
     // ---- 2. 시장 → 테마 → 종목 → 뒤로
@@ -135,7 +142,9 @@ async function main() {
     await p.tap1(p.getByRole("button", { name: "뒤로" })); check("돌아온 뒤의 뒤로는 PC 화면이 아니라 윗단계로 간다", p.path() === "/m");
     await p.at("/m/more"); await p.tap1(p.getByRole("button", { name: "PC 화면으로 보기" }));
     check("PC 화면 고르기", p.path() === "/home");
-    await p.at("/"); check("고른 뒤에는 첫 접속도 PC 홈", p.path() === "/home");
+    await p.at("/"); check("고른 뒤에는 첫 접속도 PC 홈", p.path() === "/home" && (await p.locator(".m-tabs").count()) === 0);
+    await p.tap1(p.locator(".to-m")); check("스마트폰 화면으로 보기", p.path() === "/m" && (await p.locator(".m-tabs").isVisible()));
+    await p.at("/home"); check("돌아온 뒤에는 기존 주소도 다시 스마트폰 화면", p.path() === "/m");
 
     // ---- 8. 작은 화면과 손님 계정
     const s = await open({ ...PHONE, viewport: { width: 320, height: 640 } });

@@ -57,6 +57,7 @@ function cookieFor(env, sub) {
 async function newPage(browser, base, { w = 1440, h = 900, cookie } = {}, errors) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
   if (cookie) await ctx.addCookies([{ name: "stock_session", value: cookie, url: base }]);
+  await ctx.addInitScript(() => localStorage.setItem("stockapp.ui", "pc")); // 좁은 폭에서도 PC 화면을 시험한다(스마트폰 화면은 mobile.mjs)
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/40[13]/.test(m.text())) errors.push(m.text()); });

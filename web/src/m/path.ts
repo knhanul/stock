@@ -3,10 +3,10 @@ import type { Sel } from "../ctx";
 
 const UI = "stockapp.ui";
 
-/** 휴대폰 크기인가(가로로 눕힌 경우 포함) */
-export const isPhone = () => window.matchMedia("(max-width: 600px), (max-height: 500px) and (pointer: coarse)").matches;
+/** 휴대폰 크기인가(가로로 눕힌 경우, 펼친 접이식 휴대폰 포함) */
+export const isPhone = () => window.matchMedia("(max-width: 600px), (max-width: 720px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse)").matches;
 
-/** 첫 접속(/)에서 스마트폰 화면을 열지. 사용자가 PC 화면을 골라 두었으면 따른다 */
+/** 스마트폰 화면을 쓸지. 사용자가 PC 화면을 골라 두었으면 따른다 */
 export function preferPhone(): boolean {
   try { if (localStorage.getItem(UI) === "pc") return false; } catch { /* 저장소를 못 쓰면 화면 크기로만 정한다 */ }
   return isPhone();
@@ -25,5 +25,15 @@ export function toPhone(path: string, patch?: Partial<Sel>): string {
   if (p === "/watch" && q) { const id = new URLSearchParams(q).get("watch_id"); if (id) return `/m/watch/${id}`; }
   if (p.startsWith("/learn/")) return `/m${path}`;
   return PAIR[p] ? PAIR[p] + (q && `?${q}`) : path;
+}
+/** 휴대폰에서 기존 주소(북마크·열려 있던 탭·메뉴)로 들어왔을 때 대신 열 스마트폰 주소. 짝이 없으면 null */
+export function phoneOf(loc: { pathname: string; search: string; hash: string }): string | null {
+  const sp = new URLSearchParams(loc.search);
+  const id = loc.pathname === "/watch" ? sp.get("watch_id") : null;
+  const to = toPhone(loc.pathname + (id ? `?watch_id=${encodeURIComponent(id)}` : ""), { symbol: sp.get("symbol") || undefined });
+  if (to !== "/m" && !to.startsWith("/m/")) return null;
+  if (id) sp.delete("watch_id");
+  const q = sp.toString();
+  return to + (q && `?${q}`) + loc.hash;
 }
 export const hasPhone = (path: string) => path === "/symbol" || path in PAIR;

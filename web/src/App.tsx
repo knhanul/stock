@@ -33,8 +33,8 @@ import { DataSchedule } from "./pages/DataSchedule";
 import { DataGaps } from "./pages/DataGaps";
 import { DataExtract } from "./pages/DataExtract";
 import { DataAi } from "./pages/DataAi";
-import { MobileApp } from "./m/MobileApp";
-import { preferPhone, setPhoneUi } from "./m/path";
+import { MobileApp, TabBar } from "./m/MobileApp";
+import { phoneOf, preferPhone, setPhoneUi } from "./m/path";
 
 /** 옛 주소 / 처리. 마지막 선택을 주소에 되살리는 SelProvider 보다 먼저, 처음 받은 주소만 보고 판단한다(저장된 종목 때문에 시장 화면으로 새지 않게).
  *  분석 조건이 붙은 주소(예전 링크·북마크)는 검색 문자열과 해시를 그대로 둔 채 /market 으로, 그 밖에는 홈으로 바꿔치기한다. 휴대폰이면 홈 대신 스마트폰 화면(/m)으로 간다(사용자가 PC 화면을 고르면 그대로 홈). */
@@ -45,6 +45,9 @@ export function App() {
   const [sp] = useSearchParams();
   if (loc.pathname === "/") return ANALYSIS_KEYS.some((k) => sp.get(k)) ? <Navigate to={{ pathname: "/market", search: loc.search, hash: loc.hash }} replace /> : <Navigate to={preferPhone() ? "/m" : "/home"} replace />;
   if (loc.pathname === "/m" || loc.pathname.startsWith("/m/")) return <SelProvider><MobileApp foot={<FootNote />} /></SelProvider>;
+  // 휴대폰에서는 짝이 있는 기존 주소도 스마트폰 화면으로 연다(고른 종목·시점·구역은 그대로)
+  const phone = preferPhone() ? phoneOf(loc) : null;
+  if (phone) return <Navigate to={phone} state={loc.state} replace />;
   return <Main />;
 }
 
@@ -98,6 +101,7 @@ function Main() {
         </Shell>
         </ConceptProvider>
         <AppFooter />
+        {preferPhone() && <div className="m-tabs-pc"><TabBar /></div>}
       </LayoutProvider>
     </SelProvider>
   );
