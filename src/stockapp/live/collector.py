@@ -36,6 +36,8 @@ from .store import HotStore
 from .universe import UniversePlanner, read_trend_picks
 
 log = logging.getLogger("stockapp.collect")
+VIEW_CHECK_S = 3       # 회원이 열어 둔 종목(임시 구독 요청)을 확인하는 간격(초)
+VIEW_ADD_MAX = 3       # 한 번에 새로 넣는 임시 구독 수(종목마다 분봉을 REST 로 한 번 받으므로)
 WATCH_CHECK_S = 15     # 새로 등록한 관찰을 확인하는 간격(초)
 WS_SYMBOL_LIMIT = 200  # 키움 이용안내: 세션당 200종목(0차 evidence, 미실측)
 
@@ -175,6 +177,8 @@ class Collector:
         self.started_at = int(time.time())
         self._quotes_at = 0.0
         self._watch_at = 0.0
+        self._view_at = 0.0
+        self.views: dict[str, float] = {}     # 임시 구독 종목 → 마지막으로 본 시각. 몫 배정(planner)에는 넣지 않는다
         self.date: str | None = None
         self.agg: MinuteAggregator | None = None
         self.planner = UniversePlanner(settings, WS_SYMBOL_LIMIT)
@@ -210,7 +214,7 @@ class Collector:
                               last_event_ts=int(agg.last_event_wall) if agg and agg.last_event_wall else None,
                               refetch_pending=sum(len(v) for v in self.refetch.values()), source=self.src.status().to_dict(),
                               source_stats=self.src.stats, recent_errors=self.errors[-5:], heartbeat_s=self.s.live_heartbeat_s,
-                              universe_detail={**self.uni_info, "composition": self.planner.composition(self.universe)},
+                              universe_detail={**self.uni_info, "composition": self.planner.composition([s for s in self.universe if s not in self.views]), "viewing": len(self.views)},
                               cred=self.cred_info, started_at=self.started_at, **extra)
 
     # ---------------------------------------------------------------- 상시 실행
@@ -252,6 +256,7 @@ class Collector:
     # ---------------------------------------------------------------- 하루 수집
     def run_session(self, date: str) -> dict[str, Any]:
         self.date = date
+        self.views.clear()
         self.agg = agg = MinuteAggregator(date)
         base = day_open_ts(date)
         close = base + MINUTES * 60
@@ -340,6 +345,7 @@ class Collector:
                     self._grow_universe(session, date)
             if session is not None and session.connected and self.now() < close:
                 self._pin_watched(session, date)
+                self._follow_views(session, date)
             self._work(date, budget_s=0.0)
             self.heartbeat("collecting")
         if session is not None:
@@ -417,9 +423,51 @@ class Collector:
         if self.now() - self._watch_at < WATCH_CHECK_S:
             return
         self._watch_at = self.now()
-        new = [s for s in self._watched() if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
+        watched = self._watched()
+        self._keep(watched)
+        self._make_room(session, date, sum(s not in self.universe for s in watched))
+        new = [s for s in watched if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
         if new:
             self._add(session, new, date)
+
+    # ---------------------------------------------------------------- 보고 있는 종목 임시 구독(STOCK-RT-02)
+    def _keep(self, syms: list[str]) -> list[str]:
+        """임시 구독 중인데 정식 몫(관찰·거래대금·추세)이 된 종목을 임시 목록에서 뺀다(구독은 그대로). 뺀 종목을 돌려준다."""
+        moved = [s for s in syms if s in self.views]
+        for s in moved:
+            self.views.pop(s)
+        return moved
+
+    def _make_room(self, session: RealtimeSession, date: str, need: int) -> None:
+        """정식 몫이 들어올 자리가 모자라면 오래 안 본 임시 구독부터 뺀다."""
+        over = len(self.universe) + need - WS_SYMBOL_LIMIT
+        if over > 0 and self.views:
+            self._drop_views(session, date, sorted(self.views, key=self.views.get)[:over])
+
+    def _drop_views(self, session: RealtimeSession, date: str, syms: list[str]) -> None:
+        for s in syms:
+            self.views.pop(s, None)
+        if syms:
+            self._remove(session, syms, date)
+
+    def _follow_views(self, session: RealtimeSession, date: str) -> None:
+        """회원이 열어 둔 구독 밖 종목을 빈자리에서 잠깐 받는다. 관찰·거래대금·추세 종목은 밀어내지 않는다."""
+        cap = self.s.live_view_max
+        if (cap <= 0 and not self.views) or self.now() - self._view_at < VIEW_CHECK_S:
+            return
+        self._view_at = self.now()
+        seen = {s: float(at) for s, at in self.db.rows(
+            "SELECT v.symbol, v.seen_at FROM live_views v JOIN symbols s ON s.symbol=v.symbol WHERE v.seen_at>? AND s.delisted_date IS NULL "
+            "ORDER BY v.seen_at DESC, v.symbol", (int(self.now()) - self.s.live_view_ttl_s,))}
+        want = [s for s in seen if s in self.views or s not in self.universe][:cap]
+        self._drop_views(session, date, [s for s in self.views if s not in want])
+        for s in self.views:
+            self.views[s] = seen[s]
+        new = [s for s in want if s not in self.views][: max(0, min(VIEW_ADD_MAX, WS_SYMBOL_LIMIT - len(self.universe)))]
+        if new:
+            self._add(session, new, date)
+            self.views.update({s: seen[s] for s in new})
+            self.refetch = defaultdict(set, {**{s: self.refetch[s] for s in new}, **self.refetch})   # 보고 있는 종목의 분봉을 먼저 받는다
 
     def _write_quotes(self, date: str, force: bool = False) -> None:
         """화면용 마지막 체결가 저장. 표시용이라 실패해도 수집은 계속한다(다음 차례에 다시 쓴다)."""
@@ -452,11 +500,14 @@ class Collector:
         except ProviderError as e:
             self._err(f"순위 갱신 실패: {e.safe_message}")
             return
-        p = self.planner.plan(self.universe, self._watched(), ranked, trend, self.now())
+        p = self.planner.plan([s for s in self.universe if s not in self.views], self._watched(), ranked, trend, self.now())
         if p.remove:
             self._remove(session, p.remove, date)
-        if p.add:
-            self._add(session, p.add, date)
+        kept = set(self._keep(p.add))
+        fresh = [s for s in p.add if s not in kept]
+        if fresh:
+            self._make_room(session, date, len(fresh))
+            self._add(session, fresh, date)
         last = {"at": int(self.now()), "added": p.add, "removed": p.remove, **p.info}
         hist = (self.uni_info.get("history") or [])[-11:] + [{"at": last["at"], "added": len(p.add), "removed": len(p.remove)}]
         self.uni_info = {"mode": "trend", "why": "ok", "last": last, "history": hist,
@@ -549,6 +600,8 @@ class Collector:
         except ProviderError as e:
             self._err(f"순위 갱신 실패: {e.safe_message}")
             return
+        self._keep(ranked)
+        self._make_room(session, date, sum(s not in self.universe for s in ranked))
         new = [s for s in ranked if s not in self.universe][: max(0, WS_SYMBOL_LIMIT - len(self.universe))]
         if not new:
             return

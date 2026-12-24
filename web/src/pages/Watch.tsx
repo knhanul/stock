@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
-import { PriceCell, PriceLine, useQuotes, type Quote } from "../live";
+import { BarSource, PriceCell, PriceLine, SymbolExtra, useQuotes, type Quote } from "../live";
 import { ConceptButton } from "../learn/Concept";
 import { useApi, useGuest, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
@@ -262,7 +262,9 @@ function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStor
           ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
           series={[{ name: "종가", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
       ) : <Empty>{b.data ? "기준 시각까지 이용 가능한 봉이 없습니다." : "불러오는 중…"}</Empty>}
+      <BarSource d={b.data} />
       <EvalView ev={w.evaluation} name={w.strategy_name} />
+      <SymbolExtra symbol={w.symbol} />
       <h4>상태 이력</h4>
       {w.transitions.length ? (
         <ol className="timeline">

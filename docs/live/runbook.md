@@ -44,6 +44,8 @@
 | `STOCKAPP_LIVE_QUOTE_WRITE_S` | 선택 | 구독 종목의 마지막 체결가를 화면용 표에 덮어쓰는 간격(초, 기본 2, 0 이면 끔) |
 | `STOCKAPP_ALERT_EVAL_S` | 선택 | 웹 서버가 관찰 알림을 스스로 판정하는 간격(초, 기본 20, 0 이면 끔) |
 | `STOCKAPP_WATCH_CARRY` | 선택 | 관찰을 해제할 때까지 다음 거래일에도 이어서 봄(기본 1) |
+| `STOCKAPP_LIVE_VIEW_MAX` | 선택 | 종목 화면을 열어 둔 종목을 빈자리에서 잠깐 실시간 구독하는 최대 수(기본 10, 0 이면 끔, 최대 50). 웹과 수집기에 같은 값 |
+| `STOCKAPP_LIVE_VIEW_TTL_S` | 선택 | 화면을 닫은 뒤 임시 구독을 유지하는 시간(초, 기본 180, 90~3600) |
 | `STOCKAPP_KIWOOM_BAR_LABEL`, `STOCKAPP_KIS_BAR_LABEL` | 선택 | 분봉 시각 해석 `end`(기본)·`start` — 첫 실측일에 6절로 확정 |
 | `STOCKAPP_KIS_FALLBACK` | 선택 | 한투 보완 사용(기본 true) |
 

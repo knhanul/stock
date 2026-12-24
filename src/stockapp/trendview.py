@@ -178,6 +178,13 @@ class TrendView:
                            "직전 30분 대비) + 0.2×소속 테마 중 가장 강한 테마의 30분 평균(각각 표준점수). 30분 상승률이 양수인 종목만."}
         return self._run(ctx, repo, fn)
 
+    def symbol(self, ctx, repo, symbol: str) -> dict[str, Any] | None:
+        """한 종목의 추세 한 줄(계산에서 빠졌으면 item 은 None)."""
+        def fn(db, b):
+            r = b["rows"].get(symbol)
+            return {k: b[k] for k in ("status", "label", "delayed", "final", "age_s", "as_of_kst")} | {"item": self._item(r) if r else None}
+        return self._run(ctx, repo, fn)
+
     def theme(self, ctx, repo, theme_id: str) -> dict[str, Any] | None:
         def fn(db, b):
             mem = repo.members(theme_id, ctx.date, ctx.as_of)

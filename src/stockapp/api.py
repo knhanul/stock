@@ -656,6 +656,26 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     async def live_quotes_view(symbols: str = "") -> dict[str, Any]:
         return {"data": await _light(live_quotes.get, parse_symbols(symbols))}
 
+    # 보고 있는 종목의 임시 구독 요청과 장중 보조 자료(STOCK-RT-02)
+    from .symbolflow import SymbolFlow
+    flow = SymbolFlow(st, live_quotes.reader)
+
+    @app.post("/api/live/view")
+    async def live_view(body: dict = Body(...)) -> dict[str, Any]:
+        """종목 화면을 열어 둔 동안 1분마다 부른다. 로그인 없이 보기에서는 공통 규칙대로 막힌다."""
+        return {"data": {"enabled": await _light(live_quotes.seen, str(body.get("symbol") or ""))}}
+
+    def _live_detail(symbol: str, date: str | None, t: str | None, mode: str | None) -> dict[str, Any]:
+        ctx = C(date, t, mode)
+        if symbol not in st.repo.symbols():
+            raise KeyError(symbol)
+        return _ok(st, ctx, {"symbol": symbol, "flow": flow.side(ctx, symbol), "trend": trend.symbol(ctx, st.repo, symbol)})
+
+    @app.get("/api/live/detail/{symbol}")
+    async def live_detail(symbol: str, date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
+        """매수·매도 체결대금(그 시각까지 받은 것만)과 전 종목 추세 한 줄(오늘 실시간일 때만)."""
+        return await _light(_live_detail, symbol, date, t, mode)
+
     # 관찰 알림 자동 판정(D-174): 스레드 시작은 stockapp serve 가 한다
     from .alertwatch import AlertWatcher
     app.state.alert_watch = AlertWatcher(st)
@@ -723,7 +743,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
             k = st.repo.cutoff(ctx, symbol)
             b = st.repo.day(ctx.date).get(symbol)
             rows = [] if b is None else [{"i": i, "t": f"{9 + i // 60:02d}:{i % 60:02d}", "c": b.c[i], "v": b.v[i]} for i in range(k) if b.c[i] is not None]
-        return _ok(st, ctx, {"symbol": symbol, "bars": rows})
+        return _ok(st, ctx, {"symbol": symbol, **flow.bars(ctx, symbol, rows)})
 
     @app.get("/api/alerts")
     def alerts(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:

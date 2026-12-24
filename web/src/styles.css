@@ -828,3 +828,8 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .sym-hits ul { list-style: none; margin: 0; padding: 4px; } .sym-hits p { margin: 0; padding: 12px; }
 .sym-hits button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 9px 10px; border-radius: 6px; color: var(--text); font-weight: 400; }
 .sym-hits button:hover, .sym-hits button:focus-visible { background: var(--bg, #f4f6f9); }
+.bar-src { margin: 4px 0; }
+.sym-extra h4 { margin: 12px 0 6px; }
+.flow-n { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: var(--fs-sm); }
+.flow-bar { height: 10px; border-radius: 5px; background: var(--down); overflow: hidden; margin: 8px 0 4px; } .flow-bar i { display: block; height: 100%; background: var(--up); border-right: 2px solid var(--surface); }
+.flow-l { display: flex; justify-content: space-between; gap: 10px; }

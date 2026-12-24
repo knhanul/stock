@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
 import { LineChart } from "../Chart";
-import { PriceLine, SymbolSearch, useQuotes } from "../live";
+import { BarSource, PriceLine, SymbolExtra, SymbolSearch, useQuotes, useViewing } from "../live";
 import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
@@ -52,6 +52,7 @@ export function Symbol() {
   const sq = useTimed<any>(sel.symbol ? `/api/symbols/${sel.symbol}` : null, { sid, version: sel.v });
   const bq = useTimed<any>(sel.symbol ? `/api/bars/${sel.symbol}` : null);
   const quote = useQuotes([sel.symbol])[sel.symbol || ""];
+  useViewing(sel.symbol);
   const bars: any[] = bq.data?.bars ?? [];
   const strategies = useApi<any[]>("/api/strategies");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -159,6 +160,8 @@ export function Symbol() {
                   ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
                   series={[{ name: "1분봉 종가(원)", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
               ) : <p className="small muted">{bq.data ? "기준 시각까지 이용할 수 있는 분봉이 없습니다." : "분봉을 불러오는 중입니다."}</p>}
+              <BarSource d={bq.data} />
+              <SymbolExtra symbol={S.symbol.symbol} />
               {ds && (
                 <div className="found">
                   {ds.origin === "발굴" ? (

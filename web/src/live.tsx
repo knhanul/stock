@@ -2,7 +2,8 @@
 // 현재가는 보기 전용이다. 조건과 알림은 서버가 완성된 분봉으로만 판정한다.
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { fmt, signClass, type Json } from "./api";
+import { api, fmt, qs, signClass, type Json } from "./api";
+import { LineChart } from "./Chart";
 import { useSel } from "./ctx";
 import { useApi, useMeta } from "./hooks";
 import { Icon } from "./icons";
@@ -15,7 +16,7 @@ export interface Quote {
 
 const KIND_HELP: Record<Quote["kind"], string> = {
   live: "키움 실시간 체결가입니다(약 2초마다 갱신)",
-  minute: "실시간 구독 밖 종목이라 1분마다 받는 토스 현재가입니다",
+  minute: "실시간 구독 밖 종목이라 1분마다 받는 토스 현재가입니다. 종목 화면을 열어 두면 빈자리가 있을 때 실시간으로 바뀝니다",
   bar: "마지막으로 완성된 분봉의 종가입니다",
   late: "새 시세가 늦게 들어오고 있습니다. 표시한 시각의 가격입니다",
   closed: "정규장이 끝났습니다. 마지막으로 받은 가격입니다",
@@ -59,6 +60,72 @@ export function PriceCell({ q, price, pct }: { q?: Quote; price?: number | null;
     <span className="price-cell num" title={q ? `${KIND_HELP[q.kind]}${q.kst ? ` · ${q.kst.slice(11)}` : ""}` : KIND_HELP.bar}>
       <b>{fmt.won(p)}</b> <span className={signClass(c)}>{fmt.pct(c)}</span>{q?.kind === "live" && <i className="q-dot" aria-label="실시간" />}{q?.kind === "late" && <span className="small warn-text"> 지연</span>}
     </span>
+  );
+}
+
+/** 종목 화면을 열어 둔 동안 1분마다 알려, 실시간 구독 밖 종목이면 빈자리에서 잠깐 실시간으로 받게 한다(회원만) */
+export function useViewing(symbol: string | null | undefined) {
+  const { sel, isLive } = useSel();
+  const v = useViewer();
+  const on = isLive && v.ready && v.member && sel.mode === "live" && !!symbol;
+  useEffect(() => {
+    if (!on) return;
+    let timer = 0;
+    const ping = () => {
+      if (document.hidden) return;
+      api<Json>("/api/live/view", { method: "POST", body: { symbol } }).then((r) => { if (!r.data.enabled) window.clearInterval(timer); }).catch(() => { /* 임시 구독 없이 1분 시세로 본다 */ });
+    };
+    ping();
+    timer = window.setInterval(ping, 60000);
+    document.addEventListener("visibilitychange", ping);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", ping); };
+  }, [on, symbol]);
+}
+
+/** 어느 공급처의 분봉인지. 실시간 분봉이면 따로 적지 않는다 */
+export const BarSource = ({ d }: { d: Json | null | undefined }) => (d?.source === "toss" ? <p className="small muted bar-src">실시간 구독 밖 종목이라 {d.source_label} 자료로 그렸습니다.</p> : null);
+
+const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt.big(v)}`;
+
+/** 매수·매도 체결대금과 전 종목 추세. 자료가 없으면 그 이유를 적고, 과거 시각·합성에서 둘 다 없으면 아무것도 그리지 않는다 */
+export function SymbolExtra({ symbol }: { symbol: string }) {
+  const { sel, isLive, timeParams } = useSel();
+  const live = sel.mode === "live";
+  const q = useApi<Json>(isLive ? `/api/live/detail/${symbol}${qs(timeParams)}` : null, { poll: live ? 15000 : undefined });
+  const f = q.data?.flow, t = q.data?.trend, r = t?.item;
+  if (!q.data) return q.error ? <p className="small muted">체결대금과 추세를 받지 못했습니다.</p> : null;
+  return (
+    <div className="sym-extra">
+      {f ? <>
+        <h4>매수·매도 체결대금</h4>
+        <div className="flow-n">
+          <span>매수−매도 <b className={signClass(f.net)}>{signed(f.net)}</b></span>
+          <span>최근 30분 <b className={signClass(f.net30)}>{signed(f.net30)}</b></span>
+          <span>최근 5분 <b className={signClass(f.net5)}>{signed(f.net5)}</b></span>
+        </div>
+        {f.buy_ratio != null && <>
+          <div className="flow-bar" aria-hidden><i style={{ width: `${f.buy_ratio * 100}%` }} /></div>
+          <div className="flow-l small"><span className="up">매수 체결 {fmt.big(f.buy)} ({(f.buy_ratio * 100).toFixed(0)}%)</span><span className="down">매도 체결 {fmt.big(f.sell)}</span></div>
+        </>}
+        {f.series.length > 1 && <LineChart height={120} xLabels={f.series.map((x: Json) => x.t)} yFmt={(v) => (v / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 })}
+          ymin={Math.min(0, ...f.series.map((x: Json) => x.net))} ymax={Math.max(0, ...f.series.map((x: Json) => x.net))}
+          series={[{ name: "누적 매수−매도(억 원)", color: "#1c64d1", pts: f.series.map((x: Json) => x.net) }]} />}
+        <p className="small muted">{f.from_t}~{f.until_t} 키움 실시간 체결 기준{f.missing_min > 0 && <b> · 실시간으로 받지 못했거나 일부만 받은 {f.missing_min}분이 있어 하루 전체 합계가 아닙니다</b>}. 매수 체결은 사는 쪽이, 매도 체결은 파는 쪽이 먼저 가격에 응한 거래입니다. 외국인·기관 순매수와는 다릅니다.</p>
+      </> : live && <p className="small muted">매수·매도 체결대금은 실시간으로 받기 시작한 뒤부터 표시합니다.</p>}
+      {t && (t.status === "ok" || t.status === "stale") && <>
+        <h4>오늘 추세</h4>
+        {r ? <>
+          <div className="flow-n">
+            <span>30분 <b className={signClass(r.ret30)}>{fmt.pct(r.ret30)}</b></span>
+            <span>60분 <b className={signClass(r.ret60)}>{fmt.pct(r.ret60)}</b></span>
+            <span>당일 고점 대비 <b className={signClass(r.hod_gap)}>{fmt.pct(r.hod_gap)}</b></span>
+            {r.rv != null && <span>평소 같은 시각 거래의 <b>{r.rv.toFixed(1)}배</b></span>}
+          </div>
+          {r.reasons.length > 0 && <p className="small">{r.reasons.join(" · ")}</p>}
+        </> : <p className="small muted">분봉이 늦거나 거래가 적어 이 종목은 추세 계산에서 빠졌습니다.</p>}
+        <p className="small muted">{t.label}</p>
+      </>}
+    </div>
   );
 }
 

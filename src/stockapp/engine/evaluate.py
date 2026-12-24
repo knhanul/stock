@@ -62,9 +62,10 @@ def symbol_data_state(repo: Repo, ctx: Ctx, symbol: str) -> dict[str, Any]:
         hint = getattr(repo, "quote_hint", None)
         q = hint(ctx, symbol) if hint else None
         if q and q["price_ts"] >= day_open_ts(ctx.date) + 60 * k:  # 마지막 분봉 뒤에도 체결(현재가 갱신)이 있음 → 무체결 아님
+            chg = f" {q['change_pct']:+.2f}%" if q["change_pct"] is not None else ""   # 전일 종가를 모르면 등락률이 비어 있다
             return {"state": "분봉 늦음", "cutoff": k,
                     "reason": (f"실시간 분봉 구독 밖이라 분봉이 {minute_label(k - 1) if k else '장 시작'}까지만 있습니다. "
-                               f"체결은 있음(현재가 {kst(q['price_ts'])[11:16]} 기준 {q['change_pct']:+.2f}%)")}
+                               f"체결은 있음(현재가 {kst(q['price_ts'])[11:16]} 기준{chg})")}
         return {"state": "무체결", "cutoff": k, "reason": f"마지막 체결 {minute_label(k - 1) if k else '없음'}, 다른 종목은 {minute_label(mk - 1)}까지 수신"}
     return {"state": "정상", "cutoff": k, "reason": ""}
 

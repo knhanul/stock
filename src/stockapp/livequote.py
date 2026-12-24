@@ -65,6 +65,17 @@ class LiveQuotes:
             self._toss = None
             return {}, None
 
+    def reader(self) -> Database:
+        with self._lock:
+            return self._reader()
+
+    def seen(self, symbol: str) -> bool:
+        """회원이 이 종목 화면을 열어 두었다고 남긴다(수집기가 빈자리에서 잠깐 구독). 보통주·ETF 등 종목표에 있는 종목만."""
+        if not self.st.live or self.st.settings.live_view_max <= 0 or symbol not in self.st.repo.symbols():
+            return False
+        self.st.db.upsert("live_views", ["symbol", "seen_at"], ["symbol"], [(symbol, self.st.clock.now())])
+        return True
+
     def get(self, syms: list[str]) -> dict[str, Any]:
         now = self.st.clock.now()
         if not self.on:

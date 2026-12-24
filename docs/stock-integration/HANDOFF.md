@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-RT-01·STOCK-STORY-TIME-01 종료, main 반영 시점
+- 갱신: 2026-12-24, STOCK-RT-02 종료 시점(main `c9d63e5` 위, main 미반영)
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -81,6 +81,17 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
+
+### STOCK-RT-02 구독 밖 종목 보완과 매수·매도 체결대금(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, main `c9d63e5` 위)
+
+- 임시 구독(D-177): 화면 `useViewing` 이 1분마다 `POST /api/live/view` → `live_views` → 수집기 `_follow_views` 가 3초마다 확인해 빈자리에서 구독. 구독 전 분봉은 기존 REST 채우기로 메운다.
+- 구독 밖 차트(D-178): `src/stockapp/symbolflow.py` 의 `bars`. `/api/bars/{symbol}` 응답에 `source`·`source_label` 추가(기존 키 그대로).
+- 체결대금·추세(D-179): `GET /api/live/detail/{symbol}`(`flow`, `trend`). 화면 부품은 `web/src/live.tsx` 의 `SymbolExtra`, PC·휴대폰의 종목과 관찰 화면에서 쓴다.
+- 함께 고친 결함: 전일 종가를 몰라 등락률이 빈 구독 밖 종목을 열면 500 이 나던 것(`engine/evaluate.py`).
+- DB·설정: 새 표 `live_views`(014). `STOCKAPP_LIVE_VIEW_MAX`(기본 10, 0 이면 끔), `STOCKAPP_LIVE_VIEW_TTL_S`(기본 180).
+- 배포: 웹과 키움 수집기를 모두 새 판으로 바꿔야 임시 구독이 동작한다. 토스 워커는 그대로.
+- 알려진 문제: 구독 밖 종목의 기법 평가는 여전히 실시간 구독 분봉만 쓴다(차트는 보이지만 평가는 '분봉 늦음'). 구독 200자리가 차 있으면 임시 구독은 되지 않고 1분 시세와 최대 10분 늦은 차트로 본다.
+- 다음 후보: 순매수 체결대금을 기법 조건으로, PC 관찰·시장 정리와 휴대폰 2차, 장전·장후 시세.
 
 ### STOCK-RT-01 관찰·알림과 실시간 현재가(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, `18832b3` 위)
 

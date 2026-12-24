@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, fmt, type Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useGuest, useMeta, useScrollMemory, useTimed, useViewState } from "../hooks";
-import { PriceLine, useQuotes } from "../live";
+import { BarSource, PriceLine, SymbolExtra, useQuotes, useViewing } from "../live";
 import { ConceptButton } from "../learn/Concept";
 import { trendOk } from "../pages/TrendParts";
 import { Empty, ErrorBox, GuestNote, Loading, Pill, StaleBar } from "../ui";
@@ -95,6 +95,7 @@ export function MSymbol() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const quote = useQuotes([sel.symbol])[sel.symbol || ""];
+  useViewing(sel.symbol);
   useEffect(() => setMsg(null), [sel.symbol, sid]);
   if (!sel.symbol) return <Empty action={<button type="button" onClick={() => go("/symbol")}>종목 발굴로 가기</button>}>고른 종목이 없습니다.</Empty>;
   const S = q.data;
@@ -121,6 +122,8 @@ export function MSymbol() {
         <PriceLine q={quote} bar={{ price: now?.inputs?.close ?? last?.c, pct: now?.inputs.change_pct, t: last?.t }} />
         {S.data_state.state !== "정상" && <p className="notice notice-warn small">자료 {S.data_state.state}{S.data_state.reason && ` — ${S.data_state.reason}`}. 가격과 조건은 마지막 분봉 기준이라 지금 시세와 다를 수 있습니다. <ConceptButton k="quotelag" /></p>}
         {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? <PriceChart bars={bars} /> : b.data ? <Empty>기준 시각까지 이용할 수 있는 분봉이 없습니다.</Empty> : <Loading />}
+        <BarSource d={b.data} />
+        <SymbolExtra symbol={S.symbol.symbol} />
         {now && <div className="m-facts"><span>거래대금 <b>{now.inputs.value_rank ?? "—"}위</b></span><span>15분 거래량 <b>{fmt.x(now.inputs.rel_volume_15m)}</b></span><span>시장 대비 <b>{now.inputs.rel_strength == null ? "—" : `${now.inputs.rel_strength > 0 ? "+" : ""}${now.inputs.rel_strength.toFixed(1)}%p`}</b></span></div>}
       </section>
 

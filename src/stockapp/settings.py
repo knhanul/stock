@@ -63,6 +63,8 @@ class Settings:
     live_universe_min_hold_s: int = 1800   # 구독 뒤 이 시간 안에는 빼지 않음
     live_universe_trend_stale_s: int = 1800  # 추세 표가 이보다 낡으면 예전 방식으로 복귀
     live_quote_write_s: int = 2            # 구독 종목의 마지막 체결가를 화면용 표(live_quotes)에 덮어쓰는 간격(초). 0 이면 끔(화면은 분봉 가격만)
+    live_view_max: int = 10                # 회원이 열어 둔 구독 밖 종목을 빈자리에서 잠깐 실시간으로 받는 최대 수. 0 이면 끔
+    live_view_ttl_s: int = 180             # 그 종목 화면을 닫은 뒤(마지막 신호 뒤) 이만큼 지나면 구독을 뺌
     live_index_code: str = "001"           # 지수 분봉(ka20005) 업종코드. 001=KOSPI 종합
     live_theme_limit: int = 300            # sync-master 에서 구성 종목을 조회할 테마 수 상한
     live_bar_grace_s: int = 3              # 분이 바뀐 뒤 이만큼 기다렸다가 직전 분봉을 확정 저장
@@ -213,6 +215,8 @@ def load(path: str | None = None, env: dict[str, str] | None = None, **override:
         raise ValueError("live_exchange 는 KRX·NXT·INTEGRATED")
     if not (s.alert_eval_s == 0 or 5 <= s.alert_eval_s <= 600) or not 0 <= s.live_quote_write_s <= 60:
         raise ValueError("alert_eval_s 는 0 또는 5~600, live_quote_write_s 는 0~60")
+    if not 0 <= s.live_view_max <= 50 or not 90 <= s.live_view_ttl_s <= 3600:
+        raise ValueError("live_view_max 는 0~50, live_view_ttl_s 는 90~3600")
     from .storage import parse_levels
 
     parse_levels(s.storage_levels)
