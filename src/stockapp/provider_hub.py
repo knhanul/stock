@@ -687,8 +687,6 @@ class ProviderHub:
                 raise ValueError("장기 데이터 저장·자동 수집을 '조건부 허용'으로 둘 때는 제한 사항(지켜야 할 조건)을 적어야 합니다")
             if pid == "yahoo" and item in ("external_ai", "public") and st not in ("policy_block", "forbidden"):
                 raise ValueError("야후 원본 외부 공개·외부 AI 전달 제한은 사용자 결정(D-029)으로 유지합니다")
-            if pid == "yahoo" and item == "auto_collect" and st in ("allowed", "conditional"):
-                raise ValueError("야후 신규 자동 수집은 허용하지 않습니다(STOCK-06 지시: 야후에 새로 외부 호출하지 않음)")
             series_id = str(c.get("series_id") or "").strip()[:64] or None
             source_ref = str(c.get("source_ref") or "").strip()[:100] or None
             rows.append({"provider": pid, "dataset": ds, "item": item, "status": st, "url": url, "checked_on": day, "basis": basis, "note": note,

@@ -9,7 +9,7 @@ import { LineChart } from "../Chart";
 import { useApi } from "../hooks";
 import { Card, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
-const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후(기존 자료)" };
+const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후 파이낸스" };
 const prov = (p: string) => PROV[p] || p;
 const n0 = (v: any) => (v == null ? "—" : Number(v).toLocaleString());
 const bytes = (v: any) => (v == null ? "—" : v >= 1 << 30 ? `${(v / (1 << 30)).toFixed(2)} GB` : v >= 1 << 20 ? `${(v / (1 << 20)).toFixed(1)} MB` : `${Math.round(v / 1024)} KB`);
@@ -284,7 +284,7 @@ function YahooCard({ onDone }: { onDone: () => void }) {
         <button className="ghost" onClick={() => go("preview")} disabled={!!busy}>{busy === "preview" ? "확인 중…" : "이관 미리보기"}</button>
         <button className="ghost" onClick={() => go("verify")} disabled={!!busy}>{busy === "verify" ? "검증 중…" : "이관 검증(건수·기간·값 비교)"}</button>
       </div>
-      <div className="muted small">실행은 위 '수집 대상'에서 공급처 '야후(기존 자료)' 항목을 골라 계획 → 요청합니다. 야후는 장기 저장이 제한되어 지금은 이관하지 않습니다.</div>
+      <div className="muted small">실행은 위 '수집 대상'에서 공급처 '야후 파이낸스' 항목을 골라 계획 → 요청합니다. 매일 자동 수집이 켜져 있으면 처음 실행할 때 저장된 자료를 함께 옮기므로 따로 하지 않아도 됩니다.</div>
       <ErrorBox error={err} what="야후 이관" />
       {pv && <>
         <div className="small">미리보기 {pv.generated_kst} · {pv.nas_checked ? "NAS 기존 건수 확인함" : `NAS 확인 안 함${pv.nas_error ? `(${pv.nas_error})` : ""}`} · 장기 저장 {pv.terms_ok ? <Pill s="가능" /> : <Pill s="제한" />}</div>

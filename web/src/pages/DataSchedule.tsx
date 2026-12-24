@@ -8,7 +8,7 @@ import { useApi } from "../hooks";
 import { StoryDiag } from "../StoryDiag";
 import { Card, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
-const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후(기존 자료)" };
+const PROV: Record<string, string> = { kis: "한국투자증권", kiwoom: "키움", toss: "토스", ecos: "한국은행 ECOS", datago: "공공데이터포털", fred: "FRED", yahoo: "야후 파이낸스" };
 const prov = (p: string) => PROV[p] || p;
 const n0 = (v: any) => (v == null ? "—" : Number(v).toLocaleString());
 const key = (r: any) => `${r.series_id}|${r.provider_id}`;

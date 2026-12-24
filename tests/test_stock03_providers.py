@@ -329,7 +329,7 @@ def test_yahoo_keyless_uses_stored_results_only(live, no_net):
     y = rows(c)[0]["yahoo"]
     assert y["verdict"] == "unknown" and y["cred_state"] == "인증키 불필요"   # 키 불필요 ≠ 연결 성공
     t = {i["item"]: i for i in c.get("/api/data/providers/yahoo").json()["data"]["terms"]["items"]}
-    assert t["external_ai"]["status"] == "policy_block" and t["auto_collect"]["status"] == "forbidden"
+    assert t["external_ai"]["status"] == "policy_block" and t["auto_collect"]["status"] == "conditional"
     assert not no_net
 
 

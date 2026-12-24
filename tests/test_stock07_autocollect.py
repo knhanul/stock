@@ -121,7 +121,7 @@ def test_overview_preview_no_external_no_nas_and_disabled_by_default(live):
     o = c.get("/api/data/autocollect/overview")
     assert o.status_code == 200, o.text
     d = o.json()["data"]
-    assert d["summary"]["enabled"] == 0 and all(not r["enabled"] for r in d["rows"])
+    assert {r["provider_id"] for r in d["rows"] if r["enabled"]} == {"yahoo"}      # 기본으로 켜는 것은 사용자가 정한 야후뿐(D-172)
     assert d["readiness"]["total"] == 12 and "핵심 지표 12개 중" in d["readiness"]["summary"]
     p = c.post("/api/data/autocollect/preview", json={}).json()["data"]
     assert p["external_calls"] == 0 and p["nas_access"] == 0 and p["due"] == 0
@@ -138,7 +138,7 @@ def test_enable_all_never_forces_unconfirmed_terms(live):
     r = c.post("/api/data/autocollect/enable", json={"enabled": True, "scope": "all"}).json()["data"]
     on = {(x["series_id"], x["provider_id"]) for x in c.get("/api/data/autocollect/overview").json()["data"]["rows"] if x["enabled"]}
     assert ("RATE.US.UST10Y", "fred") in on
-    assert ("IDX.US.VIX", "kis") not in on and ("CMD.WTI", "yahoo") not in on      # 이용조건 미확인·야후는 켜지지 않음
+    assert ("IDX.US.VIX", "kis") not in on and ("CMD.WTI", "kis") not in on      # 이용조건 미확인은 켜지지 않음
     assert any(x["provider_id"] == "kis" for x in r["refused"])
     # 이용조건을 금지로 바꾸면 다음 실행부터 즉시 반영(수집 불가, 대기열 0)
     allow(c, "fred", items=("auto_collect",), status="forbidden")
@@ -642,3 +642,116 @@ def test_n8n_example_has_no_secret_or_real_address():
     assert hdr["name"] == "X-Internal-Token" and hdr["value"] == "={{ $env.STOCKAPP_INTERNAL_TOKEN }}"
     assert not re.search(r"https?://(?!\{)", raw.replace("={{ $env.STOCKAPP_BASE_URL }}", ""))
     assert not re.search(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", raw)
+
+
+# ====================================================================== 야후 원자재 매일 자동 수집(D-172)
+WTI_Y = {"series_id": "CMD.WTI", "provider_id": "yahoo"}
+
+
+class YahooWorld(World):
+    """야후 차트 응답(가짜)을 더한 공급처. until 까지의 평일 일봉을 요청 구간만큼 준다."""
+
+    def __init__(self, until: date, **mode):
+        super().__init__(**mode)
+        self.until = until
+
+    def __call__(self, method, url, headers, body):
+        u = urllib.parse.urlparse(url)
+        if not u.netloc.endswith("finance.yahoo.com"):
+            return super().__call__(method, url, headers, body)
+        self.calls.append(url)
+        if self.mode.get("yahoo") == "429":
+            return HttpResponse(429, {}, "Too Many Requests")
+        q = dict(urllib.parse.parse_qsl(u.query))
+        ny = ZoneInfo("America/New_York")
+        days = [d for i in range(800) if (d := self.until - timedelta(days=i)).weekday() < 5]
+        ts = sorted(int(datetime(d.year, d.month, d.day, tzinfo=ny).timestamp()) for d in days)
+        ts = [x for x in ts if int(q["period1"]) <= x < int(q["period2"])]
+        px = [70.0 + (x // 86400 % 9) * 0.1 for x in ts]
+        return HttpResponse(200, {}, {"chart": {"result": [{"meta": {"currency": "USD", "exchangeTimezoneName": "America/New_York"}, "timestamp": ts,
+                                                            "indicators": {"quote": [{"open": px, "high": px, "low": px, "close": px, "volume": [1] * len(px)}]}}],
+                                                "error": None}})
+
+
+def yahoo_setup(s, db, tmp, world, now):
+    """yahoo.db 에 2025-01-01~2026-12-10 이 저장돼 있는 상태(버튼으로 받아 둔 자료)."""
+    from stockapp.yahoo import YahooStore
+
+    st = YahooStore(str(tmp / "yahoo.db"))
+    held = [d for i in range(709) if (d := date(2025, 1, 1) + timedelta(days=i)).weekday() < 5]
+    st.save("CL=F", [{"date": d.isoformat(), "open": 60.0, "high": 60.0, "low": 60.0, "close": 60.0, "volume": 1} for d in held], {"currency": "USD"}, "max", 1)
+    st.close()
+    app, c, w, clk = setup(s, db, world=world, now=now)
+    return app, c, w, clk, type("Y", (), {"path": str(tmp / "yahoo.db")})(), held
+
+
+def yahoo_rows(y):
+    import sqlite3
+
+    con = sqlite3.connect(y.path)
+    try:
+        return dict(con.execute("SELECT trade_date, close FROM yahoo_daily WHERE symbol='CL=F'").fetchall())
+    finally:
+        con.close()
+
+
+def test_yahoo_daily_auto_on_by_default(live, env):  # noqa: F811
+    s, db, tmp = live
+    nas = nas_of(env)
+    w0 = YahooWorld(date(2026, 12, 18))
+    app, c, w, clk, y, held = yahoo_setup(s, db, tmp, w0, kst(2026, 12, 18, 8, 0))       # 목요일 17일 장이 끝난 뒤, 18일 장은 진행 중
+    r = row(c, WTI_Y)
+    assert r["enabled"] and r["collectable"] and r["due"] and r["expected_date"] == "2026-12-17", r
+    tick(c)
+    aworker(app, db, nas, clk, yahoo_store=y).run(once=True)
+    got = yahoo_rows(y)
+    t = db.one("SELECT * FROM bf_task WHERE provider_id='yahoo' AND series_id='CMD.WTI'")
+    assert t["state"] == "done", t["last_error"]
+    assert max(got) == "2026-12-17"                                                      # 진행 중인 날의 값은 저장하지 않음
+    assert {"2026-12-11", "2026-12-14", "2026-12-15", "2026-12-16"} <= set(got)          # 버튼을 누르지 않은 날도 메움
+    assert nas_count(nas, "md_daily", "CMD.WTI", "yahoo") == len(got) == len(held) + 5   # 처음에는 보유분 전체를 NAS 로
+    assert row(c, WTI_Y)["status"] in ("up_to_date", "waiting_provider")
+    n = len(w.calls)
+    tick(c)
+    aworker(app, db, nas, clk, yahoo_store=y).run(once=True)
+    assert len(w.calls) == n                                                             # 같은 날 다시 부르지 않음
+    clk.t = kst(2026, 12, 19, 8, 0)                                                      # 다음 날 아침
+    app.state.extract._hold_cache = None
+    tick(c)
+    aworker(app, db, nas, clk, yahoo_store=y).run(once=True)
+    assert max(yahoo_rows(y)) == "2026-12-18" and nas_count(nas, "md_daily", "CMD.WTI", "yahoo") == len(held) + 6
+
+
+def test_yahoo_daily_failure_nas_down_and_switch_off(live, env):  # noqa: F811
+    s, db, tmp = live
+    nas = nas_of(env)
+    w0 = YahooWorld(date(2026, 12, 18), yahoo="429")
+    app, c, w, clk, y, held = yahoo_setup(s, db, tmp, w0, kst(2026, 12, 18, 8, 0))
+    before = yahoo_rows(y)
+    tick(c)
+    aworker(app, db, nas, clk, yahoo_store=y).run(once=True)
+    r = row(c, WTI_Y)
+    assert r["status"] == "retry_wait" and r["last_error_class"] == "rate_limit" and yahoo_rows(y) == before      # 실패해도 기존 값 그대로
+    # 공급처가 회복됐지만 NAS 가 끊긴 날: yahoo.db 에는 남는다
+    w0.mode.clear()
+    clk.t += 3600
+    nas.down = True
+    tick(c)
+    aworker(app, db, nas, clk, yahoo_store=y).run(once=True)
+    assert max(yahoo_rows(y)) == "2026-12-17"
+    # 끄면 기본값 복원을 눌러도 켜지지 않고, 새 작업을 만들지 않는다
+    app2 = c.post("/api/data/autocollect/enable", json={"enabled": False, "links": [WTI_Y]})
+    assert app2.status_code == 200 and not row(c, WTI_Y)["enabled"]
+    app.state.autocollect.restore_defaults(links=[WTI_Y])
+    assert not row(c, WTI_Y)["enabled"]
+
+
+def test_yahoo_blocked_when_terms_forbid(live):
+    s, db, tmp = live
+    app, c, w, clk, y, held = yahoo_setup(s, db, tmp, YahooWorld(date(2026, 12, 18)), kst(2026, 12, 18, 8, 0))
+    allow(c, "yahoo", items=("auto_collect",), status="forbidden")
+    assert row(c, WTI_Y)["status"] == "blocked"
+    n = len(w.calls)
+    tick(c)
+    assert db.scalar("SELECT COUNT(*) FROM bf_task WHERE provider_id='yahoo'") == 0 and len(w.calls) == n
+    assert app.state.hub.terms_allow("yahoo", "external_ai") is False and app.state.hub.terms_allow("yahoo", "public") is False

@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from .. import mdcatalog
 from ..backfill import store as S
+from ..backfill.policy import collect_permission
 from ..backfill.service import BackfillService
 from . import planner as PL
 from . import readiness as RD
@@ -66,7 +67,10 @@ class AutoService:
         out = []
         for row in targets:
             if row.get("kind") == "migrate":
-                row = {**row, "kind": None, "blocked": ["야후는 기존 자료 이관만(자동 수집 금지, D-029)"]}
+                # 과거 수집 화면에서는 기존 자료 이관이지만, 매일 자동 수집은 새 자료를 받으므로 자동 수집 허용도 본다(D-172)
+                perm = collect_permission(self.bf.hub, row["series_id"], row["provider_id"])
+                block = [*row["blocked"], *(x for x in perm["reasons"] if x not in row["blocked"])]
+                row = {**row, "kind": "collect", "blocked": block, "collectable": bool(row["collectable"]) and not block}
             k = (row["series_id"], row["provider_id"])
             cfg = A.config(self.db, *k, ov)
             cap = BP.PROFILES.get(row["provider_id"])
@@ -315,8 +319,7 @@ class AutoService:
         for r in rows:
             en = r["enabled"]
             n += A.restore_default(self.db, r["series_id"], r["provider_id"])
-            if en:
-                A.set_override(self.db, r["series_id"], r["provider_id"], {"enabled": True}, "admin")
+            A.set_override(self.db, r["series_id"], r["provider_id"], {"enabled": en}, "admin")     # 기본값과 같으면 저장하지 않음
         return {"restored": n}
 
     def run_now(self, *, by: str | None, now: float | None = None, **sel: Any) -> dict[str, Any]:
@@ -472,7 +475,7 @@ class AutoService:
                 "rule": "휴장일은 코드에 적지 않습니다. 공식 자료를 관리자 CLI(calendar-import)로 NAS 달력에 넣고, 워커가 최근 구간 요약을 남깁니다. 달력 행이 없는 평일은 '확인 불가'."}
 
 
-_PROV = {"kis": "한국투자증권", "kiwoom": "키움", "toss": "토스", "ecos": "한국은행 ECOS", "datago": "공공데이터포털", "fred": "FRED", "yahoo": "야후(기존 자료)"}
+_PROV = {"kis": "한국투자증권", "kiwoom": "키움", "toss": "토스", "ecos": "한국은행 ECOS", "datago": "공공데이터포털", "fred": "FRED", "yahoo": "야후 파이낸스"}
 
 
 def _brief(r: dict[str, Any]) -> dict[str, Any]:

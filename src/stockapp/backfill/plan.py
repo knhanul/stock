@@ -46,8 +46,10 @@ PROFILES: dict[str, Profile] = {
     "ecos": Profile("ecos", 366 * 3, 366 * 30, 1.0, 2000, 1, "행 번호 1000 단위·최대 3구간. 공식 호출 한도 미확인(U7) — 과도하면 ERROR-602"),
     # FRED: limit 100000 — 일별 20년(약 5,200행), 월·분기 80년. 발표판(ALFRED)은 기준기간 20년씩
     "fred": Profile("fred", 366 * 20, 366 * 80, 0.6, 3000, 2, "limit 100000(공식), 분당 120회(공식) → 0.6초 간격"),
+    # 야후: 비공식 경로라 일부러 드물게 부른다(매일 자동 수집만, 9종 × 재확인·재시도). 과거 일괄 수집은 하지 않는다
+    "yahoo": Profile("yahoo", 366, 366, 1.0, 120, 1, "비공식 공개 조회. 매일 자동 수집 전용(D-172), 하루 120회 상한(설계 제안)"),
 }
-SUPPORTED_BACKFILL = set(PROFILES)   # 키움·토스(워커 소유)·야후(신규 호출 금지)는 수집 대상 아님
+SUPPORTED_BACKFILL = set(PROFILES) - {"yahoo"}   # 키움·토스(워커 소유)·야후(매일 자동 수집과 기존 자료 이관만)는 과거 일괄 수집 대상 아님
 
 
 def profile(pid: str) -> Profile:

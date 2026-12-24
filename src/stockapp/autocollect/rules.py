@@ -16,7 +16,7 @@ GROUPS: dict[str, dict[str, str]] = {
     "A": {"label": "국내 주식시장", "policy": "국내 거래일 기준 · 장 마감 후 수집 · 다음 거래일 보완 · 장전(08:10) 전일 자료 확인"},
     "B": {"label": "미국 주식시장", "policy": "미국 현지 거래일 기준 · 미국 장 마감 후(서머타임 자동) · 한국 장 시작 전 확보 · 한국 휴장일에도 수집"},
     "C": {"label": "주요국 증시", "policy": "각 거래소 현지 거래일·마감 시각 기준"},
-    "D": {"label": "원자재", "policy": "상품 거래일·공급처 기준일, 연속 근월물(월물 교체 가능성 표시). 야후는 자동 수집 금지 유지"},
+    "D": {"label": "원자재", "policy": "상품 거래일·공급처 기준일, 연속 근월물(월물 교체 가능성 표시). 야후는 하루 한 번(D-172)"},
     "E": {"label": "환율", "policy": "시장 환율과 한국은행 매매기준율을 따로 관리"},
     "F": {"label": "금리", "policy": "관측일·발표일·해당 국가 영업일 구분. FRED 는 다음 영업일 반영"},
     "G": {"label": "경제통계", "policy": "월·주·분기 발표 주기. 발표 예상일 전에는 호출하지 않고, 예상일 뒤 하루 한 번만 확인"},
@@ -90,6 +90,9 @@ def defaults(series_id: str, provider_id: str) -> dict[str, Any]:
         c.update(lag_sessions=0, avail_local="18:00", delay_min=0, overlap=7)   # ECOS 일별 시장금리·매매기준율: 당일 저녁 반영 가정(확인 필요)
         if series_id == "FX.USDKRW.BOK_BASE":
             c.update(avail_local="12:00")
+    elif provider_id == "yahoo":
+        # 사용자 결정 D-172: 기본으로 켠다(지표별로 끌 수 있음). 비공식 경로라 재확인·재시도를 드물게 한다(간격은 설계 제안)
+        c.update(enabled=True, delay_min=30, overlap=7, recheck_min=180, retry_min=[30, 120], auto_repair=False)
     elif provider_id == "kis":
         c.update(delay_min=90 if g == "A" and series_id.startswith("FLOW.") else 60 if g in ("A", "C", "E", "F") else 90)
     if g == "A" or c["market"] == "KRX":
