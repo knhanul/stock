@@ -75,6 +75,7 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 40~42편(2026-12-23, STOCK-EDU-40-42, D-165): `similarity-weight-ranking`·`similar-market-date-deduplication`·`similar-outcome-mean-median`. 체험 `simweight`·`simgap`·`simmean`, 계산은 `calc.ts` 의 `SW`·`SG`·`SA`. 용어 설명은 과거 유사 시장의 두 카드 제목과 "그룹별 닮은 정도"에 붙였다.
 - 43~46편(2026-12-23, STOCK-EDU-43-46, D-166): `exchange-rate-stock-impact`·`interest-rate-present-value`·`oil-gold-copper-compare`·`us-korea-market-timing`. 체험 `fxexpo`·`pvrate`·`commod`·`uskr`, 계산은 `calc.ts` 의 `FE`·`PV`·`CO`·`UK`. 용어 설명은 오늘의 시장 이야기의 세계시장 카드 제목과 간밤 장면에 붙였다.
 - 47~50편(2026-12-23, STOCK-EDU-47-50, D-167): `mixed-macro-signals`·`news-price-causality`·`ai-market-explanation-verification`·`market-to-validation-workflow`. 체험 `macromix`·`newscause`·`aicheck`·`workflow`, 계산은 `calc.ts` 의 `MX`·`NC`·`AV`·`WF`. 용어 설명은 오늘의 시장 이야기의 첫 구역·세계시장 장면과 시장 사건 기록 목록 제목에 붙였다. 50편은 특정 화면의 용어가 아니어서 설명 버튼이 없다.
+- 문구(2026-12-24, D-168): 6~50편 본문·용어 설명·체험·연결 안내의 개발용 표현을 쉬운 말로 바꿨다. 화면에는 코드 이름 대신 화면 이름(종목 발굴, 일괄 검증, 가상 실험 등)과 "이 서비스"를 쓴다.
 - 만화(D-151): 추가할 때는 `web/src/learn/comics/<원고 id>-<번호>.webp` 를 넣고 `comics.ts` 에 가져와 그 원고 목록에 한 줄(자리 `at`, 크기, 컷별 대사, `cuts`)을 더한 뒤 빌드한다. 자리는 `intro`(글 대화는 대본 보기로 접힘)·`why:번호`(원리 소제목 뒤)·`try`·`limits`·`one`, 같은 자리에 여러 장 가능. 1~50편 도입부에 한 장씩 등록(한 장 약 140KB, 상세를 열 때 그 편 것만 받음). `ux-home.mjs` 889개(1~50편 전체 실행 모두 통과).
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.

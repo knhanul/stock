@@ -809,9 +809,9 @@ function DupSignalLab({ t }: { t: LabText }) {
   return (
     <Frame t={t} changed={n !== DS.start} reset={() => setN(DS.start)}
       control={<Slider label={t.input} value={n} text={`${n}봉`} min={DS.min} max={DS.max} step={DS.step} onChange={setN} />} text={t.states[v.at]}
-      compare={[["원시 신호(고정)", `${total}개`, `${total}개`], ["허용된 신호 봉", list(o.accepted), list(v.accepted)], ["보유 중 제외된 신호 봉", list(o.skipped), list(v.skipped)], ["완료 거래", `${o.intervals.length}건`, `${v.intervals.length}건`], ["미체결(별도)", "0건", "0건"]]}>
+      compare={[["처음 찾은 신호(고정)", `${total}개`, `${total}개`], ["허용된 신호 봉", list(o.accepted), list(v.accepted)], ["보유 중 제외된 신호 봉", list(o.skipped), list(v.skipped)], ["완료 거래", `${o.intervals.length}건`, `${v.intervals.length}건`], ["미체결(별도)", "0건", "0건"]]}>
       <div className="lab-trio">
-        <div className="lab-big"><span className="small muted">원시 신호</span><b>{total}개</b><span className="small">허용 {v.accepted.length}개 + 제외 {v.skipped.length}개</span></div>
+        <div className="lab-big"><span className="small muted">처음 찾은 신호</span><b>{total}개</b><span className="small">허용 {v.accepted.length}개 + 제외 {v.skipped.length}개</span></div>
         <div className="lab-big"><span className="small muted">완료 거래</span><b>{v.intervals.length}건</b><span className="small">진입 시도 {v.accepted.length}건, 미체결 0건</span></div>
         <div className="lab-big"><span className="small muted">보유 중 제외</span><b>{v.skipped.length}개</b><span className="small">진입을 시도하지 않아 미체결이 아님</span></div>
       </div>
@@ -948,10 +948,10 @@ function AlertLab({ t }: { t: LabText }) {
   return (
     <Frame t={t} changed={n !== AL.start} reset={() => setN(AL.start)}
       control={<Slider label={t.input} value={n} text={`${n}분`} min={AL.min} max={AL.max} step={AL.step} onChange={setN} />} text={t.states[v.at]}
-      compare={[["상태 전환(고정)", `${o.rows.length}번`, `${v.rows.length}번`], ["신규 로컬 기록", list(o.made), list(v.made)], ["반복 억제", list(o.held), list(v.held)], ["외부 발송", "0건", "0건"]]}>
+      compare={[["상태 전환(고정)", `${o.rows.length}번`, `${v.rows.length}번`], ["신규 기록", list(o.made), list(v.made)], ["반복 억제", list(o.held), list(v.held)], ["외부 발송", "0건", "0건"]]}>
       <div className="lab-trio">
         <div className="lab-big"><span className="small muted">상태 전환</span><b>{v.rows.length}번</b><span className="small">억제해도 줄지 않음</span></div>
-        <div className="lab-big"><span className="small muted">신규 로컬 기록</span><b>{v.made.length}건</b><span className="small">외부 발송 0건</span></div>
+        <div className="lab-big"><span className="small muted">신규 기록</span><b>{v.made.length}건</b><span className="small">외부 발송 0건</span></div>
         <div className="lab-big"><span className="small muted">반복 억제</span><b>{v.held.length}건</b><span className="small">같은 상태끼리 {n}분 미만</span></div>
       </div>
       <h4>전환과 기록</h4>
@@ -971,13 +971,13 @@ function AlertLab({ t }: { t: LabText }) {
 function QuoteLab({ t }: { t: LabText }) {
   const [n, setN] = useState(QB.start);
   const v = quoteBar(n), o = quoteBar(QB.start), from = 65, to = 70, cw = 74;
-  const gap = (g: typeof v.gap) => (g === "halt" ? "체결 없음 기록" : g ? "구독 공백 기록" : "없음"), quote = (q: boolean) => (q ? "있음" : "없음"), fresh = (f: boolean) => (f ? "자료 제한 없음" : "만들지 않음");
-  const why = v.feed !== "정상" ? "종목보다 피드 전체 상태를 먼저 봄" : v.state === "정상" ? "종목과 시장의 마지막 봉이 같음" : v.gap ? `${gap(v.gap)}이 있음` : v.quote ? "마지막 봉이 끝난 뒤의 가격 단서가 있음" : "다른 근거가 없는 추정, 거래정지 확정 아님";
+  const gap = (g: typeof v.gap) => (g === "halt" ? "체결 없음 기록" : g ? "수신 공백 기록" : "없음"), quote = (q: boolean) => (q ? "있음" : "없음"), fresh = (f: boolean) => (f ? "자료 제한 없음" : "만들지 않음");
+  const why = v.feed !== "정상" ? "종목보다 시장 전체 수신 상태를 먼저 봄" : v.state === "정상" ? "종목과 시장의 마지막 봉이 같음" : v.gap ? `${gap(v.gap)}이 있음` : v.quote ? "마지막 봉이 끝난 뒤의 가격이 있음" : "다른 근거가 없는 추정, 거래정지 확정 아님";
   const row = (l: string, k: number, y: number) => <g><text x={0} y={y + 23} className="lab-ax strong">{l}</text>{Array.from({ length: to - from + 1 }, (_, i) => { const has = from + i <= k; return <rect key={i} x={62 + i * cw} y={y} width={cw - 8} height={36} rx={4} fill={has ? "#8fb4ea" : "#fff"} stroke={has ? "#8fb4ea" : "#c2570c"} strokeWidth={1.5} strokeDasharray={has ? undefined : "5 4"} />; })}</g>;
   return (
     <Frame t={t} changed={n !== QB.start} reset={() => setN(QB.start)}
       control={<Slider label={t.input} value={n} text={v.label} min={QB.min} max={QB.max} step={QB.step} onChange={setN} />} text={t.states[v.at]}
-      compare={[["피드 상태", o.feed, v.feed], ["관련 공백 기록", gap(o.gap), gap(v.gap)], ["더 최근 현재가 단서", quote(o.quote), quote(v.quote)], ["자료 상태", o.state, v.state], ["보류 안내", o.hold, v.hold], ["새 충족 기록", fresh(o.fresh), fresh(v.fresh)]]}>
+      compare={[["시장 전체 수신 상태", o.feed, v.feed], ["관련 공백 기록", gap(o.gap), gap(v.gap)], ["더 최근 현재가", quote(o.quote), quote(v.quote)], ["자료 상태", o.state, v.state], ["보류 안내", o.hold, v.hold], ["새 충족 기록", fresh(o.fresh), fresh(v.fresh)]]}>
       <div className="lab-trio">
         <div className="lab-big"><span className="small muted">자료 상태</span><b>{v.state}{v.guess ? "(추정)" : ""}</b><span className="small">{why}</span></div>
         <div className="lab-big"><span className="small muted">종목의 마지막 봉</span><b>{v.symbolBar}</b><span className="small">시장 전체는 {v.marketBar}</span></div>
@@ -985,11 +985,11 @@ function QuoteLab({ t }: { t: LabText }) {
       </div>
       <h4>이용 가능한 1분봉</h4>
       <p className="lab-key small"><span><i style={{ background: "#8fb4ea" }} />도착한 봉</span><span><i style={{ background: "#fff", border: "1.5px dashed #c2570c" }} />아직 없는 봉</span></p>
-      <svg viewBox="0 0 520 120" className="lab-svg" role="img" aria-label={`시장 전체의 마지막 봉 ${v.marketBar}, 종목의 마지막 봉 ${v.symbolBar}. 더 최근 현재가 단서 ${quote(v.quote)}`}>
+      <svg viewBox="0 0 520 120" className="lab-svg" role="img" aria-label={`시장 전체의 마지막 봉 ${v.marketBar}, 종목의 마지막 봉 ${v.symbolBar}. 더 최근 현재가 ${quote(v.quote)}`}>
         {row("시장", v.market, 4)}{row("종목", v.symbol, 50)}
         {Array.from({ length: to - from + 1 }, (_, i) => <text key={i} x={62 + i * cw + (cw - 8) / 2} y={110} textAnchor="middle" className="lab-ax">{minuteAt(from + i - 61)}</text>)}
       </svg>
-      <p className="small">더 최근 현재가 단서: <b>{quote(v.quote)}</b>{v.quote ? " · 종목의 마지막 봉이 끝난 뒤에 갱신된 가격 시각이 있습니다. 가격만으로 빠진 봉의 고가, 저가, 거래량을 채우지 않습니다." : ""}</p>
+      <p className="small">더 최근 현재가: <b>{quote(v.quote)}</b>{v.quote ? " · 종목의 마지막 봉이 끝난 뒤에 갱신된 가격 시각이 있습니다. 가격만으로 빠진 봉의 고가, 저가, 거래량을 채우지 않습니다." : ""}</p>
       <p className="small muted">봉 이름은 그 1분이 시작한 시각입니다. 정상은 자료가 늦지 않았다는 뜻일 뿐 기법이 충족됐다는 뜻이 아닙니다.</p>
     </Frame>
   );
