@@ -389,27 +389,27 @@ class Stored:
     date_col: str | None = None  # 최초·최종일 계산 열(인덱스 있는 열만)
 
 
-_SCREEN_TREND = "오늘의 시장(추세·국면)·추세 백테스트"
+_SCREEN_TREND = "시장 현황(추세·국면)·추세 백테스트"
 STORAGE: tuple[Stored, ...] = (
     # ---- OVH SQLite(실시간·임시)
     Stored("kr.stock.bars_1m.kiwoom", "ovh_sqlite", "stockapp.db:bars_1m", "국내 종목 분봉", "키움 실시간 1분봉(상위 구독 종목)", temp=True,
-           recollectable="partial", used_by="오늘의 시장·종목·관찰·기법 평가·시장 다시보기·시뮬레이션", purpose="실시간 분석",
+           recollectable="partial", used_by="시장 현황·종목·관찰·기법 평가·시장 다시보기·시뮬레이션", purpose="실시간 분석",
            note="hot_retention_days(기본 30) 밖은 NAS 대조 일치 뒤 archive-nas 가 삭제", file="stockapp", table="bars_1m", date_col="date"),
     Stored("kr.index.index_1m.kiwoom", "ovh_sqlite", "stockapp.db:index_1m", "국내 지수 분봉", "키움 코스피 1분 지수", temp=True, recollectable="partial",
-           used_by="오늘의 시장·시장 다시보기", file="stockapp", table="index_1m", date_col="date"),
+           used_by="시장 현황·시장 다시보기", file="stockapp", table="index_1m", date_col="date"),
     Stored("kr.stock.trade_side_1m", "ovh_sqlite", "stockapp.db:trade_side_1m", "투자자·체결 수급", "실시간 체결 매수·매도 강도", temp=True, recollectable="no",
            used_by="종목·관찰", note="실시간 체결에서만 만들어짐(과거 재수집 불가)", file="stockapp", table="trade_side_1m", date_col="date"),
     Stored("app.user_data", "ovh_sqlite", "stockapp.db:strategies·watchlist·ai_logs 등", "사용자·운영 데이터", "사용자 작성 투자기법·관심 종목·설정·AI 기록",
            origin=True, recollectable="no", used_by="기법 연구소·관찰·운영", note="재수집 불가. 기존 stockapp.db 일일 백업(n8n backup) 유지", file="stockapp"),
     Stored("kr.stock.toss_bars_1m.recent", "ovh_sqlite", "toss.db:toss_bars_1m", "국내 종목 분봉", "토스 전 종목 1분봉 최근 창", temp=True, recollectable="partial",
-           used_by=f"{_SCREEN_TREND}·오늘의 시장(전일 같은 시각 거래대금)", purpose="실시간 분석·기준표 계산",
+           used_by=f"{_SCREEN_TREND}·시장 현황(전일 같은 시각 거래대금)", purpose="실시간 분석·기준표 계산",
            note="toss_keep_1m_days(기본 30) 밖은 NAS 대조 일치 뒤 archive-nas 가 삭제", file="toss", table="toss_bars_1m", date_col="date"),
     Stored("kr.stock.toss_bars_1m.backfill", "ovh_sqlite", "toss_deep.db:toss_bars_1m", "국내 종목 분봉", "토스 3년 백필 임시(받는 중인 구간만)", temp=True,
            recollectable="partial", used_by="없음(NAS 적재 전 임시)", note="구간 적재·대조 뒤 tossdeep 이 삭제", file="toss_deep", table="toss_bars_1m", date_col="date"),
     Stored("kr.stock.toss_daily.backfill", "ovh_sqlite", "toss_deep.db:deep_daily", "국내 종목 일봉", "토스 3년 일봉 받기 진행 상태(종목별)", temp=True,
            recollectable="yes", used_by="없음(진행 상태)", file="toss_deep", table="deep_daily"),
     Stored("kr.quotes.snapshot", "ovh_sqlite", "quotes.db:quotes·trend_*", "국내 종목 현재가", "전 종목 현재가·장중 추세 표", cache=True, recollectable="no",
-           used_by="오늘의 시장", note="추세 엔진이 5일만 두고 스스로 정리. 추세 기록은 NAS trend_market·trend_theme", file="quotes", table="quotes"),
+           used_by="시장 현황", note="추세 엔진이 5일만 두고 스스로 정리. 추세 기록은 NAS trend_market·trend_theme", file="quotes", table="quotes"),
     Stored("cmd.yahoo_daily", "ovh_sqlite", "yahoo.db:yahoo_daily", "원자재", "야후 원자재 9종 일봉(2000~)", origin=True, recollectable="yes",
            used_by="데이터 수집(야후)", note="현재 유일한 원본(NAS 미이관). 장기 저장 제한으로 이관 보류(provider_policy). 외부 공개·외부 AI 전송 금지(D-029)",
            file="yahoo", table="yahoo_daily", date_col="trade_date"),
@@ -493,11 +493,11 @@ RETENTION: tuple[Retention, ...] = (
 
 # ------------------------------------------------------------------ 기존 기능이 로컬에 요구하는 과거 자료(실제 소스 확인, STOCK-04)
 LOCAL_DEPENDENCIES: tuple[dict[str, str], ...] = (
-    {"feature": "오늘의 시장 — 전 종목 추세(trend_ref)", "data": "toss.db toss_bars_1m", "need": "직전 20거래일 + 당일(21거래일)",
+    {"feature": "시장 현황 — 전 종목 추세(trend_ref)", "data": "toss.db toss_bars_1m", "need": "직전 20거래일 + 당일(21거래일)",
      "source": "src/stockapp/live/trend.py REF_DAYS=20, RV_MIN_DAYS=5", "if5": "이 화면의 정리 기능으로 줄이면 종목별 일 요약(toss_day_profile)을 남겨 같은 값으로 계산(STOCK-08). 서버 설정으로 직접 줄이면 표본 부족"},
     {"feature": "추세 백테스트(/trend-lab)", "data": "toss.db toss_bars_1m", "need": "시험 기간 + 직전 20거래일(최대 30일 시험)",
      "source": "src/stockapp/trendbt.py MAX_DAYS=30, ref_days(…, 40)", "if5": "정리한 날의 분봉은 실행할 때 NAS 에서 읽음(STOCK-08). NAS 가 꺼지면 그날은 계산하지 않고 알림"},
-    {"feature": "오늘의 시장 — 전일 같은 시각 거래대금 비교", "data": "toss.db toss_bars_1m", "need": "전 거래일 1일", "source": "src/stockapp/wide.py",
+    {"feature": "시장 현황 — 전일 같은 시각 거래대금 비교", "data": "toss.db toss_bars_1m", "need": "전 거래일 1일", "source": "src/stockapp/wide.py",
      "if5": "영향 없음"},
     {"feature": "기법 평가·관찰·일괄 검증(상대 거래량)", "data": "stockapp.db bars_1m", "need": "직전 5거래일 + 평가일",
      "source": "src/stockapp/engine/indicators.py _hist_vol(n=5), batch.py prev_days(d, 5)", "if5": "당일 평가는 6거래일 필요 → 5거래일 보관이면 판정 보류 발생(stockapp.db 는 별도 설정)"},

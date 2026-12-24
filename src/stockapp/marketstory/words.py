@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..josa import josa  # noqa: F401  (이야기 문장이 함께 쓴다)
+
 # 세계시장 이야기: (키, 제목, 설명, 대표 지표, 숫자 표 지표, 그래프 지표, 방향별 '우리 시장으로 이어지는 길')
 THEMES: tuple[dict[str, object], ...] = (
     {"key": "rates", "title": "돈의 가격: 금리", "what": "금리는 돈을 빌리는 값입니다. 미국 10년 금리는 세계 여러 자산 가격의 기준으로 쓰입니다.",
@@ -63,11 +65,3 @@ WATCH: dict[str, tuple[str, str]] = {
     "metals": ("소재 업종의 흐름", "구리 가격이 평소보다 크게 움직여 경기에 대한 기대를 가늠할 수 있습니다."),
     "coupling": ("국내 시장과 미국 시장의 차이", "두 시장이 다르게 움직이고 있어 차이가 좁혀지는지 볼 만합니다."),
 }
-
-
-def josa(word: str, with_final: str, without: str) -> str:
-    """받침에 맞는 조사(은/는, 이/가). 숫자·영문 끝은 읽는 소리로 고른다."""
-    c = word.rstrip(")%").split("(")[0][-1:] if word.endswith(")") else word[-1:]
-    if "가" <= c <= "힣":
-        return word + (with_final if (ord(c) - 0xAC00) % 28 else without)
-    return word + (with_final if c in "013678LMNRlmnr" else without)

@@ -21,7 +21,7 @@
 .m-time { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px 6px 16px; }
 .m-time-b { flex: 1; display: flex; align-items: center; gap: 5px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text2); font-size: 14px; text-align: left; }
 .m-time-b:hover:not(:disabled) { background: none; }
-.m-time-b b { color: var(--text); font-variant-numeric: tabular-nums; }
+.m-time-b { white-space: nowrap; } .m-time-b .m-phase { font-size: 12px; } .m-time-b b { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
 .m-feed { margin-left: auto; font-weight: 700; } .m-feed.ok { color: var(--ok); } .m-feed.warn { color: var(--warn); }
 .m-time.past { background: var(--warn-bg); }
 

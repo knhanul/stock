@@ -1,3 +1,4 @@
+import { josaOf } from "./words";
 import type React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { SelProvider, useSel } from "./ctx";
@@ -16,6 +17,8 @@ import { Symbol } from "./pages/Symbol";
 import { Theme } from "./pages/Theme";
 import { Watch } from "./pages/Watch";
 import { Flows } from "./pages/Flows";
+import { Recap } from "./pages/Recap";
+import { ContextLine } from "./why";
 import { SectionTabs, TopBar } from "./TopBar";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AREAS, areaOf, itemOf } from "./menu";
@@ -61,6 +64,7 @@ function Main() {
         <ConceptProvider>
         <Shell>
           <SectionTabs />
+          <ContextLine />
         <Routes>
           <Route path="/home" element={<Home />} />
           <Route path="/learn" element={<LearnList />} />
@@ -70,6 +74,7 @@ function Main() {
           <Route path="/symbol" element={<Symbol />} />
           <Route path="/watch" element={<Watch />} />
           <Route path="/flows" element={<Flows />} />
+          <Route path="/performance" element={<Recap />} />
           <Route path="/story" element={<Story />} />
           <Route path="/lab" element={<Lab />} />
           <Route path="/trend-lab" element={<TrendLab />} />
@@ -130,7 +135,7 @@ function NotFound() {
   const m = itemOf(loc.pathname);
   if (m && m.status === "planned") {
     const a = AREAS.find((x) => x.key === m.area)!;
-    return <div className="empty"><b>{m.label}</b>은(는) 아직 준비 중인 메뉴입니다. {m.desc}.<div className="act"><Link to={link(a.home)}>{a.label} 첫 화면으로</Link></div></div>;
+    return <div className="empty"><b>{m.label}</b>{josaOf(m.label, "은", "는")} 아직 준비 중인 메뉴입니다. {m.desc}.<div className="act"><Link to={link(a.home)}>{a.label} 첫 화면으로</Link></div></div>;
   }
   return <div className="empty">없는 화면입니다<div className="act"><Link to={link("/home")}>홈으로</Link></div></div>;
 }

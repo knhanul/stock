@@ -1,4 +1,4 @@
-// 스마트폰: 종목 발굴(/m/find)과 종목(/m/symbol). 조건·판정·관찰 등록은 PC 종목 화면과 같은 API 를 쓴다.
+// 스마트폰: 종목 찾기(/m/find)과 종목(/m/symbol). 조건·판정·관찰 등록은 PC 종목 화면과 같은 API 를 쓴다.
 import { useEffect, useState } from "react";
 import { api, fmt, type Json } from "../api";
 import { useSel } from "../ctx";
@@ -22,7 +22,7 @@ export function MFind() {
   const meta = useMeta().data;
   const D = q.data;
   useScrollMemory("m.find", !!D);
-  const open = (symbol: string) => go("/symbol", { symbol });
+  const open = (symbol: string, reasons: string[] = []) => go("/symbol", { symbol }, { from: "종목 찾기", why: reasons.slice(0, 3).join(" · ") });
   const k = word.trim().toLowerCase();
   const all = Object.entries<Json>(meta?.symbols || {});
   const hits = k ? all.filter(([code, s]) => s.name.toLowerCase().includes(k) || code.startsWith(k)).slice(0, 12) : [];
@@ -33,26 +33,27 @@ export function MFind() {
   const kind = KINDS.find(([x]) => x === v.f.kinds)?.[1];
   const changed = JSON.stringify(v.f) !== JSON.stringify(DEF);
   const list = (rows: Json[], none: string) => rows.length === 0 ? <Empty>{none}</Empty> : <ul className="m-list">{rows.map((r) => (
-    <Row key={r.symbol} name={r.name} tag={r.history_status && <Pill s={r.history_status} />} value={<Pct v={r.inputs.change_pct} />} note={`대금 ${r.inputs.value_rank ?? "—"}위`} sub={(r.reasons || []).join(" · ")} onClick={() => open(r.symbol)} />))}</ul>;
+    <Row key={r.symbol} name={r.name} tag={r.history_status && <Pill s={r.history_status} />} value={<Pct v={r.inputs.change_pct} />} note={`대금 ${r.inputs.value_rank ?? "—"}위`} sub={(r.reasons || []).join(" · ")} onClick={() => open(r.symbol, r.reasons)} />))}</ul>;
   return (
     <div className="m-col">
       <input className="m-search" type="search" placeholder="종목 이름이나 코드로 찾기" aria-label="종목 찾기" value={word} onChange={(e) => setWord(e.target.value)} />
       {k ? <MCard title={`'${word.trim()}' 찾은 종목`}>{hits.length ? <ul className="m-list">{hits.map(([code, s]) => <Row key={code} name={s.name} sub={`${code} · ${s.market}`} onClick={() => open(code)} />)}</ul> : <Empty>{meta ? "찾는 종목이 없습니다." : "종목 목록을 불러오는 중입니다."}</Empty>}</MCard> : <>
         <StaleBar on={q.stale} />
-        {q.error && <ErrorBox error={q.error} what="종목 발굴" onRetry={q.reload} />}
+        {q.error && <ErrorBox error={q.error} what="종목 찾기" onRetry={q.reload} />}
         {!D && !q.error && <Loading />}
         {D && <>
           <MCard title={<>지금 적용한 조건 <ConceptButton k="candidate" /></>} more={["조건 바꾸기", () => setSheet(true)]}>
             <p className="small">거래대금 {v.f.min_value_rank}위 이내 · 최근 15분 상대 거래량 {v.f.min_rel_volume}배 이상 · 시장 대비 {v.f.min_rel_strength}%p 이상 · {kind} <ConceptButton k="relstrength" /></p>
-            <p className="small muted">{D.as_of_kst?.slice(11, 16)} 기준 · 자료 {D.data_until ?? "—"} 분봉까지{changed && <> · <button type="button" className="link" onClick={() => setV({ ...v, f: DEF })}>처음 조건으로</button></>}</p>
+            <p className="small muted">{D.as_of_kst?.slice(11, 16) >= "15:30" ? "15:30 마감" : D.as_of_kst?.slice(11, 16)} 기준 · 마지막 분봉 {D.data_until ?? "—"}{changed && <> · <button type="button" className="link" onClick={() => setV({ ...v, f: DEF })}>처음 조건으로</button></>}</p>
             {D.quick && <Chips label="빠른 필터" value={v.quick} onChange={(x) => setV({ ...v, quick: x === v.quick ? "" : x })} options={[["", "전체"], ...Object.entries<Json>(D.quick).map(([x, y]) => [x, y.available ? `${y.label} ${y.symbols.length}` : `${y.label} (자료 없음)`, !y.available] as [string, string, boolean])]} />}
             {quick && <p className="small muted">{quick.formula}</p>}
+            <p className="small muted">빠른 필터와 추세 후보는 위 조건과 다른 기준으로 세므로, 후보가 0개여도 숫자가 있을 수 있습니다.</p>
           </MCard>
           <section className="m-card">
             <Chips<Tab> label="목록 종류" value={tab} onChange={(x) => setV({ ...v, tab: x })} options={[["cand", `후보 ${pass(D.candidates).length}`], ...(trend ? [["trend", `추세 후보 ${trend.length}`] as [Tab, string]] : []), ["not", `미선정 ${pass(D.not_selected).length}`], ["ex", `제외 ${D.excluded.length}`], ["hist", `이력 ${D.history.length}`]]} />
             {tab === "cand" && list(pass(D.candidates), "지금 조건에 맞는 종목이 없습니다. 조건을 바꾸거나 '미선정'에서 모자란 이유를 볼 수 있습니다.")}
             {tab === "not" && list(pass(D.not_selected), "미선정 종목이 없습니다.")}
-            {tab === "trend" && trend && <><p className="m-sub">{D.trend.label}</p>{trend.length ? <ul className="m-list">{trend.map((r) => <Row key={r.symbol} name={r.name} value={<Pct v={r.day_pct} />} note={<>30분 <Pct v={r.ret30} /></>} sub={r.reasons.slice(0, 3).join(" · ")} onClick={() => open(r.symbol)} />)}</ul> : <Empty>조건에 맞는 종목이 아직 없습니다.</Empty>}</>}
+            {tab === "trend" && trend && <><p className="m-sub">{D.trend.label}</p>{trend.length ? <ul className="m-list">{trend.map((r) => <Row key={r.symbol} name={r.name} value={<Pct v={r.day_pct} />} note={<>30분 <Pct v={r.ret30} /></>} sub={r.reasons.slice(0, 3).join(" · ")} onClick={() => open(r.symbol, r.reasons)} />)}</ul> : <Empty>조건에 맞는 종목이 아직 없습니다.</Empty>}</>}
             {tab === "ex" && (D.excluded.length ? <ul className="m-list">{D.excluded.map((r: Json) => <Row key={r.symbol} name={r.name} note={r.kind} sub={r.reason} onClick={() => open(r.symbol)} />)}</ul> : <Empty>제외된 종목이 없습니다.</Empty>)}
             {tab === "hist" && (D.history.length ? <ul className="m-list">{D.history.map((r: Json, i: number) => <Row key={i} name={r.name} value={<Pill s={r.action} />} note={r.t} sub={(r.reasons || []).join(" · ")} onClick={() => open(r.symbol)} />)}</ul> : <Empty>아직 후보 편입·탈락이 없습니다. 장중 5분마다 다시 판정합니다.</Empty>)}
           </section>
@@ -97,7 +98,7 @@ export function MSymbol() {
   const quote = useQuotes([sel.symbol])[sel.symbol || ""];
   useViewing(sel.symbol);
   useEffect(() => setMsg(null), [sel.symbol, sid]);
-  if (!sel.symbol) return <Empty action={<button type="button" onClick={() => go("/symbol")}>종목 발굴로 가기</button>}>고른 종목이 없습니다.</Empty>;
+  if (!sel.symbol) return <Empty action={<button type="button" onClick={() => go("/symbol")}>종목 찾기로 가기</button>}>고른 종목이 없습니다.</Empty>;
   const S = q.data;
   if (!S) return q.error ? <ErrorBox error={q.error} what="종목" onRetry={q.reload} /> : <Loading />;
   const ds = S.discovery, now = ds?.now, st = S.strategy, bars: Json[] = b.data?.bars || [];
@@ -143,7 +144,7 @@ export function MSymbol() {
       </MCard>}
 
       <MCard title="더 깊이 보기"><ul className="m-list">
-        <Row name="이야기 차트" sub="기법의 신호를 차트에서 차례로 보기" onClick={() => go("/story", {}, FROM)} />
+        <Row name="종목 장면 차트" sub="기법의 신호를 차트에서 차례로 보기" onClick={() => go("/story", {}, FROM)} />
         <Row name="과거 사례" sub="이 기법을 지난 날에 가상으로 실험하기" onClick={() => go("/experiment", { sid, v: String(st?.version) }, FROM)} />
         <Row name="기법 연구소" sub="이 기법의 뜻과 조건 살펴보기" onClick={() => go("/lab", { sid }, FROM)} />
       </ul></MCard>

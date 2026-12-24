@@ -20,6 +20,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from ..josa import josa
 from .indicators import DATA_LEVEL, IND, LEVEL_KO, LEVEL_ORDER, NodeKey, node_key
 
 SUPPORTED = {"AND", "OR", "NOT", "THEN", "HOLD", "CROSS", "COUNT", "CMP"}
@@ -401,7 +402,7 @@ def describe_leaf(n: dict) -> str:
     if _kind(n) == "CROSS":
         ref = n.get("ref", {})
         rn = IND[ref["ind"]].ko if "ind" in ref else f"{ref.get('value')}"
-        return f"{name}가 {rn}을(를) {'상향' if n.get('dir', 'up') == 'up' else '하향'} 돌파"
+        return f"{josa(name, '이', '가')} {josa(rn, '을', '를')} {'상향' if n.get('dir', 'up') == 'up' else '하향'} 돌파"
     if "cmp" in n:
         return f"{name} {n['cmp']} {n['value']}{d.unit if d else ''}"
     return f"{name} {Interval.of_leaf(n).text(d.unit if d else '')}"

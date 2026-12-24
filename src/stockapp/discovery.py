@@ -1,4 +1,4 @@
-"""3차: 종목 발굴. 유형 필터(사용자 조정), 거래대금·상대거래량·상대강도 기반 후보, 편입·탈락·재진입 이력.
+"""3차: 종목 찾기. 유형 필터(사용자 조정), 거래대금·상대거래량·상대강도 기반 후보, 편입·탈락·재진입 이력.
 
 - 상승률 1위, 거래대금 1위, 먼저 움직인 종목을 구분해 각각 선정 이유를 보여준다.
 - ETF·우선주·스팩은 별도 표시하고 기본 제외, 미분류는 '미분류'로 표시하고 기본 제외(사용자가 포함 가능).
@@ -127,7 +127,7 @@ ES_MIN, ES_LOOKBACK = 120.0, 5  # 빠른 필터 '체결강도 증가': 기준값
 QUICK_FILTERS = {
     "value_surge": {"label": "거래대금 급증", "formula": "최근 15분 상대 거래량 ≥ 3배 이면서 거래대금 순위 10위 이내"},
     "theme_spread": {"label": "상승 확산 테마", "formula": "속한 테마의 움직임 유형이 '상승 확산'(여러 종목 동반 상승)"},
-    "theme_leader": {"label": "테마 주도", "formula": "확산·주도 상태 테마에서 최근 10분 거래대금 1위(대장주)"},
+    "theme_leader": {"label": "테마 대장주", "formula": "확산·주도 상태 테마에서 최근 10분 거래대금 1위(대장주)"},
     "laggard": {"label": "후발 상승", "formula": "확산·주도 테마 소속, 등락률이 테마 평균보다 낮고 최근 5분 +0.5% 이상"},
     "slow_volume": {"label": "완만한 거래량 증가", "formula": "최근 5분 거래량 ÷ 직전 5분 1.2~2배 이면서 누적 상대 거래량 ≥ 1.2배"},
     "exec_strength": {"label": "체결강도 증가", "formula": "체결 틱(매수·매도 구분) 필요", "available": False,
@@ -149,7 +149,7 @@ def quick_filters(repo: Repo, ctx: Ctx, rows: list[dict[str, Any]], i: int) -> d
     xs = out["exec_strength"]
     use_es = repo.data_level == "trade" and bool(repo.trade_side(ctx.date))
     if use_es:
-        xs.update(available=True, reason=None, formula=f"체결강도(키움 실시간 FID 228, 당일 누적 매수÷매도 체결량×100) ≥ {ES_MIN:g}% 이면서 "
+        xs.update(available=True, reason=None, formula=f"체결강도(실시간 체결, 당일 누적 매수÷매도 체결량×100) ≥ {ES_MIN:g}% 이면서 "
                                                       f"{ES_LOOKBACK}분 전보다 높음 · 실시간 구독 종목만")
     elif repo.data_level == "trade":
         xs["reason"] = "이 날짜에는 실시간 체결 구분(매수·매도) 자료가 없음"
@@ -211,7 +211,7 @@ def symbol_story(repo: Repo, ctx: Ctx, symbol: str, f: Filters | None = None) ->
         "origin_note": None if first else "기준 시각까지 이 종목을 후보로 뽑은 기록이 없습니다(직접 고른 종목).",
         "first_found": first and {"t": first["t"], "reasons": first["reasons"], "inputs": first["inputs"],
                                   "note": "발견 당시 자료로 남긴 근거(현재 값으로 다시 만들지 않음)"},
-        "events": ev, "status": status,
+        "events": ev, "status": status, "status_t": ev[-1]["t"] if ev else None,
         "now": cur and {"candidate": cur["candidate"], "reasons": cur["reasons"], "inputs": inp, "t": minute_label(i)},
         "drop_conditions": drop, "filters": asdict(f),
     }

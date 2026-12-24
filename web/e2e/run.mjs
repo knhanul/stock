@@ -1,6 +1,6 @@
 // 브라우저 전체 흐름 시험(합성 전용). 서버를 임시 자료 폴더로 띄우고, 화면을 실제로 눌러 확인한 뒤 화면 사진을 남긴다.
 //   node web/e2e/run.mjs [--shots docs/integration/screens] [--port 8799]
-// 확인: 시장→테마→종목→관찰→이야기 차트→기법 수정·저장→가상 실험→재생→일괄 비교, 맥락(시각·선택·근거·버전) 유지,
+// 확인: 시장→테마→종목→관찰→종목 장면 차트→기법 수정·저장→가상 실험→재생→일괄 비교, 맥락(시각·선택·근거·버전) 유지,
 //       정상·빈 데이터·지연·끊김 표시, 충돌 조합 실행 차단, 서버 오류를 그대로 표시.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
@@ -89,8 +89,8 @@ async function main() {
     check("관찰 이동 후에도 종목 선택 유지", url().searchParams.get("symbol") === "900402");
     await shot("04-watch");
 
-    // 5. 이야기 차트
-    await navTo("기법 연구소", "이야기 차트");
+    // 5. 종목 장면 차트
+    await navTo("기법 연구소", "종목 장면 차트");
     await page.getByText("한 장면씩 보기").waitFor();
     await page.locator(".scenes button", { hasText: /^1$/ }).click();
     const s1 = await page.locator(".story-text").innerText();
@@ -164,8 +164,8 @@ async function main() {
     await shot("09-batch");
 
     // 10. 운영(STOCK-02: 관리자는 데이터 관리 > 시스템 관리, 그 밖의 회원은 상단 운영·설정 버튼)
-    await page.locator("nav.areas a", { hasText: "데이터 관리" }).click();
-    await page.locator("nav.snav a", { hasText: "시스템 관리" }).click();
+    await page.locator(".btn-settings", { hasText: "데이터 관리" }).click();
+    await page.locator("nav.snav a", { hasText: "운영·설정" }).click();
     await page.getByText("차단된 실제 기능").waitFor();
     await page.getByText("실제 증권사 연결").waitFor();
     await page.getByRole("button", { name: "대조 실행" }).click();

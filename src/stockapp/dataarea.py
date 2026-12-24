@@ -53,7 +53,7 @@ def overview(*, mode: str, version: str, started: int, now: Callable[[], float],
         counts[p["connection"]] = counts.get(p["connection"], 0) + 1
     col_state = collector.get("state")
     return {
-        "op_time": {"now": t, "now_kst": kst(t), "basis": "실제 현재 시각(서버 시각, 운영 시각). 시장 재생·시각 고정과 관계없음"},
+        "op_time": {"now": t, "now_kst": kst(t), "basis": "실제 현재 시각(서버 시각, 운영 시각). 시장 다시보기·시각 고정과 관계없음"},
         "server": {"mode": mode, "mode_label": "실시세" if mode == "live" else "합성(시험)", "version": version,
                    "started_kst": kst(started), "uptime_s": t - started},
         "storage": {"backend": db_backend, "backend_label": {"sqlite": "SQLite", "postgres": "PostgreSQL"}.get(db_backend, db_backend),

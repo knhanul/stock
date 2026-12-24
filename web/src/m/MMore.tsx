@@ -23,8 +23,8 @@ export function MMore() {
       {me?.mode === "nuni_id" && me.user && <section className="m-card m-user"><span><b>{me.user.nickname}</b> 님</span><button type="button" className="ghost" onClick={() => void logout()}>로그아웃</button></section>}
       {(["stories", "invest"] as const).map((a) => (
         <MCard key={a} title={AREAS.find((x) => x.key === a)!.label}>
-          <ul className="m-list">{areaItems(a).filter((m) => m.show && canSee(m.access, v) && !IN_TABS.includes(m.path)).flatMap((m) => menuTabs(m).map(([path, label], i) => ({ path, label: i ? label : m.label, icon: m.icon }))).map((m) => (
-            <li key={m.path}><button type="button" className="m-row" onClick={() => go(m.path, {}, FROM)}><Icon name={m.icon} /><span className="m-row-l"><span className="m-row-n">{m.label}</span></span><span aria-hidden className="muted">›</span></button></li>))}</ul>
+          <ul className="m-list">{areaItems(a).filter((m) => m.show && canSee(m.access, v) && !IN_TABS.includes(m.path)).flatMap((m) => menuTabs(m).map(([path, label], i) => ({ path, label: i ? label : m.label, icon: m.icon, sub: i ? "" : m.desc }))).map((m) => (
+            <li key={m.path}><button type="button" className="m-row" onClick={() => go(m.path, {}, FROM)}><Icon name={m.icon} /><span className="m-row-l"><span className="m-row-n">{m.label}</span>{m.sub && <span className="m-row-s">{m.sub}</span>}</span><span aria-hidden className="muted">›</span></button></li>))}</ul>
         </MCard>))}
       {v.member && <MCard title="관리" sub="PC용 화면으로 열립니다"><ul className="m-list">
         {v.admin && <li><button type="button" className="m-row" onClick={() => go("/data", {}, FROM)}><Icon name="db" /><span className="m-row-l"><span className="m-row-n">데이터 관리</span></span><span aria-hidden className="muted">›</span></button></li>}

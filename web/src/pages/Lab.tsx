@@ -1,6 +1,7 @@
 // 기법 연구소: 기법 안내(목적·쉬운 설명·성립/무효 예시·필요 자료·차트로 배우기) → 편집(기본·고급·전문가, 하나의 초안) →
 // 실시간 요약·문제 위치·같은 시점 차트 미리보기 → 변경표 확인 후 저장(기본 전략은 복사, 사용자 전략은 새 버전 또는 복사) → 실험·일괄 검증·관찰.
 // 초안은 차트와 공유하며 화면 이동·새로고침·동시 편집 충돌에도 보존된다.
+import { josa } from "../words";
 import { ConceptButton } from "../learn/Concept";
 import { TechIntro } from "../learn/TechIntro";
 import { techGuide } from "../learn/techguide";
@@ -48,7 +49,7 @@ export function useLab() {
     const dr = loadDraft(S.strategy_id);
     if (dr && dr.base_version === S.version && JSON.stringify(dr.spec) !== JSON.stringify(S.spec)) {
       setSpec(clone(dr.spec));
-      setDraftNote(dr.from === "story" ? "이야기 차트에서 바꾼 조건(저장 전 초안)을 불러왔습니다" : "저장하지 않은 편집 초안을 불러왔습니다");
+      setDraftNote(dr.from === "story" ? "종목 장면 차트에서 바꾼 조건(저장 전 초안)을 불러왔습니다" : "저장하지 않은 편집 초안을 불러왔습니다");
     } else {
       setSpec(clone(S.spec));
       setDraftNote(null);
@@ -96,7 +97,7 @@ export function useLab() {
     try {
       const r = await api<any>("/api/strategy/version", { method: "POST", body: { sid, spec, base_version: S.version, note } });
       clearDraft(sid);
-      setMsg({ ok: true, text: r.data.unchanged ? "바뀐 내용이 없어 새 버전을 만들지 않았습니다" : `새 버전 v${r.data.version}을(를) 저장했습니다` });
+      setMsg({ ok: true, text: r.data.unchanged ? "바뀐 내용이 없어 새 버전을 만들지 않았습니다" : `새 버전 v${josa(String(r.data.version), "을", "를")} 저장했습니다` });
       setSaved({ sid, v: r.data.version });
       set({ v: String(r.data.version) });
       list.reload();
@@ -111,7 +112,7 @@ export function useLab() {
       const nm = name.trim() && name !== S.name ? name.trim() : `${S.name} (내 수정)`;
       const r = await api<any>("/api/strategy", { method: "POST", body: { name: nm, spec, note } });
       clearDraft(sid);
-      setMsg({ ok: true, text: `새 전략 '${nm}' v1을(를) 저장했습니다` });
+      setMsg({ ok: true, text: `새 전략 '${nm}' v1을 저장했습니다` });
       setSaved({ sid: r.data.strategy_id, v: 1 });
       list.reload();
       set({ sid: r.data.strategy_id, v: "1" });
@@ -121,7 +122,7 @@ export function useLab() {
   }
   async function restore(v: number) {
     const r = await api<any>("/api/strategy/restore", { method: "POST", body: { sid, version: v } });
-    setMsg({ ok: true, text: `v${v}의 내용으로 새 버전 v${r.data.version}을(를) 만들었습니다` });
+    setMsg({ ok: true, text: `v${v}의 내용으로 새 버전 v${josa(String(r.data.version), "을", "를")} 만들었습니다` });
     set({ v: String(r.data.version) });
     list.reload();
   }
@@ -209,10 +210,10 @@ export function LabEdit({ x: { view, setView, spec, setSpec, inds, iss, draftNot
 }
 
 export function LabSave({ x }: { x: X }) {
-  const { guest, builtin, dirty, diff, S, note, setNote, name, setName, saveVersion, saveAs, revert, msg, set, sq, latest, runnable, saved, go, sid } = x;
+  const { guest, builtin, dirty, diff, S, note, setNote, name, setName, saveVersion, saveAs, revert, msg, set, sq, latest, runnable, blocking, saved, go, sid } = x;
   return (
     <Card title="저장" sub={builtin ? "기본 제공 전략은 바꾸지 않고 복사해서 저장합니다" : "새 버전으로 저장하거나 복사해서 새 전략을 만듭니다"}>
-      {guest && <GuestNote>로그인 없이 보기에서는 고친 조건을 저장할 수 없어요(조건 검사·이야기 차트 미리보기는 됩니다).</GuestNote>}
+      {guest && <GuestNote>로그인 없이 보기에서는 고친 조건을 저장할 수 없어요(조건 검사·종목 장면 차트 미리보기는 됩니다).</GuestNote>}
       {dirty ? (
         diff && diff.length ? (
           <Table caption="변경표" cols={[{ k: "what", h: "항목" }, { k: "change", h: "변경" }, { k: "before", h: `저장본 v${S.version}` }, { k: "after", h: "초안" }]} rows={diff} />
@@ -231,7 +232,7 @@ export function LabSave({ x }: { x: X }) {
         </div>
       )}
       <div className="actions">
-        <span className="small muted">{dirty ? "저장한 뒤 실행할 수 있습니다" : runnable ? "이 버전으로:" : "실행 차단 상태"}</span>
+        <span className="small muted">{dirty ? "저장한 뒤 실행할 수 있습니다" : runnable ? "이 버전으로:" : `실행할 수 없습니다: ${blocking[0]?.reason || "조건 검사를 마치지 못했습니다"}`}</span>
         <button className={saved ? "" : "ghost"} disabled={!runnable || dirty} onClick={() => go("/experiment", { sid, v: String(S.version) }, { from: "기법 연구소" })}>가상 실험</button>
         <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/batch", { sid, v: String(S.version) }, { from: "기법 연구소" })}>일괄 검증</button>
         <button className="ghost" disabled={!runnable || dirty} onClick={() => go("/symbol", { sid, v: String(S.version) }, { from: "기법 연구소" })}>종목에 관찰 등록</button>
@@ -327,7 +328,7 @@ export function Lab() {
 const IND_GUIDE: [string, ConceptKey, string][] = [
   ["rsi", "rsi", "첫 값은 종가 변화의 단순 평균, 그 뒤는 와일더 방식으로 이어 갑니다. 거래가 없던 분은 직전 종가로 보고, 평균 하락 폭이 0이면 100으로 표시합니다."],
   ["atr", "atr", "최근 기간의 TR을 단순 평균합니다(와일더 ATR과 다름). 첫 봉은 전일 종가와 비교하고, 거래가 없던 분은 직전 값을 유지합니다."],
-  ["exec_strength", "exec", "키움 실시간 체결(FID 228)의 당일 누적 값을 그대로 씁니다. 실시간으로 구독한 종목만 있고, 첫 수신 전은 비워 두며 새 체결이 없는 분은 직전 값을 유지합니다. 분봉으로 만들어 내지 않습니다."],
+  ["exec_strength", "exec", "키움 실시간 체결의 당일 누적 값을 그대로 씁니다. 실시간으로 구독한 종목만 있고, 첫 수신 전은 비워 두며 새 체결이 없는 분은 직전 값을 유지합니다. 분봉으로 만들어 내지 않습니다."],
   ["rel_strength", "relstrength", "종목의 전일 대비 등락률에서 같은 시각의 지수 등락률을 뺍니다. 비교 지수는 시장 화면의 지수(코스피)이며 코스닥 종목도 같습니다."],
   ["value_rank", "valuerank", "그날 상장된 보통주 전체를 같은 시각까지의 누적 거래대금(분봉 거래대금의 합)이 큰 순서로 세고, 같으면 종목코드가 앞선 종목을 먼저 둡니다. 그날 분봉이 없는 종목은 0으로 놓고 세므로 낮은 순위가 실제 무거래를 뜻하지는 않습니다."],
   ["theme_value_ratio", "valueratio", "장 시작 때의 구성 종목으로 오늘 누적 거래대금을 직전 거래일 같은 시각의 누적으로 나눕니다. 직전 거래일 분봉이 없는 종목이 하나라도 있거나 직전 합계가 0이면 비워 둡니다."],
@@ -390,7 +391,7 @@ export function LivePanel({ spec, chk, sid, symbol, timeParams, compact }: { spe
       {notes.length > 0 && <ul className="plain small muted">{notes.map((x: Issue, i: number) => <li key={i}>{x.reason}</li>)}</ul>}
       <AnalysisBox an={chk?.analysis} />
       <h4>같은 시점 차트 미리보기 {!symbol && <span className="small muted">{fallbackName ? `(예시 종목 ${fallbackName})` : "(종목을 선택하세요)"}</span>}</h4>
-      {!runnable ? <Empty>실행 차단 상태라 미리보기를 만들지 않습니다.</Empty>
+      {!runnable ? <Empty>{chk ? `미리보기를 만들 수 없습니다: ${(chk.issues || []).find((x: Issue) => x.blocks)?.reason || "계산할 수 없는 조건이 있습니다"}` : "조건을 검사하는 중입니다."}</Empty>
         : pv.err ? <div className="errorbox">{pv.err}</div>
           : !pv.d ? <Loading />
             : (

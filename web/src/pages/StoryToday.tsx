@@ -15,6 +15,8 @@ import { Chg, chg, day, EventItem, Line, MemberOnly, num, PHASES, when } from ".
 import { Empty, ErrorBox, Loading, Pill, Stat, Table, Tabs } from "../ui";
 
 const SCENES: [string, string][] = [["summary", "한마디로"], ["overnight", "간밤"], ["world", "세계시장"], ["korea", "우리 시장"], ["similar", "비슷했던 과거"], ["then", "그때의 사건"], ["after", "그 뒤 시장"], ["watch", "주목할 것"]];
+/** 로그인하지 않은 방문자에게 보여 주는 구성(자료 없음) */
+export const OUTLINE: [string, string][] = [["한마디로", "오늘 시장을 한 문장으로"], ["간밤", "우리 장이 닫힌 사이 해외 시장에서 일어난 일"], ["세계시장", "금리·환율·유가·금과 주요 지수"], ["우리 시장", "코스피·코스닥과 그 배경"], ["비슷했던 과거", "숫자의 모양이 닮은 지난 거래일"], ["그때의 사건", "닮은 날 전후에 있었던 일"], ["그 뒤 시장", "닮은 날 뒤에 시장이 움직인 폭"], ["주목할 것", "다음에 확인할 일정과 지표"]];
 /** 이번 이야기에서 보여 줄 장면(순서대로). 자료가 없는 장면은 빈 카드 대신 맨 아래에 한 번만 알린다. 예전 이야기에는 scene_status 가 없어 모두 보여 준다. */
 export const shown = (o: Json) => SCENES.filter(([k]) => !["no_data", "error"].includes(o.scene_status?.[k]?.state));
 /** 장면 순서. only 가 있으면 그 장면 하나만 그린다(스마트폰 화면은 한 장면씩 넘겨 본다) */
@@ -22,7 +24,7 @@ const Order = createContext<{ keys: string[]; only?: string }>({ keys: [] });
 const C1 = "#1c64d1", C2 = "#c2570c", MED = "#c2570c", REST = "#c3c9d3";
 
 export function StoryToday() {
-  return <MemberOnly title="오늘의 시장 이야기"><Main /></MemberOnly>;
+  return <MemberOnly title="오늘의 시장 이야기" outline={OUTLINE}><Main /></MemberOnly>;
 }
 
 /** 이야기 조회와 고르기·만들기. PC(/stories)와 스마트폰(/m/story) 화면이 함께 쓴다. */

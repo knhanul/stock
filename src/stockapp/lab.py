@@ -13,6 +13,7 @@ from typing import Any
 
 from .engine.conditions import analyze, describe_leaf, leaves, spec_hash
 from .engine.library import ORB_STORY, TECHNIQUES
+from .josa import josa
 from .repo import Repo
 
 RUNNABLE = {"valid"}
@@ -123,7 +124,7 @@ def list_all(repo: Repo) -> list[dict[str, Any]]:
         out.append({"strategy_id": r["strategy_id"], "name": r["name"], "latest": int(r["latest"]), "status": g["status"],
                     "label": g["analysis"]["label"], "builtin": r["strategy_id"].startswith("builtin:"),
                     "description": g["spec"].get("description", ""),
-                    # 조건에 쓰인 지표와 이야기 차트의 지표 칸에 그려지는 지표(투자 이야기에서 맞는 기법을 찾을 때 쓴다)
+                    # 조건에 쓰인 지표와 종목 장면 차트의 지표 칸에 그려지는 지표(개념 배우기에서 맞는 기법을 찾을 때 쓴다)
                     "inds": sorted({x["ind"] for lf in lv for x in (lf, lf.get("ref") or {}) if x.get("ind")}),
                     "chart_ind": (panel_leaf(lv) or {}).get("ind")})
     return out
@@ -193,7 +194,7 @@ def _leaf_sentence(n: dict) -> str:
         rp = r.get("params") or {}
         if rp.get("window") and r.get("ind") in ("or_high", "or_low"):
             rn = rn.replace("장 초반 범위", f"첫 {rp['window']}분 범위")
-        return f"{name}이(가) {rn}을(를) {'아래에서 위로 넘음' if n.get('dir', 'up') == 'up' else '위에서 아래로 내려감'}"
+        return f"{josa(name, '이', '가')} {josa(rn, '을', '를')} {'아래에서 위로 넘음' if n.get('dir', 'up') == 'up' else '위에서 아래로 내려감'}"
     unit = d.unit if d else ""
     v = n.get("value")
     vt = f"{v:g}%(비율 {v:g})".replace(f"{v:g}%", f"{v * 100:g}%", 1) if unit == "비율" and isinstance(v, (int, float)) else f"{v}{unit}"

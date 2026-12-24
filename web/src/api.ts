@@ -42,6 +42,13 @@ export class ApiError extends Error {
   }
 }
 
+/** 정해 둔 시간 안에 답이 오지 않아 기다리기를 멈춘 경우 */
+export class SlowError extends Error {
+  constructor(seconds: number) {
+    super(`${seconds}초 안에 답이 오지 않아 기다리기를 멈췄습니다`);
+  }
+}
+
 export async function api<T = Json>(path: string, init?: { method?: string; body?: Json; signal?: AbortSignal }): Promise<T> {
   const res = await fetch(path, {
     method: init?.method || "GET",
@@ -108,6 +115,17 @@ export const fmt = {
   x(v: number | null | undefined): string {
     if (v === null || v === undefined) return "—";
     return `${v.toFixed(2)}배`;
+  },
+  /** 근거 값: 단위에 맞게 읽기 쉬운 꼴로 */
+  ev(e: { value: unknown; unit?: string }): string {
+    const v = e.value, u = e.unit || "";
+    if (v === null || v === undefined) return "—";
+    if (typeof v !== "number") return `${String(v)}${u}`;
+    if (u === "비율") return `${(v * 100).toFixed(1)}%`;
+    if (u === "원") return `${fmt.big(v)}원`;
+    if (u === "배") return fmt.x(v);
+    if (u === "%p" || u === "%") return `${v > 0 ? "+" : ""}${v.toFixed(2)}${u}`;
+    return `${fmt.num(v, 2)}${u}`;
   },
   num(v: number | null | undefined, d = 0): string {
     if (v === null || v === undefined) return "—";

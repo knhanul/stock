@@ -7,6 +7,8 @@ import { BarSource, PriceLine, SymbolExtra, SymbolSearch, useQuotes, useViewing 
 import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
+import { asOf, asOfText } from "../marketclock";
+import { noteWhy } from "../why";
 
 /** concepts=false: 같은 화면의 다른 자리에 이미 개념 설명을 둔 경우 */
 export function EvalView({ ev, name = "", concepts = true }: { ev: any; name?: string; concepts?: boolean }) {
@@ -24,7 +26,7 @@ export function EvalView({ ev, name = "", concepts = true }: { ev: any; name?: s
         { k: "text", h: "조건", r: (r) => <>{r.text}{r.gap_text && ev.remaining?.some((x: string) => x.endsWith(r.text)) && <div className="xs muted">{r.gap_text}</div>}</> },
         { k: "cur", h: "현재값", num: true, r: (r) => (r.missing ? <span className="muted">판단 불가</span> : r.current_text ?? "—") },
         { k: "ref", h: "기준", num: true, r: (r) => r.reference_text ?? "—" },
-        { k: "ok", h: "지금", r: (r) => (r.missing ? <Pill s="판단 불가" /> : r.role === "invalidate" ? (r.satisfied_now ? <span className="bad-text">■ 무효 발생</span> : <span className="muted">해당 없음</span>) : r.satisfied_now ? <span className="ok-text">✓ 충족</span> : <span className="muted">✗ 미충족</span>) },
+        { k: "ok", h: "지금", r: (r) => (r.missing ? <Pill s="판단 불가" /> : r.role === "invalidate" ? (r.satisfied_now ? (ev.status === "무효" ? <span className="bad-text">■ 무효 발생</span> : <span className="small">조건에 해당<div className="xs muted">지금 단계에서는 판정에 쓰지 않음</div></span>) : <span className="muted">해당 없음</span>) : r.satisfied_now ? <span className="ok-text">✓ 충족</span> : <span className="muted">✗ 미충족</span>) },
         { k: "first", h: "처음 충족", r: (r) => r.first_satisfied_kst?.slice(11, 16) || "—" },
       ]} rows={ev.conditions || []} />
       {ev.remaining?.length > 0 && <div className="small">남은 조건: {ev.remaining.join(" · ")}</div>}
@@ -44,7 +46,7 @@ type View = { f: typeof DEF_F; tab: "cand" | "not" | "ex" | "hist"; quick: strin
 
 export function Symbol() {
   const guest = useGuest();
-  const { sel, set, go, timeParams, backRow } = useSel();
+  const { sel, set, go, timeParams, backRow, origin } = useSel();
   const [view, setView] = useViewState<View>("symbol", { f: DEF_F, tab: "cand", quick: "" });
   const { f, tab, quick } = view;
   const disc = useTimed<any>("/api/discovery", f);
@@ -57,6 +59,8 @@ export function Symbol() {
   const strategies = useApi<any[]>("/api/strategies");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const D = disc.data;
+  const da = asOf(disc.env?.context, sel.mode === "live", origin === "synthetic");
+  const pickCand = (from: string, rows: any[]) => (s: string) => { noteWhy(s, from, (rows.find((r) => r.symbol === s)?.reasons || []).slice(0, 3).join(" · "), da?.time); set({ symbol: s }); };
   useScrollMemory("symbol", !!D);
   useEffect(() => setMsg(null), [sel.symbol, sid]);
   useEffect(() => {
@@ -91,7 +95,7 @@ export function Symbol() {
     <div className="grid g-side-left wide-side">
       <div className="col side">
         <SymbolSearch onPick={(s) => set({ symbol: s })} />
-        <Card title={<>종목 발굴 <ConceptButton k="candidate" /></>} sub={D ? `${D.as_of_kst?.slice(11, 16)} 기준 · 자료 ${D.data_until ?? "—"}분봉까지` : ""}
+        <Card title={<>종목 찾기 <ConceptButton k="candidate" /></>} sub={D ? `${da ? asOfText(da) : `${D.as_of_kst?.slice(11, 16)} 기준`} · 마지막 분봉 ${D.data_until ?? "—"}` : ""}
           right={<button className="ghost small-btn" onClick={snapshot} disabled={guest} title={guest ? "로그인하면 저장할 수 있어요" : undefined}>후보 저장</button>}>
           <StaleBar on={disc.stale} />
           {D?.quick && (
@@ -109,6 +113,7 @@ export function Symbol() {
             적용 조건: 거래대금 {f.min_value_rank}위 이내 · 15분 상대 거래량 ≥ {f.min_rel_volume}배 · 시장 대비 ≥ {f.min_rel_strength}%p <ConceptButton k="relstrength" /> · {f.kinds === "stock" ? "보통주만" : f.kinds}
             {quick && D?.quick?.[quick] && <> · 빠른 필터 <b>{D.quick[quick].label}</b>({D.quick[quick].formula})</>}
             {changed && <> <button className="link" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>초기화</button></>}
+            <div>빠른 필터의 숫자와 전 종목 추세 후보는 이 조건과 다른 기준으로 세므로, 후보가 0개여도 숫자가 있을 수 있습니다.</div>
           </div>
           <details className="more">
             <summary>상세 필터(종목 유형·수치)</summary>
@@ -135,15 +140,16 @@ export function Symbol() {
                 {D.highlights.first_movers?.length > 0 && <div>먼저 움직인 종목: {D.highlights.first_movers.map((x: any) => `${x.name}(${x.at})`).join(", ")}</div>}
               </div>
               <Tabs value={tab} onChange={(t) => setView({ ...view, tab: t })} options={[["cand", `후보 ${filt(D.candidates).length}`], ["not", `미선정 ${filt(D.not_selected).length}`], ["ex", `제외 ${D.excluded.length}`], ["hist", `이력 ${D.history.length}`]]} />
-              {tab === "cand" && (filt(D.candidates).length ? <CandTable rows={filt(D.candidates)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />
-                : <Empty action={changed && <button className="ghost" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>필터 초기화</button>}>조건을 만족하는 후보가 없습니다</Empty>)}
-              {tab === "not" && <CandTable rows={filt(D.not_selected)} sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
+              {tab === "cand" && (filt(D.candidates).length ? <CandTable rows={filt(D.candidates)} sel={sel.symbol} onPick={pickCand("종목 찾기", D.candidates)} />
+                : filt(D.not_selected).length > 0 && qset ? <Empty action={<button className="ghost" onClick={() => setView({ ...view, tab: "not" })}>미선정 {filt(D.not_selected).length}종목 보기</button>}>이 빠른 필터에 걸린 종목은 있지만, 위의 적용 조건까지 채운 종목은 없습니다.</Empty>
+                : <Empty action={changed && <button className="ghost" onClick={() => setView({ ...view, f: DEF_F, quick: "" })}>필터 초기화</button>}>위의 적용 조건을 모두 채운 종목이 이 시각에는 없습니다. 미선정 탭에서 모자란 조건을 볼 수 있습니다.</Empty>)}
+              {tab === "not" && <CandTable rows={filt(D.not_selected)} sel={sel.symbol} onPick={pickCand("종목 찾기(미선정)", D.not_selected)} />}
               {tab === "ex" && <Table caption="제외 종목" empty="제외된 종목이 없습니다." cols={[{ k: "name", h: "종목" }, { k: "kind", h: "유형" }, { k: "reason", h: "제외 이유" }]} rows={D.excluded} />}
               {tab === "hist" && <Table caption="편입·탈락 이력" empty="오늘은 아직 후보 편입·탈락이 없습니다. 장중 5분마다 다시 판정합니다." rowKey={(r) => r.t + r.symbol} onRow={(r) => set({ symbol: r.symbol })} cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "action", h: "변화", r: (r) => <Pill s={r.action} /> }, { k: "r", h: "그때의 이유", r: (r) => <span className="small">{(r.reasons || []).join(" · ")}</span> }]} rows={D.history} />}
             </>
           )}
         </Card>
-        {trendOk(D?.trend) && <TrendCands t={D.trend} title="전 종목 추세 후보" sel={sel.symbol} onPick={(s) => set({ symbol: s })} />}
+        {trendOk(D?.trend) && <TrendCands t={D.trend} title="전 종목 추세 후보" sel={sel.symbol} onPick={pickCand("전 종목 추세 후보", D.trend.candidates || [])} />}
       </div>
       <div className="col">
         {!sel.symbol && <Card title="종목"><Empty>종목을 이름이나 코드로 찾거나, 후보 목록에서 고르세요.</Empty></Card>}
@@ -160,6 +166,7 @@ export function Symbol() {
                   ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}
                   series={[{ name: "1분봉 종가(원)", color: "#1c64d1", pts: bars.map((r) => r.c) }]} />
               ) : <p className="small muted">{bq.data ? "기준 시각까지 이용할 수 있는 분봉이 없습니다." : "분봉을 불러오는 중입니다."}</p>}
+              {bars.length > 1 && <p className="xs muted">그래프는 정규장(09:00~15:30) 분봉입니다. 장전·장후 가격은 그래프에 넣지 않고 아래에 따로 적습니다.</p>}
               <BarSource d={bq.data} />
               <SymbolExtra symbol={S.symbol.symbol} />
               {ds && (
@@ -197,7 +204,7 @@ export function Symbol() {
                 </label>
                 <button className="primary" onClick={watch} disabled={!S.listed || guest} title={guest ? "로그인하면 등록할 수 있어요" : undefined}>관찰 등록 · {st?.name} v{st?.version}</button>
                 {guest && <GuestNote>관찰 등록은 내 목록에 저장되므로 로그인이 필요해요.</GuestNote>}
-                <button className="ghost" onClick={() => go("/story", {}, { from: "종목" })}>이야기 차트</button>
+                <button className="ghost" onClick={() => go("/story", {}, { from: "종목" })}>종목 장면 차트</button>
                 <button className="ghost" onClick={() => go("/experiment", { sid, v: String(st?.version) }, { from: "종목" })}>과거 사례(가상 실험)</button>
                 <button className="ghost" onClick={() => go("/lab", { sid }, { from: "종목" })}>연구소에서 수정</button>
               </div>
@@ -208,7 +215,7 @@ export function Symbol() {
               )}
             </Card>
             <Card title="기법으로 보기" sub="완성 봉 기준. 진행 정도는 수익 확률이 아닙니다">
-              <div className="small muted">{st?.name} v{st?.version} · <Pill s={st?.label} /></div>
+              <div className="small muted">{st?.name} v{st?.version} · 기법 구성 <Pill s={st?.label} /> <span className="xs">(조건을 계산할 수 있는지이며, 지금 신호가 났다는 뜻이 아닙니다)</span></div>
               <EvalView ev={S.evaluation} name={st?.name} />
             </Card>
           </>

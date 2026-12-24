@@ -4,8 +4,9 @@ import { fmt, type Json } from "../api";
 import { DayOptions } from "../DayOptions";
 import { useMeta, useTimed } from "../hooks";
 import { useSel } from "../ctx";
+import { noteWhy } from "../why";
 import { ConceptButton } from "../learn/Concept";
-import { GAPK, ReplayRecord, useReplay } from "../pages/Replay";
+import { breadthScope, GAPK, ReplayRecord, useReplay } from "../pages/Replay";
 import { Empty, ErrorBox, Loading, Pill } from "../ui";
 import { MCard, Pct, PriceChart, Row } from "./parts";
 
@@ -38,20 +39,21 @@ export function MReplay() {
         <MCard title={`${F.as_of_kst.slice(11, 16)}의 시장`}>
           {F.market.status === "ok" ? <>
             <div className="m-facts"><span>코스피 <b><Pct v={F.market.index.change_pct} /></b></span><span>오른 종목 <b>{F.market.breadth.up}</b></span><span>내린 종목 <b>{F.market.breadth.down}</b></span></div>
+            <p className="small muted">오른·내린 종목은 {breadthScope(F)}</p>
             {F.market.themes.length > 0 && <p className="small">앞선 테마: {F.market.themes.slice(0, 3).map((h: Json) => `${h.name}(${h.state})`).join(" · ")}</p>}</> : <Empty>{F.market.status}</Empty>}
           {F.feed.state !== "정상" && <p className="small">자료 상태 <Pill s={F.feed.state} /></p>}
           {F.gaps.length > 0 && <p className="small warn-text">수신 공백: {F.gaps.map((g: Json) => `${g.symbol || "전체"} ${g.from}~${g.to} ${GAPK[g.kind] || g.kind}`).join(", ")}. 비어 있는 그대로 둡니다.</p>}
         </MCard>
         {sel.symbol && sel.mode === "replay" && <Picked symbol={sel.symbol} go={(p) => go(p, {}, FROM)} close={() => set({ symbol: undefined }, { replace: true })} />}
         <MCard title={<>그 시점의 후보 <ConceptButton k="candidate" /></>} sub="누르면 그 시각까지의 가격 흐름을 보여 드립니다">
-          {F.candidates.length ? <ul className="m-list">{F.candidates.map((c: Json) => <Row key={c.symbol} name={c.name} tag={c.symbol === sel.symbol ? <Pill s="보는 중" /> : undefined} value={<Pct v={c.inputs.change_pct} />} sub={c.reasons.join(" · ")} onClick={() => { set({ symbol: c.symbol }, { replace: true }); document.getElementById("rp-pick")?.scrollIntoView({ block: "center" }); }} />)}</ul> : <Empty>이 시각에는 후보가 없습니다.</Empty>}
+          {F.candidates.length ? <ul className="m-list">{F.candidates.map((c: Json) => <Row key={c.symbol} name={c.name} tag={c.symbol === sel.symbol ? <Pill s="보는 중" /> : undefined} value={<Pct v={c.inputs.change_pct} />} sub={c.reasons.join(" · ")} onClick={() => { noteWhy(c.symbol, "시장 다시보기", (c.reasons || []).slice(0, 3).join(" · "), t.slice(0, 5)); set({ symbol: c.symbol }, { replace: true }); document.getElementById("rp-pick")?.scrollIntoView({ block: "center" }); }} />)}</ul> : <Empty>이 시각에는 후보가 없습니다.</Empty>}
         </MCard>
         {sid && <MCard title={<>기법 신호 <ConceptButton k="fill" /></>}>{F.signals.length ? <ul className="m-checks">{F.signals.map((s: Json, i: number) => <li key={i}><span>{s.name}<small>{s.progress || s.reason}</small></span><Pill s={s.status} /></li>)}</ul> : <Empty>후보 종목에 나온 신호가 없습니다.</Empty>}</MCard>}
         <MCard title="사건" sub={reveal === "training" ? "이후 사건은 미리 보여 드리지 않습니다" : "누르면 그 시각으로 옮깁니다"}>
           {evq.error ? <ErrorBox error={evq.error} what="사건" onRetry={evq.reload} /> : list.length ? <><ul className="m-list">{list.slice(0, all ? undefined : 8).map((e: Json, i: number) => <Row key={i} name={<><span className="num">{e.avail_kst.slice(11, 16)}</span> {e.label}</>} tag={e.future ? <Pill s="이후" /> : undefined} onClick={() => at({ t: e.avail_kst.slice(11) })} />)}</ul>
             {list.length > 8 && <button type="button" className="ghost m-wide" onClick={() => setAll(!all)}>{all ? "접기" : `전체 ${list.length}개 보기`}</button>}</> : <Empty>이 시각까지 사건이 없습니다.</Empty>}
         </MCard>
-        {F.history?.length > 0 && <details className="m-card more"><summary>후보 편입·탈락 이력 {F.history.length}건</summary><ul className="m-checks">{F.history.map((h: Json, i: number) => <li key={i}><span>{h.t} {h.name}</span><Pill s={h.action} /></li>)}</ul></details>}
+        {F.history?.length > 0 && <details className="m-card more"><summary>후보 편입·탈락 이력 {F.history.length}건</summary><p className="small muted">판정한 분봉의 시각입니다. 사건 목록은 그 자료를 쓸 수 있게 된 시각이라 1~2분 늦을 수 있습니다.</p><ul className="m-checks">{F.history.map((h: Json, i: number) => <li key={i}><span>{h.t} {h.name}</span><Pill s={h.action} /></li>)}</ul></details>}
       </>}
       <ReplayRecord x={x} />
       <div className="m-play" role="group" aria-label="재생 조작">
@@ -78,7 +80,7 @@ function Picked({ symbol, go, close }: { symbol: string; go: (p: string) => void
       <div className="m-card-h"><h2>{meta.data?.symbols?.[symbol]?.name || symbol}</h2><button type="button" className="link" onClick={close}>닫기</button></div>
       {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? <PriceChart bars={bars} /> : b.data ? <Empty>이 시각까지 이용할 수 있는 분봉이 없습니다.</Empty> : <Loading />}
       {bars.length > 0 && <p className="small muted">마지막 분봉 {bars[bars.length - 1].t} · 거래량 {fmt.num(bars[bars.length - 1].v)}주</p>}
-      <div className="m-acts"><button type="button" className="ghost" onClick={() => go("/symbol")}>종목 보기</button><button type="button" className="ghost" onClick={() => go("/story")}>이야기 차트</button></div>
+      <div className="m-acts"><button type="button" className="ghost" onClick={() => go("/symbol")}>종목 보기</button><button type="button" className="ghost" onClick={() => go("/story")}>종목 장면 차트</button></div>
     </section>
   );
 }

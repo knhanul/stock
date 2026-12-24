@@ -115,7 +115,7 @@ export function Watch() {
   const sum = d.summary ?? {};
   const alertCard = (
       <Card title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub={d.alert_policy?.channel}>
-        <p className="small muted">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p>
+        <p className="small muted">{d.alert_policy?.rule} · 같은 알림은 {d.alert_policy?.cooldown_min}분 동안 다시 기록하지 않습니다</p>
         {d.pin_room != null && d.alerts_generated && <p className="small muted">{d.auto_alerts?.on ? `이 화면을 닫아도 서버가 장중에 스스로 판정해 기록합니다${d.auto_alerts.last_run_kst ? ` · 마지막 판정 ${d.auto_alerts.last_run_kst.slice(11, 16)}` : ""}` : "자동 판정이 꺼져 있어 이 화면을 여는 동안에만 새 알림을 기록합니다."}</p>}
         <div aria-live="polite" className="small">{fresh.size > 0 && <b>새 알림 {fresh.size}건</b>}</div>
         {d.alerts?.length ? (
@@ -162,7 +162,7 @@ export function Watch() {
         <div className="col">
           <Card title={`관찰 목록 · ${view.bucket} ${shown.length}개`}>
             {items.length === 0 ? (
-              <Empty action={<button onClick={() => go("/symbol", {}, { from: "실시간 관찰" })}>종목 발굴로 가기</button>}>
+              <Empty action={<button onClick={() => go("/symbol", {}, { from: "실시간 관찰" })}>종목 찾기로 가기</button>}>
                 관찰 중인 종목이 없습니다. 종목 화면에서 "관찰 등록"을 누르세요.
               </Empty>
             ) : shown.length === 0 ? (
@@ -251,7 +251,7 @@ function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStor
       sub={`${w.strategy_name} v${w.version}${w.registered_date !== w.date ? ` · ${w.registered_date} 등록` : ""} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}>
       <PriceLine q={quote} bar={{ price: w.last_price, pct: w.change_pct, t: w.last_price_t }} />
       <div className="rowbtn btns">
-        <button onClick={onStory}>이야기 차트</button>
+        <button onClick={onStory}>종목 장면 차트</button>
         <button className="ghost" onClick={onLab}>기법 수정</button>
         {!confirm ? <button className="ghost" onClick={() => setConfirm(true)} disabled={guest} title={guest ? "로그인하면 해제할 수 있어요" : undefined}>관찰 해제</button>
           : <span className="small">해제할까요? <button className="ghost" onClick={onRemove}>해제</button> <button className="link" onClick={() => setConfirm(false)}>취소</button></span>}

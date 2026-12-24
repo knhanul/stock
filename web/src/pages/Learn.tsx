@@ -1,4 +1,4 @@
-// 투자 이야기: 필요할 때 찾아 보는 체험형 설명(/learn, /learn/:slug). 시장 자료를 자동으로 부르지 않는다.
+// 개념 배우기: 필요할 때 찾아 보는 체험형 설명(/learn, /learn/:slug). 시장 자료를 자동으로 부르지 않는다.
 // 진도·점수·정해진 순서는 두지 않는다. 실제 화면 연결은 사용자가 고른 종목·기법·날짜로만 이어진다.
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -60,7 +60,7 @@ export function LearnDetail() {
   const { slug } = useParams();
   const { link } = useSel();
   const a = bySlug(slug);
-  if (!a) return <Empty action={<Link to={link("/learn")}>투자 이야기 목록으로</Link>}>없는 이야기입니다.</Empty>;
+  if (!a) return <Empty action={<Link to={link("/learn")}>개념 배우기 목록으로</Link>}>없는 이야기입니다.</Empty>;
   return <Detail key={a.id} a={a} />;
 }
 
@@ -80,7 +80,7 @@ function Detail({ a }: { a: Article }) {
   const jump = (k: string) => document.getElementById(k)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   return (
     <article className="learn learn-d">
-      <div className="learn-h"><div><Link className="small" to={link("/learn")}>투자 이야기</Link> <span className="small muted">· {a.topic}</span><h1>{a.title}</h1></div>
+      <div className="learn-h"><div><Link className="small" to={link("/learn")}>개념 배우기</Link> <span className="small muted">· {a.topic}</span><h1>{a.title}</h1></div>
         <button type="button" className="ghost fav" aria-pressed={on} aria-label="즐겨찾기" title={on ? "즐겨찾기 해제" : "즐겨찾기"} onClick={() => toggleFav(a.id)}>{on ? "★" : "☆"}</button></div>
       <nav className="st-toc" aria-label="이야기 바로가기">{PARTS.map((x) => <a key={x[0]} href={`#${x[0]}`} onClick={(e) => { e.preventDefault(); jump(x[0]); }}>{partName(a.id, x)}</a>)}</nav>
       <section id="ask"><p className="learn-q">{a.opening}</p></section>
@@ -106,7 +106,7 @@ function Says({ talk }: { talk: Talk[] }) {
 }
 
 type Link1 = Article["links"][number];
-const FROM = { from: "투자 이야기" };
+const FROM = { from: "개념 배우기" };
 
 function Real({ a }: { a: Article }) {
   return <>{a.links.map((l) => l.to === "story-rsi" ? <RsiStory key={l.to} l={l} /> : <div key={l.to} className="learn-to"><p>{l.purpose}</p>
@@ -123,11 +123,11 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "market-themes": { path: "/market", hash: "market-themes" },
   "theme-share": { path: "/theme", hash: "theme-numbers", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
   "theme-members": { path: "/theme", hash: "theme-members", note: "고른 테마가 없으면 첫 테마가 열리고, 화면에서 바꿀 수 있습니다." },
-  "symbol-find": { path: "/symbol", note: "종목 발굴의 조건은 '최근 15분' 상대 거래량이라 위 체험의 누적 배수와 다릅니다. 조건은 바꾸지 않습니다." },
-  "symbol-strength": { path: "/symbol", note: "종목 발굴의 '시장 대비(%p)' 조건과 종목별 판정 이유에 나오는 값입니다. 비교 지수는 코스피이고 코스닥 종목도 같습니다. 조건과 고른 종목은 바꾸지 않습니다." },
+  "symbol-find": { path: "/symbol", note: "종목 찾기의 조건은 '최근 15분' 상대 거래량이라 위 체험의 누적 배수와 다릅니다. 조건은 바꾸지 않습니다." },
+  "symbol-strength": { path: "/symbol", note: "종목 찾기의 '시장 대비(%p)' 조건과 종목별 판정 이유에 나오는 값입니다. 비교 지수는 코스피이고 코스닥 종목도 같습니다. 조건과 고른 종목은 바꾸지 않습니다." },
   "symbol-exec": { path: "/symbol", note: "체결강도는 키움 실시간 체결을 구독한 종목에만 있습니다. 자료가 없으면 0이 아니라 '자료 없음'입니다. 빠른 필터 '체결강도 증가'는 120% 이상이면서 5분 전보다 높은 종목을 찾습니다. 필터와 고른 종목은 바꾸지 않습니다." },
   "theme-strength": { path: "/theme", hash: "theme-numbers", note: "테마 화면의 '시장 대비'는 구성 종목의 평균 등락률에서 지수 등락률을 뺀 값입니다. 고른 테마가 없으면 첫 테마가 열립니다." },
-  "symbol-rank": { path: "/symbol", note: "종목 발굴의 '상승률 1위·거래대금 1위'는 지금 고른 종목 유형과 거래정지 제외 조건 안에서 뽑고, 후보 표의 '대금순위'는 그날 상장된 보통주 전체의 순위입니다. 조건과 고른 종목은 바꾸지 않습니다." },
+  "symbol-rank": { path: "/symbol", note: "종목 찾기의 '상승률 1위·거래대금 1위'는 지금 고른 종목 유형과 거래정지 제외 조건 안에서 뽑고, 후보 표의 '대금순위'는 그날 상장된 보통주 전체의 순위입니다. 조건과 고른 종목은 바꾸지 않습니다." },
   "theme-roles": { path: "/theme", hash: "theme-roles", note: "역할 카드의 거래대금 1위와 상승률 1위는 이 테마의 구성 종목 안에서만 비교합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "theme-ratio": { path: "/theme", hash: "theme-numbers", note: "배수는 그날 장 시작 때의 구성 종목으로, 최근 10분 비중은 기준 시각의 구성 종목으로 계산합니다. 일부 종목만 관측하는 설정이거나 직전 거래일 분봉이 없는 종목이 있으면 배수 대신 '—'로 표시합니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "theme-average": { path: "/theme", hash: "theme-numbers", note: "'상승 종목'의 분모는 등락률이 확인된 종목 수입니다. 확인하지 못한 종목은 넣지 않고 관측 종목 수를 따로 적습니다. 고른 테마가 없으면 첫 테마가 열립니다." },
@@ -160,7 +160,7 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "batch-basis": { path: "/batch", note: "지난 실행을 연 뒤 '전략 비교'에서 다른 실행을 고르면 기준 차이, 조건 차이, 구간별 결과가 차례로 나옵니다. 비교는 저장된 결과로만 하고, 이 연결은 검증을 자동으로 실행하지 않습니다." },
   "market-share": { path: "/market", hash: "market-themes", note: "'거래대금 점유' 칸의 작은 글씨가 10분 전과의 차이(%p)입니다. 분모는 분봉을 관측한 종목을 한 번씩만 더한 합계라, 전 종목 시세로 적는 '시장 숫자'의 누적 거래대금과 다를 수 있습니다. 비교할 10분 전 자료가 없으면 '—'입니다." },
   "theme-sharechange": { path: "/theme", hash: "theme-numbers", note: "'거래대금 점유율' 옆 괄호가 10분 전과의 차이(%p)입니다. 관측한 구성 종목 수는 '관측'에서 봅니다. 고른 테마가 없으면 첫 테마가 열립니다." },
-  "theme-leader": { path: "/theme", hash: "theme-detail", note: "'주도주 교체'는 5분 간격으로 최근 10분 1위가 바뀐 기록이고(바뀐 적이 없으면 이 줄은 없음), '거래대금 1위'는 누적 기준입니다. 장 시작 뒤 10분이 안 됐으면 그때까지의 누적으로 정하고, 동률이면 종목 코드 순서로 하나를 보여 줍니다. 고른 테마가 없으면 첫 테마가 열립니다." },
+  "theme-leader": { path: "/theme", hash: "theme-detail", note: "'대장주 교체'는 5분 간격으로 최근 10분 1위가 바뀐 기록이고(바뀐 적이 없으면 이 줄은 없음), '거래대금 1위'는 누적 기준입니다. 장 시작 뒤 10분이 안 됐으면 그때까지의 누적으로 정하고, 동률이면 종목 코드 순서로 하나를 보여 줍니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "market-leader": { path: "/market", hash: "market-themes", note: "'대장주' 칸은 최근 10분 거래대금 1위이고, 10분 전과 다르면 '교체'가 붙습니다. 최근 10분 거래가 없으면 순위를 정하지 않고 '—'로 둡니다." },
   "symbol-history": { path: "/symbol", note: "'이력'에서 편입, 탈락, 재진입과 그때의 이유를 봅니다. 판단 보류 종목은 '미선정'에 이유와 함께 나옵니다. 최근 체결이 없어 '제외'된 종목은 그 시각의 판정에서 빠져 탈락 기록이 남지 않을 수 있습니다. 필터와 고른 종목은 바꾸지 않습니다." },
   "replay-history": { path: "/replay", note: "보던 날짜와 시각, 마지막에 고른 재생 방식을 그대로 엽니다. 사건 목록에 후보 편입, 탈락, 재진입이 나옵니다. 모의훈련에서는 고른 시각 이후의 사건을 보여 주지 않습니다." },
@@ -209,7 +209,7 @@ function ToScreen({ l, first }: { l: Link1; first: boolean }) {
 /** 이름·설명이 이 개념인 기법 */
 const isTech = (k: ConceptKey | "themers") => (s: any) => (k === "themers" ? /테마 상대강도|theme_rel_strength/ : CONCEPTS[k].match).test(`${s.name} ${s.description || ""}`);
 const isOrb = isTech("orb");
-/** 이야기 차트로 열 수 있는 기법 */
+/** 종목 장면 차트로 열 수 있는 기법 */
 const isBy: Record<"any" | "vwap" | "orb" | "rsi" | "pullback", (s: any) => boolean> = { any: () => true, vwap: () => true, orb: isOrb, pullback: isTech("pullback"), rsi: (s) => s.status === "valid" && s.chart_ind === "rsi" };
 
 /** 개념에 맞는 기법: 보던 기법이 같은 개념이면 그 버전 그대로, 아니면 이름을 밝힌 기본 기법. 체결강도는 자료가 없는 날에도 조건은 볼 수 있게 한다 */
@@ -247,14 +247,14 @@ function ToLabInd({ l, ind, name }: { l: Link1; ind: string; name: string }) {
     <span className="small muted">{s ? `${name} 조건을 쓰는 '${s.name}' 기법을 엽니다. 단위와 계산 기준은 아래쪽 '지표 설명'에 있습니다.` : `${name} 조건을 쓰는 기법이 아직 없어 연구소의 '지표 설명'을 엽니다.`} 편집하던 초안은 바꾸지 않습니다.</span></>;
 }
 
-/** RSI 를 지표 칸에 그리는 저장된 기법이 있을 때만 이야기 차트 연결을 낸다 */
+/** RSI 를 지표 칸에 그리는 저장된 기법이 있을 때만 종목 장면 차트 연결을 낸다 */
 function RsiStory({ l }: { l: Link1 }) {
   const st = useApi<any[]>("/api/strategies");
   if (!st.data?.some(isBy.rsi)) return null;
   return <div className="learn-to"><p>{l.purpose}</p><ToStory l={l} by="rsi" /></div>;
 }
 
-/** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 이야기 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
+/** 종목과 저장된 기법을 직접 고른 뒤에만 연다: 고르지 않으면 종목 장면 차트가 예시 종목·5분 ORB 로 열리기 때문이다 */
 function ToStory({ l, by }: { l: Link1; by: keyof typeof isBy }) {
   const orb = by === "orb", pullback = by === "pullback", rsi = by === "rsi", any = by === "any";
   const { sel, set, go } = useSel();
@@ -311,7 +311,7 @@ function ToReplay({ l, kind }: { l: Link1; kind: ReplayKind }) {
   return (
     <>
       <p className="small muted">지난 하루를 골라 모의훈련으로 열면, 그 시각까지 나온 봉만 보이고 다음 봉은 차례로 나타납니다.</p>
-      {failed && tech.s && <p className="small muted">'{tech.s.name}' 기법을 함께 열어 후보 종목의 진행 단계를 봅니다. 전일 고가 선과 종가는 같은 시각의 이야기 차트에서 볼 수 있습니다. 거래가 없던 분은 직전 종가로 이어 판단합니다.</p>}
+      {failed && tech.s && <p className="small muted">'{tech.s.name}' 기법을 함께 열어 후보 종목의 진행 단계를 봅니다. 전일 고가 선과 종가는 같은 시각의 종목 장면 차트에서 볼 수 있습니다. 거래가 없던 분은 직전 종가로 이어 판단합니다.</p>}
       {(kind === "signal" || kind === "case") && <p className="small muted">보던 종목과 기법은 그대로 둡니다. '다음 봉'은 봉 이름이 아니라 그 봉의 자료가 실제로 이용 가능해진 시각으로 넘어갑니다.</p>}
       <div className="learn-pick">
         <label><b>재생할 날</b> <select value={date} onChange={(e) => setD(e.target.value)}><DayOptions days={days} past={past} /></select></label>

@@ -39,6 +39,7 @@ class Settings:
     alert_cooldown_min: int = 30
     alert_eval_s: int = 20                 # 실시세: 관찰 알림을 웹 서버가 스스로 판정하는 간격(초). 0 이면 끔(관찰 화면을 열 때만 판정)
     watch_carry: bool = True               # 관찰을 해제할 때까지 다음 거래일에도 이어서 봄. 0 이면 등록한 날짜에만(실시간 구독도 그날 것만)
+    recap_enabled: bool = True             # 내 기록(날짜별 관찰·가상 실험·읽은 개념·한 줄 메모) 화면. 0 이면 끔
     measured: bool = False                 # 위 값이 실측 근거로 확정됐는지
     # 실제 연동 스위치(이번 실행은 모두 차단)
     real_provider_enabled: bool = False
@@ -103,7 +104,7 @@ class Settings:
     toss_deep_trend: bool = True           # 1분봉을 다 받은 뒤 추세 기록(시장 국면·테마 순위) 재계산
     toss_deep_trend_step: int = 1          # 추세 재계산 간격(분). 실시간과 같은 1분
     toss_deep_path: str = ""               # 3년 백필 임시 파일·상태. 빈 값이면 <data_dir>/toss_deep.db
-    toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '오늘의 시장' 전 종목 시장 폭·테마 등락
+    toss_quotes: bool = True               # 장중 전 종목 현재가 표(quotes.db) — '시장 현황' 전 종목 시장 폭·테마 등락
     toss_quote_interval_s: int = 60        # 전 종목 현재가 주기(200종목씩 약 22번 호출, 현재가 전용 초당 한도라 분봉 채우기와 따로 감)
     toss_ext_interval_s: int = 120         # 장전(08:00~08:50)·장후(15:40~20:00) 전 종목 현재가 주기(초, quotes.db quotes_ext). 0 이면 끔
     trend_past: bool = True                # 과거 같은 시각 시장 흐름 비교용 요약을 하루 한 번 NAS 추세 기록에서 가져옴(quotes.db trend_past, 토스 워커)

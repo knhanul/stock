@@ -209,7 +209,7 @@ async function main() {
     await mem.goto(base + "/data/providers");
     await mem.getByText("데이터 관리는 관리자만").waitFor();
     const side = await mem.locator("nav.snav").innerText();
-    check("일반 회원 /data/* 직접 접근: 차단·좌측에 시스템 관리 메뉴 없음(투자 분석 메뉴)", !side.includes("시스템 관리") && side.includes("오늘의 시장"), side.replace(/\n/g, " ").slice(0, 120));
+    check("일반 회원 /data/* 직접 접근: 차단·좌측에 시스템 관리 메뉴 없음(투자 분석 메뉴)", !side.includes("시스템 관리") && side.includes("시장 현황"), side.replace(/\n/g, " ").slice(0, 120));
     check("일반 회원: 공급처 API 403", (await mem.evaluate(async () => (await fetch("/api/data/providers")).status)) === 403);
     await shot(mem, "12-member-denied");
     // 비로그인
@@ -232,7 +232,7 @@ async function main() {
     const p = await newPage(browser, bb, {}, errors);
     await p.goto(bb + "/market");
     await p.locator(".lede").first().waitFor();
-    check("투자 분석 회귀: 오늘의 시장 정상", (await p.locator(".errorbox").count()) === 0);
+    check("투자 분석 회귀: 시장 현황 정상", (await p.locator(".errorbox").count()) === 0);
     await p.goto(bb + "/data/providers");
     await p.locator(".pv-table tbody tr").first().waitFor();
     check("로그인 없는 합성 서버: 공급처 화면은 열리되 외부 연결 차단 안내", (await p.locator(".pv").innerText()).includes("외부 연결 확인"));

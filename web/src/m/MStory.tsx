@@ -3,13 +3,13 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { type Json } from "../api";
 import { useSel } from "../ctx";
-import { Body, shown, StoryBasis, useStory } from "../pages/StoryToday";
+import { Body, OUTLINE, shown, StoryBasis, useStory } from "../pages/StoryToday";
 import { day, MemberOnly, num, PHASES } from "../storyparts";
 import { Empty, ErrorBox, Loading } from "../ui";
 import { Chips, MCard, Row } from "./parts";
 
 export function MStory() {
-  return <MemberOnly title="시장 이야기"><Main /></MemberOnly>;
+  return <MemberOnly title="시장 이야기" outline={OUTLINE}><Main /></MemberOnly>;
 }
 
 /** 주소의 구역(#st-fx 등)이 들어 있는 장면 */

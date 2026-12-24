@@ -2,6 +2,7 @@
 // - 기본: 문장 속 입력(값·비교·기간·유지 시간만). 구조는 바꾸지 않으므로 의미가 보존된다. 표현할 수 없는 연산은 읽기 전용으로 남긴다(삭제하지 않음).
 // - 고급: 조건 추가·삭제, AND/OR, 단계 순서, 무효 조건, 재시작 규칙.
 // - 전문가: spec 전체 JSON. 해석에 실패하면 적용하지 않고 오류 위치를 알려준다.
+import { josaOf } from "../words";
 import { useEffect, useState, type ReactNode } from "react";
 
 const CMPS: [string, string][] = [[">=", "이상"], [">", "초과"], ["<=", "이하"], ["<", "미만"], ["==", "같음"]];
@@ -64,9 +65,9 @@ function renderBasic(n: any, inds: any[], iss: IssueMap, set: (n: any) => void, 
     const rw = (n.ref?.params || {}).window ?? r?.params?.window;
     return (
       <span className="sent" id={`cond-${n.id}`}>
-        <b>{d?.label ?? n.ind}</b>이(가) <b>{r?.label ?? n.ref?.ind ?? n.ref?.value}</b>
+        <b>{d?.label ?? n.ind}</b>{josaOf(String(d?.label ?? n.ind), "이", "가")} <b>{r?.label ?? n.ref?.ind ?? n.ref?.value}</b>
         {rw !== undefined && (n.ref?.ind === "or_high" || n.ref?.ind === "or_low") && <> ({winLabel(n.ref.ind)} <NumIn value={rw} step="1" width={56} label={`${n.id} 기간(분)`} onCommit={(v) => set({ ...n, ref: { ...n.ref, params: { ...(n.ref.params || {}), window: v } } })} />분)</>}
-        을(를){" "}
+        {rw !== undefined && (n.ref?.ind === "or_high" || n.ref?.ind === "or_low") ? "을" : josaOf(String(r?.label ?? n.ref?.ind ?? n.ref?.value), "을", "를")}{" "}
         <select className="inl" value={n.dir || "up"} aria-label={`${n.id} 방향`} onChange={(e) => set({ ...n, dir: e.target.value })}>
           <option value="up">아래에서 위로 넘음</option><option value="down">위에서 아래로 내려감</option>
         </select>

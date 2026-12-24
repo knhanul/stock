@@ -108,6 +108,17 @@ def gap_text(leaf: dict, unit: str, val: Any, ref_val: Any, ok: Any) -> str | No
     return f"{txt} 더 {'올라야' if up else '내려야'} 함" if float(txt.rstrip("%p배")) > 0 else "기준에 거의 닿음"
 
 
+def _reference_text(leaf: dict, unit: str, ref_val: Any) -> str | None:
+    """조건표의 '기준' 칸: 견주는 지표의 지금 값, 없으면 조건에 정해 둔 값. 견줄 지표의 값을 아직 모르면 None."""
+    if ref_val is not None:
+        return fmt_num(ref_val, unit)
+    if leaf.get("op") == "CROSS":
+        ref = leaf.get("ref") or {}
+        return None if "ind" in ref or ref.get("value") is None else fmt_num(ref["value"], unit)
+    iv = Interval.of_leaf(leaf)
+    return Interval(iv.lo * 100, iv.hi * 100, iv.lo_incl, iv.hi_incl).text("%") if unit == "비율" else iv.text(unit)
+
+
 def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict | None = None) -> dict[str, Any]:
     an = analysis or analyze(spec, symbol, data_level=repo.data_level)
     base = {"symbol": symbol, "as_of_kst": kst(ctx.as_of), "analysis_status": an["status"], "analysis_label": an["label"]}
@@ -141,7 +152,7 @@ def evaluate_at(repo: Repo, ctx: Ctx, spec: dict, symbol: str, *, analysis: dict
         cur = series[idx] if idx >= 0 else None
         conds.append({"id": lf["id"], "text": describe_leaf(lf), "indicator": d.ko, "unit": d.unit,
                       "current": val, "current_text": fmt_num(val, d.unit), "reference": ref_val,
-                      "reference_text": fmt_num(ref_val, d.unit) if ref_val is not None else None,
+                      "reference_text": _reference_text(lf, d.unit, ref_val),
                       "satisfied_now": cur, "first_satisfied_kst": kst(day_open_ts(ctx.date) + 60 * (first + 1)) if first is not None else None,
                       "data_level": d.level, "missing": val is None, "gap_text": gap_text(lf, d.unit, val, ref_val, cur),
                       "role": role.get(lf["id"], ("condition", None))[0], "step": role.get(lf["id"], ("condition", None))[1]})

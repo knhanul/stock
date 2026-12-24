@@ -79,45 +79,45 @@ async function main() {
     await page.goto(A.base + "/market");
     await page.locator(".lede").first().waitFor();
     const areas = await page.locator("nav.areas a").allInnerTexts();
-    check("상단 대분류(시험용 관리자)", areas.map((s) => s.trim()).join("/") === "홈/시장 이야기/투자 분석/투자 이야기/데이터 관리", areas.join("/"));
-    check("초기 화면 / 는 오늘의 시장 유지(투자 분석 활성)", (await page.locator("nav.areas a.on").innerText()).includes("투자 분석") && (await page.locator("nav.snav a.on").innerText()).includes("오늘의 시장"));
+    check("상단 대분류(시험용 관리자)", areas.map((s) => s.trim()).join("/") === "홈/시장 이야기/투자 분석/개념 배우기", areas.join("/"));
+    check("초기 화면 / 는 시장 현황 유지(투자 분석 활성)", (await page.locator("nav.areas a.on").innerText()).includes("투자 분석") && (await page.locator("nav.snav a.on").innerText()).includes("시장 현황"));
     await shot(page, "01-invest-1440");
 
     // 기존 URL 호환: 직접 진입·새로고침 시 대분류·메뉴 활성
-    const legacy = [["/market", "오늘의 시장"], ["/theme", "주도주 및 테마"], ["/symbol", "종목 발굴"], ["/watch", "실시간 관찰"], ["/lab", "기법 연구소"], ["/story", "기법 연구소"],
-      ["/trend-lab", "기법 연구소"], ["/experiment", "시뮬레이션"], ["/batch", "시뮬레이션"], ["/replay", "시장 다시보기"], ["/ops", "시스템 관리"]];
+    const legacy = [["/market", "시장 현황"], ["/theme", "테마와 대장주"], ["/symbol", "종목 찾기"], ["/watch", "실시간 관찰"], ["/lab", "기법 연구소"], ["/story", "기법 연구소"],
+      ["/trend-lab", "기법 연구소"], ["/experiment", "시뮬레이션"], ["/batch", "시뮬레이션"], ["/replay", "시장 다시보기"], ["/ops", "운영·설정"]];
     const bad = [];
     for (const [p, item] of legacy) {
       await page.goto(A.base + p + "?theme=T04&symbol=900402");
       await page.reload();
       await page.locator("nav.snav a.on").waitFor();
       const on = await page.locator("nav.snav a.on").innerText();
-      const area = await page.locator("nav.areas a.on").innerText();
+      const area = await page.locator(p === "/ops" ? ".btn-settings.on" : "nav.areas a.on").innerText();
       const wantArea = p === "/ops" ? "데이터 관리" : "투자 분석";
       if (url().pathname !== p || !on.includes(item) || !area.includes(wantArea) || !url().search.includes("symbol=900402") || (await page.locator(".errorbox").count())) bad.push(`${p}:${on}/${area}`);
     }
     check("기존 11개 주소 직접 진입·새로고침: 같은 주소·선택 유지·메뉴 활성", bad.length === 0, bad.join(", "));
     await page.goto(A.base + "/story");
-    check("기존 /story 는 이야기 차트 그대로", (await page.locator("nav.subtabs a.on").innerText()).includes("이야기 차트"));
+    check("기존 /story 는 종목 장면 차트 그대로", (await page.locator("nav.subtabs a.on").innerText()).includes("종목 장면 차트"));
 
     // 하위 탭(기존 묶음 유지)
     await page.goto(A.base + "/lab");
     const tabs = await page.locator("nav.subtabs a").allInnerTexts();
-    check("기법 연구소 하위 탭 3개 유지", tabs.join("/") === "기법 편집/이야기 차트/추세 백테스트", tabs.join("/"));
+    check("기법 연구소 하위 탭 3개 유지", tabs.join("/") === "기법 편집/종목 장면 차트/추세 백테스트", tabs.join("/"));
 
     // 시장 이야기
     await page.locator("nav.areas a", { hasText: "시장 이야기" }).click();
     await page.waitForURL((u) => u.pathname === "/stories");
     await page.getByText("앞으로 제공될 기능").waitFor();
     const sTxt = await page.locator("main").innerText();
-    check("시장 이야기 안내: 목적·예정 기능·관련 기능·오늘의 시장 이동", sTxt.includes("서비스 목적") && sTxt.includes("세계시장 이야기") && sTxt.includes("이야기 차트") && (await page.getByRole("link", { name: "오늘의 시장으로 이동" }).count()) === 1);
+    check("시장 이야기 안내: 목적·예정 기능·관련 기능·시장 현황 이동", sTxt.includes("서비스 목적") && sTxt.includes("세계시장 이야기") && sTxt.includes("종목 장면 차트") && (await page.getByRole("link", { name: "시장 현황으로 이동" }).count()) === 1);
     check("시장 이야기: 가상 시세·변동률 숫자 없음, 내부 단계 번호 없음", !/[+-]\d+\.\d+%/.test(sTxt) && !/STOCK-\d/.test(sTxt));
     check("시장 이야기 사이드바: 구현된 메뉴만 링크, 예정 메뉴는 '준비 중' 묶음", (await page.locator("nav.snav a").count()) === 1 && (await page.locator(".snav-planned summary").innerText()).includes("9"));
     await shot(page, "02-stories-1440", true);
     await page.goto(A.base + "/stories/world");
     check("준비 중 주소(/stories/world): 같은 안내 화면에서 준비 중 표시", (await page.locator(".area-note").innerText()).includes("세계시장 이야기") && (await page.locator("nav.areas a.on").innerText()).includes("시장 이야기"));
     await page.goto(A.base + "/performance");
-    check("투자 분석 준비 중 주소(/performance): 준비 중 안내", (await page.locator(".empty").innerText()).includes("준비 중"));
+    check("내 기록(/performance): 오늘 칸과 기법별 모음", (await page.getByText("기법별 가상 실험 모음").count()) === 1);
 
     // 데이터 관리
     let ctxCalls = 0;
@@ -150,14 +150,14 @@ async function main() {
     await page.locator(".pv-table tbody tr").first().waitFor();   // STOCK-03 공급처 화면
     await page.goto(A.base + "/watch?mode=fixed&date=" + (await (await fetch(A.base + "/api/context")).json()).context.date + "&t=10:05&theme=T04&symbol=900402");
     await page.locator("nav.snav a.on", { hasText: "실시간 관찰" }).waitFor();
-    await page.locator("nav.areas a", { hasText: "데이터 관리" }).click();
+    await page.locator(".btn-settings", { hasText: "데이터 관리" }).click();
     await page.waitForURL((u) => u.pathname === "/data/providers");
     const keepNote = await page.locator(".tb-ops").innerText();
     await page.locator("nav.areas a", { hasText: "투자 분석" }).click();
     await page.waitForURL((u) => u.pathname === "/watch");
     check("대분류 전환 후 돌아오면 마지막 메뉴(/watch)·시각 고정·선택 유지", url().searchParams.get("mode") === "fixed" && url().searchParams.get("t") === "10:05" && url().searchParams.get("symbol") === "900402" && keepNote.includes("유지 중"), url().pathname + url().search);
     await page.goto(A.base + "/theme");
-    check("명시적 주소가 마지막 메뉴보다 우선", url().pathname === "/theme" && (await page.locator("nav.snav a.on").innerText()).includes("주도주"));
+    check("명시적 주소가 마지막 메뉴보다 우선", url().pathname === "/theme" && (await page.locator("nav.snav a.on").innerText()).includes("대장주"));
     // 뒤로·앞으로
     await page.goto(A.base + "/market");
     await page.locator("nav.snav a", { hasText: "실시간 관찰" }).click();
@@ -194,7 +194,7 @@ async function main() {
     // 키보드: 아래 화살표로 다음 메뉴
     await page.locator("nav.snav a").first().focus();
     await page.keyboard.press("ArrowDown");
-    check("키보드 ↓ 로 다음 메뉴로 이동", await page.evaluate(() => document.activeElement?.textContent?.includes("종목 발굴")));
+    check("키보드 ↓ 로 다음 메뉴로 이동", await page.evaluate(() => document.activeElement?.textContent?.includes("종목 찾기")));
 
     // 반응형: 가로 넘침 없음·메뉴 접근
     const sizes = [[1920, 1080], [1440, 900], [1366, 768], [1024, 768], [390, 844]];
@@ -246,7 +246,7 @@ async function main() {
     const pa = await newPage(browser, B.base, { cookie: ca }, errors);
     await pa.goto(B.base + "/data");
     await pa.getByRole("heading", { name: "데이터 공급처 상태" }).waitFor();
-    check("관리자: 데이터 관리 메뉴 표시·대시보드 접근", (await pa.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 1);
+    check("관리자: 데이터 관리 메뉴 표시·대시보드 접근", (await pa.locator(".btn-settings", { hasText: "데이터 관리" }).count()) === 1);
     const aTxt = await pa.locator("body").innerText();
     check("관리자 화면에 회원 ID 원문 없음", !aTxt.includes(ADMIN) && !aTxt.includes(MEMBER));
     await pa.context().close();
@@ -254,7 +254,7 @@ async function main() {
     const pm = await newPage(browser, B.base, { cookie: cm }, errors);
     await pm.goto(B.base + "/market");
     await pm.locator(".lede").first().waitFor();
-    check("일반 회원: 데이터 관리 메뉴 숨김, 기존 운영·설정 버튼 유지", (await pm.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0 && (await pm.locator(".btn-settings").count()) === 1);
+    check("일반 회원: 데이터 관리 메뉴 숨김, 기존 운영·설정 버튼 유지", (await pm.locator(".btn-settings", { hasText: "데이터 관리" }).count()) === 0 && (await pm.locator(".btn-settings").count()) === 1);
     await pm.goto(B.base + "/data/providers");
     await pm.getByText("데이터 관리는 관리자만 쓸 수 있습니다").waitFor();
     check("일반 회원: /data 직접 접근 차단(내용 그리지 않음)", (await pm.locator("h2.ops-h").count()) === 0 && (await pm.locator(".pv-table").count()) === 0);
@@ -281,7 +281,7 @@ async function main() {
     const pg = await newPage(browser, C.base, {}, errors);
     await pg.goto(C.base + "/market");
     await pg.locator(".lede").first().waitFor();
-    check("손님: 데이터 관리 메뉴 숨김·운영 버튼 없음", (await pg.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0 && (await pg.locator(".btn-settings").count()) === 0);
+    check("손님: 데이터 관리 메뉴 숨김·운영 버튼 없음", (await pg.locator(".btn-settings", { hasText: "데이터 관리" }).count()) === 0 && (await pg.locator(".btn-settings").count()) === 0);
     await pg.goto(C.base + "/data");
     await pg.getByText("데이터 관리는 로그인한 관리자만").waitFor();
     const s = await pg.evaluate(async () => (await fetch("/api/data/overview")).status);
@@ -298,7 +298,7 @@ async function main() {
     await pd.goto(D.base + "/data");
     await pd.getByText("데이터 관리 관리자 설정이 필요합니다").waitFor();
     const s = await pd.evaluate(async () => { const r = await fetch("/api/data/overview"); return [r.status, (await r.json()).code]; });
-    check("관리자 미설정: 데이터 관리 기본 차단·설정 안내·메뉴 숨김", s[0] === 403 && s[1] === "admin_not_configured" && (await pd.locator("nav.areas a", { hasText: "데이터 관리" }).count()) === 0, s.join(" "));
+    check("관리자 미설정: 데이터 관리 기본 차단·설정 안내·메뉴 숨김", s[0] === 403 && s[1] === "admin_not_configured" && (await pd.locator(".btn-settings", { hasText: "데이터 관리" }).count()) === 0, s.join(" "));
     await shot(pd, "12-admin-not-configured");
     await pd.goto(D.base + "/ops");
     await pd.locator("#ops-general").waitFor();

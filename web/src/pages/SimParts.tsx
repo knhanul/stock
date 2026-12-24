@@ -37,7 +37,7 @@ export function ReportView({ rp, title = "결과", help = true }: { rp: any; tit
       </section>
       <section aria-label={`${title}: 최대 손실`}>
         <h4>3. 최대 손실 {help && <ConceptButton k="drawdown" />}</h4>
-        {!l ? <Empty>거래 없음</Empty> : (
+        {!l ? <Empty>거래가 없어 손실을 셀 수 없습니다.</Empty> : (
           <>
             <div className="stats">
               <Stat label="가장 큰 손실 거래" value={fmt.won(l.worst_trade.net)} cls={signClass(l.worst_trade.net)} sub={`${l.worst_trade.date} ${l.worst_trade.symbol} (${fmt.pct(l.worst_trade.ret_net_pct)})`} />

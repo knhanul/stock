@@ -1,4 +1,4 @@
-"""9차: 시장 재생. 당시 이용 가능했던 종목·순위·테마 구성만으로 그 시각의 화면을 다시 만든다.
+"""9차: 시장 다시보기. 당시 이용 가능했던 종목·순위·테마 구성만으로 그 시각의 화면을 다시 만든다.
 
 - 재생은 시계만 바꾸고 실시간과 같은 계산(MarketView·discover·evaluate_at)을 쓴다.
 - 기록 대조: '기록(실시간 흉내)'은 매 분마다 그 시각까지의 봉만 남긴 별도 저장소 보기(TruncatedRepo)로 새로 계산해 남기고,
@@ -15,7 +15,7 @@ from . import lab
 from .discovery import Filters, discover
 from .engine.evaluate import evaluate_at, evidence_hash
 from .market import MarketView
-from .repo import Ctx, DayBars, Repo
+from .repo import Ctx, DayBars, Repo, theme_label
 from .timeutil import MINUTES, day_open_ts, kst, minute_label
 
 
@@ -86,7 +86,7 @@ def events(repo: Repo, date: str, upto_ts: int | None = None, *, strategy_id: st
     mv = MarketView(repo, ctx)
     for t, hist in mv.theme_states(mv.i).items():
         for h in hist[1:]:
-            out.append({"t": h["t"], "kind": "theme", "label": f"{repo.themes()[t]}: {h['from']} → {h['state']}", "symbol": None})
+            out.append({"t": h["t"], "kind": "theme", "label": f"{theme_label(repo.themes()[t])}: {h['from']} → {h['state']}", "symbol": None})
     disc_hist = discover(repo, ctx, Filters())["history"]
     for e in disc_hist:
         out.append({"t": e["t"], "kind": "candidate", "label": f"{e['name']} {e['action']}", "symbol": e.get("symbol")})

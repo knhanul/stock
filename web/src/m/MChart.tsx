@@ -1,4 +1,4 @@
-// 스마트폰: 이야기 차트(/m/chart). 판단·장면·초안은 PC 화면과 같은 훅(useStoryChart)이다. 실시간일 때는 현재가를 차트 위에 따로 보여 주고, 판단은 완성된 분봉으로만 한다.
+// 스마트폰: 종목 장면 차트(/m/chart). 판단·장면·초안은 PC 화면과 같은 훅(useStoryChart)이다. 실시간일 때는 현재가를 차트 위에 따로 보여 주고, 판단은 완성된 분봉으로만 한다.
 import { useState } from "react";
 import { fmt, type Json } from "../api";
 import { StoryChart } from "../Chart";
@@ -21,9 +21,9 @@ export function MChart() {
   useViewing(symbol);
   const [span, setSpan] = useState<Span>("all");
   if (!symbol) return <Empty action={<button type="button" onClick={() => go("/symbol", { symbol: undefined })}>종목 고르기</button>}>차트로 볼 종목을 골라 주세요.</Empty>;
-  if (err && !d) return <ErrorBox error={err} what="이야기 차트" onRetry={useDraft ? undefined : g.reload} />;
+  if (err && !d) return <ErrorBox error={err} what="종목 장면 차트" onRetry={useDraft ? undefined : g.reload} />;
   if (!d) return <Loading />;
-  const cursor = d.cursor_kst.slice(11, 16), last = d.bars.at(-1), FROM = { from: "이야기 차트" };
+  const cursor = d.cursor_kst.slice(11, 16), last = d.bars.at(-1), FROM = { from: "종목 장면 차트" };
   // 장면이 가리키는 구간이 잘리면 하루 전체로 그린다
   const start = last && span !== "all" ? Math.max(0, last.i - Number(span) + 1) : 0;
   const from = sc?.focus && sc.focus[0] < start ? 0 : start;
@@ -38,7 +38,7 @@ export function MChart() {
         {quote ? <PriceLine q={quote} /> : last && <div className="m-price"><b>{fmt.won(last.c)}</b><span className="small muted">{last.t} 분봉</span></div>}
         <select className="m-pick" aria-label="기법 고르기" value={sid} onChange={(e) => set({ sid: e.target.value, v: undefined }, { replace: true })}>{!(list.data || []).some((s) => s.strategy_id === sid) && <option value={sid}>{stratName}</option>}{(list.data || []).map((s) => <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>)}</select>
         {d.state_why && <p className="small">{d.state_now}: {d.state_why}</p>}
-        {!d.supported && <div className="notice notice-bad" role="alert">이 기법은 이야기 차트로 설명할 수 없습니다: {d.unsupported_reason}</div>}
+        {!d.supported && <div className="notice notice-bad" role="alert">이 기법은 종목 장면 차트로 설명할 수 없습니다: {d.unsupported_reason}</div>}
       </section>
 
       <section className="m-card">

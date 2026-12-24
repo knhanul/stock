@@ -125,7 +125,7 @@ export function StorageManage() {
               <label className="small">확인 문구 <input value={confirm} placeholder={phrase} onChange={(e) => setConfirm(e.target.value)} /></label>
               <button className="small-btn" disabled={busy || running || !pick.length || confirm !== phrase}
                 onClick={() => task("cleanup", { keep_days: pv.keep_days, dates: pick, token: pv.token, confirm })}>고른 {pick.length}일 정리</button>
-              <span className="muted small">실행하려면 "{phrase}"을(를) 입력하세요</span>
+              <span className="muted small">실행하려면 확인 문구 "{phrase}" 를 그대로 입력하세요</span>
             </div>
           ) : <p className="muted small">위 조건이 모두 충족되면 실행할 수 있습니다.</p>}
         </Card>

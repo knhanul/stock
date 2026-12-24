@@ -58,7 +58,7 @@ async function main() {
     await p.at("/");
     check("휴대폰 첫 접속은 스마트폰 홈", p.path() === "/m" && (await p.locator(".m-tabs a").count()) === 5);
     await p.at("/?symbol=900402&sid=builtin:orb5");
-    check("분석 조건이 붙은 옛 주소는 조건을 지닌 채 오늘의 시장", p.path() === "/m/market" && p.url().includes("symbol=900402"));
+    check("분석 조건이 붙은 옛 주소는 조건을 지닌 채 시장 현황", p.path() === "/m/market" && p.url().includes("symbol=900402"));
     for (const [u, to] of [["/home", "/m"], ["/market?mode=fixed&date=2026-12-17&t=09%3A40", "/m/market"], ["/theme?theme=T04", "/m/theme"], ["/symbol", "/m/find"], ["/symbol?symbol=900402", "/m/symbol"], ["/watch", "/m/watch"], ["/watch?watch_id=5", "/m/watch/5"], ["/stories#st-fx", "/m/story"], ["/learn", "/m/learn"], ["/learn/rsi#one", "/m/learn/rsi"],
       ["/stories/similar?pick=2026-08-31", "/m/similar"], ["/stories/events", "/m/events"], ["/stories/archive", "/m/archive"], ["/story", "/m/chart"], ["/replay", "/m/replay"], ["/lab", "/m/lab"], ["/trend-lab", "/m/trend-lab"], ["/experiment", "/m/experiment"], ["/batch", "/m/batch"]]) {
       await p.at(u); check(`기존 주소 ${u} 도 아래 메뉴가 있는 화면`, p.path() === to && (await p.locator(".m-tabs").isVisible()) && new URL(u, BASE).hash === new URL(p.url()).hash, p.url());
@@ -74,8 +74,8 @@ async function main() {
     await p.shot("01-home");
 
     // ---- 2. 시장 → 테마 → 종목 → 뒤로
-    await p.tap1(p.getByRole("button", { name: "오늘의 시장 자세히 보기" }));
-    check("오늘의 시장", p.path() === "/m/market"); await p.shot("02-market");
+    await p.tap1(p.getByRole("button", { name: "시장 현황 자세히 보기" }));
+    check("시장 현황", p.path() === "/m/market"); await p.shot("02-market");
     await p.tap1(p.locator("#market-themes .m-row").first());
     check("테마", p.path() === "/m/theme" && (await p.text()).includes("구성 종목")); await p.shot("03-theme");
     await p.tap1(p.locator("#theme-members .m-row").first());
@@ -83,8 +83,8 @@ async function main() {
     await p.tap1(p.getByRole("button", { name: "뒤로" }));
     check("뒤로 단추는 직전 화면", p.path() === "/m/theme");
 
-    // ---- 3. 종목 발굴
-    await p.tap1(p.locator(".m-tabs a", { hasText: "종목 발굴" }));
+    // ---- 3. 종목 찾기
+    await p.tap1(p.locator(".m-tabs a", { hasText: "종목 찾기" }));
     await p.shot("05-find");
     await p.tap1(p.getByRole("button", { name: /조건 바꾸기/ }));
     await p.getByLabel(/최근 15분 상대 거래량/).fill("0.5");
@@ -118,10 +118,10 @@ async function main() {
     check("한 장면씩 보인다", scenes > 3 && (await p.locator(".m-scene section").count()) === 1); await p.shot("09-story");
     for (let i = 1; i < scenes; i++) { await p.locator(".m-next button").last().tap(); await p.waitForTimeout(150); check(`장면 ${i + 1} 표시`, (await p.locator(".m-scene section").count()) === 1 && (await p.wide()) <= 0); if (i === 2) await p.shot("10-story-world"); }
 
-    // ---- 6. 투자 이야기와 연결
+    // ---- 6. 개념 배우기와 연결
     await p.at("/m/learn"); await p.shot("11-learn");
     await p.tap1(p.locator(".learn-list a").first());
-    check("투자 이야기 읽기", /^\/m\/learn\/.+/.test(p.path()) && (await p.locator(".comic").count()) > 0); await p.shot("12-article");
+    check("개념 배우기 읽기", /^\/m\/learn\/.+/.test(p.path()) && (await p.locator(".comic").count()) > 0); await p.shot("12-article");
     const links = await p.evaluate(() => [...document.querySelectorAll("#main a[href]")].map((a) => new URL(a.href).pathname));
     check("글 안의 연결도 스마트폰 화면", links.every((x) => x === "/m" || x.startsWith("/m/")), links.join());
 
@@ -147,10 +147,10 @@ async function main() {
     await p.tap1(p.locator(".to-m")); check("스마트폰 화면으로 보기", p.path() === "/m" && (await p.locator(".m-tabs").isVisible()));
     await p.at("/home"); check("돌아온 뒤에는 기존 주소도 다시 스마트폰 화면", p.path() === "/m");
 
-    // ---- 7-2. 이야기 차트, 다시보기, 과거 유사 시장, 연구소, 시뮬레이션(2차)
+    // ---- 7-2. 종목 장면 차트, 다시보기, 과거 유사 시장, 연구소, 시뮬레이션(2차)
     const q = await open(), chip = (t) => q.locator(".m-chips .chip", { hasText: t }).first(), btn = (name) => q.getByRole("button", { name, exact: true }), sp = (k) => new URL(q.url()).searchParams.get(k);
-    await q.at("/m/symbol?symbol=900402"); await q.tap1(q.locator(".m-row", { hasText: "이야기 차트" }));
-    check("종목에서 이야기 차트", q.path() === "/m/chart" && (await q.locator("h1").innerText()) === "합성조선B" && (await q.locator(".chart.compact svg").isVisible())); await q.shot("16-chart");
+    await q.at("/m/symbol?symbol=900402"); await q.tap1(q.locator(".m-row", { hasText: "종목 장면 차트" }));
+    check("종목에서 종목 장면 차트", q.path() === "/m/chart" && (await q.locator("h1").innerText()) === "합성조선B" && (await q.locator(".chart.compact svg").isVisible())); await q.shot("16-chart");
     await q.tap1(q.locator(".m-next button").last()); await q.tap1(q.locator(".m-next button").last());
     check("장면을 넘기면 글과 차트가 함께 바뀐다", (await chip("2.").getAttribute("aria-pressed")) === "true" && (await q.locator(".story-text").innerText()).length > 5);
     await q.tap1(chip("전체")); const bars = () => q.locator(".chart.compact rect[rx='1']").count(); const allBars = await bars(); await q.tap1(chip("최근 30분")); check("차트 구간 바꾸기", (await bars()) < allBars, `${allBars} → ${await bars()}`);

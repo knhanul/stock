@@ -42,7 +42,7 @@ S("UX-01", async ({ page, BASE, check, shot, post, url }) => {
   // 자동 재생 20회 후 뒤로 가기 한 번 → 직전 화면
   await page.goto(BASE + "/experiment?sid=builtin%3Aorb5");
   await page.locator("nav.snav a", { hasText: "시뮬레이션" }).waitFor();
-  await page.locator("nav.snav a", { hasText: "시장 다시보기" }).click();  // STOCK-02: 시장 재생은 투자 분석 > 시장 다시보기
+  await page.locator("nav.snav a", { hasText: "시장 다시보기" }).click();  // STOCK-02: 시장 다시보기는 투자 분석 > 시장 다시보기
   await page.waitForURL(/\/replay/);
   await page.waitForFunction(() => new URL(location.href).searchParams.get("t"));
   const t0 = url().searchParams.get("t");
@@ -103,7 +103,7 @@ S("UX-02", async ({ page, BASE, check, shot, url, get }) => {
   await page.locator(".stagepath").waitFor();
   check("테마 단계 경로·현재 단계 표시", (await page.locator(".stagepath .stg.cur").count()) === 1);
   check("먼저 움직인 종목·거래대금 1위·상승률 1위 구분", (await page.locator(".role").count()) === 3);
-  check("돌아가기 버튼 표시", await page.getByRole("button", { name: /오늘의 시장\(으\)로 돌아가기/ }).isVisible());
+  check("돌아가기 버튼 표시", await page.getByRole("button", { name: /시장 현황\(으\)로 돌아가기/ }).isVisible());
   await shot("ux02-theme");
   await page.locator(".roles .role button").nth(1).click();
   await page.waitForURL(/\/symbol/);
@@ -130,7 +130,7 @@ S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
   for (const w of before.data.items) await fetch(BASE + `/api/watch/${w.watch_id}`, { method: "DELETE" });
   await page.goto(BASE + "/watch");
   await page.getByText("관찰 중인 종목이 없습니다").waitFor();
-  check("관찰 0개: 빈 안내와 다음 행동(종목 발굴로 가기)", await page.getByRole("button", { name: "종목 발굴로 가기" }).isVisible());
+  check("관찰 0개: 빈 안내와 다음 행동(종목 찾기로 가기)", await page.getByRole("button", { name: "종목 찾기로 가기" }).isVisible());
   // 종목: 직접 선택 / 발견 이야기
   await clock("10:30");
   await page.goto(BASE + "/symbol?symbol=900402&sid=builtin%3Aorb5&v=1");
@@ -207,12 +207,12 @@ S("UX-03", async ({ page, BASE, check, shot, post, get, url }) => {
   check("알림 누르면 그 날짜·시각(고정 조회)으로 이동", url().searchParams.get("date") === "2026-12-17" && /^09:/.test(url().searchParams.get("t") || ""), url().search);
   await page.goBack();
   await page.waitForFunction(() => !new URL(location.href).searchParams.get("mode"));
-  // 이야기 차트로 이동 후 돌아오면 같은 행 선택
+  // 종목 장면 차트로 이동 후 돌아오면 같은 행 선택
   await WL().locator("tbody tr", { hasText: "형성 중" }).locator(".rowlink").click();
   const wid = await WL().locator("tbody tr[aria-selected=true]").innerText();
-  await page.locator(".side .card").first().getByRole("button", { name: "이야기 차트" }).click();
+  await page.locator(".side .card").first().getByRole("button", { name: "종목 장면 차트" }).click();
   await page.waitForURL(/\/story/);
-  check("이야기 차트로 같은 종목·전략 전달", url().searchParams.get("sid") === "builtin:orb_story" && url().searchParams.get("symbol") === "900402", url().search);
+  check("종목 장면 차트로 같은 종목·전략 전달", url().searchParams.get("sid") === "builtin:orb_story" && url().searchParams.get("symbol") === "900402", url().search);
   await page.getByRole("button", { name: /돌아가기/ }).first().click();
   await page.waitForURL(/\/watch/);
   await WL().waitFor();
@@ -341,7 +341,7 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   check("차트에서 바꾸면 초안으로 다시 계산(15분·2.5배)", (await page.locator(".sentences").innerText()).includes("처음 15분") && dn.includes("2→2.5") && dn.includes("5→15"), dn.slice(0, 120));
   await page.getByRole("button", { name: "연구소에서 이 조건으로 수정" }).first().click();
   await page.waitForURL(/\/lab/);
-  await page.getByText("이야기 차트에서 바꾼 조건").waitFor();
+  await page.getByText("종목 장면 차트에서 바꾼 조건").waitFor();
   const labVals = async () => ({
     w: await page.getByLabel("c1 기간(분)").inputValue(),
     v: await page.getByLabel("c2 기준값").inputValue(),
@@ -349,7 +349,7 @@ S("UX-04", async ({ page, BASE, check, shot, post, get, url }) => {
   const lv1 = await labVals();
   check("연구소에 초안 반영(기간 15, 배수 2.5)", lv1.w === "15" && lv1.v === "2.5", JSON.stringify(lv1));
   await page.reload();
-  await page.getByText("이야기 차트에서 바꾼 조건").waitFor();
+  await page.getByText("종목 장면 차트에서 바꾼 조건").waitFor();
   const lv2 = await labVals();
   check("새로고침해도 초안 유지", lv2.w === "15" && lv2.v === "2.5", JSON.stringify(lv2));
   await page.getByRole("button", { name: /돌아가기/ }).first().click().catch(() => page.goBack());
@@ -784,7 +784,7 @@ S("UX-07", async ({ page, BASE, check, shot, post, get, url }) => {
   await page.getByLabel("비교할 버전").selectOption("1");
   await page.locator(".compare").waitFor({ timeout: 120000 });
   flow.push("일괄 비교");
-  await page.locator("nav.snav a", { hasText: "오늘의 시장" }).first().click();
+  await page.locator("nav.snav a", { hasText: "시장 현황" }).first().click();
   await page.waitForURL((u) => u.pathname === "/market");
   await page.goBack();
   await page.waitForURL(/\/batch/);

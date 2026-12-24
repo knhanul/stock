@@ -9,6 +9,9 @@ import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, KV, Pill, Stat, Table } 
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
 import { DayOptions } from "../DayOptions";
 
+/** 기법 ID 대신 이름 */
+export const stratName = (list: any[] | null | undefined, id: string) => list?.find((s) => s.strategy_id === id)?.name || id;
+
 /** 일괄 검증 등에서 쓰는 짧은 요약(기존 화면 호환). 거래 0~1건은 승률을 보이지 않는다. */
 export function SummaryStats({ s }: { s: any }) {
   if (!s || !s.trades) return <Empty>거래 없음(신호가 없거나 체결되지 않음)</Empty>;
@@ -94,7 +97,7 @@ export function useExperiment() {
 type X = ReturnType<typeof useExperiment>;
 
 export function ExpForm({ x }: { x: X }) {
-  const { guest, sel, set, isLive, list, cx, days, sid, form, setForm, busy, run, num, symName } = x;
+  const { guest, sel, set, isLive, list, cx, days, sid, form, setForm, busy, run, num, symName, meta } = x;
   return (
     <Card title="가상 실험" sub={isLive ? "과거 분봉 기반 가상 손익 검증입니다" : "합성 손익은 기능 확인용입니다"}>
       <div className="form">
@@ -106,7 +109,7 @@ export function ExpForm({ x }: { x: X }) {
         <ConceptsFor text={(() => { const s = (list.data || []).find((x: any) => x.strategy_id === sid); return s ? `${s.name} ${s.description || ""}` : ""; })()} />
         {sel.v && <div className="small">버전 v{sel.v} 고정</div>}
         <label>종목 <input value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })} aria-describedby="symname" />
-          <span id="symname" className="small muted">{symName || "알 수 없는 종목"}</span></label>
+          <span id="symname" className="small muted">{symName || (meta.data ? "종목 목록에 없는 코드입니다" : "이름 확인 중")}</span></label>
         <label>시작일 <select value={form.date_from} onChange={(e) => setForm({ ...form, date_from: e.target.value })}><DayOptions days={days} past={cx?.past_days} /></select></label>
         <label>종료일 <select value={form.date_to} onChange={(e) => setForm({ ...form, date_to: e.target.value })}><DayOptions days={days} past={cx?.past_days} /></select></label>
         {num("capital", "거래당 투입 금액(원)", 1_000_000)}
@@ -130,18 +133,18 @@ export function ExpForm({ x }: { x: X }) {
   );
 }
 
-export function ExpHistory({ x: { hist, view, open } }: { x: X }) {
+export function ExpHistory({ x: { list, hist, view, open } }: { x: X }) {
   return (
     <Card title="지난 실험">
       {hist.data?.length ? (
         <Table caption="지난 실험" rowKey={(r) => String(r.exp_id)} selected={view.expId ? String(view.expId) : undefined} onRow={(r) => open(r.exp_id)}
           rowLabel={(r) => `실험 ${r.exp_id} 열기`} cols={[
             { k: "id", h: "#", r: (r) => r.exp_id },
-            { k: "s", h: "기법", r: (r) => <span className="small">{r.params.strategy_id} v{r.params.version}</span> },
+            { k: "s", h: "기법", r: (r) => <span className="small">{stratName(list.data, r.params.strategy_id)} v{r.params.version}</span> },
             { k: "sym", h: "종목", r: (r) => r.params.symbol },
             { k: "c", h: "", r: (r) => (r.calc?.recalc_needed ? <span className="small warn-text">재계산 필요</span> : "") },
           ]} rows={hist.data} />
-      ) : <Empty>없음</Empty>}
+      ) : <Empty>아직 실행한 가상 실험이 없습니다. 종목·기법·기간을 고르고 실행하면 여기에 남습니다.</Empty>}
     </Card>
   );
 }
@@ -163,10 +166,10 @@ export function ExpNotice({ x: { err, res, go, sid } }: { x: X }) {
   );
 }
 
-export function ExpReport({ x: { res, meta } }: { x: X }) {
+export function ExpReport({ x: { res, meta, list } }: { x: X }) {
   return (
     <Card className="hero" title={`결과 ${res.exp_id ? `#${res.exp_id}` : ""} · ${meta.data?.symbols?.[res.params.symbol]?.name ?? res.params.symbol}`}
-      sub={`${res.params.strategy_id} v${res.params.version} · ${res.params.date_from} ~ ${res.params.date_to} · 거래당 ${fmt.won(res.params.capital)}`}>
+      sub={`${stratName(list.data, res.params.strategy_id)} v${res.params.version} · ${res.params.date_from} ~ ${res.params.date_to} · 거래당 ${fmt.won(res.params.capital)}`}>
       {res.calc?.recalc_needed && <div className="note warn-text" role="status">{res.calc.note}</div>}
       <ReportView rp={res.report} />
       <details className="small muted"><summary>근거(재현 정보)</summary>

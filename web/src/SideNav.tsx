@@ -62,14 +62,14 @@ export function useRememberPath() {
   }, [loc.pathname, v.ready, v.admin]);
 }
 
-export function AreaTabs({ className, onPick }: { className: string; onPick?: () => void }) {
+export function AreaTabs({ className, all = false, onPick }: { className: string; all?: boolean; onPick?: () => void }) {
   const loc = useLocation();
   const { link } = useSel();
   const v = useViewer();
   const cur = areaOf(loc.pathname, v);
   return (
     <nav className={className} aria-label="대분류">
-      {AREAS.filter((a) => canSee(a.access, v)).map((a) => (
+      {AREAS.filter((a) => canSee(a.access, v) && (all || !a.aside)).map((a) => (
         <NavLink key={a.key} to={link(areaTarget(a, v))} onClick={onPick} className={cur === a.key ? "on" : ""} aria-current={cur === a.key ? "true" : undefined}>
           <Icon name={a.icon} size={16} /> <span>{a.label}</span>
         </NavLink>
@@ -134,7 +134,7 @@ export function SideNav() {
     <>
       {narrow && <div className="drawer-scrim snav-scrim" aria-hidden onClick={() => { setDrawer(false); document.getElementById("menu-btn")?.focus(); }} />}
       <nav ref={navRef} id="snav-nav" className={`snav ${mini ? "mini" : ""} ${narrow ? "drawer" : ""}`} aria-label={`${A.label} 메뉴`} onKeyDown={onKeyDown}>
-        {narrow && <AreaTabs className="snav-areas" />}
+        {narrow && <AreaTabs className="snav-areas" all />}
         <div className="snav-scroll" onScroll={() => setTip(null)}>
           {groups.map((g) => (
             <div key={g.key} className="snav-group" role="group" aria-label={g.label || A.label}>

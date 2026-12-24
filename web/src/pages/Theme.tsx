@@ -16,9 +16,11 @@ export function Theme() {
   useEffect(() => {
     if (!sel.theme && tid) set({ theme: tid }, { replace: true });
   }, [sel.theme, tid, set]);
-  const openSym = (sym: string) => go("/symbol", { symbol: sym, theme: tid }, { from: "테마 탐색", row: sym });
   const q = useTimed<any>(tid ? `/api/themes/${tid}` : null);
   const d = q.data;
+  const openSym = (sym: string, why = "구성 종목") => go("/symbol", { symbol: sym, theme: tid }, { from: "테마와 대장주", row: sym, why: `${d?.theme?.name || ""} 테마의 ${why}입니다.` });
+  // 실시간 분봉이 없는 종목은 전 종목 추세 자료(최대 10분 지연)의 당일 등락률로 채우고, 그렇게 채웠다고 적는다
+  const trendPct: Record<string, number> = Object.fromEntries((d?.trend?.members || []).map((x: any) => [x.symbol, x.day_pct]));
   return (
     <div className="grid g-side-left theme-page">
       <div className="col side theme-side">
@@ -28,7 +30,7 @@ export function Theme() {
       <div className="col" id="theme-detail">
         {q.error && <ErrorBox error={q.error} what="테마" onRetry={q.reload} />}
         <StaleBar on={q.stale} />
-        {d && d.status === "자료 없음" && <Card title="테마"><Empty>기준 시각에 이용할 수 있는 자료가 없습니다.</Empty></Card>}
+        {d && d.status === "자료 없음" && <Card title="테마"><Empty>이 시각까지 받은 구성 종목 시세가 없습니다. 위의 시간 막대에서 장중 시각을 골라 보세요.</Empty></Card>}
         {!d && !q.error && tid && <Loading />}
         {d && d.theme && (
           <>
@@ -46,14 +48,14 @@ export function Theme() {
                 {d.reignite.length > 0 && <Pill s="재점화" title={d.reignite.map((r: any) => r.t).join(", ")} />}
               </div>
               {d.current_state && <div className="small">현재 단계 <b>{d.current_state.state}</b> · {d.current_state.since}부터 {d.current_state.minutes}분째 · 전환 이유: {d.current_state.reason}</div>}
-              {d.leader_changes.length > 1 && <div className="small">주도주 교체: {d.leader_changes.map((l: any) => `${l.t} ${l.from ? `${l.from} → ` : ""}${l.name}`).join(" · ")}</div>}
+              {d.leader_changes.length > 1 && <div className="small">대장주 교체: {d.leader_changes.map((l: any) => `${l.t} ${l.from ? `${l.from} → ` : ""}${l.name}`).join(" · ")}</div>}
               <div className="roles" id="theme-roles" style={{ marginTop: 10 }}>
                 {([["first_mover", "먼저 움직인 종목"], ["top_value", "거래대금 1위"], ["top_gain", "상승률 1위"]] as const).map(([k, l]) => {
                   const r = d.roles[k];
                   return (
                     <div key={k} className="role">
                       <div className="rl">{l}{k === "top_value" && <> <ConceptButton k="valuerank" /></>}</div>
-                      {r ? <><button className="link rn" onClick={() => openSym(r.symbol)}>{r.name}</button>
+                      {r ? <><button className="link rn" onClick={() => openSym(r.symbol, l)}>{r.name}</button>
                         <div className="xs muted">{k === "first_mover" ? `${r.at} · ` : k === "top_value" ? `${fmt.big(r.value_cum)} · ` : `${fmt.pct(r.change_pct)} · `}{r.why}</div></> : <div className="muted small">해당 없음(기준 미충족)</div>}
                     </div>
                   );
@@ -64,7 +66,7 @@ export function Theme() {
               <div className="stats">
                 <div className="stat"><div className="stat-l">평균 등락률(전일 대비)</div><div className={`stat-v ${signClass(d.changes.vs_prev_close_pct)}`}>{fmt.pct(d.changes.vs_prev_close_pct)}</div></div>
                 <div className="stat"><div className="stat-l">최근 1·3·5분 평균 등락 변화</div><div className="stat-v" style={{ fontSize: 22 }}>{["1", "3", "5"].map((n) => d.changes.recent_pp?.[n] == null ? "—" : `${d.changes.recent_pp[n] > 0 ? "+" : ""}${d.changes.recent_pp[n].toFixed(2)}`).join(" · ")}<span className="small">%p</span></div></div>
-                <div className="stat"><div className="stat-l">구성 종목 수</div><div className="stat-v">{d.counts.total}</div><div className="stat-s">관측 {d.counts.observed} · 유효 {d.counts.valid} — {d.counts.note}</div></div>
+                <div className="stat"><div className="stat-l">구성 종목 수</div><div className="stat-v">{d.counts.total}</div><div className="stat-s">관측 {d.counts.observed} · 유효 {d.counts.valid} — {d.counts.note}</div>{d.counts.excluded?.length > 0 && <div className="stat-s">계산에서 빠진 종목: {d.counts.excluded.map((x: any) => `${x.name}(${x.reason})`).join(", ")}</div>}</div>
               </div>
               <KV items={[
                 [<>거래대금 점유율 <ConceptButton k="share" /></>, `${fmt.ratio(d.theme.share)} (10분 ${d.theme.share_change_10m_pp == null ? "—" : `${d.theme.share_change_10m_pp > 0 ? "+" : ""}${d.theme.share_change_10m_pp}%p`})`],
@@ -99,10 +101,10 @@ export function Theme() {
                 { k: "v", h: "거래대금 배수", num: true, r: (r) => fmt.x(r.value_ratio) },
               ]} rows={d.theme.state_history} />
             </Card>
-            <Card id="theme-members" title={<>구성 종목 <span className="small muted">상대 거래량 <ConceptButton k="relvol" /></span></>} sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지)">
+            <Card id="theme-members" title={<>구성 종목 <span className="small muted">상대 거래량 <ConceptButton k="relvol" /></span></>} sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지). 값이 없는 칸은 그 까닭을 함께 적었습니다">
               <Table caption="구성 종목" rowKey={(r) => r.symbol} selected={sel.symbol} onRow={(r) => openSym(r.symbol)} rowLabel={(r) => `${r.name} 종목 열기`} cols={[
                 { k: "name", h: "종목", r: (r) => <><b>{r.name}</b> <span className="muted small">{r.symbol}</span></> },
-                { k: "c", h: "등락률", num: true, r: (r) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
+                { k: "c", h: "등락률", num: true, r: (r) => r.missing ? <>{trendPct[r.symbol] != null && <span className={signClass(trendPct[r.symbol])} title="전 종목 추세 자료(최대 10분 지연)의 당일 등락률">{fmt.pct(trendPct[r.symbol])} <span className="xs muted">지연</span></span>}<div className="xs muted">{r.missing}</div></> : <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
                 { k: "c5", h: "5분", num: true, r: (r) => <span className={signClass(r.change_5m)}>{fmt.pct(r.change_5m)}</span> },
                 { k: "v", h: "누적 거래대금", num: true, r: (r) => fmt.big(r.value_cum) },
                 { k: "rv", h: "상대 거래량", num: true, r: (r) => fmt.x(r.rel_volume_cum) },
@@ -179,6 +181,7 @@ function ThemePicker({ themes, tid, error, empty, onPick }: { themes: any[]; tid
       right={<label className="small">정렬 <select value={sortK} onChange={(e) => setSortK(e.target.value as SortK)} aria-label="테마 정렬">
         {Object.entries(SORTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}>
       {error && <ErrorBox error={error} />}
+      {sortK === "move" && <p className="xs muted">움직임 순: 주도, 확산, 움직임 감지, 약화, 소멸, 잠잠 단계 차례이고, 같은 단계에서는 평균 등락률이 높은 순입니다. 평균이 "—"인 테마는 이 시각에 시세를 받은 구성 종목이 없습니다.</p>}
       <input className="tp-search" type="search" placeholder="테마 이름 검색" value={qtext} onChange={(e) => setQ(e.target.value)} aria-label="테마 이름 검색" />
       {narrow && cur && !open && <div className="tp-cur small">선택: <b>{cur.name}</b> <Pill s={cur.state} /></div>}
       <ul className="picker tp-list" ref={listRef}>
@@ -201,7 +204,7 @@ function ThemePicker({ themes, tid, error, empty, onPick }: { themes: any[]; tid
           {open ? "접기" : `전체 보기(${rows.length}개)`}
         </button>
       )}
-      {empty && <Empty>시장 자료 없음</Empty>}
+      {empty && <Empty>이 시각까지 받은 시장 자료가 없어 테마를 셀 수 없습니다. 위의 시간 막대에서 장중 시각을 골라 보세요.</Empty>}
     </Card>
   );
 }

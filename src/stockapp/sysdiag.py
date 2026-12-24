@@ -811,7 +811,7 @@ class SystemDiagnostics:
                           "verdict": r.get("verdict_label"), "checked_kst": r.get("checked_kst"), "error_type": r.get("error_type")} for r in prov_rows]}
         archive_job = next(({"status": j["status"], "started_kst": _kst(j["started_at"])} for j in jobs if j["job"] == "archive-nas"), None)
         report = {
-            "generated_kst": kst(now), "generated_at": now, "basis": "실제 현재 시각(서버 시각). 시장 재생·시각 고정과 관계없음",
+            "generated_kst": kst(now), "generated_at": now, "basis": "실제 현재 시각(서버 시각). 시장 다시보기·시각 고정과 관계없음",
             "read_only": True, "external_calls": [],
             "app": app_info, "resources": res, "database": dbi, "sqlite_files": files, "yahoo": yahoo,
             "collectors": wk, "providers": prov,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, qs, type Envelope, type Json } from "./api";
+import { api, ApiError, qs, SlowError, type Envelope, type Json } from "./api";
 import { useSel } from "./ctx";
 
 export interface Loaded<T> {
@@ -26,14 +26,16 @@ export function entityKey(path: string): string {
  *  - 폴링은 이전 요청이 끝난 뒤에 다음 요청을 예약한다(느린 응답이 쌓여 서버를 막지 않음). 탭이 숨겨져 있으면 쉬었다가 다시 보일 때 부른다.
  *  - 화면을 떠나거나 경로(대상·시각)가 바뀌면 진행 중 요청을 AbortController 로 취소한다.
  *  - 늦게 도착한 이전 요청의 응답은 버린다(seq).
+ *  - timeout: 처음 여는 화면이 끝없이 기다리지 않게, 보여 줄 값이 아직 없을 때만 그 시간 뒤에 멈추고 알린다.
  *  - 선택(대상)이 바뀌거나 해제되면 이전 대상의 응답을 즉시 숨긴다(다른 종목 결과가 남지 않음). */
-export function useApi<T = Json>(path: string | null, opts?: { poll?: number }): Loaded<T> {
+export function useApi<T = Json>(path: string | null, opts?: { poll?: number; timeout?: number }): Loaded<T> {
   const [got, setGot] = useState<{ path: string; env: Envelope<T> } | null>(null);
   const [error, setError] = useState<{ path: string; e: ApiError | Error } | null>(null);
   const [loading, setLoading] = useState(false);
   const [tick, setTick] = useState(0);
   const seq = useRef(0);
-  const poll = opts?.poll;
+  const poll = opts?.poll, limit = opts?.timeout;
+  const shown = useRef<string | null>(null);   // 지금 보여 줄 값이 있는 대상
 
   const reload = useCallback(() => setTick((x) => x + 1), []);
 
@@ -64,17 +66,25 @@ export function useApi<T = Json>(path: string | null, opts?: { poll?: number }):
         return;
       }
       setLoading(true);
-      api<Envelope<T>>(path!, { signal: ac.signal })
+      let late = false, cut: number | undefined;
+      const one = new AbortController();
+      const stop = () => one.abort();
+      ac.signal.addEventListener("abort", stop);
+      if (limit && shown.current !== entityKey(path!)) cut = window.setTimeout(() => { late = true; one.abort(); }, limit);
+      api<Envelope<T>>(path!, { signal: one.signal })
         .then((r) => {
           if (!alive || my !== seq.current) return;
+          shown.current = entityKey(path!);
           setGot({ path: path!, env: r });
           setError(null);
         })
         .catch((e) => {
           if (!alive || ac.signal.aborted || my !== seq.current) return;
-          setError({ path: path!, e });
+          setError({ path: path!, e: late ? new SlowError(Math.round(limit! / 1000)) : e });
         })
         .finally(() => {
+          window.clearTimeout(cut);
+          ac.signal.removeEventListener("abort", stop);
           if (!alive || my !== seq.current) return;
           setLoading(false);
           schedule();
@@ -87,7 +97,7 @@ export function useApi<T = Json>(path: string | null, opts?: { poll?: number }):
       if (timer !== undefined) window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [path, tick, poll]);
+  }, [path, tick, poll, limit]);
 
   useEffect(() => {
     const f = () => setTick((x) => x + 1);
@@ -105,7 +115,7 @@ export function useApi<T = Json>(path: string | null, opts?: { poll?: number }):
 export function useTimed<T = Json>(base: string | null, extra?: Record<string, string | number | undefined | null | boolean>): Loaded<T> {
   const { sel, timeParams } = useSel();
   const path = base ? base + qs({ ...timeParams, ...(extra || {}) }) : null;
-  return useApi<T>(path, { poll: sel.mode === "live" ? 5000 : undefined });
+  return useApi<T>(path, { poll: sel.mode === "live" ? 5000 : undefined, timeout: 20000 });
 }
 
 /** 이름표(테마·종목·전략)와 그날 테마 구성. 선택 요약·선택 규칙에 쓴다. */

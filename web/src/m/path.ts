@@ -18,7 +18,7 @@ export function setPhoneUi(v: "pc" | "phone") {
 
 /** 짝이 되는 스마트폰 화면이 있는 주소(나머지는 기존 화면이 열린다) */
 const PAIR: Record<string, string> = { "/home": "/m", "/market": "/m/market", "/theme": "/m/theme", "/watch": "/m/watch", "/stories": "/m/story", "/learn": "/m/learn",
-  "/stories/similar": "/m/similar", "/stories/events": "/m/events", "/stories/archive": "/m/archive", "/story": "/m/chart", "/replay": "/m/replay", "/lab": "/m/lab", "/trend-lab": "/m/trend-lab", "/experiment": "/m/experiment", "/batch": "/m/batch" };
+  "/stories/similar": "/m/similar", "/stories/events": "/m/events", "/stories/archive": "/m/archive", "/story": "/m/chart", "/replay": "/m/replay", "/lab": "/m/lab", "/trend-lab": "/m/trend-lab", "/experiment": "/m/experiment", "/batch": "/m/batch", "/performance": "/m/record" };
 
 export function toPhone(path: string, patch?: Partial<Sel>): string {
   const [p, q = ""] = path.split("?");

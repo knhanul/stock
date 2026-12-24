@@ -36,14 +36,6 @@ export function topThemes(market: Json | null, n = 5): Json[] {
   return market?.status === "ok" ? [...(market.themes || [])].filter((t) => t.share != null).sort((a, b) => b.share - a.share).slice(0, n) : [];
 }
 
-/** 해설에 함께 저장된 환율·금리·유가(있는 것만, 보조 표시) */
-const MACRO = [["FX.USDKRW", "FX.USDKRW.BOK_BASE"], ["RATE.US.UST10Y"], ["CMD.WTI"]];
-export function macroRows(story: Json | null): Json[] {
-  if (!storyUsable(story)) return [];
-  const rows: Json[] = (story!.scenes.world || []).flatMap((w: Json) => w.rows || []);
-  return MACRO.map((ids) => ids.map((id) => rows.find((r) => r.series_id === id && r.value != null)).find(Boolean)).filter((r): r is Json => !!r);
-}
-
 export const pp = (v: number | null | undefined) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v}%p`);
 
 export interface NumCell { label: string; value: string; pct?: number | null; sub: string }
@@ -61,7 +53,7 @@ export function headNumbers(market: Json | null, ctx: Context | undefined, story
       { label: "코스피", value: idx(m.index.value ?? m.indices?.KOSPI?.value), pct: m.index.change_pct, sub: m.index.gap ? m.index.gap.text : `전일 대비 · ${d}${until ? `${until}까지` : "완성 분봉 기준"}` },
       k ? { label: "코스닥", value: idx(k.value), pct: k.change_pct, sub: `전일 대비 · ${d}${k.t != null ? `${hm(k.t)}까지` : ""}` } : { label: "코스닥", value: "—", sub: "이 시점에 받은 코스닥 자료가 없습니다" },
       { label: "상승 종목 비율", value: fmt.ratio(m.breadth.ratio), sub: `오른 ${m.breadth.up.toLocaleString()} · 내린 ${m.breadth.down.toLocaleString()} · ${m.breadth.basis || `관측 ${m.breadth.observed}종목`}` },
-      { label: "누적 거래대금", value: fmt.big(tv.cum), sub: `${d}${tv.asof_kst ? `${tv.asof_kst.slice(11, 16)}까지` : until ? `${until}까지` : "종목당 1회 합산"} · ${tv.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(tv.ratio)}` : `전일 비교: ${tv.status}`}` },
+      { label: "누적 거래대금", value: fmt.big(tv.cum), sub: `${tv.basis ? "전 종목 합" : `관측 ${m.breadth.observed ?? ""}종목 합`} · ${d}${tv.asof_kst ? `${tv.asof_kst.slice(11, 16)}까지` : until ? `${until}까지` : ""} · ${tv.status === "비교 가능" ? `전일 같은 시각의 ${fmt.x(tv.ratio)}` : `전일 비교: ${tv.status}`}` },
     ];
   }
   // 장 시작 전처럼 분봉이 없을 때: 해설에 저장된 최근 확정 지수(기준일을 함께 표시)

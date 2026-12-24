@@ -132,7 +132,7 @@ def build(repo: Repo, ctx: Ctx, symbol: str, *, or_window: int = 5, hold_min: in
     }
 
 
-# ---------------------------------------------------------------------------------------------- UX-04 공통 이야기 차트
+# ---------------------------------------------------------------------------------------------- UX-04 공통 종목 장면 차트
 # 요청 기준 = (종목, 전략 ID, 버전, 기준 시각, 편집 초안). ORB에 고정하지 않고 어떤 지원 전략이든 같은 평가 엔진(조건 트리·근거)으로
 # 다섯 장면(가격과 기준 → 거래량 변화 → 조건 발생 → 유지·무효화 → 현재 판단)을 만든다. 커서 이후 봉·사건은 넣지 않는다.
 
@@ -143,7 +143,7 @@ DIST_REF = {"dist_or_high_pct": "or_high", "dist_vwap_pct": "vwap"}
 
 
 def knobs(spec: dict) -> list[dict[str, Any]]:
-    """이야기 차트에서 바로 바꿀 수 있는 값(기간·배수·기준값·유지 시간). path는 spec['root'] 기준 경로."""
+    """종목 장면 차트에서 바로 바꿀 수 있는 값(기간·배수·기준값·유지 시간). path는 spec['root'] 기준 경로."""
     from .engine.indicators import IND
 
     out: list[dict[str, Any]] = []
@@ -247,7 +247,7 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
         why = an["label"] + (": " + "; ".join(x.get("reason", "") for x in an.get("data_missing", [])) if an["status"] == "data_missing" else "")
         if absent:
             why = "필요 데이터 없음: " + absent
-        scenes = [{"n": i + 1, "key": key, "title": t, "ready": False, "reason": f"이 기법은 이야기 차트로 설명할 수 없습니다({why}). 예시로 대체하지 않습니다.",
+        scenes = [{"n": i + 1, "key": key, "title": t, "ready": False, "reason": f"이 기법은 종목 장면 차트로 설명할 수 없습니다({why}). 예시로 대체하지 않습니다.",
                    "text": "", "layers": ["price"], "focus": None, "evidence": {}, "highlight": [], "t": None}
                   for i, (key, t) in enumerate(zip(SCENE_ORDER, ["가격과 기준 범위", "거래량 변화", "조건 발생", "유지·무효화", "현재 판단"]))]
         return head | {"supported": False, "unsupported_reason": why, "scenes": scenes, "events": [], "risk": [], "range": None, "baseline": None,
@@ -313,12 +313,12 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
         d = IND[lf["ind"]]
         if first is None:
             now_v = e.value(ev.key(lf), k - 1)
-            sc2 = {"ready": False, "reason": f"아직 '{describe(lf)}'을(를) 만족한 적이 없습니다(지금 {fmt_num(now_v, d.unit)})", "text": "",
+            sc2 = {"ready": False, "reason": f"아직 '{describe(lf)}' 조건을 만족한 적이 없습니다(지금 {fmt_num(now_v, d.unit)})", "text": "",
                    "focus": None, "evidence": {lf["id"]: now_v}}
         else:
             v = e.value(ev.key(lf), first)
             txt = (f"{minute_label(first)}에 평소 같은 시각보다 거래가 {fmt_num(v, d.unit)}로 늘었습니다(기준 {lf.get('value')}{d.unit})."
-                   if lf["ind"].startswith("rel_volume") else f"{minute_label(first)}에 {d.ko}가 {fmt_num(v, d.unit)}로 '{describe(lf)}'을(를) 만족했습니다.")
+                   if lf["ind"].startswith("rel_volume") else f"{minute_label(first)}에 {d.ko}가 {fmt_num(v, d.unit)}로 '{describe(lf)}' 조건을 만족했습니다.")
             sc2 = {"ready": True, "reason": None, "text": txt, "focus": [first, first], "evidence": {lf["id"]: v, "t": minute_label(first)}}
         sc2["highlight"] = [x["id"] for x in vol_leaves]
     # 장면 3: 조건 발생
@@ -462,7 +462,7 @@ def build_for(repo: Repo, ctx: Ctx, symbol: str, spec: dict, *, strategy_id: str
 
 
 def panel_leaf(lv: list[dict]) -> dict | None:
-    """이야기 차트의 지표 칸에 그리는 조건: 첫 비가격(원 단위가 아닌) 비교 조건."""
+    """종목 장면 차트의 지표 칸에 그리는 조건: 첫 비가격(원 단위가 아닌) 비교 조건."""
     from .engine.indicators import IND
 
     return next((lf for lf in lv if IND.get(lf.get("ind")) and IND[lf["ind"]].unit not in ("원",) and lf.get("op") == "CMP"), None)

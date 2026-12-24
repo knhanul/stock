@@ -7,6 +7,8 @@ import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, Table } from "../u
 import { DayOptions } from "../DayOptions";
 
 export const GAPK: Record<string, string> = { subscription_gap: "수신 공백", halt: "거래정지" };
+/** 장중이 아닌 시각(마감 뒤에 재생을 켠 경우 등)이면 09:30 에서 시작해 빈 화면이 나오지 않게 한다 */
+const replayTime = (t?: string) => (t && t >= "09:00" && t < "15:45" ? t : "09:30");
 type Reveal = "training" | "review";
 const EXPOSED = "stockapp.replay.exposed";
 function exposedAt(key: string): string | null {
@@ -17,6 +19,9 @@ function markExposed(key: string) {
   if (!m[key]) { m[key] = new Date().toLocaleString("ko-KR"); localStorage.setItem(EXPOSED, JSON.stringify(m)); }
 }
 
+/** 오른·내린 종목 수를 어디에서 셌는지. 홈의 전 종목 집계와 수가 다른 까닭 */
+export const breadthScope = (F: any) => `분봉을 받은 ${F.market.breadth.observed ?? F.market.breadth.up + F.market.breadth.down}종목 기준(홈의 전 종목 집계와 수가 다름)`;
+
 /** 재생의 상태와 이동. 휴대폰 화면(m/MReplay)과 같이 쓴다 */
 export function useReplay() {
   const guest = useGuest();
@@ -24,8 +29,10 @@ export function useReplay() {
   const ctx = useApi<any>("/api/context");
   const days: string[] = ctx.data?.days || [];
   const date = sel.date || days[days.length - 1] || "2026-12-17";
-  const t = sel.t || "09:30";
+  const t = replayTime(sel.t);
   const sid = sel.sid;
+  const names = useApi<any[]>(sid ? "/api/strategies" : null).data;
+  const sname = (sid && names?.find((s) => s.strategy_id === sid)?.name) || sid;
   const sq = `${sid ? `&sid=${encodeURIComponent(sid)}` : ""}${sid && sel.v ? `&version=${sel.v}` : ""}`;
   const fq = useApi<any>(`/api/replay/frame?date=${date}&t=${t}${sq}`);
   // 재생 방식: 모의훈련(기본) — 기준 시각까지 알 수 있었던 사건만. 전체 복기 — 이후 사건까지(명시적으로 고를 때만).
@@ -45,7 +52,7 @@ export function useReplay() {
 
   useEffect(() => {
     // 주소 정규화(사용자 이동 아님) → replace: 뒤로 가기가 이 화면에 갇히지 않게
-    if (sel.mode !== "replay" || !sel.date || !sel.t) set({ mode: "replay", date, t }, { replace: true });
+    if (sel.mode !== "replay" || !sel.date || sel.t !== t) set({ mode: "replay", date, t }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -89,14 +96,14 @@ export function useReplay() {
   }
   const F = fq.data;
   const minutes = (() => { const [h, m] = t.split(":").map(Number); return (h - 9) * 60 + m; })();
-  return { guest, sel, set, days, ctx, date, t, sid, fq, reveal, setRv, exposed, evq, recs, playing, setPlaying, rec, busy, events, stepMsg, step, recordVerify, F, minutes };
+  return { guest, sel, set, days, ctx, date, t, sid, sname, fq, reveal, setRv, exposed, evq, recs, playing, setPlaying, rec, busy, events, stepMsg, step, recordVerify, F, minutes };
 }
 type X = ReturnType<typeof useReplay>;
 
 export function ReplayRecord({ x: { sid, date, recordVerify, busy, guest, rec, recs } }: { x: X }) {
   return (
     <Card title="기록 대조" sub="실시간처럼 매 분 계산해 기록한 신호를 재생 결과와 자동 대조">
-      {!sid ? <Empty>전략을 먼저 고르세요(연구소)</Empty> : (<>
+      {!sid ? <Empty>고른 기법이 없어 대조할 신호가 없습니다. 기법 연구소에서 기법을 고르고 돌아오면 이 날짜로 대조할 수 있습니다.</Empty> : (<>
         <button onClick={recordVerify} disabled={busy || guest} title={guest ? "로그인하면 실행할 수 있어요" : undefined}>{busy ? "기록·대조 중…" : `${date} 기록 후 대조`}</button>
         {guest && <GuestNote>기록 후 대조는 결과를 저장하므로 로그인한 사용자만 쓸 수 있어요. 재생·이전/다음 봉은 그대로 쓸 수 있어요.</GuestNote>}
       </>)}
@@ -116,7 +123,7 @@ export function ReplayRecord({ x: { sid, date, recordVerify, busy, guest, rec, r
 
 export function Replay() {
   const x = useReplay();
-  const { sel, set, days, ctx, date, t, sid, fq, reveal, setRv, exposed, playing, setPlaying, events, stepMsg, step, F, minutes } = x;
+  const { sel, set, days, ctx, date, t, sid, sname, fq, reveal, setRv, exposed, playing, setPlaying, events, stepMsg, step, F, minutes } = x;
   return (
     <div className="grid g-main">
       <div className="col">
@@ -149,11 +156,11 @@ export function Replay() {
             {events.map((e: any, i: number) => (
               <button key={i} className={`ev ev-${e.kind} ${e.future ? "future" : "past"}`} onClick={() => set({ mode: "replay", date, t: e.avail_kst.slice(11) })} title={`${e.label} · 자료 이용 가능 ${e.avail_kst.slice(11)}`}>{e.future && <span className="small">이후 </span>}{e.avail_kst.slice(11, 19)} {e.label}</button>
             ))}
-            {events.length === 0 && <span className="muted small">이 시각까지 사건 없음</span>}
+            {events.length === 0 && <span className="muted small">이 시각까지 기록된 사건이 없습니다. 시각을 뒤로 옮겨 보세요.</span>}
             {reveal === "training" && <span className="muted small">이후 사건은 모의훈련에서 미리 보여주지 않습니다</span>}
           </div>
         </Card>
-        {fq.error && <ErrorBox error={fq.error} what="재생 화면" />}
+        {fq.error && <ErrorBox error={fq.error} what="재생 화면" onRetry={fq.reload} />}
         {!F && !fq.error && <Loading />}
         {F && (
           <>
@@ -161,7 +168,7 @@ export function Replay() {
               {F.market.status === "ok" ? (
                 <KV items={[
                   ["지수", <span className={signClass(F.market.index.change_pct)}>{fmt.pct(F.market.index.change_pct)}</span>],
-                  ["상승/하락", `${F.market.breadth.up}/${F.market.breadth.down} (${fmt.ratio(F.market.breadth.ratio)})`],
+                  ["상승/하락", `${F.market.breadth.up}/${F.market.breadth.down} (${fmt.ratio(F.market.breadth.ratio)}) · ${breadthScope(F)}`],
                   ["상위 테마", F.market.themes.slice(0, 3).map((x: any) => `${x.name}(${x.state})`).join(" · ")],
                   ["상장 종목 수(당일)", F.listed],
                 ]} />
@@ -175,11 +182,11 @@ export function Replay() {
                   { k: "c", h: "등락", num: true, r: (r) => fmt.pct(r.inputs.change_pct) },
                   { k: "why", h: "이유", r: (r) => <span className="small">{r.reasons.join(" · ")}</span> },
                 ]} rows={F.candidates} />
-              ) : <Empty>후보 없음</Empty>}
+              ) : <Empty>이 시각에는 후보 조건을 모두 채운 종목이 없습니다. 시각을 옮기면 5분마다 다시 판정한 결과를 볼 수 있습니다.</Empty>}
             </Card>
             {sid && (
-              <Card title={<>전략 신호({sid}) <ConceptButton k="fill" /></>}>
-                {F.signals.length ? <Table cols={[{ k: "name", h: "종목" }, { k: "s", h: "상태", r: (r) => <Pill s={r.status} /> }, { k: "p", h: "진행", r: (r) => r.progress || r.reason }]} rows={F.signals} /> : <Empty>후보 종목에 대한 신호 없음</Empty>}
+              <Card title={<>기법 신호({sname}) <ConceptButton k="fill" /></>}>
+                {F.signals.length ? <Table cols={[{ k: "name", h: "종목" }, { k: "s", h: "상태", r: (r) => <Pill s={r.status} /> }, { k: "p", h: "진행", r: (r) => r.progress || r.reason }]} rows={F.signals} /> : <Empty>후보 종목이 없거나 이 기법의 신호가 아직 나오지 않았습니다.</Empty>}
               </Card>
             )}
           </>
@@ -187,8 +194,8 @@ export function Replay() {
       </div>
       <div className="col side">
         <ReplayRecord x={x} />
-        <Card title="이력(편입·탈락·재진입)">
-          {F?.history?.length ? <Table cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "a", h: "", r: (r) => <Pill s={r.action} /> }]} rows={F.history} /> : <Empty>없음</Empty>}
+        <Card title="이력(편입·탈락·재진입)" sub="판정한 분봉의 시각입니다. 사건 줄과 요약 문장은 그 자료를 쓸 수 있게 된 시각이라 1~2분 늦을 수 있습니다">
+          {F?.history?.length ? <Table cols={[{ k: "t", h: "시각" }, { k: "name", h: "종목" }, { k: "a", h: "", r: (r) => <Pill s={r.action} /> }]} rows={F.history} /> : <Empty>이 시각까지 후보에 들거나 빠진 종목이 없습니다. 5분마다 판정합니다.</Empty>}
         </Card>
       </div>
     </div>

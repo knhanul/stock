@@ -22,6 +22,7 @@ from ..autocollect import state as AC
 from ..autocollect.markets import MARKET_BY_ID, market_for
 from ..backfill import store as BS
 from ..backfill.policy import link_datasets
+from ..josa import josa
 from ..mdnas import NasUnavailable, safe_error
 from ..timeutil import KST, kst
 from . import coverage as C
@@ -307,7 +308,7 @@ class CatalogService:
             out.append({"label": "과거 유사 시장 비교", "path": "/stories/similar", "kind": "analysis"})
         elif sid in self.acfg["substitutes"].values() and self.s.md_analysis_enabled:
             main = next(k for k, v in self.acfg["substitutes"].items() if v == sid)
-            out.append({"label": f"과거 유사 시장 비교({self.series[main].name_ko}을(를) 못 쓸 때 대신)", "path": "/stories/similar", "kind": "analysis"})
+            out.append({"label": f"과거 유사 시장 비교({josa(self.series[main].name_ko, '을', '를')} 못 쓸 때 대신)", "path": "/stories/similar", "kind": "analysis"})
         if g and self.s.md_analysis_enabled and self.s.md_story_enabled:
             out.append({"label": "오늘의 시장 이야기", "path": "/stories", "kind": "screen"})
         return out

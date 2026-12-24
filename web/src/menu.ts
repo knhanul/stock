@@ -1,10 +1,10 @@
-// 공통 메뉴 정의(STOCK-02). 상단 대분류·좌측 하위 메뉴·하위 탭·화면 제목·권한·구현 상태를 이 파일 한 곳에서 관리한다.
+// 공통 메뉴 정의. 상단 대분류·좌측 하위 메뉴·하위 탭·화면 제목·권한·구현 상태를 이 파일 한 곳에서 관리한다.
 // 새 메뉴를 추가할 때는 MENU 에 한 줄을 넣고(필요하면 App.tsx 에 화면 경로) 끝낸다. 여러 컴포넌트에 조건문을 흩어 두지 않는다.
 //
 // 규칙
-// - 오늘의 시장은 /market 이다. 예전 주소 / 는 App.tsx 의 RootGate 가 분석 조건이 있으면 /market, 없으면 /home 으로 보낸다.
+// - 시장 현황은 /market 이다. 예전 주소 / 는 App.tsx 의 RootGate 가 분석 조건이 있으면 /market, 없으면 /home 으로 보낸다.
 // - 기존 경로(/theme, /symbol, /watch, /lab, /story, /trend-lab, /experiment, /replay, /batch, /ops)는 바꾸지 않는다.
-// - 신규 영역만 새 접두사를 쓴다: 시장 이야기 /stories/*(기존 /story 는 이야기 차트로 유지), 데이터 관리 /data/*.
+// - 신규 영역만 새 접두사를 쓴다: 시장 이야기 /stories/*(기존 /story 는 종목 장면 차트로 유지), 데이터 관리 /data/*.
 // - status "planned"(구현 예정)는 정의에만 두고 기본 사이드바에는 링크로 내보내지 않는다(각 영역 안내 화면에서 간결히 안내).
 // - access 는 화면 표시용이다. 실제 권한은 서버가 판정한다(/api/data/* 관리자 검사).
 
@@ -25,6 +25,8 @@ export interface Area {
   access: Access;
   /** 하위 메뉴가 없는 영역: 좌측 메뉴와 메뉴 버튼을 두지 않는다 */
   solo?: boolean;
+  /** 상단 대분류 줄에 두지 않고 오른쪽 도구 자리에서 연다(분석과 상관없는 관리 영역) */
+  aside?: boolean;
   groups?: { key: string; label: string }[];
 }
 
@@ -45,6 +47,8 @@ export interface MenuItem {
   show: boolean;
   /** 이 메뉴가 이어받은 기존 화면·경로(문서·안내용) */
   legacy?: string;
+  /** 화면 제목 아래에 늘 보이는 한 줄: 이 화면에서 무엇을 하는가 */
+  lead?: string;
   desc: string;
 }
 
@@ -52,9 +56,9 @@ export const AREAS: Area[] = [
   { key: "home", label: "홈", icon: "home", home: "/home", access: "all", solo: true },
   { key: "stories", label: "시장 이야기", icon: "book", home: "/stories", access: "all" },
   { key: "invest", label: "투자 분석", icon: "chart", home: "/market", access: "all" },
-  { key: "learn", label: "투자 이야기", icon: "bulb", home: "/learn", access: "all", solo: true },
+  { key: "learn", label: "개념 배우기", icon: "bulb", home: "/learn", access: "all", solo: true },
   {
-    key: "data", label: "데이터 관리", icon: "db", home: "/data", access: "admin",
+    key: "data", label: "데이터 관리", icon: "db", home: "/data", access: "admin", aside: true,
     groups: [
       { key: "status", label: "데이터 현황" },
       { key: "collect", label: "수집 관리" },
@@ -72,35 +76,35 @@ export const MENU: MenuItem[] = [
   P({ id: "home", area: "home", label: "홈", icon: "home", path: "/home", order: 0, status: "ready", desc: "시장 흐름, 달라진 것, 주도 테마, 포착 종목, 관찰 상태를 한눈에" }),
 
   // ---------------- 시장 이야기(/stories/*, STOCK-10~13). 자료 이용조건 때문에 내용은 로그인 회원에게만 보인다
-  P({ id: "stories-today", area: "stories", label: "오늘의 시장 이야기", icon: "book", path: "/stories", order: 0, status: "ready", desc: "간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 읽는 시장 이야기(STOCK-13)" }),
-  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교(STOCK-10·11)" }),
-  P({ id: "stories-events", area: "stories", label: "시장 사건 기록", icon: "archive", path: "/stories/events", order: 20, status: "ready", access: "member", desc: "출처를 확인한 과거 시장 사건 찾기와 그 앞뒤 시장 변화(STOCK-12·13)" }),
-  P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", access: "member", desc: "날짜별로 저장한 시장 이야기 다시 보기(STOCK-13)" }),
+  P({ id: "stories-today", area: "stories", label: "오늘의 시장 이야기", icon: "book", path: "/stories", order: 0, status: "ready", desc: "간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 읽는 시장 이야기", lead: "숫자 대신 글로 읽는 곳입니다. 간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 이어집니다." }),
+  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교" }),
+  P({ id: "stories-events", area: "stories", label: "시장 사건 기록", icon: "archive", path: "/stories/events", order: 20, status: "ready", access: "member", desc: "출처를 확인한 과거 시장 사건 찾기와 그 앞뒤 시장 변화" }),
+  P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", access: "member", desc: "날짜별로 저장한 시장 이야기 다시 보기" }),
 
   // ---------------- 투자 분석(기존 경로 그대로)
-  P({ id: "market", area: "invest", label: "오늘의 시장", icon: "market", path: "/market", order: 10, status: "existing", legacy: "오늘의 시장(예전 주소 /)", desc: "시장 종합, 주도 테마, 시장 한 줄 요약" }),
-  P({ id: "symbol", area: "invest", label: "종목 발굴", icon: "search", path: "/symbol", order: 20, status: "existing", legacy: "종목 발굴 > 종목(/symbol)", desc: "종목 상세·조건 평가·관심 종목 등록" }),
-  P({ id: "theme", area: "invest", label: "주도주 및 테마", icon: "flame", path: "/theme", order: 30, status: "existing", legacy: "종목 발굴 > 테마 탐색(/theme)", desc: "테마 순위와 구성 종목" }),
-  P({ id: "watch", area: "invest", label: "실시간 관찰", icon: "eye", path: "/watch", order: 40, status: "existing", legacy: "실시간 관찰 > 관찰 목록(/watch)", desc: "관찰 목록과 조건 충족 흐름" }),
+  P({ id: "market", area: "invest", label: "시장 현황", icon: "market", path: "/market", order: 10, status: "existing", legacy: "오늘의 시장(예전 주소 /)", desc: "지수·거래대금·테마 순위를 숫자와 표로 보기", lead: "지금 시장을 숫자와 표로 보는 곳입니다. 어느 테마에 거래가 몰리는지 찾습니다." }),
+  P({ id: "symbol", area: "invest", label: "종목 찾기", icon: "search", path: "/symbol", order: 20, status: "existing", legacy: "종목 발굴 > 종목(/symbol)", desc: "조건으로 종목을 찾고, 기법으로 평가하고, 관찰에 등록", lead: "종목 하나하나를 조건으로 찾는 곳입니다. 업종·테마 전체의 흐름은 '테마와 대장주'에서 봅니다." }),
+  P({ id: "theme", area: "invest", label: "테마와 대장주", icon: "flame", path: "/theme", order: 30, status: "existing", legacy: "종목 발굴 > 테마 탐색(/theme)", desc: "테마 하나의 흐름과 그 안의 대장주·구성 종목", lead: "비슷한 종목 묶음(테마)의 흐름과 그 안의 대장주를 보는 곳입니다. 조건으로 종목을 고르려면 '종목 찾기'로 가세요." }),
+  P({ id: "watch", area: "invest", label: "실시간 관찰", icon: "eye", path: "/watch", order: 40, status: "existing", legacy: "실시간 관찰 > 관찰 목록(/watch)", desc: "관찰 목록과 조건 충족 흐름", lead: "골라 둔 종목이 기법의 조건에 얼마나 다가갔는지 지켜보는 곳입니다." }),
   P({ id: "flows", area: "invest", label: "수급 분석", icon: "swap", path: "/flows", order: 50, status: "ready", desc: "실시간으로 받은 종목의 매수·매도 체결대금 순위" }),
   P({
     id: "lab", area: "invest", label: "기법 연구소", icon: "flask", path: "/lab", order: 60, status: "existing", legacy: "기법 연구소(/lab·/story·/trend-lab)",
-    tabs: [["/lab", "기법 편집"], ["/story", "이야기 차트"], ["/trend-lab", "추세 백테스트"]], desc: "투자기법 편집·이야기 차트·추세 백테스트",
+    tabs: [["/lab", "기법 편집"], ["/story", "종목 장면 차트"], ["/trend-lab", "추세 백테스트"]], desc: "투자기법 편집·종목 장면 차트·추세 백테스트",
   }),
   P({
     id: "sim", area: "invest", label: "시뮬레이션", icon: "play", path: "/experiment", order: 70, status: "existing", legacy: "시뮬레이션 > 종목 실험·일괄 검증(/experiment·/batch)",
     tabs: [["/experiment", "종목 실험"], ["/batch", "일괄 검증"]], desc: "가상 실험과 여러 기법 일괄 비교(실제 주문 없음)",
   }),
-  P({ id: "perf", area: "invest", label: "성과 분석", icon: "trophy", path: "/performance", order: 80, status: "planned", desc: "기법별 누적 성과" }),
-  P({ id: "replay", area: "invest", label: "시장 다시보기", icon: "rewind", path: "/replay", order: 90, status: "existing", legacy: "시뮬레이션 > 시장 재생(/replay)", desc: "과거 하루를 분 단위로 재생" }),
+  P({ id: "perf", area: "invest", label: "내 기록", icon: "trophy", path: "/performance", order: 80, status: "ready", access: "member", desc: "날짜별 관찰·가상 실험·읽은 개념·한 줄 메모와 기법별 실험 모음", lead: "내가 관찰하고 실험하고 읽은 것을 날짜별로 되돌아보는 곳입니다." }),
+  P({ id: "replay", area: "invest", label: "시장 다시보기", icon: "rewind", path: "/replay", order: 90, status: "existing", legacy: "시뮬레이션 > 시장 재생(/replay)", desc: "과거 하루를 분 단위로 재생", lead: "지난 하루를 그때 알 수 있던 자료만으로 분 단위로 되짚는 곳입니다." }),
 
-  // ---------------- 투자 이야기(/learn, /learn/:slug). 이야기 차트(/story)와는 다른 화면이다
-  P({ id: "learn", area: "learn", label: "투자 이야기", icon: "bulb", path: "/learn", order: 0, status: "ready", desc: "낯선 투자 용어를 짧은 이야기와 체험으로 찾아 보기" }),
+  // ---------------- 개념 배우기(/learn, /learn/:slug). 종목 장면 차트(/story)와는 다른 화면이다
+  P({ id: "learn", area: "learn", label: "개념 배우기", icon: "bulb", path: "/learn", order: 0, status: "ready", desc: "낯선 투자 용어를 짧은 이야기와 체험으로 찾아 보기" }),
 
   // ---------------- 데이터 관리(/data/*, 관리자) — 기존 운영·설정 화면을 그대로 끼워 재사용
-  P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기" }),
+  P({ id: "data-home", area: "data", group: "status", label: "데이터 대시보드", icon: "dashboard", path: "/data", order: 10, status: "ready", access: "admin", desc: "공급처 등록·연결 상태, 저장 현황, 바로가기", lead: "자료를 모으고 점검하는 관리자용 화면입니다. 시장 분석 화면과는 따로 움직입니다." }),
   P({ id: "data-browse", area: "data", group: "status", label: "데이터 조회", icon: "table", path: "/data/browse", order: 20, status: "existing", access: "admin", legacy: "운영·설정 > DB 보기(/ops#ops-db)", desc: "저장된 DB 표 구조와 내용(읽기 전용)" }),
-  P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/catalog", order: 30, status: "ready", access: "admin", desc: "지표의 뜻과 활용법, 보유 기간·누락(연도·월·일), 저장·관리 정책 도움말. 화면은 미리 만든 집계만 읽음(STOCK-09)" }),
+  P({ id: "data-dictionary", area: "data", group: "status", label: "데이터 사전", icon: "dictionary", path: "/data/catalog", order: 30, status: "ready", access: "admin", desc: "지표의 뜻과 활용법, 보유 기간·누락(연도·월·일), 저장·관리 정책 도움말. 화면은 미리 만든 집계만 읽음" }),
   P({ id: "data-providers", area: "data", group: "collect", label: "데이터 공급처", icon: "plug", path: "/data/providers", order: 40, status: "ready", access: "admin", legacy: "운영·설정 > 데이터 공급처 연결(/ops#ops-providers, 같은 인증정보 저장소)", desc: "공급처 7곳 상태·인증정보 등록·연결 확인·제공 데이터·이용안내" }),
   P({ id: "data-collect", area: "data", group: "collect", label: "데이터 수집", icon: "download", path: "/data/collect", order: 50, status: "existing", access: "admin", legacy: "운영·설정 > 매크로 데이터·야후 파이낸스(/ops#ops-macro·#ops-yahoo)", desc: "매크로 데이터 추출 시험, 야후 원자재 조회·저장" }),
   P({ id: "data-extract", area: "data", group: "collect", label: "데이터 추출 검증", icon: "check", path: "/data/extract", order: 55, status: "ready", access: "admin", desc: "공급처별 실제 수신·기간·단위·품질·과거 범위 확인과 공급처 비교(조회 전용, 실행 버튼에서만 외부 호출, STOCK-05)" }),
@@ -110,10 +114,10 @@ export const MENU: MenuItem[] = [
   P({ id: "data-quality", area: "data", group: "quality", label: "데이터 검증", icon: "check", path: "/data/quality", order: 70, status: "planned", access: "admin", desc: "누락·중복·이상치 검사(지금은 운영·설정 > 진단의 품질 대조)" }),
   P({ id: "data-sync", area: "data", group: "quality", label: "데이터 동기화", icon: "sync", path: "/data/sync", order: 80, status: "planned", access: "admin", desc: "NAS 장기 보관 동기화와 대조" }),
   P({ id: "data-retention", area: "data", group: "quality", label: "데이터 보관정책", icon: "box", path: "/data/retention", order: 90, status: "ready", access: "admin", desc: "데이터별 현재·권장 보관 기간, 재수집 가능 여부, 로컬 보관을 줄일 때 영향(저장공간 관리와 같은 화면, STOCK-04)" }),
-  P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "ready", access: "admin", desc: "조사 에이전트(stock-research) 연결 상태, 사건 조사 작업 대기열·한도·재시도, 보낼 내용 미리보기, 결과 재검토(STOCK-12)" }),
+  P({ id: "data-ai", area: "data", group: "system", label: "AI 관리", icon: "ai", path: "/data/ai", order: 100, status: "ready", access: "admin", desc: "조사 에이전트(stock-research) 연결 상태, 사건 조사 작업 대기열·한도·재시도, 보낼 내용 미리보기, 결과 재검토" }),
   P({ id: "data-system", area: "data", group: "system", label: "시스템 진단", icon: "gauge", path: "/data/system", order: 105, status: "ready", access: "admin", desc: "앱·서버 자원·DB·기존 데이터·수집기·PostgreSQL·NAS 준비 상태(조회 전용, 진단 결과 내려받기)" }),
   P({ id: "data-storage", area: "data", group: "system", label: "저장공간 관리", icon: "box", path: "/data/storage", order: 107, status: "ready", access: "admin", desc: "통합 저장 현황·보관정책·OVH 저장공간·NAS 연결 상태, NAS 대조·다시 보내기·로컬 정리 미리보기(정리 실행은 기본 꺼짐)" }),
-  P({ id: "ops", area: "data", group: "system", label: "시스템 관리", icon: "settings", path: "/ops", order: 110, status: "existing", access: "member", legacy: "운영·설정(/ops)", desc: "기존 운영·설정 전체(일반 설정·진단·공급처·매크로·야후·DB 보기·백업)" }),
+  P({ id: "ops", area: "data", group: "system", label: "운영·설정", icon: "settings", path: "/ops", order: 110, status: "existing", access: "member", legacy: "운영·설정(/ops)", desc: "기존 운영·설정 전체(일반 설정·진단·공급처·매크로·야후·DB 보기·백업)" }),
 ];
 
 export function menuTabs(m: MenuItem): [string, string][] {
@@ -164,7 +168,7 @@ const LAST_TAB = "stockapp.lastTab";
 function readJson(store: Storage, k: string): Record<string, string> {
   try {
     const o: Record<string, string> = JSON.parse(store.getItem(k) || "{}") || {};
-    for (const key of Object.keys(o)) if (o[key] === "/") o[key] = "/market";   // 예전에 기억한 '오늘의 시장' 주소
+    for (const key of Object.keys(o)) if (o[key] === "/") o[key] = "/market";   // 예전에 기억한 '시장 현황' 주소
     return o;
   } catch {
     return {};

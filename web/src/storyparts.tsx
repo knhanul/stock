@@ -18,10 +18,15 @@ export const when = (ts: number | null | undefined) => (ts ? new Date(ts * 1000)
 export const day = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
 /** 회원 전용(공급처 자료 이용조건) */
-export function MemberOnly({ title, children }: { title: string; children: ReactNode }) {
+export function MemberOnly({ title, outline, children }: { title: string; outline?: [string, string][]; children: ReactNode }) {
   const v = useViewer();
   if (v.ready === false) return <Loading />;
-  return v.member ? <>{children}</> : <Card title={title}><GuestNote>이 화면은 공급처 자료 이용조건 때문에 로그인한 회원에게만 보여 드립니다.</GuestNote></Card>;
+  return v.member ? <>{children}</> : (
+    <Card title={title}>
+      {outline && <><p>거래일마다 장전·장중·장후에 시장을 여덟 장면으로 정리한 글입니다. 내용은 로그인하면 읽을 수 있습니다.</p>
+        <ol className="st-outline">{outline.map(([n, d]) => <li key={n}><b>{n}</b> <span className="muted">{d}</span></li>)}</ol></>}
+      <GuestNote>글에 쓴 지수·환율·금리·사건 자료는 공급처가 외부 공개를 허용하지 않아 로그인한 회원에게만 보여 드립니다.</GuestNote>
+    </Card>);
 }
 
 /** 문장 하나 + 종류 표시. 표시를 누르면 근거(지표 출처·기준일)가 열린다 */

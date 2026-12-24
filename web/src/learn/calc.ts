@@ -258,7 +258,7 @@ export const CH = {
   rankMax: 15, volMin: 2, strMin: 1, min: 0, max: 6, step: 1, start: 2,
   rows: [["10:04", 12, 2.5, 1.4], ["10:09", 10, 2, 1], ["10:14", 17, 2.8, 1.5], ["10:19", 13, null, 1.2], ["10:24", 14, 2.2, 1.1], ["10:29", 12, null, 1.5], ["10:34", 12, 2.4, 1.2]] as [string, number, number | null, number][],
 };
-/** 고른 봉까지만 차례로 판정한 결과(그 뒤의 행은 돌려주지 않는다). 자료가 없으면 판단 보류(null)이고, 이력은 종목 발굴과 같이 후보였다가 후보가 아니게 되면(보류 포함) '탈락'으로 남긴다. at: 후보 0, 미선정 1, 보류 2 */
+/** 고른 봉까지만 차례로 판정한 결과(그 뒤의 행은 돌려주지 않는다). 자료가 없으면 판단 보류(null)이고, 이력은 종목 찾기와 같이 후보였다가 후보가 아니게 되면(보류 포함) '탈락'으로 남긴다. at: 후보 0, 미선정 1, 보류 2 */
 export function candidateHistory(checkpoint: number) {
   let was = false, ever = false;
   return CH.rows.slice(0, checkpoint + 1).map(([time, rank, vol, str]) => {
@@ -473,7 +473,7 @@ export const WF = {
     { title: "시장 살펴보기", route: "/stories", screen: "시장과 거시지표 이야기", time: "T00", candidate: null, watch: null,
       facts: ["가상 지수 +0.5%", "가상 테마 거래대금 점유율 5%→7% (+2%p)"],
       question: "무엇이 달라졌으며 기준 시각과 근거는 무엇인가?" },
-    { title: "후보 발견 근거 확인", route: "/symbol", screen: "종목 발굴", time: "T10", candidate: "조건 충족", watch: null,
+    { title: "후보 발견 근거 확인", route: "/symbol", screen: "종목 찾기", time: "T10", candidate: "조건 충족", watch: null,
       facts: ["가상 종목 A 거래대금 순위 12위(조건 ≤20)", "15분 상대 거래량 1.8배(조건 ≥1.5배)", "시장 대비 +1.2%p(조건 ≥1.0%p)"],
       question: "어떤 조건이 이 가상 후보를 포함시키는가?" },
     { title: "조건과 상태 관찰", route: "/watch", screen: "실시간 관찰", time: "T15", candidate: null, watch: "가상 조건 충족",

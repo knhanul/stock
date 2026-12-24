@@ -1,4 +1,4 @@
-"""전 종목 현재가 표(quotes.db)와 '오늘의 시장' data.wide 시험. 외부 통신 없음."""
+"""전 종목 현재가 표(quotes.db)와 '시장 현황' data.wide 시험. 외부 통신 없음."""
 
 from __future__ import annotations
 

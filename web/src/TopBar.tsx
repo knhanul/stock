@@ -4,12 +4,15 @@ import { api, logout, qs } from "./api";
 import { themeSwitch, useSel } from "./ctx";
 import { useApi, useMeta } from "./hooks";
 import { Icon } from "./icons";
-import { AREAS, MENU, areaOf, itemOf, menuTabs, screenTitle } from "./menu";
+import { AREAS, MENU, areaOf, areaTarget, itemOf, menuTabs, screenTitle } from "./menu";
 import { AreaTabs, useLayout, useRememberPath, useViewer } from "./SideNav";
 import { Pill } from "./ui";
 import { bySlug } from "./learn/articles";
 import { AlertBell } from "./live";
 import { DayOptions } from "./DayOptions";
+import { asOf, intradayOr, kstToday, MarketClock } from "./marketclock";
+import { josa } from "./words";
+import { day } from "./storyparts";
 
 /** 이전 버전 호환: 직접 주소 목록(화면 이름). 메뉴 정의는 menu.ts 한 곳에서 관리한다. */
 export const NAV: [string, string][] = MENU.filter((m) => m.status !== "planned").flatMap((m) => menuTabs(m));
@@ -31,7 +34,7 @@ export function TopBar() {
   const solo = !!AREAS.find((a) => a.key === area)?.solo;   // 하위 메뉴가 없는 영역: 메뉴 버튼 대신 대분류를 좁은 화면에서도 바로 보여 준다
   // 신규 데이터 관리 화면(/data/*)만 운영 시각 줄을 쓴다. 기존 운영·설정(/ops)은 시험용 장애 설정·AI 모의가 시장 기준 시각과 상단 수신 상태를 쓰므로 기존 줄을 그대로 둔다.
   const dataArea = (area === "data" && loc.pathname !== "/ops") || loc.pathname === "/data" || loc.pathname.startsWith("/data/");
-  const learn = area === "learn";   // 투자 이야기: 시장 자료와 무관하므로 기준 시각을 묻지 않고, 분석에서 들어왔을 때만 출발 시점을 보여 준다
+  const learn = area === "learn";   // 개념 배우기: 시장 자료와 무관하므로 기준 시각을 묻지 않고, 분석에서 들어왔을 때만 출발 시점을 보여 준다
   // 데이터 관리 화면은 시장 기준 시각을 쓰지 않으므로 /api/context 를 부르지 않는다(불필요한 반복 호출 방지)
   const ctxQ = useApi<any>(dataArea || learn ? null : `/api/context${qs(timeParams)}`, { poll: sel.mode === "live" ? 3000 : undefined });
   const c = ctxQ.env?.context;
@@ -63,6 +66,8 @@ export function TopBar() {
 
   const hhmm = c?.as_of_kst?.slice(11, 16) || "09:30";
   const fs = c?.feed;
+  const a = asOf(c, sel.mode === "live", origin === "synthetic");
+  const adminArea = AREAS.find((x) => x.aside)!;
   const help = fs ? FEED_HELP[fs.state] : null;
   return (
     <header className={`topbar ${solo ? "tb-solo" : ""}`}>
@@ -98,28 +103,32 @@ export function TopBar() {
               <a className="ghost small-btn" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent(loc.pathname + loc.search)}`}>로그인</a>
             </span>
           )}
+          {v.admin && <NavLink to={link(areaTarget(adminArea, v))} aria-label={adminArea.label} title="자료 수집·저장·운영 설정(관리자)" className={`btn-settings ${area === adminArea.key ? "on" : ""}`}><Icon name={adminArea.icon} size={16} /><span className="lbl"> {adminArea.label}</span></NavLink>}
           {v.member && !v.admin && <NavLink to={link("/ops")} aria-label="운영·설정" title="운영·설정" className={({ isActive }) => `btn-settings ${isActive ? "on" : ""}`}><Icon name="settings" size={16} /><span className="lbl"> 운영·설정</span></NavLink>}
         </div>
       </div>
       {dataArea ? <OpsTimeRow /> : learn ? <LearnTimeRow /> : <div className="tb-row tb-ctx" aria-label="기준 시각과 자료 상태">
         <div className="timebox">
           {!home && <div className="seg" role="radiogroup" aria-label="기준 시각 모드">
-            {([["live", "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
+            {([["live", a && !a.open ? "최신" : "실시간"], ["fixed", "시각 고정"], ["replay", "재생"]] as const).map(([m, l]) => (
               <button key={m} role="radio" aria-checked={sel.mode === m} className={sel.mode === m ? "on" : ""}
                 onClick={() => {
                   if (m === sel.mode) return;
                   if (m === "live") set({ mode: "live", date: undefined, t: undefined });
-                  else if (m === "replay") go("/replay", { mode: "replay", date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
-                  else set({ mode: "fixed", date: sel.date || c?.date || d?.live_date, t: sel.t || hhmm });
+                  else if (m === "replay") go("/replay", { mode: "replay", date: sel.date || c?.date || d?.live_date, t: intradayOr(sel.t || hhmm) });
+                  else set({ mode: "fixed", date: sel.date || c?.date || d?.live_date, t: sel.t || a?.time || hhmm });
                 }}>{l}</button>
             ))}
           </div>}
           <span className="asof" aria-label="기준 시각">
-            <span className={`asof-d ${sel.mode !== "live" ? "past" : ""}`}>{c?.date || "—"}</span> <b className="asof-t">{c?.as_of_kst?.slice(11) || "—"}</b>
+            <span className={`asof-d ${sel.mode !== "live" ? "past" : ""}`}>{a ? day(a.date) : "—"}</span> <b className="asof-t">{a?.time || "—"}</b> <span>{a?.suffix}</span>
+            {a && <span className={`pill pill-${a.open ? "info" : "muted"}`} title="장의 어느 때인지 알려 주는 표시입니다">{a.phase}</span>}
+            {a?.asked && <span className="small muted">조회 {a.asked}</span>}
             {sel.mode !== "live" && <span className="pill pill-warn" title="과거 시점 화면입니다. 지금 시세가 아닙니다.">{sel.mode === "replay" ? "재생" : "시각 고정"} · 지금 시세 아님</span>}
-            {sel.mode === "live" && c?.date && d?.live_date && c.date !== today() && <span className="pill pill-warn" title="오늘 자료가 아직 없어 마지막 거래일을 보여 줍니다">마지막 거래일</span>}
+            {sel.mode === "live" && c?.date && d?.live_date && c.date !== kstToday() && <span className="pill pill-warn" title="오늘 자료가 아직 없어 마지막 거래일을 보여 줍니다">마지막 거래일</span>}
             {!isLive && sel.mode === "live" && d?.clock?.paused && <span className="pill pill-warn" title="개발자 도구에서 합성 시계를 멈춤">시계 멈춤</span>}
           </span>
+          {a && <MarketClock a={a} />}
           {!home && sel.mode === "fixed" && (
             <span className="fixed-ctrl">
               <select aria-label="날짜" value={sel.date || ""} onChange={(e) => set({ date: e.target.value })}>
@@ -128,7 +137,7 @@ export function TopBar() {
               <input aria-label="시각" type="time" step={60} min="09:00" max="15:40" value={(sel.t || "09:30").slice(0, 5)} onChange={(e) => e.target.value && set({ t: e.target.value })} />
             </span>
           )}
-          {sel.mode === "replay" && loc.pathname !== "/replay" && <NavLink to={link("/replay")} className="small">재생 조작은 시장 재생 화면에서</NavLink>}
+          {sel.mode === "replay" && loc.pathname !== "/replay" && <NavLink to={link("/replay")} className="small">재생 조작은 시장 다시보기에서</NavLink>}
           {sel.mode !== "live" && (
             <button className="btn-now" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로 돌아가기</button>
           )}
@@ -157,7 +166,7 @@ export function TopBar() {
   );
 }
 
-/** 투자 이야기: 과거 시점을 보다가 들어왔으면 그 시점을 알려 준다. 돌아가기 버튼은 공통 줄(SectionTabs)에 있다. */
+/** 개념 배우기: 과거 시점을 보다가 들어왔으면 그 시점을 알려 준다. 돌아가기 버튼은 공통 줄(SectionTabs)에 있다. */
 function LearnTimeRow() {
   const { sel } = useSel();
   if (sel.mode === "live") return null;
@@ -201,7 +210,7 @@ function OpsTimeRow() {
       <span className="asof"><span className="feed-lbl">운영 시각</span> <span className="asof-d">{k.slice(0, 10)}</span> <b className="asof-t">{k.slice(11, 16)}</b>{" "}
         <span className="muted small" title={off ? `브라우저 시계와 차이 ${drift}초 · 5분마다 서버 시각에 맞춤` : "서버 시각을 받지 못해 브라우저 시계로 표시"}>
           KST · {off ? `서버 시각${drift && Math.abs(drift) >= 5 ? `(브라우저와 ${drift > 0 ? "+" : ""}${drift}초)` : ""}` : "브라우저 시계"}</span></span>
-      <span className="small muted">데이터 관리는 실제 현재 시각 기준입니다. 시장 재생·시각 고정을 적용하지 않습니다.</span>
+      <span className="small muted">데이터 관리는 실제 현재 시각 기준입니다. 시장 다시보기·시각 고정을 적용하지 않습니다.</span>
       {sel.mode !== "live" && (
         <span className="pill pill-info" title="투자 분석으로 돌아가면 이어집니다">투자 분석 {sel.mode === "replay" ? "재생" : "시각 고정"} {sel.date || ""} {sel.t || ""} 유지 중</span>
       )}
@@ -236,10 +245,6 @@ function Breadcrumb() {
       </details>
     </span>
   );
-}
-
-function today(): string {
-  return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // KST 날짜
 }
 
 function Crumb({ label, onGo, onX, kind }: { label: string; onGo: () => void; onX: () => void; kind: string }) {
@@ -341,6 +346,7 @@ export function SectionTabs() {
       {(!m || m.status === "planned") && /^\/(stories|data)(\/|$)/.test(loc.pathname) && (
         <h1 className="section-title">{m ? m.label : loc.pathname.startsWith("/data") ? "데이터 대시보드" : "시장 이야기 안내"}</h1>
       )}
+      {m?.lead && m.status !== "planned" && <p className="section-lead">{m.lead}</p>}
       {loc.pathname === "/ops" && <h1 className="section-title">운영·설정</h1>}
       {loc.pathname === "/ops" && (
         <nav className="ops-nav" aria-label="운영·설정 구역">
@@ -354,7 +360,7 @@ export function SectionTabs() {
           {!isLive && <a href="#ops-fault">시험용 장애 설정</a>}
         </nav>
       )}
-      {returnTo && <button className="ghost back" onClick={goBack}>← {returnTo.label}(으)로 돌아가기</button>}
+      {returnTo && <button className="ghost back" onClick={goBack}>← {josa(returnTo.label, "으로", "로")} 돌아가기</button>}
     </div>
   );
 }

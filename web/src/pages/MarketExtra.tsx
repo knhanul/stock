@@ -1,4 +1,4 @@
-// 오늘의 시장에 덧붙이는 두 묶음: 넥스트레이드 장전·장후 시세, 과거 같은 시각과의 비교. 실시간 화면에서만 부른다.
+// 시장 현황에 덧붙이는 두 묶음: 넥스트레이드 장전·장후 시세, 과거 같은 시각과의 비교. 실시간 화면에서만 부른다.
 import { fmt, signClass, type Json } from "../api";
 import { useApi } from "../hooks";
 import { Card, Table } from "../ui";

@@ -205,7 +205,7 @@ def _alerts_for(repo: Repo, wid: int, trans: list[dict], ctx: Ctx, cooldown_min:
             repo.db.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?)",
                             (key, wid, ts, t["state"] + "(억제)", f"반복 억제: {t['state']}", "local", 0, 0, int(time.time())))
             continue
-        msg = f"[{'알림' if repo.is_live else '로컬 알림·합성'}] {t['t']} {t['state']}: {t['reason']}"
+        msg = f"[{'알림' if repo.is_live else '알림·합성'}] {t['t']} {t['state']}: {t['reason']}"
         repo.db.execute("INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?)", (key, wid, ts, t["state"], msg, "local", 0, 0, int(time.time())))
         last_by_state[t["state"]] = ts
         made.append({"key": key, "message": msg})
@@ -256,8 +256,8 @@ def monitor(repo: Repo, ctx: Ctx, cooldown_min: int = 30) -> dict[str, Any]:
     return {"date": ctx.date, "as_of": ctx.as_of, "as_of_kst": kst(ctx.as_of), "items": items, "alerts": alerts,
             "alerts_generated": live, "summary": {"전체": len(items), **counts}, "symbols": len({w["symbol"] for w in ws}), "carry": repo.watch_carry, "bucket_rule": BUCKET_RULE, "near_rule": NEAR_RULE,
             "alerts_note": "실시간에서만 새 알림을 만듭니다" if live else "과거·고정 시각 조회: 그 시각까지 이미 기록된 알림만 보여주고 새 알림은 만들지 않습니다",
-            "alert_policy": {"channel": "local(로컬 이력만, 실제 발송 없음)", "cooldown_min": cooldown_min,
-                             "rule": "같은 관찰·같은 상태 반복은 쿨다운 안에서 억제. 자료 지연·끊김 중에는 신규 충족 알림 보류"}}
+            "alert_policy": {"channel": "이 화면에만 기록합니다(문자·메신저 발송 없음)", "cooldown_min": cooldown_min,
+                             "rule": "같은 관찰이 같은 상태를 되풀이하면 정해 둔 시간 동안 다시 알리지 않습니다. 자료가 늦거나 끊기면 새 충족 알림을 미룹니다"}}
 
 
 def alert_log(repo: Repo, date: str, upto_ts: int | None = None) -> list[dict[str, Any]]:

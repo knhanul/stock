@@ -1,6 +1,7 @@
-// 이야기 차트(공통): 요청 기준 = 종목·전략·버전·기준 시각·편집 초안. ORB에 고정하지 않는다.
+// 종목 장면 차트(공통): 요청 기준 = 종목·전략·버전·기준 시각·편집 초안. ORB에 고정하지 않는다.
 // 장면(가격과 기준 → 거래량 변화 → 조건 발생 → 유지·무효화 → 현재 판단)은 서버의 공통 평가 엔진 결과를 그대로 쓴다.
 // 장면 이동은 설명 순서일 뿐 시장 시계를 바꾸지 않는다. 시장 시계 이동은 따로 있다(기준 시각 변경 → 고정 조회).
+import { josa } from "../words";
 import { ConceptButton } from "../learn/Concept";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt } from "../api";
@@ -21,7 +22,7 @@ const EX_SYMBOL = "900402";
 const EX_SID = "builtin:orb_story";
 const LS_LAYERS = "stockapp.story.layers";
 
-/** 이야기 차트의 자료·초안·장면. 휴대폰 화면(m/MChart)과 같이 쓴다 */
+/** 종목 장면 차트의 자료·초안·장면. 휴대폰 화면(m/MChart)과 같이 쓴다 */
 export function useStoryChart() {
   const { sel, set, go, timeParams, isLive } = useSel();
   const meta = useMeta();
@@ -47,7 +48,7 @@ export function useStoryChart() {
   const vq = sel.v ? `&version=${sel.v}` : "";
   const saved = useApi<any>(`/api/strategy?sid=${encodeURIComponent(sid)}${vq}`);
   const savedVer: number | undefined = saved.data?.version;
-  // 투자 이야기에서 들어오면(?view=vwap, ?view=indicator) 저장한 버전 그대로 그 층을 켜서 보여 준다. 저장하지 않은 초안은 지우지 않고 잠시 쓰지 않는다
+  // 개념 배우기에서 들어오면(?view=vwap, ?view=indicator) 저장한 버전 그대로 그 층을 켜서 보여 준다. 저장하지 않은 초안은 지우지 않고 잠시 쓰지 않는다
   const [asked] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return v === "vwap" || v === "indicator" ? v : null; });
   const [plain, setPlain] = useState(!!asked);
   const heldDraft = plain && !!draft && savedVer !== undefined && draft.base_version === savedVer;
@@ -147,9 +148,9 @@ export function StoryNotices({ x }: { x: X }) {
       {(exSym || exSid) && (
         <div className="notice notice-muted" role="note">
           {example ? <><b>예시</b> 선택한 종목·기법이 없어 예시({exSymName} · 5분 ORB 유지 확인)를 보여줍니다.</>
-            : exSym ? <><b>예시 종목</b> 종목을 고르지 않아 {exSymName}(으)로 보여줍니다.</> : <><b>예시 기법</b> 기법을 고르지 않아 '5분 ORB 유지 확인'으로 보여줍니다.</>}
-          <button className="ghost" onClick={() => go("/symbol", {}, { from: "이야기 차트" })}>종목 고르기</button>
-          <button className="ghost" onClick={() => go("/lab", {}, { from: "이야기 차트" })}>기법 고르기</button>
+            : exSym ? <><b>예시 종목</b> 종목을 고르지 않아 {josa(String(exSymName), "으로", "로")} 보여줍니다.</> : <><b>예시 기법</b> 기법을 고르지 않아 '5분 ORB 유지 확인'으로 보여줍니다.</>}
+          <button className="ghost" onClick={() => go("/symbol", {}, { from: "종목 장면 차트" })}>종목 고르기</button>
+          <button className="ghost" onClick={() => go("/lab", {}, { from: "종목 장면 차트" })}>기법 고르기</button>
         </div>
       )}
       {heldDraft && (
@@ -158,7 +159,7 @@ export function StoryNotices({ x }: { x: X }) {
       {useDraft && (
         <div className="notice notice-warn" role="status">
           <b>편집 초안</b> 저장하지 않은 조건으로 보고 있습니다({draft!.from === "lab" ? "연구소에서 고침" : "여기서 고침"}{changed.length ? `: ${changed.join(", ")}` : ""}).
-          <button onClick={() => go("/lab", { sid, v: String(draft!.base_version) }, { from: "이야기 차트" })}>연구소에서 이 조건으로 수정</button>
+          <button onClick={() => go("/lab", { sid, v: String(draft!.base_version) }, { from: "종목 장면 차트" })}>연구소에서 이 조건으로 수정</button>
           <button className="ghost" onClick={restoreSaved}>저장한 버전으로 복원(v{draft!.base_version})</button>
         </div>
       )}
@@ -188,7 +189,7 @@ export function StoryKnobs({ x }: { x: X }) {
         </div>
       ) : <Empty>바로 바꿀 수 있는 값이 없습니다. 연구소에서 조건을 고치세요.</Empty>}
       <div className="rowbtn btns">
-        <button className="ghost" onClick={() => go("/lab", { sid, v: savedVer ? String(savedVer) : undefined }, { from: "이야기 차트" })}>
+        <button className="ghost" onClick={() => go("/lab", { sid, v: savedVer ? String(savedVer) : undefined }, { from: "종목 장면 차트" })}>
           {useDraft ? "연구소에서 이 조건으로 수정" : "연구소에서 열기"}</button>
         {useDraft && <button className="ghost" onClick={restoreSaved}>저장한 버전으로 복원</button>}
       </div>
@@ -199,7 +200,7 @@ export function StoryKnobs({ x }: { x: X }) {
 export function Story() {
   const x = useStoryChart();
   const { set, go, g, d, err, sid, useDraft, scene, goScene, scenes, sc, layers, manual, setManual, table, setTable, auto, setAuto, speed, setSpeed, stratName } = x;
-  if (err && !d) return <ErrorBox error={err} what="이야기 차트" onRetry={useDraft ? undefined : g.reload} />;
+  if (err && !d) return <ErrorBox error={err} what="종목 장면 차트" onRetry={useDraft ? undefined : g.reload} />;
   if (!d) return <Loading />;
   const cursor = d.cursor_kst.slice(11, 16);
   return (
@@ -212,8 +213,8 @@ export function Story() {
             sub={<>{`${d.date} · 기준 시각 ${cursor} · ${d.future_guard}`}{d.state_why && <><br /><span className="small">{d.state_now}: {d.state_why}</span></>}</>}>
             {!d.supported ? (
               <div className="notice notice-bad" role="alert">
-                이 기법은 이야기 차트로 설명할 수 없습니다: {d.unsupported_reason}. 예시로 대체하지 않습니다.
-                <button className="ghost" onClick={() => go("/lab", { sid }, { from: "이야기 차트" })}>연구소에서 조건 보기</button>
+                이 기법은 종목 장면 차트로 설명할 수 없습니다: {d.unsupported_reason}. 예시로 대체하지 않습니다.
+                <button className="ghost" onClick={() => go("/lab", { sid }, { from: "종목 장면 차트" })}>연구소에서 조건 보기</button>
               </div>
             ) : null}
             <div className="story-ctrl" role="toolbar" aria-label="장면 조작">

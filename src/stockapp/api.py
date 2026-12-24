@@ -519,7 +519,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     @app.get("/api/story/{symbol}")
     def story_view(symbol: str, or_window: int = 5, hold_min: int = 10, relvol: float = 2.0, date: str | None = None, t: str | None = None,
                    mode: str | None = None, sid: str | None = None, version: int | None = None, example: bool = False) -> dict[str, Any]:
-        """이야기 차트. sid가 있으면 그 전략·버전으로(공통 평가 엔진), 없으면 기존 ORB 예시(매개변수 호환)."""
+        """종목 장면 차트. sid가 있으면 그 전략·버전으로(공통 평가 엔진), 없으면 기존 ORB 예시(매개변수 호환)."""
         ctx = C(date, t, mode)
         if symbol not in st.repo.symbols():
             raise KeyError(symbol)
@@ -531,7 +531,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.post("/api/story/{symbol}")
     def story_draft(symbol: str, body: dict = Body(...)) -> dict[str, Any]:
-        """편집 초안(저장 전 spec)으로 같은 기준 시각의 이야기 차트. 저장하지 않는다."""
+        """편집 초안(저장 전 spec)으로 같은 기준 시각의 종목 장면 차트. 저장하지 않는다."""
         ctx = C(body.get("date"), body.get("t"), body.get("mode"))
         if symbol not in st.repo.symbols():
             raise KeyError(symbol)
@@ -678,7 +678,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
 
     @app.get("/api/market/context")
     async def market_context(date: str | None = None, t: str | None = None, mode: str | None = None) -> dict[str, Any]:
-        """오늘의 시장에 덧붙이는 장전·장후 요약과 과거 같은 시각 비교. 실시간 화면에서만 내용이 있다."""
+        """시장 현황에 덧붙이는 장전·장후 요약과 과거 같은 시각 비교. 실시간 화면에서만 내용이 있다."""
         return await _light(_market_context, date, t, mode)
 
     def _flow_rank(date: str | None, t: str | None, mode: str | None) -> dict[str, Any]:
@@ -743,6 +743,34 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
                 logging.getLogger("stockapp").warning("home watch summary: %r", e)
                 data["watch"] = {"allowed": True, "error": "관찰 상태를 계산하지 못했습니다"}
             return _ok(st, ctx, data)
+
+    # ------------------------------------------------------------ 내 기록(D-187): 저장된 관찰·실험·메모만 읽는다
+    if st.settings.recap_enabled:
+        from . import recap
+
+        def _owner(request: Request) -> str:
+            cfg = app.state.auth
+            if not auth.enabled(cfg):
+                return "local"
+            u = auth.session_user(request.cookies.get(auth.SESSION_COOKIE), cfg)
+            if u is None:
+                raise HTTPException(401, "로그인하면 내 기록을 볼 수 있습니다")
+            return u["sub"]
+
+        @app.get("/api/recap")
+        def recap_view(request: Request, days: int = 20) -> dict[str, Any]:
+            owner = _owner(request)
+            with st.lock:
+                return _ok(st, None, recap.view(st.repo, owner, days))
+
+        @app.post("/api/recap/note")
+        def recap_note(request: Request, body: dict = Body(...)) -> dict[str, Any]:
+            owner = _owner(request)
+            try:
+                with st.lock:
+                    return _ok(st, None, recap.save_note(st.repo, owner, str(body.get("date") or ""), str(body.get("body") or "")))
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
 
     @app.post("/api/watch")
     def watch_add(body: dict = Body(...)) -> dict[str, Any]:

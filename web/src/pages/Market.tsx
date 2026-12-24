@@ -35,14 +35,14 @@ export function Market() {
   const themeFs = useFoldState();
   const othersFs = useFoldState();
   const m = q.data;
-  const openTheme = (tid: string) => go("/theme", themeSwitch(sel, tid, meta?.theme_members), { from: "오늘의 시장" });
-  const openSym = (symbol: string) => go("/symbol", { symbol }, { from: "오늘의 시장", row: symbol });
+  const openTheme = (tid: string) => go("/theme", themeSwitch(sel, tid, meta?.theme_members), { from: "시장 현황" });
+  const openSym = (symbol: string) => go("/symbol", { symbol }, { from: "시장 현황", row: symbol, why: (m?.trend?.candidates || []).find((r: any) => r.symbol === symbol)?.reasons?.slice(0, 3).join(" · ") || "시장 순위에서 눈에 띄었습니다." });
   if (q.error) return <ErrorBox error={q.error} what="시장 요약" onRetry={q.reload} />;
   if (!m) return <Loading />;
   const ctx = q.env?.context;
   if (m.status !== "ok") {
     return (
-      <div className="col"><Card title="오늘의 시장">
+      <div className="col"><Card title="시장 현황">
         <Empty action={sel.mode !== "live" && <button className="ghost" onClick={() => set({ mode: "live", date: undefined, t: undefined })}>현재 시점으로</button>}>
           {m.status} — 기준 시각({ctx?.as_of_kst?.slice(11)})에 이용할 수 있는 분봉이 없습니다. 값을 0으로 채우지 않고 비워 둡니다.
         </Empty>
@@ -256,7 +256,7 @@ export function Market() {
 function Evidence({ e }: { e: any }) {
   return (
     <div className="evidence" role="note">
-      <b>{e.label}</b>: {typeof e.value === "number" ? fmt.num(e.value, 4) : String(e.value)}{e.unit && ` (${e.unit})`} · 기준 {e.basis} · 시각 {e.as_of_kst}
+      <b>{e.label}</b>: {fmt.ev(e as { value: unknown; unit?: string })} · 기준 {e.basis} · 시각 {e.as_of_kst}
       {e.data_until && ` · 자료 ${e.data_until}분봉까지`}
     </div>
   );

@@ -259,7 +259,7 @@ details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600
 .badge-new { background: var(--accent); color: #fff; border-radius: 6px; padding: 0 6px; font-size: var(--fs-xs); font-weight: 700; margin-right: 4px; }
 .btns { gap: 8px; margin: 4px 0 8px; } .btns button { font-size: var(--fs-sm); min-height: 32px; padding: 3px 12px; }
 .tag { display: inline-block; background: var(--accent-bg); color: var(--accent-2); border-radius: 6px; padding: 0 8px; font-size: var(--fs-sm); font-weight: 700; margin-right: 6px; }
-/* UX-04 이야기 차트 */
+/* UX-04 종목 장면 차트 */
 .story-ctrl { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
 .story-ctrl button { font-size: var(--fs-sm); min-height: 32px; padding: 3px 12px; }
 .story-ctrl button.on { background: var(--accent-bg); color: var(--accent-2); border-color: var(--accent); }
@@ -694,7 +694,7 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
   .home-row { min-height: 48px; }
 }
 
-/* ---------- 투자 이야기·개념 설명 ---------- */
+/* ---------- 개념 배우기·개념 설명 ---------- */
 .learn { max-width: 860px; margin: 0 auto; }
 .learn-find { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 .learn-find input { width: 100%; min-height: 42px; }
@@ -759,18 +759,18 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
   .lab { padding: 12px; } .lab-two { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lab-ax { font-size: 16px; }
   .learn-h h1 { font-size: 21px; }
 }
-/* 투자 이야기 만화 */
+/* 개념 배우기 만화 */
 .comic { margin: 8px 0 14px; }
 .comic-all { display: block; width: 100%; height: auto; border-radius: var(--r); }
 .comic-cut { position: relative; overflow: hidden; margin-bottom: 6px; } .comic-cut img { position: absolute; max-width: none; height: auto; }
 .learn-script > summary { cursor: pointer; color: var(--accent-2); font-size: var(--fs-sm); min-height: 32px; display: list-item; }
-/* 투자 이야기 체험: 독립 막대 */
+/* 개념 배우기 체험: 독립 막대 */
 .hbars { display: grid; gap: 10px; } .hbars > div { display: grid; grid-template-columns: 96px minmax(0, 1fr) 118px; gap: 10px; align-items: center; font-size: var(--fs-sm); }
 .hbar { height: 26px; border-bottom: 0; border-left: 2px solid #c3c9d3; } .hbar i { display: block; height: 100%; background: #b9cff0; border-radius: 0 4px 4px 0; overflow: hidden; } .hbar b { display: block; height: 100%; background: var(--accent); }
 .hbars strong { font-variant-numeric: tabular-nums; }
 .lab-key .hot, .sbar .hot { background: var(--accent); } .lab-key .rest, .sbar .rest { background: #b9cff0; }
 @media (max-width: 860px) { .hbars > div { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .hbars .hbar { grid-column: 1 / -1; grid-row: 2; } }
-/* 투자 이야기 체험: RSI 눈금, 0% 기준 양방향 막대 */
+/* 개념 배우기 체험: RSI 눈금, 0% 기준 양방향 막대 */
 .gauge { margin-top: 16px; padding: 0 10px 0 2px; } .gauge-t { font-size: var(--fs-sm); }
 .gauge-b { position: relative; height: 12px; margin: 10px 0 0; border-radius: 6px; background: #e6e9ef; }
 .gauge-b i { position: absolute; top: -6px; bottom: -6px; border-left: 2px dashed var(--text2); } .gauge-b b { position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--accent); box-sizing: border-box; }
@@ -847,3 +847,20 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .past-bar { position: relative; height: 6px; border-radius: 3px; background: var(--muted-bg); } .past-bar i { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--accent); }
 .ext-row { margin-bottom: 8px; } .book { max-width: 460px; }
 @media (max-width: 860px) { .past-l li { grid-template-columns: 1fr auto; } .past-l li > :nth-child(n+3) { grid-column: 1 / -1; } }
+
+/* ---------- STOCK-UX-REVIEW-01: 장 시간 막대·종목을 보는 이유·내 기록·비로그인 이야기 구성 ---------- */
+.mclock { display: inline-flex; align-items: center; gap: 6px; }
+.mclock-bar { position: relative; display: inline-flex; width: 160px; height: 24px; align-items: stretch; }
+.mclock-bar::before, .mclock-bar > i { content: ""; position: absolute; left: 0; top: 10px; height: 4px; border-radius: 4px; background: var(--line); width: 100%; pointer-events: none; }
+.mclock-bar > i { background: var(--accent); }
+.mclock-bar button { position: relative; flex: 1; min-width: 0; min-height: 0; padding: 0; background: none; border: 0; border-radius: 4px; }
+.mclock-bar button::after { content: ""; position: absolute; left: 50%; top: 8px; width: 2px; height: 8px; background: var(--text2); opacity: .45; }
+.mclock-bar button:hover:not(:disabled) { background: var(--accent-bg); } .mclock-bar button[aria-pressed=true]::after { background: var(--accent); opacity: 1; width: 4px; }
+.mclock-bar button:disabled { opacity: 1; cursor: default; } .mclock-bar button:disabled::after { opacity: .15; }
+.m .mclock { display: flex; margin: 10px 0; } .m .mclock-bar { flex: 1; width: auto; height: 44px; } .m .mclock-bar::before, .m .mclock-bar > i { top: 20px; } .m .mclock-bar button::after { top: 18px; }
+.section-lead { flex-basis: 100%; margin: 0; color: var(--text2); font-size: var(--fs-sm); }
+.ctxline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 10px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.rc-list li { margin: 4px 0; } .rc-note { margin: 0 0 6px; overflow-wrap: anywhere; }
+.rc-form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .rc-form input { flex: 1 1 220px; min-width: 0; }
+.st-outline { margin: 10px 0; padding-left: 22px; } .st-outline li { margin: 6px 0; }
+@media (max-width: 860px) { .tb-ctx .mclock { display: none; } }

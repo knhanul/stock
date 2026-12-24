@@ -10,6 +10,7 @@
 // - 테마를 바꾸면 그 테마(그날 구성)에 속하지 않은 종목 선택은 해제한다. 전략·버전·기준 시각은 유지한다.
 // - 전략을 바꾸면 버전은 최신으로(버전 해제). 종목만 바꾸면 테마는 유지한다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { noteWhy } from "./why";
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 
 export interface Sel {
@@ -40,6 +41,17 @@ export interface NavOpts {
   row?: string;
   /** 도착 화면 안의 구역(#id) */
   hash?: string;
+  /** 종목을 고른 이유 한 줄(patch.symbol 과 함께). 다음 화면들이 이어서 보여 준다 */
+  why?: string;
+}
+
+/** 고른 테마·종목·기법을 쓰지 않는 화면. 주소에 붙이지 않고, 분석 화면으로 돌아가면 마지막 선택을 이어 준다 */
+const FREE = /^\/(home|ops|performance)$|^\/(data|stories)(\/|$)|^\/m$|^\/m\/(story|more|events|archive|similar|record)$/;
+const PICKS = ["theme", "symbol", "sid", "v"] as const;
+const hasPick = (s: Partial<Sel>) => PICKS.some((k) => s[k]);
+const isFree = (path: string) => FREE.test(path.split(/[?#]/)[0]);
+function lastPick(): Partial<Sel> {
+  try { const l = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>; return { theme: l.theme, symbol: l.symbol, sid: l.sid, v: l.v }; } catch { return {}; }
 }
 
 const KEYS: (keyof Sel)[] = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
@@ -118,21 +130,17 @@ export function SelProvider({ children }: { children: ReactNode }) {
 
   // 처음 열 때 주소에 선택이 없으면 마지막 선택을 되살린다(기준 시각은 되살리지 않음: 실시간이 기본). 주소 정규화라 replace.
   useEffect(() => {
-    if (!sp.toString()) {
-      try {
-        const last = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>;
-        const keep: Partial<Sel> = { theme: last.theme, symbol: last.symbol, sid: last.sid, v: last.v };
-        if (keep.theme || keep.symbol || keep.sid) nav(loc.pathname + toQuery({ mode: "live", ...keep }) + loc.hash, { replace: true, state: loc.state });
-      } catch {
-        /* 무시 */
-      }
+    if (!sp.toString() && !isFree(loc.pathname)) {
+      const keep = lastPick();
+      if (hasPick(keep)) nav(loc.pathname + toQuery({ mode: "live", ...keep }) + loc.hash, { replace: true, state: loc.state });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
+    if (isFree(loc.pathname) && !hasPick(sel)) return;   // 선택을 쓰지 않는 화면에 들렀다고 마지막 선택을 지우지 않는다
     localStorage.setItem(LS, JSON.stringify(sel));
-  }, [sel]);
+  }, [sel, loc.pathname]);
 
   const returnTo = ((loc.state as { from?: ReturnTo } | null)?.from) || null;
   // 화면을 옮기면 맨 위에서, 돌아오면 떠난 위치에서, 구역(#id)을 지정했으면 그 구역에서 시작한다. 같은 화면 안의 변경과 브라우저 뒤로 가기는 건드리지 않는다.
@@ -156,7 +164,12 @@ export function SelProvider({ children }: { children: ReactNode }) {
   }, [loc.pathname]);
   const backRow = ((loc.state as { backRow?: string } | null)?.backRow) || null;
 
-  const link = useCallback((path: string, patch?: Partial<Sel>) => { const q = toQuery({ ...sel, ...(patch || {}) }); return path + (path.includes("?") ? q.replace("?", "&") : q); }, [sel]);
+  const link = useCallback((path: string, patch?: Partial<Sel>) => {
+    const base = isFree(loc.pathname) && !hasPick(sel) ? { ...sel, ...lastPick() } : sel;
+    const next: Partial<Sel> = { ...base, ...(patch || {}) };
+    const q = toQuery(isFree(path) ? { mode: next.mode, date: next.date, t: next.t } : next);
+    return path + (path.includes("?") ? q.replace("?", "&") : q);
+  }, [sel, loc.pathname]);
   const set = useCallback(
     (patch: Partial<Sel>, opts?: NavOpts) =>
       // 같은 화면 안의 변경: 출발 위치 정보(state)는 유지한다
@@ -166,9 +179,10 @@ export function SelProvider({ children }: { children: ReactNode }) {
   const go = useCallback(
     (path: string, patch?: Partial<Sel>, opts?: NavOpts) => {
       const state = opts?.from ? { from: { path: loc.pathname + loc.search, label: opts.from, row: opts.row, y: Math.round(window.scrollY), prev: chain(returnTo) } as ReturnTo } : undefined;
+      if (patch?.symbol && opts?.from) noteWhy(patch.symbol, opts.from, opts.why || "", sel.mode === "live" ? new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16) : `${sel.date} ${(sel.t || "").slice(0, 5)}`);
       nav(link(path, patch) + (opts?.hash ? `#${opts.hash}` : ""), { replace: !!opts?.replace, state });
     },
-    [nav, link, loc.pathname, loc.search, returnTo],
+    [nav, link, loc.pathname, loc.search, returnTo, sel],
   );
   const goBack = useCallback(() => {
     if (returnTo) nav(returnTo.path, { state: { backRow: returnTo.row, y: returnTo.y, from: returnTo.prev || undefined } });

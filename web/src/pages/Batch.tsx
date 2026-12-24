@@ -6,7 +6,7 @@ import { ConceptButton } from "../learn/Concept";
 import { useSel } from "../ctx";
 import { useApi, useGuest, useViewState } from "../hooks";
 import { AnalysisBox, Card, Empty, ErrorBox, GuestNote, Table } from "../ui";
-import { SummaryStats } from "./Experiment";
+import { stratName, SummaryStats } from "./Experiment";
 import { ReportView, TradeDetail, TradesTable } from "./SimParts";
 import { DayOptions } from "../DayOptions";
 
@@ -15,7 +15,7 @@ export const TABS: [Tab, string][] = [["summary", "요약"], ["compare", "전략
 
 function GroupTable({ g, caption }: { g: Record<string, any>; caption: string }) {
   const rows = Object.entries(g).map(([k, v]) => ({ k, ...v }));
-  if (!rows.length) return <Empty>거래 없음</Empty>;
+  if (!rows.length) return <Empty>이 기간에 거래가 없어 나눠 볼 것이 없습니다.</Empty>;
   return (
     <Table caption={caption} cols={[
       { k: "k", h: "구분" },
@@ -120,6 +120,7 @@ type X = ReturnType<typeof useBatch>;
 
 export function BatchForm({ x }: { x: X }) {
   const { guest, sel, set, list, days, past, sid, view, setView, f, busy, run, splitOk } = x;
+  const span = new Set([...past, ...days].filter((d) => d >= f.date_from && d <= f.date_to)).size;
   return (
     <Card title="일괄 검증" sub="날짜마다 그 시점의 후보만 대상으로 합니다(생존 편향 방지)">
       <div className="form">
@@ -136,6 +137,7 @@ export function BatchForm({ x }: { x: X }) {
         ))}
         <div className="small muted">개발 구간에서 조건을 고르고, 분리일 이후 검증 구간(처음 보는 날)에서 같은 조건이 통하는지 확인합니다. 같은 날로 고르고 확인하면 성적이 부풀려집니다. <ConceptButton k="overfit" /></div>
         {!splitOk && <div className="notice notice-warn small" role="alert">기간이 겹칩니다: 개발 시작일 &lt; 분리일 ≤ 검증 종료일이 되게 고르세요.</div>}
+        {splitOk && span < 20 && <div className="notice notice-warn small" role="note">고른 기간이 {span}거래일로 짧습니다. 거래가 적으면 우연히 좋거나 나쁘게 나올 수 있어, 이 결과만으로 기법을 판단하기 어렵습니다. <ConceptButton k="winrate" /></div>}
         <label>대상
           <select value={f.universe} onChange={(e) => setView({ ...view, f: { ...f, universe: e.target.value } })}>
             <option value="candidates">그 시점 후보(권장)</option>
@@ -149,17 +151,17 @@ export function BatchForm({ x }: { x: X }) {
   );
 }
 
-export function BatchHistory({ x: { hist, view, open } }: { x: X }) {
+export function BatchHistory({ x: { list, hist, view, open } }: { x: X }) {
   return (
     <Card title="지난 실행">
       {hist.data?.length ? (
         <Table caption="지난 실행" rowKey={(r) => String(r.run_id)} selected={view.runId ? String(view.runId) : undefined} onRow={(r) => open(r.run_id)}
           rowLabel={(r) => `실행 ${r.run_id} 열기`} cols={[
             { k: "id", h: "#", r: (r) => r.run_id },
-            { k: "s", h: "기법", r: (r) => <span className="small">{r.params.strategy_id} v{r.params.version}</span> },
+            { k: "s", h: "기법", r: (r) => <span className="small">{stratName(list.data, r.params.strategy_id)} v{r.params.version}</span> },
             { k: "p", h: "기간", r: (r) => <span className="small">{r.params.date_from.slice(5)}~{r.params.date_to.slice(5)}</span> },
           ]} rows={hist.data} />
-      ) : <Empty>없음</Empty>}
+      ) : <Empty>아직 실행한 일괄 검증이 없습니다. 기간을 고르고 실행하면 여기에 남습니다.</Empty>}
     </Card>
   );
 }
@@ -275,7 +277,7 @@ export function Batch() {
                   {CASES.map(([k, l]) => (
                     <div key={k}>
                       <h4>{l}</h4>
-                      {res.cases?.[k]?.length ? <TradesTable caption={l} rows={res.cases[k].map((c: any) => trades.find((t) => t.key === c.key) || c)} selected={view.row} onSelect={pick} /> : <Empty>없음</Empty>}
+                      {res.cases?.[k]?.length ? <TradesTable caption={l} rows={res.cases[k].map((c: any) => trades.find((t) => t.key === c.key) || c)} selected={view.row} onSelect={pick} /> : <Empty>이 유형에 드는 거래가 이 기간에 없습니다.</Empty>}
                     </div>
                   ))}
                 </Card>
@@ -286,7 +288,7 @@ export function Batch() {
               <>
                 <div className="grid g-main">
                   <Card title={`거래 ${trades.length}건`}>
-                    {trades.length ? <TradesTable rows={trades} selected={view.row} onSelect={pick} /> : <Empty>거래 없음</Empty>}
+                    {trades.length ? <TradesTable rows={trades} selected={view.row} onSelect={pick} /> : <Empty>이 기간에 신호가 체결된 거래가 없습니다. 기간을 늘리거나 대상을 넓혀 보세요.</Empty>}
                   </Card>
                   <div className="col side"><TradeDetail t={cur} onChart={toChart} onReplay={toReplay} /></div>
                 </div>

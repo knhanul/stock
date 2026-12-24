@@ -6,12 +6,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { fmt, qs, signClass, type Context, type Json } from "../api";
 import { themeSwitch, useSel } from "../ctx";
-import { headNumbers, isHeld, macroRows, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
+import { headNumbers, isHeld, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
 import { PriceCell, useQuotes } from "../live";
 import { relatedArticle } from "../learn/registry";
 import { useApi, useMeta, useTimed, type Loaded } from "../hooks";
 import { useViewer } from "../SideNav";
-import { Chg, day, Line, num, when } from "../storyparts";
+import { day, Line, when } from "../storyparts";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Stat } from "../ui";
 import { rankText } from "./SimilarMarket";
 import { trendOk } from "./TrendParts";
@@ -57,7 +57,6 @@ function Summary({ mk, session: s, st, story }: { mk: Loaded<Json>; session?: Js
   const wait = (!m && !mk.error) || (s?.phase !== "intraday" && storyWait);
   const p = pickSummary(s || null, m, story);
   const nums = headNumbers(m, c, story, s?.today);
-  const macro = macroRows(story);
   const past = !!s && s.today !== s.date;
   return (
     <section className="card wide home-sum" aria-labelledby="home-h1">
@@ -69,7 +68,7 @@ function Summary({ mk, session: s, st, story }: { mk: Loaded<Json>; session?: Js
         </div>
         <div className="actions">
           <button type="button" className="primary" onClick={() => go("/stories", {}, FROM)}>시장 이야기 보기</button>
-          <button type="button" className="ghost" onClick={() => go("/market", {}, FROM)}>시장 상세</button>
+          <button type="button" className="ghost" onClick={() => go("/market", {}, FROM)}>시장 현황 보기</button>
           {s && ["post", "closed"].includes(s.phase) && s.replayable && <button type="button" className="ghost" onClick={() => go("/replay", { mode: "replay", date: s.date, t: "09:05" }, FROM)}>이날 다시 보기</button>}
         </div>
       </div>
@@ -82,8 +81,8 @@ function Summary({ mk, session: s, st, story }: { mk: Loaded<Json>; session?: Js
           {nums.map((n) => <Stat key={n.label} label={n.label} cls={n.pct != null ? signClass(n.pct) : undefined} value={<>{n.value}{n.pct != null && <> <span className="stat-pct">{fmt.pct(n.pct)}</span></>}</>} sub={n.sub} />)}
         </div>
       )}
-      {!wait && macro.length > 0 && <div className="small muted">해설에 담긴 해외 지표: {macro.map((r, i) => <span key={r.series_id}>{i > 0 && " · "}{r.name} {num(r.value)} <Chg v={r.d1} unit={r.change_unit} />({r.obs_date.slice(5)})</span>)}</div>}
-      {v.me?.guest && s && s.phase !== "intraday" && <div className="small muted">장전·장후 해설은 로그인한 회원에게 보여 드립니다. <a href={`${v.me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent("/home")}`}>로그인</a></div>}
+      <div className="small muted">어제부터의 흐름을 글로 읽으려면 시장 이야기로, 지금 테마와 지수를 표로 견주려면 시장 현황으로 가세요.</div>
+      {v.me?.guest && s && s.phase !== "intraday" && <div className="small muted">장전·장후 해설(여덟 장면)은 공급처 자료 이용조건 때문에 로그인한 회원에게 보여 드립니다. <Link to="/stories">구성 미리 보기</Link> · <a href={`${v.me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent("/home")}`}>로그인</a></div>}
     </section>
   );
 }
@@ -94,10 +93,10 @@ function FromMarket({ m, asOf, date }: { m: Json; asOf?: string; date?: string }
   return (
     <>
       <p className="lede">{date && `${day(date)} `}{st.headline}</p>
-      <ul className="home-why">{st.reasons.slice(0, 2).map((r: Json) => <li key={r.text}>{r.text}</li>)}</ul>
+      <ul className="home-why">{st.reasons.slice(0, 1).map((r: Json) => <li key={r.text}>{r.text}</li>)}</ul>
       <details className="more small">
-        <summary>근거와 집계 범위 · {asOf?.slice(11, 16)} 기준</summary>
-        <ul className="plain">{ids.map((k) => { const e = m.evidence[k]; return <li key={k}><b>{e.label}</b> {typeof e.value === "number" ? fmt.num(e.value, 4) : String(e.value)}{e.unit && ` (${e.unit})`} · {e.basis}{e.data_until && ` · ${e.data_until}분봉까지`}</li>; })}</ul>
+        <summary>근거와 집계 범위 · {asOf && asOf.slice(11, 16) >= "15:30" ? "15:30 마감" : asOf?.slice(11, 16)} 기준</summary>
+        <ul className="plain">{ids.map((k) => { const e = m.evidence[k]; return <li key={k}><b>{e.label}</b> {fmt.ev(e)} · {e.basis}{e.data_until && ` · ${e.data_until}분봉까지`}</li>; })}</ul>
         <p className="muted">{m.scope?.label} · 전일 같은 시각과 비교: {st.prev_compare} · {st.no_cause}</p>
       </details>
     </>
@@ -109,7 +108,7 @@ function FromStory({ o }: { o: Json }) {
   return (
     <>
       <p className="lede">{o.ai ? o.ai.title : o.scenes.summary.title}</p>
-      <div className="home-why-story">{lines.slice(0, 2).map((x) => <Line key={x.id} s={x} names={o.provider_names} />)}</div>
+      <div className="home-why-story">{lines.slice(0, 1).map((x) => <Line key={x.id} s={x} names={o.provider_names} />)}</div>
       <div className="small muted">{day(o.date)} {o.phase_ko} 해설 · 자료 기준 {o.as_of_kst} · {when(o.created_at)}에 저장{o.fresh?.text && ` · ${o.fresh.text}`}</div>
     </>
   );
@@ -120,10 +119,10 @@ function Changes({ mk }: { mk: Loaded<Json> }) {
   const { sel, go } = useSel();
   const meta = useMeta().data;
   const m = mk.data, c = mk.env?.context;
-  const rows = recentChanges(m);
+  const rows = recentChanges(m, 4);
   const open = (x: Json) => go("/market", { mode: "fixed", date: c?.date, t: x.avail_kst?.slice(11) || x.t, ...(x.theme_id ? themeSwitch(sel, x.theme_id, meta?.theme_members) : {}) }, FROM);
   return (
-    <Card title="지금 달라진 것" sub="누르면 그 시각의 시장 화면으로 갑니다" right={rows.length > 0 && <button type="button" className="ghost small-btn" onClick={() => go("/market", {}, { ...FROM, hash: "market-changes" })}>전체 보기</button>}>
+    <Card title="지금 달라진 것" sub="누르면 그 시각의 지수와 테마를 볼 수 있습니다" right={rows.length > 0 && <button type="button" className="ghost small-btn" onClick={() => go("/market", {}, { ...FROM, hash: "market-changes" })}>전체 보기</button>}>
       {!m ? (mk.error ? <p className="muted small">시장 자료를 받지 못했습니다.</p> : <Loading />) : rows.length === 0 ? <Empty>{m.status === "ok" ? "아직 기록된 변화가 없습니다." : "분봉이 들어오면 변화를 시간순으로 보여 드립니다."}</Empty> : (
         <Rows label="최근 변화">{rows.map((x) => (
           <li key={`${x.t}${x.label}`}><button type="button" className="home-row" onClick={() => open(x)}>
@@ -139,9 +138,9 @@ function Themes({ mk }: { mk: Loaded<Json> }) {
   const { sel, go } = useSel();
   const meta = useMeta().data;
   const m = mk.data;
-  const rows = topThemes(m, 4);
+  const rows = topThemes(m, 3);
   return (
-    <Card title="거래대금이 모이는 테마" sub="시장 거래대금에서 차지하는 비중(종목이 겹쳐 합이 100%를 넘을 수 있음)">
+    <Card title="거래대금이 모이는 테마" sub="시장 거래대금 대비 비중입니다. 누르면 이끄는 종목이 나옵니다">
       {!m ? (mk.error ? <p className="muted small">시장 자료를 받지 못했습니다.</p> : <Loading />) : rows.length === 0 ? <Empty>이 시각에 집계할 수 있는 테마가 없습니다.</Empty> : (
         <Rows label="주도 테마">{rows.map((t) => {
           const n = t.members_priced ?? t.members_observed;
@@ -162,20 +161,20 @@ function Cands({ mk, held }: { mk: Loaded<Json>; held: boolean }) {
   const m = mk.data;
   const ok = m?.status === "ok";
   const tr = ok && trendOk(m.trend) ? m.trend : null;
-  // 전 종목 추세 자료가 없을 때만 기존 종목 발굴 조회(읽기 전용)를 쓴다
+  // 전 종목 추세 자료가 없을 때만 기존 종목 찾기 조회(읽기 전용)를 쓴다
   const { timeParams } = useSel();
   const dq = useApi<Json>(ok && !tr && !held ? `/api/discovery${qs(timeParams)}` : null, { poll: sel.mode === "live" ? 30000 : undefined });
   const list: Json[] = (tr ? tr.candidates : dq.data?.candidates) || [];
   const wait = !m ? !mk.error : ok && !tr && !held && !dq.data && !dq.error;
   return (
-    <div className="home-m-cands"><Card title="조건에 포착된 종목" sub="추천이 아니라 정해 둔 조건에 걸린 종목입니다" right={<button type="button" className="ghost small-btn" onClick={() => go("/symbol", {}, FROM)}>종목 발굴</button>}>
+    <div className="home-m-cands"><Card title="조건에 포착된 종목" sub="추천이 아닙니다. 누르면 채운 조건을 볼 수 있습니다" right={<button type="button" className="ghost small-btn" onClick={() => go("/symbol", {}, FROM)}>종목 찾기</button>}>
       {wait ? <Loading /> : held ? <Empty>자료가 늦어 새 포착 판단을 미루고 있습니다.</Empty>
         : !ok || (!tr && dq.error) ? <Empty>자료가 부족해 지금은 조건을 확인할 수 없습니다.</Empty>
         : list.length === 0 ? <Empty>지금 조건에 맞는 종목이 없습니다.</Empty> : (
           <Rows label="포착된 종목">{list.slice(0, 3).map((r) => {
             const d = tr ? r.day_pct : r.inputs?.change_pct;
             return (
-              <li key={r.symbol}><button type="button" className="home-row" aria-label={`${r.name} 종목 열기`} onClick={() => go("/symbol", { symbol: r.symbol }, FROM)}>
+              <li key={r.symbol}><button type="button" className="home-row" aria-label={`${r.name} 종목 열기`} onClick={() => go("/symbol", { symbol: r.symbol }, { ...FROM, why: (r.reasons || []).slice(0, 3).join(" · ") })}>
                 <b>{r.name}</b><span className={`num ${signClass(d)}`}>당일 {fmt.pct(d)}</span>
                 <span className="sub">{(r.reasons || []).slice(0, 3).join(" · ") || "포착 이유는 종목 화면에서 볼 수 있습니다"}</span>
               </button></li>);
@@ -194,11 +193,11 @@ function Watches({ hq }: { hq: Loaded<Json> }) {
   const open = <button type="button" className="ghost small-btn" onClick={() => go("/watch", {}, FROM)}>관찰 목록 열기</button>;
   const n = (k: string) => w.summary[k] ?? 0;
   return (
-    <div className="home-m-watch"><Card title="관찰 목록" sub="최근에 상태가 바뀐 순서" right={w?.total !== 0 && open}>
+    <div className="home-m-watch"><Card title="관찰 목록" sub="최근에 바뀐 순서입니다. 누르면 남은 조건이 나옵니다" right={w?.total !== 0 && open}>
       {!w ? (hq.error ? <ErrorBox error={hq.error} what="관찰 상태" onRetry={hq.reload} /> : <Loading />)
-        : !w.allowed ? <Empty>로그인하면 관찰 상태를 여기에서 볼 수 있습니다.</Empty>
+        : !w.allowed ? <Empty>관찰은 회원마다 따로 저장하므로 로그인하면 여기에서 볼 수 있습니다.</Empty>
         : w.error ? <Empty>{w.error}. 관찰 화면에서 확인해 주세요.</Empty>
-        : w.total === 0 ? <Empty action={<button type="button" onClick={() => go("/symbol", {}, FROM)}>종목 발굴</button>}>이날 관찰 중인 종목이 없습니다.</Empty> : <>
+        : w.total === 0 ? <Empty action={<button type="button" onClick={() => go("/symbol", {}, FROM)}>종목 찾기</button>}>이날 관찰 중인 종목이 없습니다.</Empty> : <>
           <div className="home-counts">{["충족", "근접", "무효", "지연", "관찰 중"].map((k) => <span key={k}>{k} <b>{n(k)}</b></span>)}</div>
           <Rows label="최근 관찰">{w.items.map((x: Json) => (
             <li key={x.watch_id}><button type="button" className="home-row" aria-label={`${x.name} ${x.strategy_name} 관찰 열기`} onClick={() => go(`/watch?watch_id=${x.watch_id}`, {}, FROM)}>
@@ -221,19 +220,15 @@ function SimilarOne({ story: o }: { story: Json | null }) {
     <div className="wide home-m-sim"><Card title="비슷했던 시장이 있었을까?" sub={`${day(o.date)} ${o.phase_ko} 해설이 비교한 결과입니다. 앞으로의 방향이나 기법의 성공 확률이 아닙니다`}
       right={<button type="button" className="ghost small-btn" onClick={() => go(`/stories/similar?${new URLSearchParams({ key: o.sim_key, pick: c.date })}`, {}, FROM)}>자세히 비교하기</button>}>
       <p style={{ margin: "0 0 4px" }}><b>{c.date}</b> {c.title}</p>
-      <div className="sim-one small">
-        <p><b>닮은 점</b> {c.alike.join(", ") || "두드러진 항목 없음"}</p>
-        <p><b>다른 점</b> {c.unlike.join(", ") || "두드러진 항목 없음"}</p>
-      </div>
       <p className="muted small" style={{ margin: "4px 0 0" }}>{[rankText(c.percentile), `자료 충족 ${c.coverage.toFixed(0)}%`, s.population?.text && `비교 대상 ${s.population.text}`].filter(Boolean).join(" · ")} · <Link to={link("/stories")}>해설 전체 보기</Link></p>
     </Card></div>
   );
 }
 
-// ---------------- 8. 관련 투자 이야기(상황이 정확히 맞을 때 한 줄)
+// ---------------- 8. 관련 개념 배우기(상황이 정확히 맞을 때 한 줄)
 function Related({ m, c, s }: { m: Json | null; c?: Context; s?: Json }) {
   const { go } = useSel();
   const a = relatedArticle(m, c, s);
   if (!a) return null;
-  return <div className="wide home-learn"><span className="t">관련 투자 이야기</span><span>{a.homeCaption || a.title}</span><button type="button" className="link" aria-label={`${a.title} 읽어보기`} onClick={() => go(`/learn/${a.slug}`, {}, FROM)}>읽어보기</button></div>;
+  return <div className="wide home-learn"><span className="t">관련 개념</span><span>{a.homeCaption || a.title}</span><button type="button" className="link" aria-label={`${a.title} 읽어보기`} onClick={() => go(`/learn/${a.slug}`, {}, FROM)}>읽어보기</button></div>;
 }

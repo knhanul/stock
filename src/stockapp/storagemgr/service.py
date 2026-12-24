@@ -39,10 +39,10 @@ STATE_KO = {"ok": "일치", "fixable": "불일치(다시 보내면 맞출 수 �
             "error": "검증 실패"}
 # 보관기간(거래일)이 need 보다 짧을 때 어떻게 되는지. 실제 소스 확인(mdcatalog.LOCAL_DEPENDENCIES 참고)
 FEATURES = (
-    {"feature": "오늘의 시장·종목 발굴 — 평소 대비 거래량, 20일 고점", "need": 21, "how": "정리할 때 남기는 종목별 일 요약으로 같은 값을 계산(NAS 불필요)", "nas": False},
+    {"feature": "시장 현황·종목 찾기 — 평소 대비 거래량, 20일 고점", "need": 21, "how": "정리할 때 남기는 종목별 일 요약으로 같은 값을 계산(NAS 불필요)", "nas": False},
     {"feature": "추세 백테스트(기법 연구소)", "need": 30, "how": "정리한 날의 분봉은 실행할 때 NAS 에서 읽음. NAS 가 꺼지면 그날은 계산하지 않고 알림", "nas": True},
     {"feature": "과거 분봉 조회(통합 조회)", "need": 30, "how": "정리한 날은 NAS 에서 읽음. NAS 가 꺼지면 못 읽은 기간을 따로 표시", "nas": True},
-    {"feature": "오늘의 시장 — 전일 같은 시각 거래대금", "need": 2, "how": "영향 없음(최소 보관 5거래일)", "nas": False},
+    {"feature": "시장 현황 — 전일 같은 시각 거래대금", "need": 2, "how": "영향 없음(최소 보관 5거래일)", "nas": False},
     {"feature": "과거 재생·종목 실험·일괄 검증·실시간 관찰", "need": 0, "how": "키움 분봉(stockapp.db)을 쓰므로 영향 없음. 키움 분봉 보관기간은 여기서 바꾸지 않음", "nas": False},
     {"feature": "시장 이야기·과거 유사 시장", "need": 0, "how": "NAS 일별 자료와 저장된 결과를 쓰므로 영향 없음", "nas": False},
 )

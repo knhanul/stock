@@ -1,4 +1,4 @@
-// 이야기 차트: 1분봉 가격(캔들), 거래량 패널, 지표 패널(축 하나씩 분리, 이중 축 없음).
+// 종목 장면 차트: 1분봉 가격(캔들), 거래량 패널, 지표 패널(축 하나씩 분리, 이중 축 없음).
 // 커서 이후 봉은 서버가 보내지 않는다. 층(가격·거래량·범위·기준선·사건·신호·위험·VWAP·테마)은 켜고 끌 수 있다.
 import { useMemo, useState } from "react";
 import { fmt } from "./api";
@@ -99,7 +99,7 @@ export function StoryChart(all: Props) {
 
   return (
     <div className={p.compact ? "chart compact" : "chart"} onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="1분봉 이야기 차트"
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="1분봉 종목 장면 차트"
         onPointerMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
           const px = ((e.clientX - r.left) / r.width) * W;

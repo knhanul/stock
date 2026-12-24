@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { ApiError } from "./api";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApiError, SlowError } from "./api";
 
 export function Card({ id, title, sub, right, children, className }: { id?: string; title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -62,13 +62,15 @@ export function Pill({ s, title }: { s: string | null | undefined; title?: strin
 export function ErrorBox({ error, what, onRetry }: { error: Error | null; what?: string; onRetry?: () => void }) {
   if (!error) return null;
   const e = error as ApiError;
-  const hint = !e.status ? "서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요."
+  const slow = error instanceof SlowError;
+  const hint = slow ? "서버가 이 시각의 값을 처음 계산하는 중일 수 있습니다. 잠시 뒤 다시 시도하면 대개 바로 열립니다."
+    : !e.status ? "서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요."
     : e.status === 404 ? "요청한 대상(종목·날짜·기록)이 없습니다. 선택을 확인하세요."
     : e.status === 409 ? "조건 조합이 실행 차단 상태입니다. 아래 사유를 고치면 실행할 수 있습니다."
     : e.status === 400 ? "입력값 형식을 확인하세요." : "";
   return (
     <div className="errorbox" role="alert">
-      <b>{what ? `${what}: ` : ""}{e.status ? `서버 응답 ${e.status}` : "연결 오류"}</b> — {e.message}
+      <b>{what ? `${what}: ` : ""}{e.status ? `서버 응답 ${e.status}` : slow ? "응답이 늦음" : "연결 오류"}</b> — {e.message}
       {onRetry && <button className="ghost" onClick={onRetry}>다시 시도</button>}
       {hint && <div className="small">{hint}</div>}
       {e.status && e.status >= 500 && <div className="small">서버 오류를 그대로 표시합니다(임의 값으로 바꾸지 않음).</div>}
@@ -77,6 +79,7 @@ export function ErrorBox({ error, what, onRetry }: { error: Error | null; what?:
   );
 }
 
+/** 빈 화면 안내. 무엇이 없는지와 그 까닭(children), 대신 볼 것(action)을 함께 적는다 */
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return <div className="empty">{children}{action && <div className="act">{action}</div>}</div>;
 }
@@ -87,7 +90,9 @@ export function StaleBar({ on }: { on: boolean }) {
 }
 
 export function Loading() {
-  return <div className="muted small">불러오는 중…</div>;
+  const [long, setLong] = useState(false);
+  useEffect(() => { const id = window.setTimeout(() => setLong(true), 6000); return () => window.clearTimeout(id); }, []);
+  return <div className="muted small" role="status">불러오는 중…{long && " 평소보다 오래 걸리고 있습니다."}</div>;
 }
 
 export function KV({ items }: { items: [ReactNode, ReactNode][] }) {

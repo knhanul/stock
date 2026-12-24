@@ -44,7 +44,7 @@ export function MWatch() {
       {undo && <div className="notice notice-muted m-undo" role="status"><span>{undo.name} 관찰을 해제했습니다.</span><button type="button" className="ghost small-btn" onClick={restore}>되돌리기</button></div>}
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
       <Chips label="관찰 상태" value={v.b} onChange={(b) => setV({ b })} options={BUCKETS.map((b) => [b, <>{b} <b>{d.summary?.[b] ?? 0}</b></>])} />
-      {items.length === 0 ? <section className="m-card"><Empty action={<button type="button" onClick={() => go("/symbol")}>종목 발굴로 가기</button>}>관찰 중인 종목이 없습니다. 종목 화면에서 '이 기법으로 관찰하기'를 누르면 여기에 모입니다.</Empty></section>
+      {items.length === 0 ? <section className="m-card"><Empty action={<button type="button" onClick={() => go("/symbol")}>종목 찾기로 가기</button>}>관찰 중인 종목이 없습니다. 종목 화면에서 '이 기법으로 관찰하기'를 누르면 여기에 모입니다.</Empty></section>
         : shown.length === 0 ? <section className="m-card"><Empty>'{v.b}' 상태인 관찰이 없습니다.</Empty></section>
         : <ul className="m-cards" aria-label="관찰 목록">{shown.map((w) => (
           <li key={w.watch_id}><button type="button" className="m-wcard" onClick={() => go(`/watch?watch_id=${w.watch_id}`)}>
@@ -54,7 +54,7 @@ export function MWatch() {
       <MCard title={<>알림 이력 <ConceptButton k="alertlog" /></>} sub="서비스 안에만 남는 기록입니다. 밖으로 보내지 않습니다">
         {d.alerts?.length ? <ul className="m-list">{[...d.alerts].reverse().slice(0, 30).map((a: Json) => <Row key={a.alert_key} name={`${a.date.slice(5)} ${a.kst.slice(11, 16)}`} value={<Pill s={a.state} />} sub={`${a.message}${a.suppressed_repeats ? ` (반복 ${a.suppressed_repeats}회 억제)` : ""}`} onClick={() => go(`/watch?watch_id=${a.watch_id}`)} />)}</ul> : <Empty>이 시각까지 알림이 없습니다.</Empty>}
       </MCard>
-      <details className="m-card more"><summary>집계 기준</summary><p className="small">{d.bucket_rule}</p><p className="small">{d.near_rule}</p><p className="small">{d.alert_policy?.rule} · 쿨다운 {d.alert_policy?.cooldown_min}분</p></details>
+      <details className="m-card more"><summary>집계 기준</summary><p className="small">{d.bucket_rule}</p><p className="small">{d.near_rule}</p><p className="small">{d.alert_policy?.rule} · 같은 알림은 {d.alert_policy?.cooldown_min}분 동안 다시 기록하지 않습니다</p></details>
     </div>
   );
 }
@@ -101,7 +101,7 @@ export function MWatchOne() {
       {alerts.length > 0 && <MCard title="이 관찰의 알림" sub="누르면 그 시각의 상태를 보여 드립니다"><ul className="m-list">{alerts.map((a) => <Row key={a.alert_key} name={`${a.date.slice(5)} ${a.kst.slice(11, 16)}`} value={<Pill s={a.state} />} sub={a.message} onClick={() => { set({ mode: "fixed", date: a.date, t: a.kst.slice(11, 16) }); window.scrollTo(0, 0); }} />)}</ul></MCard>}
       <div className="m-acts">
         <button type="button" onClick={() => go("/symbol", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) })}>종목 보기</button>
-        <button type="button" className="ghost" onClick={() => go("/story", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) }, FROM)}>이야기 차트</button>
+        <button type="button" className="ghost" onClick={() => go("/story", { symbol: w.symbol, sid: w.strategy_id, v: String(w.version) }, FROM)}>종목 장면 차트</button>
         {!guest && (ask ? <span className="m-ask">관찰을 해제할까요? <button type="button" className="ghost" onClick={remove}>해제</button><button type="button" className="ghost" onClick={() => setAsk(false)}>취소</button></span> : <button type="button" className="ghost" onClick={() => setAsk(true)}>관찰 해제</button>)}
       </div>
     </div>

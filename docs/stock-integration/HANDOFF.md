@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-FLOW-01 종료 시점(main `a62e871` 위, main 미반영)
+- 갱신: 2026-12-24, STOCK-UX-REVIEW-01 종료 시점(main `29b4ed3` 위, main 미반영)
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -81,6 +81,15 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - DB·설정·패키지: 변경 없음.
 - 검증: 타입 검사·빌드, 새 `tests/test_ux_home.py` 9개, 새 `web/e2e/ux-home.mjs` 83개(4개 화면 크기, 손님·회원·관리자 요청, 장전·장중·장후·휴장·지연). 옛 `/` 를 쓰던 e2e 는 `/market` 으로 옮겼고 `run` 32/32, `ux-stages` 통과.
 - 알려진 문제(이 작업 이전부터): `stock02.mjs` 는 없어진 `/stories` 안내 화면, `stock03.mjs` 는 없어진 '이용조건' 탭을 기다리다 멈춘다. `test_public_read_every_write_route_blocked` 는 `/api/internal/ai/tasks/{id}/heartbeat` 가 토큰보다 본문을 먼저 검사해 422 를 주어 실패한다(`7c28b03` 에서도 같음).
+
+### STOCK-UX-REVIEW-01 UI/UX 검토 과제 12개(2026-12-24, 브랜치 `claude/project-thread-sr6q3f`, main `29b4ed3` 위)
+
+- 기능: 메뉴 이름·역할 한 줄, 홈 축소, 손님용 이야기 구성, 숫자 어긋남의 까닭 표시, 마감 기준 시각과 장 시간 막대, 응답 지연 안내, 종목을 고른 이유 이어 보기, 내 기록, 용어·빈 화면 정리, 데이터 관리 분리(D-185~D-189). 화면 대응표·용어표는 [design/12](design/12-SCREEN-MAP.md).
+- 주요 파일: `web/src/marketclock.tsx`(기준 시각), `why.tsx`(고른 이유), `words.ts`·`src/stockapp/josa.py`(조사), `ctx.tsx`(주소에 붙는 선택), `hooks.ts`(시간 제한), `pages/Recap.tsx`·`src/stockapp/recap.py`(내 기록), `market.py`(두 지수 엇갈림, 빠진 종목의 까닭).
+- DB·설정: 운영 DB 016 `day_notes`(추가만), `STOCKAPP_RECAP_ENABLED`(기본 켬). API 추가: `GET /api/recap`, `POST /api/recap/note`. 테마 상세 응답에 `members[].missing`, `counts.excluded` 추가(기존 필드 그대로).
+- 확인된 원인: 휴대폰 테마 화면은 고른 시각 대신 최신 시장 값으로 첫 테마를 골라, 시각을 고정하면 비어 보일 수 있었다. 고른 시각의 값을 쓰게 고쳤다. '무한 로딩'은 운영에서 재현하지 못해 시간 제한(20초)과 다시 시도로 막았다.
+- 알려진 문제: 관찰·실험은 회원 공용 목록이라 내 기록에도 공용으로 보인다. `test_public_read_every_write_route_blocked`(heartbeat 422)는 이 작업 전부터 실패. `test_wide::test_quote_round_batches_and_change` 는 병렬 호출 순서에 따라 가끔 실패(이 작업에서 계산 코드는 바꾸지 않음).
+- 배포: 웹만 바꾸면 된다(수집기·워커 변경 없음).
 
 ### STOCK-FLOW-01 장전·장후 시세, 과거 장중 비교, 수급·호가(2026-12-24, 브랜치 `claude/project-thread-wu7r98`, main `a62e871` 위)
 

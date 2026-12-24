@@ -43,7 +43,7 @@ export function TechIntro({ sid, version, text, summary }: { sid: string; versio
               {v.part === "comic" && <><Comics id={a.id} at="intro" /><p className="small muted">'{c.term}'의 원리를 그린 만화입니다. 만화 속 시간과 숫자는 이 기법의 조건과 다를 수 있습니다.</p></>}
               {v.part === "try" && <><p className="small muted">연습용이라 여기서 바꾼 숫자는 아래 조건에 들어가지 않습니다.</p><Lab key={a.id} t={a.lab} /></>}
               {v.part === "more" && <><h4>왜 보나요</h4><p>{c.why}</p><h4>주의할 점</h4><p>{c.hard}</p></>}
-              <p className="small"><Link to={link(`/learn/${a.slug}`)}>투자 이야기에서 전체 글 읽기</Link></p>
+              <p className="small"><Link to={link(`/learn/${a.slug}`)}>개념 배우기에서 전체 글 읽기</Link></p>
             </div>
           )}
         </>
