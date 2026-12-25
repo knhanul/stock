@@ -92,3 +92,44 @@ def test_setting_format():
     assert load(env={"STOCKAPP_MD_STORY_TIMES": ""}).md_story_times == "" and parse_times(load(env={}).md_story_times) == TIMES
     with pytest.raises(ValueError):
         load(env={"STOCKAPP_MD_STORY_TIMES": "8:30"})
+
+
+def put(s, v, by, as_of, made, phase="post", d=FRI):
+    """이미 저장된 이야기(본문은 표시만)."""
+    src = dict(s.row(f"{FRI}-post-v1"))
+    src.pop("synced_hash", None)
+    src.update(story_id=f"{d}-{phase}-v{v}", story_date=d, phase=phase, version=v, created_by=by, as_of=ts(d, as_of), created_at=ts(d, made), input_hash=f"h{v}{phase}")
+    s.db.execute(f"INSERT INTO st_story ({', '.join(src)}) VALUES ({', '.join('?' * len(src))})", list(src.values()))
+    return src["story_id"]
+
+
+def test_newer_auto_story_is_not_hidden_by_scheduled_one(s):
+    """운영 사례(D-190): 18:55 기준 예약 생성본(v2) 뒤에 만든 자동 갱신본(v4)의 as_of 가 18:30 이어도 v4 가 최신이다."""
+    at(s, "18:30")
+    s.generate({"date": FRI, "phase": "post"}, by="auto")
+    v2 = put(s, 2, "schedule", "18:55", "18:56")
+    put(s, 3, "auto", "18:30", "19:05")
+    v4 = put(s, 4, "auto", "18:30", "19:16")
+    put(s, 1, "ai", "10:30", "20:00", phase="intraday")                          # 늦게 붙은 장중 조사 결과가 장후를 가리지 않음
+    at(s, "20:30")
+    assert s.story({})["story_id"] == s.story({"date": FRI, "phase": "post"})["story_id"] == v4
+    assert s.story({"date": FRI, "t": "18:57"})["story_id"] == v2                 # 그 시각에 실제로 있던 이야기
+    assert [x["story_id"] for x in s.archive("2026-12")["days"][0]["stories"]] == [v4, f"{FRI}-intraday-v1"]
+    assert s.head(FRI, "post")["story_id"] == v4
+
+
+def test_past_intraday_rebuild_does_not_replace_later_one(s):
+    at(s, "18:30")
+    s.generate({"date": FRI, "phase": "post"})
+    late = put(s, 1, "schedule", "13:30", "13:30", phase="intraday")
+    put(s, 2, "member", "10:30", "16:00", phase="intraday")
+    at(s, "20:00")
+    assert s.story({"date": FRI, "phase": "intraday"})["story_id"] == late
+
+
+def test_refresh_uses_data_up_to_now(s):
+    at(s, "19:16")
+    r = s.auto()
+    assert r["created"] and s.row(r["story_id"])["as_of"] == ts(FRI, "19:16")      # 예전에는 18:30 으로 고정돼 그 뒤 자료가 빠졌음
+    at(s, "20:00")
+    assert s.auto()["state"] == "unchanged"

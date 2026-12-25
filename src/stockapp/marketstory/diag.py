@@ -16,6 +16,7 @@ from ..analysis.service import META_SOURCES
 from ..backfill import store as S
 from ..provider_registry import BY_ID
 from .build import GROUP_KO, LEVEL_KO, SHORT
+from .service import newest
 
 CORE: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("kr", ("IDX.KR.KOSPI", "IDX.KR.KOSDAQ")), ("us", ("IDX.US.SPX", "IDX.US.COMP", "IDX.US.DJI", "IDX.US.SOX", "IDX.US.VIX")),
@@ -69,7 +70,7 @@ def series_rows(catalog: dict[str, Any], nas: dict[str, Any], src: dict[str, Any
 def report(*, db: Any, catalog: dict[str, Any], analysis: Any, ai: Any | None, cal_basis: dict[str, Any], now: int,
            schedule: tuple[bool | None, str] | None = None) -> dict[str, Any]:
     src, nas = S.load_meta(db, META_SOURCES) or {}, S.load_meta(db, S.META_NAS) or {}
-    last = db.one("SELECT * FROM st_story ORDER BY as_of DESC, version DESC LIMIT 1")
+    last = db.one(f"SELECT * FROM st_story {newest(now)} LIMIT 1")
     p = json.loads(last["payload"]) if last else {}
     rd, scenes = p.get("readiness") or {}, p.get("scene_status") or {}
     rows = series_rows(catalog, nas, src, {x["series_id"]: x for x in p.get("basis") or []})

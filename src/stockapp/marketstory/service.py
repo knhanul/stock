@@ -38,6 +38,16 @@ ASIA = {"KR", "JP", "CN", "HK", "TW"}
 MARKET_SERIES = {"us_equity": ("IDX.US.SPX", "IDX.US.COMP"), "kr_equity": ("IDX.KR.KOSPI", "IDX.KR.KOSDAQ"), "global_equity": ("IDX.JP.N225", "IDX.DE.DAX"), "semis": ("IDX.US.SOX",),
                  "rates": ("RATE.US.UST10Y", "RATE.KR.KTB3Y"), "fx": ("FX.USDKRW", "FX.USDKRW.BOK_BASE", "FX.DXY"), "energy": ("CMD.WTI",), "metals": ("CMD.COPPER",), "gold": ("CMD.GOLD",)}
 
+# 최신 이야기 고르기(D-190). 장전·장후(그리고 auto·ai 판)는 as_of 가 기준 시각(예: 18:30)으로 고정돼 있어도 나중에 만든 것이 더 새 자료를 담으므로 만든 시각으로 견준다.
+# 장중을 사람이 지난 시각으로 다시 만든 것은 기준시각으로 견준다. limit 뒤에 만든 것은 기준시각으로만 견주어, 과거 시점에서 그때 실제로 있던 이야기를 앞세운다.
+_MADE = "CASE WHEN phase='intraday' AND COALESCE(created_by,'') NOT IN ('auto','ai') THEN as_of ELSE created_at END"
+
+
+def newest(limit: int) -> str:
+    """st_story 의 ORDER BY 절: 날짜 → 장후·장중·장전 → 위 기준 → 버전."""
+    return (f"ORDER BY story_date DESC, CASE phase WHEN 'post' THEN 2 WHEN 'intraday' THEN 1 ELSE 0 END DESC, "
+            f"CASE WHEN {_MADE}<={int(limit)} THEN {_MADE} ELSE as_of END DESC, version DESC")
+
 
 class MarketStoryService:
     def __init__(self, *, db: Any, analysis: AnalysisService, ai: Any | None, cal: Callable[[], Calendar], now: Callable[[], float]) -> None:
@@ -80,6 +90,9 @@ class MarketStoryService:
     def generate(self, req: dict[str, Any], *, by: str | None = None) -> dict[str, Any]:
         """분석을 실행해(NAS 읽기) 이야기를 만든다. 내용이 같으면 저장된 이야기를 그대로 돌려준다."""
         q = {k: req.get(k) for k in ("date", "phase", "time")}
+        w = self.an.when({})
+        if q["phase"] == w["phase"] and not q["time"] and q["date"] in (None, "", w["date"]):
+            q = {"date": w["date"], "phase": None, "time": w["time"]}      # 지금 구분이면 고정 시각(예: 18:30)이 아니라 지금까지 들어온 자료로
         self._session(self.an.when(q)["date"])
         try:
             r = self.an.run_story(q)
@@ -99,8 +112,9 @@ class MarketStoryService:
         h = sha([body["base_hash"], ai_result], 40)
         with self.db.tx():
             last = self.db.one("SELECT * FROM st_story WHERE story_date=? AND phase=? ORDER BY version DESC LIMIT 1", (w["date"], w["phase"]))
-            if last is not None and last["input_hash"] == h:
-                return {"created": False, "story_id": last["story_id"], "version": last["version"]}
+            head = self.head(w["date"], w["phase"])
+            if head is not None and head["input_hash"] == h:
+                return {"created": False, "story_id": head["story_id"], "version": head["version"]}
             v = int(last["version"]) + 1 if last else 1
             sid = f"{w['date']}-{w['phase']}-v{v}"
             row = {"story_id": sid, "story_date": w["date"], "phase": w["phase"], "as_of": int(w["as_of"]), "version": v, "origin": "live" if 0 <= now - int(w["as_of"]) <= LIVE_S else "rebuilt",
@@ -130,7 +144,7 @@ class MarketStoryService:
             b, warn = self.an.ensure()
             if warn is not None:
                 return {"ok": False, "state": "nas_unavailable"}
-            last = self.db.one("SELECT * FROM st_story WHERE story_date=? AND phase=? ORDER BY version DESC LIMIT 1", (w["date"], w["phase"]))
+            last = self.head(w["date"], w["phase"])
             if last is not None and last["data_version"] == b.version and w["as_of"] >= last["as_of"]:
                 return {"ok": True, "state": "unchanged", "story_id": last["story_id"]}
             want = self._expect(w)
@@ -194,16 +208,17 @@ class MarketStoryService:
         p = task["params"]
         if task["kind"] == "STORY_SUMMARY":
             s = self.row(p["story_id"])
-            last = self.db.one("SELECT * FROM st_story WHERE story_date=? AND phase=? ORDER BY version DESC LIMIT 1", (s["story_date"], s["phase"]))
+            last = self.head(s["story_date"], s["phase"])
             if json.loads(last["payload"])["base_hash"] == json.loads(s["payload"])["base_hash"]:      # 그사이 내용이 바뀌었으면 붙이지 않는다
                 self._again(last, ai_result=rid)
             return
-        for s in self.db.query("SELECT * FROM st_story s WHERE version=(SELECT MAX(version) FROM st_story x WHERE x.story_date=s.story_date AND x.phase=s.phase) ORDER BY created_at DESC LIMIT 20"):
+        for s in sorted(self.heads("", "9999"), key=lambda x: -x["created_at"])[:20]:
+            s = self.row(s["story_id"])
             b = json.loads(s["payload"])
             days = {s["story_date"], *(c["date"] for c in b["scenes"]["similar"]["cases"])}
             if any(p["date_from"] <= d <= p["date_to"] for d in days) or p["date"] in days:
                 self._again(s)
-        new = self.db.one("SELECT * FROM st_story ORDER BY as_of DESC, version DESC LIMIT 1")
+        new = self.db.one(f"SELECT * FROM st_story {newest(self.now())} LIMIT 1")
         if new is not None and self.ai.cfg()["auto_enabled"]:
             self.request_summary(new["story_id"])
 
@@ -221,6 +236,17 @@ class MarketStoryService:
         if r is None:
             raise KeyError(story_id)
         return r
+
+    def head(self, d: str, phase: str) -> dict[str, Any] | None:
+        """그 날짜·구분의 최신 이야기."""
+        return self.db.one(f"SELECT * FROM st_story WHERE story_date=? AND phase=? {newest(self.now())} LIMIT 1", (d, phase))
+
+    def heads(self, a: str, b: str) -> list[dict[str, Any]]:
+        """날짜 범위의 (날짜, 구분)별 최신 이야기(최근 날짜·늦은 구분부터). 본문 없이."""
+        seen: dict[tuple[str, str], dict[str, Any]] = {}
+        for x in self.db.query(f"SELECT story_id, story_date, phase, created_at FROM st_story WHERE story_date BETWEEN ? AND ? {newest(self.now())}", (a, b)):
+            seen.setdefault((x["story_date"], x["phase"]), x)
+        return list(seen.values())
 
     def _limit(self, req: dict[str, Any]) -> tuple[int, bool]:
         """(여기까지의 이야기만, 지금을 보는 중인지)."""
@@ -255,7 +281,7 @@ class MarketStoryService:
             if phase:
                 w.append("phase=?")
                 p.append(phase)
-            s = self.db.one(f"SELECT * FROM st_story WHERE {' AND '.join(w)} ORDER BY story_date DESC, as_of DESC, version DESC LIMIT 1", p)
+            s = self.db.one(f"SELECT * FROM st_story WHERE {' AND '.join(w)} {newest(limit)} LIMIT 1", p)
         d = date.fromisoformat(s["story_date"] if s else req.get("date") or self.today().isoformat())
         nav = self.nav(d)
         if s is None:
@@ -327,8 +353,8 @@ class MarketStoryService:
         y, mm = map(int, m.split("-"))
         end = calendar.monthrange(y, mm)[1]
         days: dict[str, list[dict[str, Any]]] = {}
-        for s in self.db.query("SELECT * FROM st_story s WHERE story_date BETWEEN ? AND ? AND version=(SELECT MAX(version) FROM st_story x WHERE x.story_date=s.story_date AND x.phase=s.phase) "
-                               "ORDER BY story_date DESC, as_of DESC", (f"{m}-01", f"{m}-{end:02d}")):
+        for h in self.heads(f"{m}-01", f"{m}-{end:02d}"):
+            s = self.row(h["story_id"])
             p = json.loads(s["payload"])
             days.setdefault(s["story_date"], []).append({"story_id": s["story_id"], "phase": s["phase"], "phase_ko": PHASE_KO[s["phase"]], "title": (p.get("ai") or p)["title"], "version": s["version"],
                                                          "origin": s["origin"], "origin_label": ORIGIN_KO[s["origin"]], "created_at": s["created_at"], **p["digest"]})
@@ -345,7 +371,7 @@ class MarketStoryService:
             raise KeyError(eid)
         v = self.ai.events.view(e, hind_until=self.now())
         near: dict[tuple[str, str], dict[str, Any]] = {}
-        for s in self.db.query("SELECT story_id, story_date, phase, title, version, event_ids FROM st_story WHERE event_ids LIKE ? ORDER BY story_date DESC, version DESC LIMIT 200", (f"%{eid}%",)):
+        for s in self.db.query(f"SELECT story_id, story_date, phase, title, version, event_ids FROM st_story WHERE event_ids LIKE ? {newest(self.now())} LIMIT 200", (f"%{eid}%",)):
             if eid in s["event_ids"].split(","):
                 near.setdefault((s["story_date"], s["phase"]), {"story_id": s["story_id"], "date": s["story_date"], "phase_ko": PHASE_KO[s["phase"]], "title": s["title"]})
         kin = self.ai.events.search(category=e["category"], size=6)["items"]
