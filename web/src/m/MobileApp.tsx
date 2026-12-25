@@ -9,6 +9,7 @@ import { DayOptions } from "../DayOptions";
 import { useApi } from "../hooks";
 import { useNewAlerts } from "../live";
 import { Icon } from "../icons";
+import logo from "../logo.svg";
 import { bySlug } from "../learn/articles";
 import { MENU } from "../menu";
 import { ConceptProvider } from "../learn/Concept";
@@ -127,6 +128,7 @@ function Head() {
     <header className="m-head">
       <div className="m-bar">
         {sub && <button type="button" className="m-ib" aria-label="뒤로" onClick={back}><Icon name="chevL" size={24} /></button>}
+        {!sub && <img className="m-logo" src={logo} alt="" width={30} height={30} />}
         <div className="m-title">{title}</div>
         {origin === "synthetic" && <span className="badge-syn" title="모든 자료는 합성(가상)입니다">합성</span>}
         {pathname !== "/m/more" && <NavLink to={link("/m/more")} className="m-ib" aria-label="더보기"><Icon name="menu" size={22} /></NavLink>}

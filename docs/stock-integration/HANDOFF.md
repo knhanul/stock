@@ -13,6 +13,12 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 | `71cede5` | STOCK-08 저장공간 최적화 |
 | `acef29c` | STOCK-09 데이터 사전·관리 도움말 |
 
+### STOCK-UX-LOGO-01 서비스 로고 교체(2026-12-25, main `2ee5713` 위, main 미반영)
+
+- 사용자가 준 SVG 를 `web/src/logo.svg` 한 곳에 두고 PC 상단(`TopBar.tsx`)·스마트폰 상단(`MobileApp.tsx`, 뒤로 단추가 없는 화면)·브라우저 탭 아이콘에 함께 쓴다. `web/public/` 의 `favicon.ico`·`apple-touch-icon.png` 는 같은 그림에서 뽑은 것이라 로고를 바꾸면 함께 다시 만든다.
+- `auth.py`: `/apple-touch-icon.png` 를 로그인 없이 받을 수 있게 했다(`/favicon.ico` 는 원래 공개). DB·설정 변경 없음.
+- 알려진 문제(이번 변경 이전부터): `test_auth_nuni_id.py::test_public_read_every_write_route_blocked` 가 `/api/internal/ai/tasks/x/heartbeat` 에서 401·503 대신 422 를 받아 실패. 너비 320px 휴대폰 홈이 가로로 26px 넘침.
+
 ### STOCK-FIX-01 공급처 이용조건 관리 간소화(2026-12-23, 브랜치 `claude/project-thread-whremr`, `6c0f5ad` 위)
 
 - 기능: 공급처 기본 이용 정책(`src/stockapp/provider_policy.py`)을 프로그램이 적용. `provider_terms` 가 비어 있어도 확인된 공급처는 수집 가능. 이용조건 입력 탭 제거, '이용안내·도움말' 탭(읽기 전용). 막힌 이유를 지표마다 표시.

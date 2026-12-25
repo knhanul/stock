@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, logout, qs } from "./api";
+import logo from "./logo.svg";
 import { themeSwitch, useSel } from "./ctx";
 import { useApi, useMeta } from "./hooks";
 import { Icon } from "./icons";
@@ -73,7 +74,7 @@ export function TopBar() {
     <header className={`topbar ${solo ? "tb-solo" : ""}`}>
       <div className="tb-row tb-main">
         <div className="brand">
-          <NavLink to={link("/home")} className="logo" aria-label="이야기가 있는 스톡 홈">이야기가 있는 스톡</NavLink>
+          <NavLink to={link("/home")} className="logo" aria-label="이야기가 있는 스톡 홈"><img src={logo} alt="" width={30} height={30} />이야기가 있는 스톡</NavLink>
           {origin === "synthetic" && (
             <span className="badge-syn" title="모든 자료는 합성(가상)입니다. 실제 시장·실제 종목이 아닙니다.">합성<span className="long"> 자료 · 실제 시장 아님</span></span>
           )}

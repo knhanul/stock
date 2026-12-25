@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2048" height="2048" viewBox="0 0 2048 2048">
+  <title>이야기가있는스톡</title>
+  <desc>파란색 말풍선, 상승 차트, 동전, 우측 하단에 전체 심벌 너비의 2/3 크기로 겹쳐 배치한 누니 로고. 모든 요소는 벡터입니다.</desc>
+  <defs>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#67C6FF"/><stop offset=".52" stop-color="#2196F9"/><stop offset="1" stop-color="#0864E9"/>
+    </linearGradient>
+    <linearGradient id="border" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#258CF3"/><stop offset="1" stop-color="#0A59D5"/>
+    </linearGradient>
+    <linearGradient id="mark" x1=".15" y1="0" x2=".85" y2="1">
+      <stop stop-color="#43ACFF"/><stop offset=".5" stop-color="#1384F5"/><stop offset="1" stop-color="#0648C7"/>
+    </linearGradient>
+    <radialGradient id="dot" cx=".43" cy=".27" r=".78">
+      <stop stop-color="#F4FBFF"/><stop offset=".18" stop-color="#AEDBFF"/><stop offset=".43" stop-color="#65B9FF"/><stop offset=".76" stop-color="#198DF8"/><stop offset="1" stop-color="#0060E8"/>
+    </radialGradient>
+    <linearGradient id="coin" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#EDF7FF"/><stop offset=".65" stop-color="#DBEEFF"/><stop offset="1" stop-color="#A8D7FA"/>
+    </linearGradient>
+    <path id="nuni-body" d="M0 506 C0 321 150 171 334 171 C519 171 668 321 668 506 L668 690 C668 745 742 745 742 690 L742 400 C742 316 804 255 883 255 C962 255 1024 316 1024 400 L1024 695 C1024 871 881 1013 706 1013 C529 1013 384 871 384 695 L384 506 C384 438 282 438 282 506 L282 872 C282 950 219 1013 141 1013 C63 1013 0 950 0 872 Z"/>
+    <clipPath id="barsClip"><rect x="938" y="964" width="159" height="328" rx="24"/><rect x="1154" y="805" width="159" height="487" rx="24"/><rect x="1370" y="634" width="159" height="658" rx="24"/></clipPath>
+  </defs>
+  <!-- Speech bubble, matched to the reference composition -->
+  <path d="M420 124 H1625 C1791 124 1925 258 1925 424 V1325 C1925 1491 1791 1628 1625 1628 H787 L459 1908 Q404 1952 414 1888 L459 1628 H420 C254 1628 124 1495 124 1329 V424 C124 258 254 124 420 124Z" fill="url(#bubble)" stroke="url(#border)" stroke-width="36" stroke-linejoin="round"/>
+  <path d="M194 459 C194 315 309 194 450 194" stroke="#D5F1FF" stroke-width="26" stroke-linecap="round" fill="none" opacity=".55"/>
+  <!-- Original ascending arrow position -->
+  <path d="M554 814 C852 811 1166 659 1360 445 L1304 407 L1505 335 L1472 549 L1411 502 C1148 746 850 854 554 834 Q538 833 542 823 Q544 815 554 814Z" fill="#D5EBFF"/>
+  <path d="M554 814 C852 805 1166 640 1360 445 L1304 407 L1488 340 L1458 510 L1408 472 C1150 736 847 840 554 825 Q542 825 542 821 Q542 814 554 814Z" fill="#FFFFFF"/>
+  <!-- Four stacked coins, original position -->
+  <g>
+    <path d="M496 1232 C496 1186 580 1148 683 1148 C786 1148 870 1186 870 1232 V1266 C870 1312 786 1350 683 1350 C580 1350 496 1312 496 1266Z" fill="url(#coin)"/>
+    <ellipse cx="683" cy="1232" rx="187" ry="84" fill="#DEF0FF" stroke="#FFFFFF" stroke-width="13"/>
+    <path d="M550 1293V1321 M580 1305V1332" fill="none" stroke="#FFF" stroke-width="13"/>
+    <path d="M496 1154 C496 1108 580 1070 683 1070 C786 1070 870 1108 870 1154 V1188 C870 1234 786 1272 683 1272 C580 1272 496 1234 496 1188Z" fill="url(#coin)"/>
+    <ellipse cx="683" cy="1154" rx="187" ry="84" fill="#DEF0FF" stroke="#FFFFFF" stroke-width="13"/>
+    <path d="M550 1215V1243 M580 1227V1254" fill="none" stroke="#FFF" stroke-width="13"/>
+    <path d="M496 1076 C496 1030 580 992 683 992 C786 992 870 1030 870 1076 V1110 C870 1156 786 1194 683 1194 C580 1194 496 1156 496 1110Z" fill="url(#coin)"/>
+    <ellipse cx="683" cy="1076" rx="187" ry="84" fill="#DEF0FF" stroke="#FFFFFF" stroke-width="13"/>
+    <path d="M550 1137V1165 M580 1149V1176" fill="none" stroke="#FFF" stroke-width="13"/>
+    <path d="M496 998 C496 952 580 914 683 914 C786 914 870 952 870 998 V1032 C870 1078 786 1116 683 1116 C580 1116 496 1078 496 1032Z" fill="url(#coin)"/>
+    <ellipse cx="683" cy="998" rx="187" ry="84" fill="#DEF0FF" stroke="#FFFFFF" stroke-width="13"/>
+    <path d="M550 1059V1087 M580 1071V1098" fill="none" stroke="#FFF" stroke-width="13"/>
+    <ellipse cx="683" cy="998" rx="173" ry="72" fill="#DEF0FF" stroke="#FFF" stroke-width="22"/>
+    <path d="M535 980 C583 927 787 920 831 981" fill="none" stroke="#B1D9FA" stroke-width="13" stroke-linecap="round"/>
+  </g>
+  <!-- Original chart position -->
+  <g fill="#FFFFFF">
+    <rect x="938" y="964" width="159" height="328" rx="24"/>
+    <rect x="1154" y="805" width="159" height="487" rx="24"/>
+    <rect x="1370" y="634" width="159" height="658" rx="24"/>
+  </g>
+  <g fill="#D9EDFF" clip-path="url(#barsClip)">
+    <path d="M1070 950 Q1070 1226 938 1252 L938 1300 H1104 V950Z"/>
+    <path d="M1286 790 Q1288 1196 1154 1230 L1154 1300 H1320 V790Z"/>
+    <path d="M1502 620 Q1506 1164 1370 1216 L1370 1300 H1536 V620Z"/>
+  </g>
+  <!-- NUNI overlays coins and chart. Its width including outline is exactly 2/3 of the overall symbol width. -->
+  <g transform="translate(751.88176101 799.84654088) scale(1.1786163522)" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#nuni-body" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="36"/>
+    <circle cx="883" cy="141" r="141" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="36"/>
+    <use xlink:href="#nuni-body" fill="url(#mark)"/>
+    <circle cx="883" cy="141" r="141" fill="url(#dot)"/>
+  </g>
+</svg>

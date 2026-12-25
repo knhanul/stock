@@ -14,6 +14,7 @@
 .m-head { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
 .m-bar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 6px 0 16px; }
 .m-title { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; letter-spacing: -.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-logo { flex: none; }
 .m-ib { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); font-size: 26px; flex: none; }
 .m-bar > .badge-syn:last-child { margin-right: 10px; }
 .m-bar > .m-ib:first-child { margin-left: -12px; }

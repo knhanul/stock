@@ -39,7 +39,7 @@ GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/data/", "/api/market-anal
 GUEST_POST_ALLOW = {"/api/lab/check", "/api/lab/diff", "/api/lab/trend-bt"}  # 저장하지 않는 검사·추세 백테스트(동시 1개·쿨다운)
 GUEST_POST_ALLOW_PREFIX = ("/api/story/",)  # 저장하지 않는 초안 미리보기(GET 종목 장면 차트와 같은 계산)
 GUEST_TBT_COOLDOWN_S = 20
-PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico", "/apple-touch-icon.png"}
 
 _SHA256_DIGESTINFO = bytes.fromhex("3031300d060960864801650304020105000420")
 
