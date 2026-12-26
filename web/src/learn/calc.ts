@@ -492,3 +492,15 @@ export function workflowStage(stage: number) {
   const s = WF.stages[stage - 1], fee = (WF.cost / WF.notional) * 100, avg = (x: number[]) => +(x.reduce((a, b) => a + b, 0) / x.length).toFixed(4), net = WF.gross.map((g) => +(g - fee).toFixed(4));
   return { ...s, trades: stage === 5 ? { gross: WF.gross, net, grossMean: avg(WF.gross), netMean: avg(net) } : null };
 }
+
+/** 만기일과 보통 날의 마지막 30분(모두 가상). 15:20 뒤로는 주문만 모으고 15:30 에 한 가격으로 맺는다 */
+export const XD = {
+  start: 0, times: ["15:00", "15:05", "15:10", "15:15", "15:20", "15:30"],
+  cases: [
+    { label: "크게 움직인 만기일", expiry: true, p: [1000, 999, 999, 998, 997, 985] },
+    { label: "평범했던 만기일", expiry: true, p: [1000, 1000, 1001, 1000, 1001, 1001] },
+    { label: "크게 움직인 보통 날", expiry: false, p: [1000, 1001, 1002, 1003, 1003, 1012] },
+  ],
+  quiz: ["만기일이면 장 끝에 내린다", "만기일이면 장 끝에 오른다", "만기일만으로 방향을 판단할 수 없다"], answer: 2,
+};
+export const last30 = (p: number[]) => Math.round((p[p.length - 1] / p[0] - 1) * 1000) / 10;

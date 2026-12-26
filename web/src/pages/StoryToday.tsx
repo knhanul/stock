@@ -9,6 +9,7 @@ import { useSel } from "../ctx";
 import { useApi } from "../hooks";
 import { PathChart, type Line as PLine } from "../PathChart";
 import { rankText } from "./SimilarMarket";
+import { Agenda, DaySchedule, Headline } from "./StoryCalendar";
 import { useViewer } from "../SideNav";
 import { StoryDiag } from "../StoryDiag";
 import { Chg, chg, day, EventItem, Line, MemberOnly, num, PHASES, when } from "../storyparts";
@@ -70,6 +71,7 @@ function Main() {
         <div>
           <h2>{o.empty ? "시장 이야기" : `${date.slice(0, 4)}년 ${day(date)} ${o.phase_ko} 이야기`}</h2>
           {!o.empty && <div className="muted small">{o.as_of_kst} 기준 · {when(o.created_at)}에 갱신 <Pill s={o.readiness.level_text || o.readiness.label} /> 자료 {o.readiness.ok}/{o.readiness.total}</div>}
+          {!o.empty && <Headline h={o.scenes.watch.headline} />}
         </div>
         <div className="st-pick">
           <button type="button" className="ghost small-btn" onClick={() => pick({ sd: nav.prev })} aria-label={`이전 거래일 ${nav.prev}`}>← {day(nav.prev)}</button>
@@ -84,6 +86,7 @@ function Main() {
       <ErrorBox error={err || r.error} what="시장 이야기" />
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
       {o.live && <div className="notice notice-muted">장중 {o.live.name} <b>{num(o.live.value)}</b> ({o.live.known_at_kst}, {o.live.source})</div>}
+      {o.empty && <DaySchedule date={date} />}
       {o.empty ? (
         <Empty action={o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty>
       ) : <>
@@ -181,8 +184,9 @@ export function Body({ o, reload, similarLink, only }: { o: Json; reload: () => 
       <Scene k="watch" title="오늘 주목할 것" sub={s.watch.note}>
         {s.watch.items.length === 0 && <p>평소와 뚜렷하게 다른 움직임이 없어 따로 꼽을 것이 없습니다.</p>}
         <ol className="st-watch">{s.watch.items.map((w: Json) => <li key={w.title}><b>{w.title}</b><Line s={w.why} names={names} /><div className="muted small">{w.fact}</div></li>)}</ol>
+        {s.watch.expiry && <div className="ev-exp"><h4>{s.watch.expiry.title}, 장 끝은 평소와 달랐나 <ConceptButton k="expiry" /></h4>{s.watch.expiry.lines.map((x: string) => <p key={x} className="st-line">{x}</p>)}<p className="muted small">{s.watch.expiry.note}</p></div>}
         <h4>예정된 일정</h4>
-        {s.watch.schedule.length ? <ul className="st-evs">{s.watch.schedule.map((e: Json) => <EventItem key={e.event_id} e={e} />)}</ul> : <p className="muted small">{s.watch.schedule_note}</p>}
+        {s.watch.calendar ? <Agenda list={s.watch.calendar} date={o.date} /> : s.watch.schedule.length ? <ul className="st-evs">{s.watch.schedule.map((e: Json) => <EventItem key={e.event_id} e={e} />)}</ul> : <p className="muted small">{s.watch.schedule_note}</p>}
       </Scene>
       {left.length > 0 && (!only || only === "summary") && <div className="notice notice-muted small">이번에는 뺀 장면: {left.map(([, l]) => l).join(", ")}. {why.join(" ")}</div>}
     </Order.Provider>

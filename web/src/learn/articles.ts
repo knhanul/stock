@@ -9,7 +9,7 @@ export type LabKind = "breadth" | "vwap" | "breakout" | "share" | "relvol" | "ne
   | "simrank" | "simcover" | "simafter"
   | "simweight" | "simgap" | "simmean"
   | "fxexpo" | "pvrate" | "commod" | "uskr"
-  | "macromix" | "newscause" | "aicheck" | "workflow";
+  | "macromix" | "newscause" | "aicheck" | "workflow" | "expiryday";
 export type TargetKey = "market-numbers" | "story-vwap" | "lab-vwap" | "replay-training" | "story-orb" | "lab-orb"
   | "theme-share" | "market-themes" | "theme-members" | "symbol-find" | "stories-korea"
   | "lab-rsi" | "story-rsi" | "lab-atr" | "symbol-strength" | "theme-strength"
@@ -26,7 +26,8 @@ export type TargetKey = "market-numbers" | "story-vwap" | "lab-vwap" | "replay-t
   | "similar-weight" | "similar-span" | "similar-spread"
   | "stories-fx" | "stories-rates" | "stories-energy" | "stories-overnight" | "similar-timing"
   | "stories-world" | "similar-items" | "events-list" | "stories-events" | "stories-ai" | "events-source"
-  | "flow-stories" | "flow-theme" | "flow-symbol" | "flow-watch" | "flow-lab" | "flow-replay" | "flow-experiment" | "flow-similar";
+  | "flow-stories" | "flow-theme" | "flow-symbol" | "flow-watch" | "flow-lab" | "flow-replay" | "flow-experiment" | "flow-similar"
+  | "calendar" | "calendar-story";
 export interface Talk { who: string; text: string }
 export interface Section { heading: string; body: string; formula?: string; table?: { columns: string[]; rows: string[][] } }
 export interface LabText {
@@ -2598,6 +2599,55 @@ export const ARTICLES: Article[] = [
       { to: "flow-similar", label: "과거 유사 시장", purpose: "비교 조건과 사례 분포 확인" },
     ],
     related: ["candidate-entry-exit","near-is-not-probability","signal-vs-fill","comparable-backtest-basis"],
+  },
+  {
+    id: "expiry-day-closing-orders", slug: "expiry-day-closing-orders", topic: "시장 이해", published: true,
+    title: "악재가 없었는데 왜 장 끝에 주문이 몰렸을까?",
+    summary: "선물·옵션 만기일의 장 끝 주문을 두 가상 사례로 비교하고, 만기일만으로 방향을 말할 수 없는 이유를 봅니다.",
+    terms: ["만기","만기일","동시만기","롤오버","다음 계약으로 넘기기","헤지","위험 줄이기","종가 단일가","선물","옵션","위클리"],
+    opening: "지우가 장 끝 10분 사이에 지수가 뚝 떨어진 날을 보고 뉴스를 찾아봅니다. 그런데 나쁜 소식이 하나도 없습니다.",
+    talk: [
+      { who: "지우", text: "악재가 없는데 왜 장 끝에만 움직였지?" },
+      { who: "도현", text: "달력을 봐. 그날은 선물·옵션 만기일이었어." },
+      { who: "서연", text: "만기일이어도 조용히 끝난 날이 많아." },
+      { who: "지우", text: "그럼 만기일은 이유 후보일 뿐이구나!" },
+    ],
+    why: "만기일에는 계약을 끝내거나 다음 달로 넘기려는 주문이 장 끝에 모일 수 있습니다. 이 사정을 알면 뉴스가 없는 움직임을 억지로 설명하지 않게 되고, 반대로 만기일이라는 이유만으로 방향을 예상하는 실수도 줄일 수 있습니다.",
+    sections: [
+      { heading: "만기는 약속한 계약이 끝나는 날입니다",
+        body: "선물과 옵션은 정해 둔 날에 끝나는 계약입니다. 우리나라 지수 옵션의 월물은 매달 두 번째 목요일에 끝나고, 3·6·9·12월에는 지수 선물도 같은 날 끝나 '동시만기'라고 부릅니다. 그날이 휴장이면 앞 거래일로 당겨집니다. 매주 끝나는 위클리 옵션도 있어서, 만기라는 말이 붙은 날이 모두 특별한 날은 아닙니다." },
+      { heading: "왜 주식에도 영향을 줄 수 있을까요?",
+        body: "선물·옵션을 가진 투자자는 반대쪽에 주식을 함께 들고 위험을 줄이는 경우가 있습니다. 이것을 헤지라고 합니다. 계약이 끝나면 짝을 맞춰 둔 주식도 정리하거나, 다음 달 계약으로 넘기면서(롤오버) 그대로 둘 수 있습니다. 정리하는 쪽을 고르면 최종 정산 값에 맞추려고 장 마감 무렵에 주문을 내는 일이 많습니다. 사는 주문이 많을지 파는 주문이 많을지는 그때마다 다릅니다." },
+      { heading: "마지막 10분은 가격이 정해지는 방식이 다릅니다",
+        body: "평소 장은 오후 3시 20분부터 3시 30분까지 주문을 모아 한 가격으로 한꺼번에 맺습니다. 이것이 종가 단일가입니다. 이 시간에는 화면의 값이 촘촘히 움직이지 않다가 3시 30분에 한 번에 바뀌므로, 한쪽 주문이 많이 모이면 마지막 값이 훌쩍 뛰어 보일 수 있습니다." },
+      { heading: "두 만기일을 나란히 놓아 봅니다(가상 예시)",
+        body: "아래 두 날은 모두 뉴스가 없던 동시만기일이라고 가정한 가상 예시이며 실제 지수나 날짜가 아닙니다. 첫날은 장 끝에 크게 내렸고, 둘째 날은 평소와 거의 같았습니다. 같은 만기일인데 결과가 다르므로 만기일이라는 사실만으로는 어느 쪽이 될지 알 수 없습니다. 실제 만기일의 움직임은 시장 일정 화면에서 날짜마다 직접 볼 수 있습니다.",
+        table: { columns: ["가상 만기일","15:00","15:20","15:30","마지막 30분"], rows: [
+          ["크게 움직인 날","1000","997","985","-1.5%"],
+          ["평범했던 날","1000","1001","1001","+0.1%"],
+        ] } },
+      { heading: "스스로 물어볼 것",
+        body: "그날 만기가 있었나요? 같은 요일의 다른 날보다 정말 크게 움직였나요? 몇 번의 기록과 견준 것인가요? 같은 시각에 다른 소식은 없었나요? 네 가지를 확인한 뒤에도 이유를 알 수 없다면 '모른다'가 맞는 답입니다." },
+    ],
+    lab: { kind: "expiryday", label: "만기일과 보통 날의 마지막 30분 비교해 보기", input: "가상의 날",
+      notice: "세 날의 지수와 움직임은 모두 가상 예시입니다. 실제 날짜나 지수가 아닙니다.",
+      description: "뉴스가 없던 세 날의 오후 3시부터 3시 30분까지를 골라 봅니다. 3시 20분부터는 주문을 모아 3시 30분에 한 가격으로 맺습니다. 고른 뒤 아래 질문에 답해 보세요.",
+      states: [
+        "만기일이었고 장 끝에 크게 내렸습니다. 만기 관련 주문이 이유 후보지만, 이 그림만으로 확정할 수는 없습니다.",
+        "똑같은 만기일이었지만 평소와 거의 같게 끝났습니다.",
+        "만기가 없던 날인데도 장 끝에 크게 올랐습니다. 장 끝의 큰 움직임이 만기일에만 생기는 것은 아닙니다.",
+      ] },
+    limits: { body: "만기일의 움직임을 평소와 견주려면 여러 번의 기록이 필요하고, 기록이 적으면 우연과 구분하기 어렵습니다. 크게 움직인 비율이 높게 나와도 만기가 원인이라는 뜻은 아니며, 다음 만기일의 방향을 알려 주지도 않습니다.",
+      talk: [
+        { who: "지우", text: "만기일이라고 미리 팔아 둘 필요는 없겠네." },
+        { who: "서연", text: "응. 주문이 몰릴 수 있는 날이라는 것까지만 알면 돼." },
+      ] },
+    takeaway: "만기일은 장 끝에 주문이 몰릴 수 있는 날이지만, 만기일만으로 방향을 판단할 수 없습니다.",
+    links: [
+      { to: "calendar", label: "시장 일정에서 만기일 보기", purpose: "다가오는 만기일과 지난 만기일의 장 끝 움직임 비교" },
+      { to: "calendar-story", label: "오늘의 시장 이야기에서 주목할 일정 보기", purpose: "오늘과 다음 거래일 전까지의 일정" },
+    ],
+    related: ["news-price-causality","win-rate-sample-size","us-korea-market-timing"],
   },
 ];
 

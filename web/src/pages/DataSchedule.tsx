@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { api, type ApiError } from "../api";
 import { useApi } from "../hooks";
+import { MarketCalendarCard } from "../MarketCalendarCard";
 import { StoryDiag } from "../StoryDiag";
 import { Card, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
@@ -100,6 +101,8 @@ export function DataSchedule() {
         <div className="stat"><div className="stat-l">NAS 연결 상태</div><div className="stat-v small">{sm.nas}</div></div>
         <div className="stat"><div className="stat-l">다음 수집 예정</div><div className="stat-v small">{sm.next_run_kst || "—"}</div></div>
       </div>
+
+      <MarketCalendarCard />
 
       <Card title="오늘의 시장 이야기 준비 현황" sub="장전 시장 이야기 핵심 지표의 자료 확보 상태(일부가 없어도 서비스는 계속 동작합니다)">
         <div className="rd-summary" aria-label="준비 현황 요약"><strong>{rd.summary}</strong></div>

@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { type Json } from "../api";
 import { useSel } from "../ctx";
 import { Body, OUTLINE, shown, StoryBasis, useStory } from "../pages/StoryToday";
+import { DaySchedule, Headline } from "../pages/StoryCalendar";
 import { day, MemberOnly, num, PHASES } from "../storyparts";
 import { Empty, ErrorBox, Loading } from "../ui";
 import { Chips, MCard, Row } from "./parts";
@@ -37,10 +38,12 @@ function Main() {
         <button type="button" className="m-ib" aria-label="다음 거래일" disabled={!o.nav.next} onClick={() => pick({ sd: o.nav.next })}>›</button>
         <span className="seg" role="group" aria-label="장전·장중·장후">{PHASES.map(([k, l]) => <button key={k} type="button" className={phase === k ? "on" : ""} aria-pressed={phase === k} onClick={() => pick({ sd: sd || (o.empty ? sd : o.date), sp: k })}>{l}</button>)}</span>
       </div>
+      {!o.empty && <Headline h={o.scenes.watch.headline} />}
       {(sd || sp || id) && <button type="button" className="link small" onClick={latest}>가장 최근 이야기로</button>}
       <ErrorBox error={err || r.error} what="시장 이야기" />
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
       {o.live && <div className="notice notice-muted">장중 {o.live.name} <b>{num(o.live.value)}</b> ({o.live.known_at_kst}, {o.live.source})</div>}
+      {o.empty && <DaySchedule date={o.date} />}
       {o.empty ? <section className="m-card"><Empty action={o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty></section> : <>
         <Chips label="이야기 장면" value={scenes[i][0]} onChange={move} options={scenes.map(([k, l], n) => [k, `${n + 1}. ${l}`])} />
         {i === 0 && <>{o.readiness.notice && <div className="notice notice-muted">{o.readiness.notice}</div>}{o.fresh?.text && <div className="notice notice-warn">{o.fresh.text}</div>}{o.warning && <div className="notice notice-warn">{o.warning}</div>}</>}
@@ -55,6 +58,7 @@ function Main() {
           <button type="button" className="ghost m-wide" disabled={busy} onClick={() => make(o.phase, o.date)}>{busy ? "만드는 중…" : "새 자료로 다시 만들기"}</button></section>
       </>}
       <MCard title="함께 볼 것"><ul className="m-list">
+        <Row name="시장 일정" sub="만기일·휴장·경제 발표를 주간·월간으로 보기" onClick={() => go("/stories/calendar", {}, { from: "시장 이야기" })} />
         <Row name="과거 유사 시장" sub="지금과 닮은 과거를 찾아 비교하기" onClick={() => go("/stories/similar", {}, { from: "시장 이야기" })} />
         <Row name="시장 사건 기록" sub="출처를 확인한 과거 사건 찾기" onClick={() => go("/stories/events", {}, { from: "시장 이야기" })} />
         <Row name="지난 이야기" sub="날짜별로 저장한 이야기" onClick={() => go("/stories/archive", {}, { from: "시장 이야기" })} />

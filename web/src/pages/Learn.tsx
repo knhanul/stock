@@ -188,6 +188,8 @@ const SCREENS: Partial<Record<TargetKey, { path: string; hash?: string; note?: s
   "stories-events": { path: "/stories", hash: "st-overnight", note: "로그인한 회원에게 보입니다. '간밤에 무슨 일이 있었나'의 '이 기간에 확인된 사건'을 봅니다. 출처를 확인한 사건이 없으면 없다고 나옵니다. 보던 날짜와 시각을 그대로 쓰고, 저장된 이야기가 없으면 안내만 나옵니다." },
   "stories-ai": { path: "/stories", hash: "st-summary", note: "로그인한 회원에게 보입니다. AI가 다듬은 글이면 그렇다고 적혀 있고, '바탕이 된 문장과 근거'를 펼치면 규칙으로 만든 문장이 나옵니다. AI 글이 없으면 규칙 문장만 나옵니다. AI를 새로 부르지 않습니다. 보던 날짜와 시각을 그대로 쓰고, 저장된 이야기가 없으면 안내만 나옵니다." },
   "events-source": { path: "/stories/events", note: "로그인한 회원에게 보입니다. 사건마다 근거 수준이 붙어 있고, 고르면 출처와 불확실한 점이 나옵니다. 출처 주소가 열렸다는 것이 내용이 모두 맞다는 뜻은 아닙니다." },
+  "calendar": { path: "/stories/calendar", note: "로그인한 회원에게 보입니다. 이번 주 일정이 열리고, 만기일을 고르면 그날의 근거와 '만기일에 장 끝의 움직임이 평소보다 컸는가?' 비교가 나옵니다. 자료가 적으면 크다·작다를 말하지 않습니다." },
+  "calendar-story": { path: "/stories", hash: "st-watch", note: "로그인한 회원에게 보입니다. '오늘 주목할 것'의 '예정된 일정'에서 오늘 일정과 다음 국내 거래일 전까지의 일정을 봅니다. 저장된 이야기가 없으면 일정만 나옵니다." },
   "flow-stories": { path: "/stories", note: "로그인한 회원에게 보입니다. 보던 날짜와 시각을 그대로 쓰고, 저장된 이야기가 없으면 안내만 나옵니다." },
   "flow-theme": { path: "/theme", note: "보던 테마와 시각을 그대로 엽니다. 고른 테마가 없으면 첫 테마가 열립니다." },
   "flow-symbol": { path: "/symbol", note: "보던 종목과 조건을 그대로 엽니다. 체험의 가상 종목 A는 전달하지 않습니다." },

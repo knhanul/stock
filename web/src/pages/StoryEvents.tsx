@@ -6,6 +6,7 @@ import { ConceptButton } from "../learn/Concept";
 import { useSel } from "../ctx";
 import { useApi, useViewState } from "../hooks";
 import { Chg, MemberOnly, Sources } from "../storyparts";
+import { StoryCalendar } from "./StoryCalendar";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
 const F0 = { year: "", country: "", category: "", market: "", importance: "", q: "", page: 1 };
@@ -13,6 +14,7 @@ const F0 = { year: "", country: "", category: "", market: "", importance: "", q:
 export function StoryEvents() {
   const [q] = useSearchParams();
   const id = q.get("id");
+  if (q.get("tab") === "calendar" && !id) return <StoryCalendar />;
   return <MemberOnly title="시장 사건 기록">{id ? <Detail key={id} id={id} /> : <List />}</MemberOnly>;
 }
 
@@ -27,6 +29,7 @@ function List() {
     <label>{label} <select value={f[k]} onChange={(e) => up({ [k]: e.target.value })}><option value="">전체</option>{Object.entries(opts || {}).map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></label>);
   return (
     <Card title={<>시장 사건 기록 <ConceptButton k="newscause" /></>} sub="조사해서 저장한 사건입니다. 근거 수준은 실제로 열어 확인한 출처로만 정합니다">
+      <p className="small"><Link to={link("/stories/calendar")}>앞으로 있을 일정은 시장 일정에서 봅니다</Link></p>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); up({ q: word }); }}>
         <label>연도 <select value={f.year} onChange={(e) => up({ year: e.target.value })}><option value="">전체</option>{(d?.years || []).map((y: number) => <option key={y} value={y}>{y}</option>)}</select></label>
         {Sel({ k: "country", label: "국가", opts: o?.countries })}{Sel({ k: "category", label: "유형", opts: o?.categories })}{Sel({ k: "market", label: "관련 시장", opts: o?.markets })}

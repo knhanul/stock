@@ -16,6 +16,7 @@ import { ConceptProvider } from "../learn/Concept";
 import { LearnDetail, LearnList } from "../pages/Learn";
 import { StoryArchive } from "../pages/StoryArchive";
 import { StoryEvents } from "../pages/StoryEvents";
+import { StoryCalendar } from "../pages/StoryCalendar";
 import { TrendLab } from "../pages/TrendLab";
 import { MChart } from "./MChart";
 import { MFind, MSymbol } from "./MFind";
@@ -42,6 +43,7 @@ const LEAD: Record<string, string> = Object.fromEntries([["/m/story", "stories-t
 const SUB: [RegExp, string, string, string][] = [
   [/^\/m\/market$/, "시장 현황", "/m", "/m"], [/^\/m\/theme$/, "테마", "/m/market", "/m"], [/^\/m\/symbol$/, "종목", "/m/find", "/m/find"],
   [/^\/m\/watch\/.+/, "관찰 상세", "/m/watch", "/m/watch"], [/^\/m\/learn\/.+/, "개념 배우기", "/m/learn", "/m/learn"], [/^\/m\/more$/, "더보기", "/m", ""],
+  [/^\/m\/calendar$/, "시장 일정", "/m/story", "/m/story"],
   [/^\/m\/similar$/, "과거 유사 시장", "/m/story", "/m/story"], [/^\/m\/events$/, "시장 사건 기록", "/m/story", "/m/story"], [/^\/m\/archive$/, "지난 이야기", "/m/story", "/m/story"],
   [/^\/m\/chart$/, "종목 장면 차트", "/m/find", "/m/find"], [/^\/m\/lab$/, "기법 연구소", "/m/more", ""], [/^\/m\/trend-lab$/, "추세 백테스트", "/m/lab", ""],
   [/^\/m\/(experiment|batch)$/, "시뮬레이션", "/m/more", ""], [/^\/m\/record$/, "내 기록", "/m/more", ""], [/^\/m\/replay$/, "시장 다시보기", "/m/more", ""],
@@ -72,6 +74,7 @@ export function MobileApp({ foot }: { foot: ReactNode }) {
               <Route path="/m/learn/:slug" element={<Article />} />
               <Route path="/m/more" element={<MMore />} />
               <Route path="/m/similar" element={<MSimilar />} />
+              <Route path="/m/calendar" element={<div className="m-stack"><StoryCalendar /></div>} />
               <Route path="/m/events" element={<div className="m-stack"><StoryEvents /></div>} />
               <Route path="/m/archive" element={<div className="m-stack"><StoryArchive /></div>} />
               <Route path="/m/chart" element={<MChart />} />

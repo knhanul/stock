@@ -27,6 +27,7 @@ import { SimilarMarket } from "./pages/SimilarMarket";
 import { StoryToday } from "./pages/StoryToday";
 import { StoryArchive } from "./pages/StoryArchive";
 import { StoryEvents } from "./pages/StoryEvents";
+import { StoryCalendar } from "./pages/StoryCalendar";
 import { DataCatalog } from "./pages/DataCatalog";
 import { DataBrowse, DataCollect, DataGate, DataHome } from "./pages/Data";
 import { DataProviders } from "./pages/DataProviders";
@@ -84,6 +85,7 @@ function Main() {
           <Route path="/ops" element={<Ops />} />
           <Route path="/stories/similar" element={<SimilarMarket />} />
           <Route path="/stories" element={<StoryToday />} />
+          <Route path="/stories/calendar" element={<StoryCalendar />} />
           <Route path="/stories/events" element={<StoryEvents />} />
           <Route path="/stories/archive" element={<StoryArchive />} />
           <Route path="/stories/*" element={<Navigate to="/stories" replace />} />

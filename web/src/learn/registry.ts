@@ -12,7 +12,8 @@ export type ConceptKey = "breadth" | "vwap" | "orb" | "share" | "relvol" | "netb
   | "simrank" | "simcover" | "simafter"
   | "simweight" | "simgap" | "simmean"
   | "fxexpo" | "pvrate" | "commod" | "uskr"
-  | "macromix" | "newscause" | "aicheck" | "workflow";
+  | "macromix" | "newscause" | "aicheck" | "workflow"
+  | "expiry" | "jointexpiry" | "rollover" | "hedge" | "closeauction";
 
 export interface Concept {
   term: string;
@@ -375,6 +376,41 @@ export const CONCEPTS: Record<ConceptKey, Concept> = {
     why: "동일 기준 시각과 종목, 기법 버전 및 근거를 연결하면 무엇을 확인했으며 무엇이 아직 불확실한지 추적할 수 있습니다.",
     hard: "어느 단계도 매매 정답을 주는 것은 아니며 후보·조건 충족·체결·가상 손익은 각각 다른 개념입니다. 실제 서비스에서 자유롭게 기능을 이용하며 정해진 학습 순서를 강요하지 않습니다.",
     article: "market-to-validation-workflow", match: /분석 흐름/,
+  },
+  expiry: {
+    term: "만기",
+    easy: "선물·옵션 계약이 끝나는 날입니다. 우리나라 지수 옵션의 월물은 매달 두 번째 목요일에 끝납니다.",
+    why: "계약을 정리하거나 다음 달로 넘기려는 주문이 장 끝에 모일 수 있습니다. 그래서 뉴스가 없어도 마지막 30분의 거래가 평소보다 많을 수 있습니다.",
+    hard: "만기일이라는 사실만으로 오를지 내릴지는 알 수 없습니다. 평소와 비슷하게 끝나는 만기일도 많습니다.",
+    article: "expiry-day-closing-orders", match: /선물·옵션 만기|월물 만기/,
+  },
+  jointexpiry: {
+    term: "동시만기",
+    easy: "3·6·9·12월 두 번째 목요일처럼 지수 선물과 옵션이 같은 날 함께 끝나는 날입니다.",
+    why: "끝나는 계약의 종류가 많아 다른 달의 만기일보다 장 끝 주문이 더 몰릴 수 있습니다.",
+    hard: "해마다 네 번뿐이라 5년을 모아도 스무 번 남짓입니다. 적은 기록으로 규칙을 말하지 않습니다.",
+    article: "expiry-day-closing-orders", match: /동시만기/,
+  },
+  rollover: {
+    term: "다음 계약으로 넘기기(롤오버)",
+    easy: "끝나 가는 계약을 정리하고 다음 만기의 같은 계약으로 갈아타는 것입니다.",
+    why: "미리 넘긴 물량이 많으면 만기일에 한꺼번에 정리할 주문이 줄어들 수 있습니다.",
+    hard: "이 서비스에는 롤오버 물량 자료가 없습니다. 얼마나 넘어갔는지 추측한 숫자를 보여 드리지 않습니다.",
+    article: "expiry-day-closing-orders", match: /롤오버/,
+  },
+  hedge: {
+    term: "위험 줄이기(헤지)",
+    easy: "가진 주식이 떨어질 때의 손해를 줄이려고 반대로 움직이는 선물·옵션을 함께 가지는 것입니다.",
+    why: "선물·옵션이 끝나면 짝을 맞춰 둔 주식도 함께 사고팔 수 있어 주식시장에 주문이 생깁니다.",
+    hard: "헤지 주문이 사는 쪽일지 파는 쪽일지는 그때 쌓인 계약에 따라 다르며 공개 자료만으로 알기 어렵습니다.",
+    article: "expiry-day-closing-orders", match: /헤지/,
+  },
+  closeauction: {
+    term: "종가 단일가",
+    easy: "평소 장 마감 전 10분(15:20~15:30) 동안 주문을 모아 마지막에 한 가격으로 한꺼번에 맺는 방식입니다.",
+    why: "그 사이 한쪽 주문이 많이 모이면 마지막 값이 앞의 값과 떨어져 정해질 수 있습니다.",
+    hard: "3시 20분 값과 종가의 차이는 결과일 뿐 누가 왜 주문했는지는 알려 주지 않습니다. 거래시간이 바뀐 날은 시각도 다릅니다.",
+    article: "expiry-day-closing-orders", match: /종가 단일가/,
   },
 };
 

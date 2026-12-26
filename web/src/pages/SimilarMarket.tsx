@@ -158,8 +158,16 @@ export type SimPart = "now" | "cases" | "after" | "compare" | "basis";
 /** only: 휴대폰에서 한 부분씩 볼 때. onOpen: 사례를 골랐을 때 비교 부분으로 옮기는 방법(PC 는 스크롤) */
 export function Result({ r, saved, count, pick, setPick, only, onOpen }: { r: Json; saved: boolean; count: number; pick: string | null; setPick: (d: string | null) => void; only?: SimPart; onOpen?: () => void }) {
   const s = r.similar, st = r.state;
-  const cases: Json[] = s.cases.slice(0, count);
-  const all: Json[] = [...cases, ...s.limited];
+  const top: Json[] = s.cases.slice(0, count);
+  // 일정 이름표: 뽑힌 결과 옆에 붙이기만 한다. 점수·순위·날짜 묶기는 그대로다
+  const base = s.when.date || s.when.as_of_kst.slice(0, 10);
+  const tg = useApi<Json>(`/api/market-stories/calendar/tags?dates=${[base, ...[...s.cases, ...s.limited].map((c: Json) => c.date)].slice(0, 60).join(",")}`).data?.days as Record<string, Json> | undefined;
+  const mine: string[] = (tg?.[base]?.tags || []).map((t: Json) => t.key);
+  const same = (c: Json) => (tg?.[c.date]?.tags || []).some((t: Json) => mine.includes(t.key));
+  const [only1, setOnly1] = useState(false);
+  const nSame = top.filter(same).length;
+  const cases = only1 && mine.length ? top.filter(same) : top;
+  const all: Json[] = [...top, ...s.limited];
   const cur = all.find((c) => c.date === pick) || all[0];
   const has = (k: SimPart) => !only || only === k;
   const open = (d: string) => { setPick(d); if (onOpen) onOpen(); else document.getElementById("sim-compare")?.scrollIntoView({ behavior: "smooth", block: "start" }); };
@@ -173,14 +181,16 @@ export function Result({ r, saved, count, pick, setPick, only, onOpen }: { r: Js
       {has("cases") && <Card title={<>가장 유사했던 과거 <ConceptButton k="similar" /> <span className="small muted">상대 순위 <ConceptButton k="simrank" /> 충족률 <ConceptButton k="simcover" /> 날짜 묶기 <ConceptButton k="simgap" /></span></>} sub={`비교한 ${s.counts.scored.toLocaleString()}일 중 닮은 정도가 높은 순서입니다. 앞으로 오를 확률을 뜻하지 않습니다`}>
         {s.query_note && <div className="notice notice-warn">{s.query_note}</div>}
         {s.typical && <p className="muted small">참고: 이 조건에서 보통 날의 점수는 {n1(s.typical.median, 0)}점, 상위 10%는 {n1(s.typical.q90, 0)}점 이상입니다. 이보다 뚜렷이 높아야 특별히 닮은 날입니다.{s.population && ` 상대 순위는 ${s.population.text} 전체에서 셉니다.`}</p>}
-        {cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>
-          : <ol className="sim-cases">{cases.map((c) => <CaseCard key={c.date} c={c} on={cur?.date === c.date} open={open} mk={s.markets} />)}</ol>}
+        {tg && top.length > 0 && <div className="ev-only small">{mine.length ? <><label><input type="checkbox" checked={only1} onChange={(e) => setOnly1(e.target.checked)} /> 같은 일정만</label> <span className="muted">기준일은 {tg[base].tags.map((t: Json) => t.label).join("·")}입니다. 지금 보이는 {top.length}건 가운데 {nSame}건이 같은 일정이며, 과거 전체를 센 통계가 아닙니다.</span></>
+          : <span className="muted">기준일({base})에는 월물 만기·월말·연휴 같은 일정이 없습니다. 사례 옆 이름표는 그날 이미 알 수 있던 일정입니다.</span>}</div>}
+        {only1 && mine.length > 0 && nSame === 0 ? <Empty>지금 보이는 결과 가운데 같은 일정이 있던 날은 없습니다.</Empty> : cases.length === 0 ? <Empty>비교할 수 있는 과거가 없습니다. 후보 {s.counts.range_days}일 가운데 자료가 부족한 날이 {s.counts.limited + s.counts.too_few}일입니다. 검색 기간을 넓히거나 유형을 바꿔 보세요.</Empty>
+          : <ol className="sim-cases">{cases.map((c) => <CaseCard key={c.date} c={c} on={cur?.date === c.date} open={open} mk={s.markets} tag={tg?.[c.date]} />)}</ol>}
         {s.limited.length > 0 && <details className="more"><summary>자료가 부족해 순위에서 뺀 비슷한 날 {s.limited.length}개</summary>
           <Table rows={s.limited} rowKey={(c) => c.date} onRow={(c) => open(c.date)} rowLabel={(c) => `${c.date} 비교 보기`} cols={[
             { k: "date", h: "날짜" }, { k: "score", h: "유사도", num: true, r: (c) => n1(c.score, 0) }, { k: "coverage", h: "충족률", num: true, r: (c) => `${n1(c.coverage, 0)}%` },
             { k: "limited", h: "제한 이유", r: (c) => c.limited.join(", ") }]} /></details>}
       </Card>}
-      {has("after") && (cases.length > 0 ? <After s={s} cases={cases} count={count} /> : only && <Empty>비교할 수 있는 과거가 없습니다.</Empty>)}
+      {has("after") && (top.length > 0 ? <After s={s} cases={top} count={count} /> : only && <Empty>비교할 수 있는 과거가 없습니다.</Empty>)}
       {has("compare") && (cur ? <Compare s={s} c={cur} cases={all} setPick={setPick} brief={!!only} /> : only && <Empty>비교할 수 있는 과거가 없습니다.</Empty>)}
       {has("basis") && <Basis s={s} st={st} />}
     </>
@@ -240,10 +250,10 @@ export function rankText(p: Json): string {
 }
 
 /** ② 사례 카드 */
-function CaseCard({ c, on, open, mk }: { c: Json; on: boolean; open: (d: string) => void; mk: Json }) {
+function CaseCard({ c, on, open, mk, tag }: { c: Json; on: boolean; open: (d: string) => void; mk: Json; tag?: Json }) {
   return (
     <li className={on ? "on" : ""}>
-      <div className="sim-case-h"><span className="muted">{c.rank}위</span><b>{c.date}</b><span className="sim-score">{rankText(c.percentile)}</span>
+      <div className="sim-case-h"><span className="muted">{c.rank}위</span><b>{c.date}</b><span className="sim-score">{rankText(c.percentile)}</span>{tag?.tags.map((t: Json) => <span key={t.key} className="ev-tag">{t.label}</span>)}{tag && !tag.known && <span className="muted small">일정 미확인</span>}
         <span className="muted small">유사도 {n1(c.score, 0)}점 · 충족률 {n1(c.coverage, 0)}% · 지표 {c.n_items}개{c.span.days > 1 ? ` · 비슷한 시기 ${c.span.from} ~ ${c.span.to}` : ""}</span></div>
       <div className="small"><b>닮은 점</b> {joinNames(c.alike) || "두드러진 항목 없음"}</div>
       <div className="small"><b>다른 점</b> {joinNames(c.unlike) || "두드러진 항목 없음"}</div>

@@ -2,7 +2,7 @@
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { fmt } from "../api";
 import type { LabText } from "./articles";
-import { AV, macroMix, MX, NC, newsTiming, WF, workflowStage, CO, commodityIndex, dHour, FE, fxExposure, knownBy, presentValue, PV, UK, groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
+import { last30, XD, AV, macroMix, MX, NC, newsTiming, WF, workflowStage, CO, commodityIndex, dHour, FE, fxExposure, knownBy, presentValue, PV, UK, groupDays, meanMedian, SA, SG, SW, tday, weightRank, outcomeAfter, SC, scoreRank, similarCoverage, SO, SP, AL, alertCooldown, NR, nearCase, QB, quoteBar, candidateHistory, CH, LD, leaderBase, MS, shareBase, CA, capitalOverlap, CB, comparisonBasis, DS, duplicateSignals, costNet, IB, intrabarPath, partialFill, PF, TC, availableBars, EM, environmentMix, LA, minuteAt, sampleFlip, SS, ATR, DD, drawdownPath, OV, PO, realizedPayoff, validationSplit, BO, breadth, BREADTH, breakout, clock, EX, execStrength, failedBreakout, FB, firstRsi, FL, NB, netBuy, PB, pullback, relStrength, relVolume, RS, RSI, RV, RV_AVG, SHARE, signalFill, similarScore, SM, TB, themeAverage, themeConcentration, themeShare, trueRange, TV, valueRank, VR, VW, vwap, winRate, WR } from "./calc";
 
 const won = (v: number) => `${v.toLocaleString("ko-KR")}원`;
 
@@ -61,6 +61,7 @@ export function Lab({ t }: { t: LabText }) {
     case "newscause": return <NewsLab t={t} />;
     case "aicheck": return <AiCheckLab t={t} />;
     case "workflow": return <WorkflowLab t={t} />;
+    case "expiryday": return <ExpiryDayLab t={t} />;
   }
 }
 
@@ -1336,6 +1337,27 @@ function WorkflowLab({ t }: { t: LabText }) {
         <thead><tr><th scope="col">가상 거래</th><th scope="col">비용 전</th><th scope="col">비용 후</th></tr></thead>
         <tbody>{v.trades.gross.map((g, i) => <tr key={i}><th scope="row">{i + 1}</th><td>{p(g)}</td><td>{p(v.trades!.net[i])}</td></tr>)}<tr><th scope="row">평균</th><td><b>{p(v.trades.grossMean)}</b></td><td><b>{p(v.trades.netMean)}</b></td></tr></tbody></table>}
       <p className="small muted">실제 화면은 아래 '실제 화면에서 확인하기'의 '{v.screen}'에서 엽니다. 순서 없이 필요한 것만 봐도 됩니다. 여기서 고른 것은 저장되지 않습니다.{n === 5 && " 이 가상 거래는 앞의 가상 종목 A와 관계없는 별도 사례입니다."}</p>
+    </Frame>
+  );
+}
+
+function ExpiryDayLab({ t }: { t: LabText }) {
+  const [n, setN] = useState(XD.start);
+  const [a, setA] = useState<number | null>(null);
+  const v = XD.cases[n], o = XD.cases[XD.start], pct = (c: typeof v) => `${last30(c.p) > 0 ? "+" : ""}${last30(c.p)}%`;
+  const at = [0, 5, 10, 15, 20, 30], x = (m: number) => 50 + m * 14.6, y = (q: number) => 100 - (q - 1000) * 4.6;
+  return (
+    <Frame t={t} changed={n !== XD.start || a !== null} reset={() => { setN(XD.start); setA(null); }} control={<Pick label={t.input} names={XD.cases.map((c) => c.label)} on={n} pick={setN} />} text={t.states[n]}
+      compare={[["가상의 날", o.label, v.label], ["만기", o.expiry ? "있음" : "없음", v.expiry ? "있음" : "없음"], ["마지막 30분", pct(o), pct(v)]]}>
+      <svg viewBox="0 0 520 206" className="lab-svg" role="img" aria-label={`${v.label}: ${XD.times.map((h, i) => `${h} ${v.p[i]}`).join(", ")}`}>
+        <rect x={x(20)} width={x(30) - x(20)} y={16} height={160} fill="#eef1f5" /><text x={(x(20) + x(30)) / 2} y={30} textAnchor="middle" className="lab-ax">주문을 모으는 시간</text>
+        <polyline points={v.p.slice(0, 5).map((q, i) => `${x(at[i])},${y(q)}`).join(" ")} fill="none" stroke="#1c64d1" strokeWidth={2.5} />
+        <line x1={x(20)} y1={y(v.p[4])} x2={x(30)} y2={y(v.p[5])} stroke="#1c64d1" strokeWidth={2} strokeDasharray="4 4" />
+        {v.p.map((q, i) => <g key={i}><circle cx={x(at[i])} cy={y(q)} r={5} fill={i === 5 ? "#c2570c" : "#1c64d1"} />{(i === 0 || i > 3) && <text x={x(at[i])} y={y(q) - 11} textAnchor="middle" className="lab-ax strong">{q}</text>}<text x={x(at[i])} y={196} textAnchor="middle" className="lab-ax">{XD.times[i]}</text></g>)}
+      </svg>
+      <div className="lab-s"><p style={{ margin: "8px 0 6px" }}><b>세 날을 보고 말할 수 있는 것은 무엇일까요?</b></p>
+        <div className="chips" role="group" aria-label="답 고르기">{XD.quiz.map((q, i) => <button key={q} type="button" className={`chip ${a === i ? "on" : ""}`} aria-pressed={a === i} onClick={() => setA(i)}>{q}</button>)}</div>
+        {a !== null && <p role="status">{a === XD.answer ? "맞습니다. " : "다른 날도 눌러 보세요. "}만기일 두 번의 결과가 서로 달랐고, 만기가 없던 날에도 크게 움직였습니다. 그래서 만기일만으로 방향을 판단할 수 없습니다.</p>}</div>
     </Frame>
   );
 }

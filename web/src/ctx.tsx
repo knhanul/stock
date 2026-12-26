@@ -46,7 +46,9 @@ export interface NavOpts {
 }
 
 /** 고른 테마·종목·기법을 쓰지 않는 화면. 주소에 붙이지 않고, 분석 화면으로 돌아가면 마지막 선택을 이어 준다 */
-const FREE = /^\/(home|ops|performance)$|^\/(data|stories)(\/|$)|^\/m$|^\/m\/(story|more|events|archive|similar|record)$/;
+const FREE = /^\/(home|ops|performance)$|^\/(data|stories)(\/|$)|^\/m$|^\/m\/(story|more|events|archive|similar|calendar|record)$/;
+/** 시장 일정 화면의 sid 는 기법이 아니라 일정 번호다. 고른 기법으로 읽거나 남기지 않고, 기준 시각을 바꿔도 주소에 그대로 둔다 */
+const CALENDAR = /^\/(stories|m)\/(calendar|events)$/;
 const PICKS = ["theme", "symbol", "sid", "v"] as const;
 const hasPick = (s: Partial<Sel>) => PICKS.some((k) => s[k]);
 const isFree = (path: string) => FREE.test(path.split(/[?#]/)[0]);
@@ -124,9 +126,9 @@ export function SelProvider({ children }: { children: ReactNode }) {
 
   const sel: Sel = useMemo(() => {
     const s: Sel = { mode: (sp.get("mode") as Sel["mode"]) || "live" };
-    for (const k of KEYS) if (k !== "mode" && sp.get(k)) (s as unknown as Record<string, string>)[k] = sp.get(k)!;
+    for (const k of KEYS) if (k !== "mode" && sp.get(k) && !(k === "sid" && CALENDAR.test(loc.pathname))) (s as unknown as Record<string, string>)[k] = sp.get(k)!;
     return s;
-  }, [sp]);
+  }, [sp, loc.pathname]);
 
   // 처음 열 때 주소에 선택이 없으면 마지막 선택을 되살린다(기준 시각은 되살리지 않음: 실시간이 기본). 주소 정규화라 replace.
   useEffect(() => {
@@ -171,10 +173,13 @@ export function SelProvider({ children }: { children: ReactNode }) {
     return path + (path.includes("?") ? q.replace("?", "&") : q);
   }, [sel, loc.pathname]);
   const set = useCallback(
-    (patch: Partial<Sel>, opts?: NavOpts) =>
+    (patch: Partial<Sel>, opts?: NavOpts) => {
       // 같은 화면 안의 변경: 출발 위치 정보(state)는 유지한다
-      nav(loc.pathname + toQuery({ ...sel, ...patch }), { replace: !!opts?.replace, state: loc.state }),
-    [nav, loc.pathname, loc.state, sel],
+      let q = toQuery({ ...sel, ...patch });
+      if (CALENDAR.test(loc.pathname)) for (const [k, v] of sp) if (!["mode", "date", "t"].includes(k)) q += `${q ? "&" : "?"}${k}=${encodeURIComponent(v)}`;
+      nav(loc.pathname + q, { replace: !!opts?.replace, state: loc.state });
+    },
+    [nav, loc.pathname, loc.state, sel, sp],
   );
   const go = useCallback(
     (path: string, patch?: Partial<Sel>, opts?: NavOpts) => {
