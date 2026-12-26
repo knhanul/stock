@@ -90,7 +90,7 @@ function Main() {
             {its.length === 0 && <Empty>{filtered ? "고른 조건에 맞는 일정이 없습니다." : "확인된 일정이 없습니다."}{d.next && <> 다음 주요 일정은 {day(d.next.date)} {d.next.title}입니다({dday(d.next.dday)}). <button type="button" className="link" onClick={() => put({ sid: d.next.sid, cd: d.next.date })}>열어 보기</button></>}</Empty>}
             {month ? <Month d={d} its={its} cd={cd} pick={(x) => put({ cd: x, sid: null })} narrow={narrow} /> : null}
             {(month ? d.days.filter((x: Json) => x.date === cd) : d.days).map((g: Json) => <DayRow key={g.date} g={g} today={d.today} its={its.filter((x) => at(x, g.date))} sid={sid} open={open} weekly={f.weekly} setWeekly={(v) => setF({ ...f, weekly: v })} />)}
-            <p className="muted small">{d.note} 시각은 한국 시각입니다.{d.freshness.last_ok_kst ? ` 공식 일정 마지막 확인 ${d.freshness.last_ok_kst}.` : ` ${d.freshness.text || ""}`}</p>
+            <p className="muted small">{d.note} 시각은 한국 시각입니다. 미국 증시 휴장과 조기 폐장은 미국 현지 날짜에 표시합니다.{d.freshness.last_ok_kst ? ` 공식 일정 마지막 확인 ${d.freshness.last_ok_kst}.` : ` ${d.freshness.text || ""}`}</p>
           </div>
           {detail && <aside className="ev-side">{detail}</aside>}
         </div>
@@ -98,6 +98,10 @@ function Main() {
     </div>
   );
 }
+
+const closeDay = (x: Json): string => x.date_kst || x.date;
+const overnightClose = (x: Json) => x.type === "early_us" && !!x.time_kst && !!x.date_kst && x.date_kst !== x.date;
+const closeLabel = (x: Json) => `한국 시각 ${day(closeDay(x))} ${x.time_kst} 마감`;
 
 const at = (x: Json, d: string) => x.date === d || (x.end_date && x.date < d && x.end_date >= d);
 const SES: Record<string, string> = { closed: "국내 휴장", unknown: "달력 미확인" };
@@ -120,8 +124,8 @@ function DayRow({ g, today, its, sid, open, weekly, setWeekly }: { g: Json; toda
 function Item({ x, on, open }: { x: Json; on: boolean; open: (x: Json) => void }) {
   return (
     <button type="button" className={`ev-item g-${x.kind} ${on ? "on" : ""} ${x.state === "cancelled" ? "gone" : ""}`} aria-pressed={on} onClick={() => open(x)}>
-      <span className="ev-t">{x.time_kst || "종일"}</span>
-      <span className="ev-m"><b>{x.title}</b>{x.importance >= 4 && <span className="ev-key">주요</span>}<span className="muted small">{MK[x.market] || x.market} · {x.kind_ko}{x.end_date ? ` · ${day(x.end_date)}까지` : ""}{["cancelled", "postponed", "passed"].includes(x.state) ? ` · ${x.state_ko}` : ""}</span></span>
+      <span className={`ev-t${overnightClose(x) ? " ev-t-next" : ""}`}>{overnightClose(x) ? <><span>익일</span><span>{x.time_kst}</span></> : x.time_kst || "종일"}</span>
+      <span className="ev-m"><b>{x.title}</b>{x.importance >= 4 && <span className="ev-key">주요</span>}{overnightClose(x) && <span className="small">{closeLabel(x)}</span>}<span className="muted small">{MK[x.market] || x.market} · {x.kind_ko}{x.end_date ? ` · ${day(x.end_date)}까지` : ""}{["cancelled", "postponed", "passed"].includes(x.state) ? ` · ${x.state_ko}` : ""}</span></span>
       <Sure k={x.confidence} ko={x.confidence_ko} />
     </button>
   );
@@ -158,7 +162,8 @@ function Detail({ sid, fixed, open, close, narrow }: { sid: string; fixed: Json;
       {x.line && <p className="ev-lead">{x.line}</p>}
       {d.easy && <p>{d.easy}</p>}
       <KV items={[
-        ["한국 시각", `${x.date.slice(0, 4)}년 ${full(x.date)}${x.time_kst ? ` ${x.time_kst}` : ""}${x.end_date ? ` ~ ${day(x.end_date)}` : ""}`],
+        ...(overnightClose(x) ? [["미국 거래일", `${x.date.slice(0, 4)}년 ${full(x.date)}`] as [string, ReactNode]] : []),
+        ["한국 시각", `${closeDay(x).slice(0, 4)}년 ${full(closeDay(x))}${x.time_kst ? ` ${x.time_kst}` : ""}${x.end_date ? ` ~ ${day(x.end_date)}` : ""}${x.type === "early_us" && x.time_kst ? " (조기 마감)" : ""}`],
         ...(d.local_time ? [["현지 시각", d.local_time] as [string, ReactNode]] : []),
         ...(open2 ? [["국내 장에 처음 반영되는 날", `${full(open2.date)}${open2.same_day ? "(당일)" : ""}${open2.sure ? "" : " · 달력 미확인"}`] as [string, ReactNode]] : []),
         ...(x.nominal_date && x.nominal_date !== x.local_date ? [["원래 날짜", `${day(x.nominal_date)}이 휴장이라 앞당겨졌습니다`] as [string, ReactNode]] : []),
@@ -166,12 +171,12 @@ function Detail({ sid, fixed, open, close, narrow }: { sid: string; fixed: Json;
         ...(d.tags.length ? [["그날의 이름표", d.tags.map((t: Json) => t.label + (t.sure ? "" : "(미확인)")).join(", ")] as [string, ReactNode]] : []),
         ["근거", <>{d.basis} {x.source_url && <a href={x.source_url} target="_blank" rel="noopener noreferrer nofollow">{x.source_name}</a>}</>],
       ]} />
-      {x.note && <p className="small">{x.note}</p>}
+      {x.note && !(overnightClose(x) && d.local_time) && <p className="small">{x.note}</p>}
       {d.stats_type && <Stats type={d.stats_type} day={x.date} fixed={fixed} open={open} />}
       <h4>이어서 보기</h4>
       <ul className="ev-links">
-        {d.past && d.is_session && <><li><Link to={link(`/stories?${new URLSearchParams({ sd: x.date, sp: "post" })}`)}>{day(x.date)} 장후 이야기</Link></li>
-          <li><Link to={link("/market", { mode: "fixed", date: x.date, t: "15:30" })}>{day(x.date)} 시장 현황(장 마감 기준)</Link></li></>}
+        {d.past && d.is_session && <><li><Link to={link(`/stories?${new URLSearchParams({ sd: closeDay(x), sp: "post" })}`)}>{day(closeDay(x))} 장후 이야기</Link></li>
+          <li><Link to={link("/market", { mode: "fixed", date: closeDay(x), t: "15:30" })}>{day(closeDay(x))} 시장 현황(장 마감 기준)</Link></li></>}
         {x.event_id && <li><Link to={link(`/stories/events?id=${x.event_id}`)}>이 일정의 사건 기록</Link></li>}
         {d.previous && <li><button type="button" className="link" onClick={() => open(d.previous.sid, d.previous.date)}>지난번: {d.previous.date} {d.previous.title}</button></li>}
         {d.next && <li><button type="button" className="link" onClick={() => open(d.next.sid, d.next.date)}>다음번: {d.next.date} {d.next.title}</button></li>}
@@ -249,8 +254,8 @@ export function Agenda({ list, date }: { list: Json[]; date: string }) {
   const cut = useMemo(() => list.slice(0, all ? 8 : 3), [list, all]);
   if (!list.length) return <p className="muted small">앞으로 14일 안에 확인된 주요 일정이 없습니다. <Link to={link(`/stories/calendar?cd=${date}`)}>시장 일정 보기</Link></p>;
   const groups = [...new Set(cut.map((x) => x.group as string))];
-  const row = (x: Json) => <li key={x.sid}><Link to={link(eventPath(x.sid, x.date))} className="ev-item"><span className="ev-t">{x.group === "today" ? x.time_kst || "종일" : <>{day(x.date)}{x.time_kst && <br />}{x.time_kst}</>}</span>
-    <span className="ev-m"><b>{x.title}</b><span className="muted small">{MK[x.market] || x.market}{x.line ? ` · ${x.line}` : ""}{x.finished ? ` · ${x.state_ko || "지난 일정"}` : ""}</span></span><Sure k={x.confidence} ko={x.confidence_ko} /></Link></li>;
+  const row = (x: Json) => <li key={x.sid}><Link to={link(eventPath(x.sid, x.date))} className="ev-item"><span className={`ev-t${overnightClose(x) && x.group === "today" ? " ev-t-next" : ""}`}>{overnightClose(x) ? (x.group === "today" ? <><span>익일</span><span>{x.time_kst}</span></> : <span>{day(x.date)}</span>) : x.group === "today" ? x.time_kst || "종일" : <>{day(x.date)}{x.time_kst && <br />}{x.time_kst}</>}</span>
+    <span className="ev-m"><b>{x.title}</b>{overnightClose(x) && <span className="small">{closeLabel(x)}</span>}<span className="muted small">{MK[x.market] || x.market}{x.line ? ` · ${x.line}` : ""}{x.finished ? ` · ${x.state_ko || "지난 일정"}` : ""}</span></span><Sure k={x.confidence} ko={x.confidence_ko} /></Link></li>;
   return (
     <div className="ev-agenda">
       {groups.map((g) => {

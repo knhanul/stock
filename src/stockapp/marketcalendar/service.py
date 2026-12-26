@@ -3,6 +3,7 @@
 - as_of(시각 고정·재생)를 주면 그 시각까지 알려진 일정만, 그때의 마지막 개정판으로 보인다. 지나간 일정의 결과·나중 취소·나중 통계는 넣지 않는다.
 - as_of 가 없으면 지금 아는 것을 모두 보이되, 나중에 옮겨 적은 과거 일정에는 '사후 복원'을 붙인다.
 - 날짜 칸은 한국 날짜 기준이다(시각을 아는 해외 발표는 한국 시각으로 바꾼 날짜, 시각을 모르면 현지 날짜).
+- 미국 증시 조기 폐장은 미국 휴장과 같이 미국 거래일에 표시하고, 실제 마감 시각은 한국 시각으로 함께 보인다.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable
 
-from ..autocollect.markets import KST, Calendar
+from ..autocollect.markets import KST, MARKET_BY_ID, Calendar
 from . import rules, stats, store
 from .kinds import CONFIDENCE, GROUPS, KINDS
 
@@ -43,7 +44,8 @@ class CalendarService:
     def _shape(self, x: dict[str, Any], cal: Calendar, *, at: int, as_of: int | None) -> dict[str, Any]:
         k = KINDS[x["type"]]
         t = x["scheduled_at"]
-        day = kst(t) if t is not None else x["local_date"]
+        early = x["type"] == "early_us"
+        day = kst(t) if t is not None and not early else x["local_date"]
         d = date.fromisoformat(day)
         today = date.fromisoformat(kst(at))
         done = (t <= at) if t is not None else (x["end_date"] or day) < today.isoformat()
@@ -51,12 +53,15 @@ class CalendarService:
         state = x["status"] if x["status"] in ("cancelled", "postponed") else ("done" if rule or k.group in ("session", "index", "corp") else "passed") if done else "today" if day <= today.isoformat() else "upcoming"
         known = x["known_at"]
         back = not rule and known is None and x["local_date"] < kst(x["fetched_at"])
-        return {"sid": x["sid"], "kind": k.group, "kind_ko": GROUPS[k.group], "type": x["type"], "title": x["title"] or k.title, "components": x["components"], "market": x.get("country") or k.country, "importance": k.importance,
+        shaped = {"sid": x["sid"], "kind": k.group, "kind_ko": GROUPS[k.group], "type": x["type"], "title": x["title"] or k.title, "components": x["components"], "market": x.get("country") or k.country, "importance": k.importance,
                 "minor": k.minor, "symbol": x["symbol"], "local_date": x["local_date"], "end_date": x["end_date"], "nominal_date": x["nominal_date"], "tz": x.get("tz") or ("America/New_York" if k.country == "US" else "Asia/Seoul"),
                 "date": day, "scheduled_at": t, "time_precision": x["time_precision"], "time_kst": None if t is None else kst(t, "%H:%M"), "dday": (d - today).days, "known_at": known,
                 "restored": back, "confidence": x["confidence"], "confidence_ko": CONFIDENCE[x["confidence"]], "status": x["status"],
                 "state": state, "state_ko": {"done": "지난 일정", "passed": "예정 시각 지남 · 결과 미확인", "today": "오늘", "upcoming": "예정", "cancelled": "취소", "postponed": "연기"}[state],
                 "note": x["note"], "line": k.line, "concept_key": k.concept, "source": x["source"], "source_name": k.source, "source_url": x["source_url"] or k.source_url, "event_id": x.get("event_id")}
+        if early and t is not None:
+            shaped["date_kst"] = kst(t)                 # 실제 마감의 한국 날짜(달력 표시 날짜와 구분)
+        return shaped
 
     def _raw(self, a: date, b: date, as_of: int | None, cal: Calendar) -> list[dict[str, Any]]:
         """[a, b](한국 날짜)를 덮는 일정. 시차로 날짜가 바뀌는 것까지 하루 넓게 읽는다."""
@@ -175,21 +180,27 @@ class CalendarService:
         gap = None
         if day > td and (day - td).days <= 60:
             gap = sum(1 for i in range(1, (day - td).days + 1) if days.look("KRX", td + timedelta(days=i))[0])
-        return {"item": x, "easy": k.easy, "basis": self._basis(x), "history": hist, "kr_session": self._kr_session(x, days), "gap_sessions": gap, "local_time": self._local(x),
+        # 국내 시장 이야기로 이어지는 링크는 실제 마감이 있었던 한국 날짜를 유지한다.
+        link_day = date.fromisoformat(x.get("date_kst") or x["date"])
+        return {"item": x, "easy": k.easy, "basis": self._basis(x), "history": hist, "kr_session": self._kr_session(x, days), "gap_sessions": gap, "local_time": self._local(x, cal),
                 "previous": self._link(prev), "next": self._link(nxt), "stats_type": x["type"] if x["type"].startswith("expiry_") else None,
-                "is_session": days.look("KRX", day)[0], "past": x["date"] <= kst(at), "tags": rules.tags(cal, day, as_of=None if as_of is None else td), "fixed": as_of is not None}
+                "is_session": days.look("KRX", link_day)[0], "past": link_day.isoformat() <= kst(at), "tags": rules.tags(cal, day, as_of=None if as_of is None else td), "fixed": as_of is not None}
 
     @staticmethod
     def _link(r: dict[str, Any] | None) -> dict[str, Any] | None:
         return None if r is None else {k: r[k] for k in ("sid", "title", "date")}
 
     @staticmethod
-    def _local(x: dict[str, Any]) -> str | None:
+    def _local(x: dict[str, Any], cal: Calendar | None = None) -> str | None:
         if x["scheduled_at"] is None or x["tz"] == "Asia/Seoul":
             return None
         from zoneinfo import ZoneInfo
         loc = datetime.fromtimestamp(x["scheduled_at"], ZoneInfo(x["tz"]))
-        return f"현지 {loc.month}월 {loc.day}일 {loc:%H:%M}" + (" (서머타임)" if loc.dst() else "")
+        dst = " (서머타임)" if loc.dst() else ""
+        if x["type"] == "early_us" and cal is not None:
+            op = (cal.row("NYSE", loc.date()) or {}).get("op") or MARKET_BY_ID["NYSE"].open_local
+            return f"미국 {loc.month}월 {loc.day}일 {op}~{loc:%H:%M}" + dst
+        return f"현지 {loc.month}월 {loc.day}일 {loc:%H:%M}" + dst
 
     @staticmethod
     def _basis(x: dict[str, Any]) -> str:
@@ -202,8 +213,8 @@ class CalendarService:
     @staticmethod
     def _kr_session(x: dict[str, Any], days: rules.Days) -> dict[str, Any] | None:
         """이 일정이 국내 장에 처음 반영될 수 있는 거래일."""
-        d = date.fromisoformat(x["date"])
         t = x["scheduled_at"]
+        d = date.fromisoformat(kst(t) if x["type"] == "early_us" and t is not None else x["date"])
         if t is not None:
             same = days.look("KRX", d)[0] and t < days.cal.close_ts("KRX", d)
         else:
@@ -262,7 +273,7 @@ class CalendarService:
             g = "today" if x["date"] == d else "next" if (x["scheduled_at"] < nx_open if x["scheduled_at"] is not None else x["date"] < nx.isoformat()) else "later"
             fin = x["scheduled_at"] is not None and x["scheduled_at"] <= as_of or x["state"] in ("done", "passed")
             out.append({"group": g, "group_ko": GROUP_KO[g], **{k: x[k] for k in ("sid", "kind", "type", "title", "components", "market", "importance", "date", "end_date", "time_kst", "confidence", "confidence_ko", "line", "concept_key", "event_id")},
-                        "finished": bool(fin), "state_ko": x["state_ko"] if fin else None})
+                        "finished": bool(fin), "state_ko": x["state_ko"] if fin else None, **({"date_kst": x["date_kst"]} if "date_kst" in x else {})})
         return sorted(out, key=lambda x: (("today", "next", "later").index(x["group"]), -x["importance"], x["date"], x["time_kst"] or "99", x["sid"]))
 
     def headline(self, its: Iterable[dict[str, Any]], d: str, as_of: int | None = None) -> dict[str, Any] | None:
