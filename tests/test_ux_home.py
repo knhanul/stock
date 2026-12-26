@@ -68,7 +68,7 @@ def test_session_weekend_is_closed_and_weekday_without_data_waits(repo):
     sat = homeview.session(repo, Ctx(DATE, at("2026-12-19", "10:30"), Feed(), mode="live"), cal)
     assert (sat["phase"], sat["today"], sat["date"]) == ("closed", "2026-12-19", DATE)
     fri = homeview.session(repo, Ctx(DATE, at("2026-12-18", "10:30"), Feed(), mode="live"), cal)
-    assert fri["phase"] == "intraday" and fri["waiting"] and fri["calendar"] == "unknown"
+    assert fri["phase"] == "intraday" and fri["waiting"] and fri["calendar"] == "open"          # 거래소 휴장일 목록에 있는 해라 자료가 없어도 여는 날로 안다
 
 
 def test_home_route_open_and_guest(tmp_path_factory, tmp_path, rsa_key):  # noqa: F811
