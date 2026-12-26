@@ -1,5 +1,5 @@
 // 화면 사이에서 유지되는 맥락: 기준 시각(모드·날짜·시각), 선택(테마·종목·전략·버전).
-// 주소(URL 쿼리)에 담아 새로고침·공유·뒤로 가기에도 같은 맥락을 다시 만든다. 마지막 선택은 localStorage에도 남긴다.
+// 주소(URL 쿼리)에 담아 새로고침·공유·뒤로 가기에도 같은 맥락을 다시 만든다. localStorage에는 기준 시각을 빼고 테마·종목 등만 남긴다.
 //
 // 이동 규칙
 // - 사용자가 화면을 옮기거나 선택을 바꾸면 history.push(뒤로 가기로 되돌릴 수 있음)
@@ -11,6 +11,7 @@
 // - 전략을 바꾸면 버전은 최신으로(버전 해제). 종목만 바꾸면 테마는 유지한다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { noteWhy } from "./why";
+import { clearSavedTime } from "./loginContext";
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 
 export interface Sel {
@@ -53,7 +54,12 @@ const PICKS = ["theme", "symbol", "sid", "v"] as const;
 const hasPick = (s: Partial<Sel>) => PICKS.some((k) => s[k]);
 const isFree = (path: string) => FREE.test(path.split(/[?#]/)[0]);
 function lastPick(): Partial<Sel> {
-  try { const l = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>; return { theme: l.theme, symbol: l.symbol, sid: l.sid, v: l.v }; } catch { return {}; }
+  try {
+    const l = JSON.parse(localStorage.getItem(LS) || "{}") as Partial<Sel>;
+    const out: Partial<Sel> = {};
+    if (l && typeof l === "object") for (const k of PICKS) if (typeof l[k] === "string") out[k] = l[k];
+    return out;
+  } catch { return {}; }
 }
 
 const KEYS: (keyof Sel)[] = ["mode", "date", "t", "theme", "symbol", "sid", "v"];
@@ -130,6 +136,9 @@ export function SelProvider({ children }: { children: ReactNode }) {
     return s;
   }, [sp, loc.pathname]);
 
+  // 예전 버전이 저장한 기준 시각을 지운다. 홈처럼 선택을 저장하지 않는 화면에서도 정리한다.
+  useEffect(() => { clearSavedTime(); }, []);
+
   // 처음 열 때 주소에 선택이 없으면 마지막 선택을 되살린다(기준 시각은 되살리지 않음: 실시간이 기본). 주소 정규화라 replace.
   useEffect(() => {
     if (!sp.toString() && !isFree(loc.pathname)) {
@@ -141,7 +150,9 @@ export function SelProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isFree(loc.pathname) && !hasPick(sel)) return;   // 선택을 쓰지 않는 화면에 들렀다고 마지막 선택을 지우지 않는다
-    localStorage.setItem(LS, JSON.stringify(sel));
+    const saved: Partial<Sel> = {};
+    for (const k of PICKS) if (sel[k]) saved[k] = sel[k];
+    try { localStorage.setItem(LS, JSON.stringify(saved)); } catch { /* 저장소를 쓸 수 없음 */ }
   }, [sel, loc.pathname]);
 
   const returnTo = ((loc.state as { from?: ReturnTo } | null)?.from) || null;

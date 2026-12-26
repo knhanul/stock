@@ -1,5 +1,7 @@
 // API 호출. 서버 오류는 숨기지 않고 그대로 화면에 올린다(합성 값으로 바꾸지 않음).
 
+import { clearSavedTime, loginNext } from "./loginContext";
+
 export type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface FeedStatus {
@@ -69,12 +71,13 @@ export async function api<T = Json>(path: string, init?: { method?: string; body
 
 /** 로그인(누니 ID·카카오)이 필요하면 지금 화면 주소를 들고 로그인으로 이동한다. */
 export function goLogin(loginUrl = "/auth/nuni/login") {
-  const next = window.location.pathname + window.location.search;
+  const next = loginNext(window.location.pathname + window.location.search);
   window.location.assign(`${loginUrl}?next=${encodeURIComponent(next)}`);
 }
 
 /** 로그아웃: 이 사이트 세션을 지우고 누니 ID 로그아웃 주소(있으면)로 이동한다. */
 export async function logout() {
+  clearSavedTime();
   try {
     const r = await fetch("/api/auth/logout", { method: "POST" });
     const b = await r.json();

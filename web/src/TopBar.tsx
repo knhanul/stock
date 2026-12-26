@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { api, logout, qs } from "./api";
+import { loginNext } from "./loginContext";
 import logo from "./logo.svg";
 import { themeSwitch, useSel } from "./ctx";
 import { useApi, useMeta } from "./hooks";
@@ -101,7 +102,7 @@ export function TopBar() {
             <span className="tb-user" title="로그인 없이 보기: 화면 조회·재생·조건 검사·추세 백테스트는 됩니다. 저장·실험 실행·일괄 검증·운영은 로그인 뒤에 쓸 수 있어요.">
               <span className="pill pill-info">읽기 전용</span>
               <span className="lbl small muted">카카오로 로그인하면 저장·실험 가능</span>
-              <a className="ghost small-btn" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent(loc.pathname + loc.search)}`}>로그인</a>
+              <a className="ghost small-btn" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent(loginNext(loc.pathname + loc.search))}`}>로그인</a>
             </span>
           )}
           {v.admin && <NavLink to={link(areaTarget(adminArea, v))} aria-label={adminArea.label} title="자료 수집·저장·운영 설정(관리자)" className={`btn-settings ${area === adminArea.key ? "on" : ""}`}><Icon name={adminArea.icon} size={16} /><span className="lbl"> {adminArea.label}</span></NavLink>}

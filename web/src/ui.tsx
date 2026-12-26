@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, SlowError } from "./api";
+import { loginNext } from "./loginContext";
 
 export function Card({ id, title, sub, right, children, className }: { id?: string; title?: ReactNode; sub?: ReactNode; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -230,7 +231,7 @@ export function fold<T>(st: ReturnType<typeof useFoldState>, rows: T[], n: numbe
 
 /** 로그인 없이 보기에서 막힌 기능 옆에 붙이는 안내(버튼은 비활성으로 둔다). */
 export function GuestNote({ children }: { children: ReactNode }) {
-  const next = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
+  const next = typeof window !== "undefined" ? loginNext(window.location.pathname + window.location.search) : "/";
   return (
     <div className="notice notice-muted small guest-note" role="note">
       🔒 {children} <a href={`/auth/nuni/login?next=${encodeURIComponent(next)}`}>카카오로 로그인</a>하면 쓸 수 있어요.

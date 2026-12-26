@@ -132,6 +132,30 @@ def safe_next(v: str | None) -> str:
     return v[:500]
 
 
+def live_next(v: str | None) -> str:
+    """새 로그인 뒤에는 최신 시점으로 연다. 시간과 관계없는 화면·선택은 유지한다."""
+    safe = safe_next(v)
+    try:
+        u = urllib.parse.urlsplit(safe)
+    except ValueError:
+        return "/"
+    page = u.path
+    q = urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+    drop = {"mode", "date", "t"}
+    if page in ("/stories", "/m/story"):
+        drop.update(("sd", "sp", "id"))
+    if page in ("/stories/calendar", "/m/calendar") or (page in ("/stories/events", "/m/events") and any(k == "tab" and val == "calendar" for k, val in q)):
+        drop.update(("cd", "sid"))
+    if page == "/replay":
+        page = "/market"
+    elif page == "/m/replay":
+        page = "/m/market"
+    kept = [(k, val) for k, val in q if k not in drop]
+    if len(kept) == len(q) and page == u.path:
+        return safe
+    return safe_next(urllib.parse.urlunsplit(("", "", page, urllib.parse.urlencode(kept), u.fragment)))
+
+
 # ------------------------------------------------------------ RS256(표준 라이브러리)
 def rsa_verify_sha256(n: int, e: int, msg: bytes, sig: bytes) -> bool:
     k = (n.bit_length() + 7) // 8
@@ -362,7 +386,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
             return JSONResponse({"error": "로그인 필요", "reason": "누니 ID(카카오)로 로그인하세요.", "login_url": "/auth/nuni/login"},
                                 status_code=401, headers={"Cache-Control": "no-store"})
         nxt = path + (("?" + request.url.query) if request.url.query else "")
-        return RedirectResponse("/auth/nuni/login?" + urllib.parse.urlencode({"next": safe_next(nxt)}), status_code=303)
+        return RedirectResponse("/auth/nuni/login?" + urllib.parse.urlencode({"next": live_next(nxt)}), status_code=303)
 
     @app.get("/auth/nuni/login", include_in_schema=False)
     def nuni_login(request: Request, next: str = "/") -> Any:
@@ -374,7 +398,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
         except NuniError:
             return page("nuni_unavailable", 502)
         r = RedirectResponse(url, status_code=303)
-        flow = {"state": state, "nonce": nonce, "verifier": verifier, "next": safe_next(next), "exp": int(time.time()) + 600}
+        flow = {"state": state, "nonce": nonce, "verifier": verifier, "next": live_next(next), "exp": int(time.time()) + 600}
         set_cookie(r, FLOW_COOKIE, sign_blob(flow, cfg, "flow"), 600, path="/auth/nuni")
         set_cookie(r, RELOGIN_COOKIE, "", 0)
         return r
@@ -404,7 +428,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
         if claims["sub"] not in cfg["allowed"]:
             print("nuni-id login refused: member not on allowlist", flush=True)
             return done(page("not_allowed", 403, claims["sub"]))
-        r = RedirectResponse(safe_next(flow.get("next")), status_code=303)
+        r = RedirectResponse(live_next(flow.get("next")), status_code=303)
         set_cookie(r, SESSION_COOKIE, new_session(claims["sub"], claims.get("nickname"), cfg), SESSION_DAYS * 86400)
         set_cookie(r, IDT_COOKIE, claims["id_token"], SESSION_DAYS * 86400)
         return done(r)

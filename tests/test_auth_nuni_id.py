@@ -159,7 +159,7 @@ def test_health_open_api_401_page_redirect(locked):
     assert locked.get("/api/ops/macro/catalog").status_code == 401 and locked.post("/api/ops/macro/run", json={"ids": ["us_dji"], "days": 7}).status_code == 401
     r = locked.get("/watch?date=2026-12-17")
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/nuni/login?next=")
-    assert urllib.parse.parse_qs(r.headers["location"].split("?", 1)[1])["next"] == ["/watch?date=2026-12-17"]
+    assert urllib.parse.parse_qs(r.headers["location"].split("?", 1)[1])["next"] == ["/watch"]
     assert locked.get("/api/auth/me").status_code == 401
 
 
@@ -346,3 +346,51 @@ def test_ai_market_off_does_not_write(public):
     n = len(db.query("SELECT id FROM ai_logs"))
     assert public.get("/api/ai/market").status_code == 200
     assert len(db.query("SELECT id FROM ai_logs")) == n
+
+@pytest.mark.parametrize("before,after", [
+    ("/market?mode=replay&date=2026-12-17&t=09:30&symbol=900402", "/market?symbol=900402"),
+    ("/market?mode=fixed&date=2026-12-17&t=09:30", "/market"),
+    ("/stories?sd=2026-12-17&sp=post&id=3", "/stories"),
+    ("/m/story?sd=2026-12-17&sp=post", "/m/story"),
+    ("/stories/calendar?cd=2026-12-17&sid=X&view=month", "/stories/calendar?view=month"),
+    ("/replay?mode=replay&date=2026-12-17&t=09:30", "/market"),
+    ("/m/replay", "/m/market"),
+    ("/watch?watch_id=5", "/watch?watch_id=5"),
+    ("/stories/events?id=3", "/stories/events?id=3"),
+    ("//evil.com/?mode=replay", "/"),
+    ("https://evil.com/", "/"),
+])
+def test_live_next(before, after):
+    assert auth.live_next(before) == after
+
+
+def test_login_and_relogin_start_live(locked):
+    c, fake = locked, locked.fake
+    c.cookies.clear()
+    target = "/market?mode=replay&date=2026-12-17&t=09:30&symbol=900402"
+    for _ in range(2):
+        r = c.get("/auth/nuni/login", params={"next": target})
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)
+        fake.last_nonce = q["nonce"][0]
+        r = c.get("/auth/nuni/callback", params={"code": "abc", "state": q["state"][0]})
+        assert r.status_code == 303 and r.headers["location"] == "/market?symbol=900402"
+        assert c.post("/api/auth/logout").status_code == 200
+        c.cookies.clear()
+
+    # 배포 전에 시작된 로그인 흐름에 남아 있는 과거 시점도 콜백에서 제거한다.
+    r = c.get("/auth/nuni/login?next=/watch")
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)
+    fake.last_nonce = q["nonce"][0]
+    from unittest.mock import patch
+    original = auth.read_blob
+
+    def old_flow(blob, cfg, kind):
+        value = original(blob, cfg, kind)
+        if kind == "flow" and value:
+            return {**value, "next": target}
+        return value
+
+    with patch.object(auth, "read_blob", side_effect=old_flow):
+        r = c.get("/auth/nuni/callback", params={"code": "abc", "state": q["state"][0]})
+    assert r.status_code == 303 and r.headers["location"] == "/market?symbol=900402"
+    c.cookies.clear()
