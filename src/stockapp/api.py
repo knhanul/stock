@@ -1881,10 +1881,17 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         if st.settings.md_story_enabled:
             from .marketstory import cal as _ms_cal
             from .marketstory import routes as _ms_routes
+            from .marketstory.factory import calendar_service as _calendar_service
             from .marketstory.service import MarketStoryService as _MarketStoryService
 
+            sched = _calendar_service(st.settings, st.db, ai_svc, st.clock.now)
+            if sched is not None:
+                from .marketcalendar import routes as _mc_routes
+
+                app.state.marketcalendar = _mc_routes.register(app, svc=sched, require_admin=_require_admin, admin_sub=_admin_sub, nocache=_nocache)
+
             app.state.marketstory = _ms_routes.register(app, nocache=_nocache, svc=_MarketStoryService(
-                db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _ms_cal.load(st.db), now=st.clock.now))
+                db=st.db, analysis=app.state.analysis, ai=ai_svc, cal=lambda: _ms_cal.load(st.db), now=st.clock.now, schedule=sched))
             # 정해진 시각 생성(D-176): 스레드 시작은 stockapp serve 가 한다
             from .marketstory.schedule import StorySchedule as _StorySchedule
             from .marketstory.schedule import parse_times as _parse_times

@@ -305,7 +305,8 @@ class Builder:
         sch = sorted((slim_event(e) for e in self.ev["upcoming"]), key=lambda e: (e["occurred_date"], e["occurred_time"] or "99"))[:8]
         for e in sch[:3]:
             self.say("e", f"{md(e['occurred_date'])} 예정: {e['title']}({e['evidence_label']})", "event", cls="event", obs=e["occurred_date"], event_id=e["event_id"])
-        return {"items": items, "schedule": sch, "schedule_note": None if sch else "출처가 확인된 예정 일정이 아직 없습니다.", "note": "무엇을 볼지 알려 드리는 것이며 사거나 팔라는 뜻이 아닙니다."}
+        cal = self.ev.get("calendar") or []            # 시장 일정(만기·공식 발표). 문장(sents)에는 넣지 않아 외부 AI 로 나가지 않는다
+        return {"items": items, "schedule": sch, "calendar": cal, "headline": self.ev.get("headline"), "expiry": self.ev.get("expiry"), "schedule_note": None if sch or cal else "출처가 확인된 예정 일정이 아직 없습니다.", "note": "무엇을 볼지 알려 드리는 것이며 사거나 팔라는 뜻이 아닙니다."}
 
     # ------------------------------------------------------------ 장면 1 오늘 시장을 한마디로
     def summary(self, over: dict[str, Any], kr: dict[str, Any], sim: dict[str, Any], watch: dict[str, Any], world: list[dict[str, Any]], have: list[str]) -> dict[str, Any]:
@@ -341,7 +342,7 @@ class Builder:
 
 
 def build(state: dict[str, Any], sim: dict[str, Any], *, events: dict[str, Any], expect: dict[str, str]) -> dict[str, Any]:
-    """events: {recent, upcoming, cases: {날짜: [...]}}(이미 '그때 알 수 있던 것'으로 거른 것). expect: {us, kr} 있어야 할 최신 거래일."""
+    """events: {recent, upcoming, cases: {날짜: [...]}, calendar?, headline?}(이미 '그때 알 수 있던 것'으로 거른 것). expect: {us, kr} 있어야 할 최신 거래일."""
     b = Builder(state, sim, events, expect)
     over, world, kr = b.overnight(), b.world(), b.korea()
     simi, aft, watch = b.similar(), b.after(), b.watch()
@@ -410,4 +411,4 @@ def scene_status(over: dict[str, Any], world: list[Any], kr: dict[str, Any], sim
             "similar": s,
             "then": none if not simi["cases"] else {"state": "ok", "reason": None} if past else {"state": "limited", "reason": "비슷했던 날에 연결된, 출처가 확인된 사건이 아직 없습니다."},
             "after": none if not simi["cases"] else st(any(r["valid"] for m in aft["markets"] for r in m["rows"]), "비슷했던 날 뒤의 국내 지수 기록이 모자랍니다."),
-            "watch": st(bool(watch["items"] or watch["schedule"]), "주목할 만한 움직임이나 확인된 일정이 없습니다.")}
+            "watch": st(bool(watch["items"] or watch["schedule"] or watch["calendar"]), "주목할 만한 움직임이나 확인된 일정이 없습니다.")}

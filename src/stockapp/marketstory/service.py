@@ -50,8 +50,9 @@ def newest(limit: int) -> str:
 
 
 class MarketStoryService:
-    def __init__(self, *, db: Any, analysis: AnalysisService, ai: Any | None, cal: Callable[[], Calendar], now: Callable[[], float]) -> None:
+    def __init__(self, *, db: Any, analysis: AnalysisService, ai: Any | None, cal: Callable[[], Calendar], now: Callable[[], float], schedule: Any | None = None) -> None:
         self.db, self.an, self.ai, self.cal, self.now_fn = db, analysis, ai, cal, now
+        self.schedule = schedule                                      # 시장 일정(marketcalendar.CalendarService). 없으면 예전처럼 사건 기록의 예정만
         self.next_auto: Callable[[], str | None] = lambda: None      # 오늘 남은 자동 생성 시각(웹에서 StorySchedule 이 붙임)
         if ai is not None:
             ai.story_input = self.story_input
@@ -65,11 +66,12 @@ class MarketStoryService:
 
     # ------------------------------------------------------------ 만들기
     def _events(self, state: dict[str, Any], sim: dict[str, Any]) -> dict[str, Any]:
-        out: dict[str, Any] = {"recent": [], "upcoming": [], "cases": {}}
+        w = state["when"]
+        as_of, d = int(w["as_of"]), date.fromisoformat(w["date"])
+        out: dict[str, Any] = {"recent": [], "upcoming": [], "cases": {}, **self._calendar(w["date"], as_of, w["phase"])}      # 일정은 AI 를 꺼도 나온다
         if self.ai is None:
             return out
-        w, st = state["when"], self.ai.events
-        as_of, d = int(w["as_of"]), date.fromisoformat(w["date"])
+        st = self.ai.events
         a = self.cal().prev_session("KRX", d)                              # 직전 거래일부터(주말·연휴에 일어난 일 포함)
         out["recent"] = st.between(a.isoformat(), d.isoformat(), as_of=as_of, known_only=True, confirmed_only=True, hind_until=as_of)[:8]
         out["upcoming"] = st.between(d.isoformat(), (d + timedelta(days=14)).isoformat(), as_of=as_of, known_only=True, confirmed_only=True, status="scheduled")
@@ -78,6 +80,23 @@ class MarketStoryService:
             ev = st.between((cd - timedelta(days=3)).isoformat(), c["date"], as_of=kst_ts(c["date"], w["time"]), known_only=False, confirmed_only=True, hind_until=as_of)
             out["cases"][c["date"]] = [e for e in ev if e["known_at"] <= as_of][:6]
         return out
+
+    def _calendar(self, d: str, as_of: int, phase: str) -> dict[str, Any]:
+        """시장 일정(운영 DB·규칙만). 실패해도 이야기의 다른 장면은 그대로 만든다."""
+        if self.schedule is None:
+            return {}
+        try:
+            its = self.schedule.for_story(d, as_of)
+            return {"calendar": its, "headline": self.schedule.headline(its, d), "expiry": self.schedule.expiry_note(d, as_of) if phase == "post" else None}
+        except Exception:  # noqa: BLE001 - 일정 때문에 이야기가 멈추지 않게
+            log.exception("시장 일정 읽기 실패(%s)", d)
+            return {}
+
+    def refresh_schedule(self) -> dict[str, Any]:
+        """일정이 바뀐 뒤 지금 구분의 이야기를 저장된 분석으로 다시 엮는다(NAS·새 분석 없음). 내용이 같으면 새 버전을 만들지 않는다."""
+        w = self.an.when({})
+        s = self.head(w["date"], w["phase"])
+        return {"made": self._again(s, by="schedule", ai_result=s["ai_result_id"])} if s is not None else {"made": False}
 
     def _expect(self, when: dict[str, Any]) -> dict[str, str]:
         d, cal = date.fromisoformat(when["date"]), self.cal()
@@ -222,13 +241,12 @@ class MarketStoryService:
         if new is not None and self.ai.cfg()["auto_enabled"]:
             self.request_summary(new["story_id"])
 
-    def _again(self, s: dict[str, Any], *, ai_result: str | None = None) -> None:
+    def _again(self, s: dict[str, Any], *, ai_result: str | None = None, by: str = "ai") -> bool:
         try:
             r = self.an.result(json.loads(s["payload"])["sim_key"])
         except KeyError:
-            return                                                    # 캐시에서 밀려난 오래된 분석은 '다시 만들기'로만
-        if r["state"] is not None:
-            self.save(r["state"], r["similar"], by="ai", ai_result=ai_result)
+            return False                                               # 캐시에서 밀려난 오래된 분석은 '다시 만들기'로만
+        return r["state"] is not None and self.save(r["state"], r["similar"], by=by, ai_result=ai_result)["created"]
 
     # ------------------------------------------------------------ 읽기
     def row(self, story_id: str) -> dict[str, Any]:

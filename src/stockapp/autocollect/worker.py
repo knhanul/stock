@@ -37,12 +37,14 @@ class AutoWorker(Worker):
     QUIET_EXEMPT = AUTO_MODES
 
     def __init__(self, *a: Any, after_task: Callable[[], Any] | None = None, tick: Callable[[], Any] | None = None, tick_every_s: float = 0,
-                 after_idle: Callable[[], Any] | None = None, **kw: Any) -> None:
+                 after_idle: Callable[[], Any] | None = None, extra: Callable[[Callable[[Callable[[Any], Any]], Any]], Any] | None = None, **kw: Any) -> None:
         super().__init__(*a, **kw)
         self.after_task = after_task
         self.tick_fn = tick
         self.tick_every_s = tick_every_s
         self.after_idle = after_idle          # 대기 작업이 모두 끝난 뒤 한 번(분석 재계산 등, 붙이는 쪽이 정함)
+        self.extra = extra                    # 짧은 부가 일(시장 일정 확인). 인자는 NAS 조회를 돌리는 함수
+        self._last_extra = 0.0
         self._idle_due, self._idle_retry_at = True, 0.0
         self._last_tick = 0.0
         self._last_cal = 0.0
@@ -80,6 +82,13 @@ class AutoWorker(Worker):
                 self._apply_gap_notes()       # 관리자 무시·해제 요청(운영 DB) → NAS md_gap
             except (NasDown, TaskError):
                 pass
+
+        if self.extra and now - self._last_extra >= 60:
+            self._last_extra = now
+            try:
+                self.extra(self._nas_call)
+            except Exception as e:  # noqa: BLE001 - 시장 일정 확인 실패가 수집을 멈추지 않게
+                log.warning("시장 일정 확인 실패: %s", type(e).__name__)
 
     def run_task(self, t: dict[str, Any]) -> None:
         self._idle_due, self._idle_retry_at = True, 0.0

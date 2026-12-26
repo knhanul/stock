@@ -33,7 +33,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "stockp0.phase1a" = ["*.sql"]
-"stockapp" = ["migrations/*/*.sql", "web/static/*", "web/static/assets/*"]
+"stockapp" = ["migrations/*/*.sql", "web/static/*", "web/static/assets/*", "marketcalendar/data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

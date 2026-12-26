@@ -54,7 +54,7 @@ def services(s: Any, db: Any) -> tuple[dict[str, Any], Any, Any]:
     return parts, svc, GapService(svc)
 
 
-def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: str | None = None, quiet: str | None = None, after_idle: Any = None) -> Any:
+def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: str | None = None, quiet: str | None = None, after_idle: Any = None, extra: Any = None) -> Any:
     from ..extract.adapters import Ctx
     from .worker import AutoWorker
     from datetime import datetime
@@ -73,13 +73,13 @@ def make_worker(s: Any, db: Any, parts: dict[str, Any], svc: Any, *, intensity: 
     tick = (lambda: svc.tick(trigger="worker")) if s.md_auto_scheduler == "worker" else None
     w = AutoWorker(db=db, connect_nas=parts["connect_nas"], ctx_factory=ctx_factory, hub=parts["hub"], external_allowed=msvc.allowed,
                       intensity=intensity or s.md_backfill_intensity, quiet=s.md_backfill_quiet if quiet is None else quiet, poll_s=s.md_backfill_poll_s,
-                      yahoo_store=_Y(), after_task=lambda: svc.reconcile(), tick=tick, tick_every_s=s.md_auto_tick_min * 60 if tick else 0, after_idle=after_idle)
+                      yahoo_store=_Y(), after_task=lambda: svc.reconcile(), tick=tick, tick_every_s=s.md_auto_tick_min * 60 if tick else 0, after_idle=after_idle, extra=extra)
     w.index_code = s.live_index_code
     return w
 
 
-def run(a: Any, s: Any, db: Any, *, after_idle: Any = None) -> int:
-    """after_idle(parts): 상시 워커가 대기 작업을 모두 끝낸 뒤 부를 일(stockapp/cli.py 가 붙임)."""
+def run(a: Any, s: Any, db: Any, *, after_idle: Any = None, extra: Any = None) -> int:
+    """after_idle(parts): 상시 워커가 대기 작업을 모두 끝낸 뒤 부를 일, extra(parts, nas_call): 1분마다 볼 부가 일(시장 일정). stockapp/cli.py 가 붙임."""
     from ..backfill import store as S
     from . import state as A
 
@@ -163,7 +163,8 @@ def run(a: Any, s: Any, db: Any, *, after_idle: Any = None) -> int:
     if act == "calendar-import":
         return calendar_import(a, parts)
     if act == "worker":
-        w = make_worker(s, db, parts, svc, intensity=a.intensity, quiet=a.quiet, after_idle=(lambda: after_idle(parts)) if after_idle else None)
+        w = make_worker(s, db, parts, svc, intensity=a.intensity, quiet=a.quiet, after_idle=(lambda: after_idle(parts)) if after_idle else None,
+                        extra=(lambda call: extra(parts, call)) if extra else None)
 
         def _stop(*_: Any) -> None:
             w.stop_event.set()

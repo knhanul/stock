@@ -288,7 +288,8 @@ def test_calendar_sync_and_four_states(tmp_path):
     kiwoom(s.db, ["2026-12-22"], [1.0])
     s.db.upsert("meta", ["k", "v"], ["k"], [("an.calendar", json.dumps({"markets": {"KRX": {"2026-12-24": {"o": 1, "c": None, "v": "official"}, "2026-12-25": {"o": 0, "c": None, "v": "official"}}}}))])
     cal = story_cal.load(s.db)
-    assert [story_cal.basis(cal, date(2026, 12, d))["status"] for d in (24, 25, 22, 23, 26)] == ["open", "closed", "observed", "unknown", "closed"]
+    assert [story_cal.basis(cal, date(2026, 12, d))["status"] for d in (24, 25, 22, 23, 26)] == ["open", "closed", "observed", "open", "closed"]     # 23일은 거래소 휴장일 목록(EVENT-01)
+    assert story_cal.basis(cal, date(2027, 1, 20))["status"] == "unknown"                                   # 거래소가 아직 공지하지 않은 해
 
 
 def test_config_priority_known():

@@ -10,6 +10,7 @@ from ..analysis import config
 from ..analysis.service import AnalysisService
 from ..analysis.legacy import LegacySource
 from ..backfill.policy import link_datasets
+from ..marketcalendar.service import CalendarService
 from . import cal as story_cal
 from .service import MarketStoryService
 
@@ -20,6 +21,22 @@ def legacy_source(s: Any, db: Any, hub: Any, yahoo_path: str | None) -> LegacySo
         return None
     return LegacySource(db=db, yahoo_path=yahoo_path, kiwoom_code=s.live_index_code,
                         allowed=lambda sid, pid: hub.terms_allow(pid, "internal_stats", link_datasets().get((sid, pid))))
+
+
+def calendar_service(s: Any, db: Any, ai: Any | None, now: Any) -> CalendarService | None:
+    """시장 일정 조회(운영 DB·규칙 파일만). STOCKAPP_MD_CALENDAR=0 이면 끔."""
+    return CalendarService(db=db, cal=lambda: story_cal.load(db), now=now, events=ai.events if ai else None) if s.md_calendar_enabled else None
+
+
+def calendar_jobs(s: Any, db: Any, parts: dict[str, Any], nas: Any) -> Any:
+    """시장 일정 갱신 작업(수집 워커·CLI). nas(fn) 은 NAS 연결로 fn 을 돌리는 함수, 없으면 NAS 없이."""
+    from ..marketcalendar.jobs import Jobs
+
+    def kis() -> Any | None:
+        c = parts["macro"]._kis_client()
+        return c if c.creds.configured else None
+    return Jobs(db=db, cal=lambda: story_cal.load(db), now=time.time, transport=parts["tr"], external_ok=lambda: bool(parts["macro"].allowed()[0]), kis=kis, nas=nas,
+                on_change=(lambda: make(s, db, parts).refresh_schedule()) if s.md_story_enabled and s.md_analysis_enabled else None)
 
 
 def make(s: Any, db: Any, parts: dict[str, Any]) -> MarketStoryService:
@@ -33,4 +50,4 @@ def make(s: Any, db: Any, parts: dict[str, Any]) -> MarketStoryService:
     ai = AiStoryService(db=db, cfg_path=s.md_ai_config or None, now=time.time, permitted=permitted, agent=s.md_ai_agent) if s.md_ai_enabled else None
     an = AnalysisService(db=db, md=parts["md"], cfg=config.load(s.md_analysis_config or None), now=time.time, permitted=permitted, cache_keep=s.md_analysis_cache_keep,
                          events=ai.case_events if ai else None, legacy=legacy_source(s, db, parts["hub"], parts["yahoo_path"]))
-    return MarketStoryService(db=db, analysis=an, ai=ai, cal=lambda: story_cal.load(db), now=time.time)
+    return MarketStoryService(db=db, analysis=an, ai=ai, cal=lambda: story_cal.load(db), now=time.time, schedule=calendar_service(s, db, ai, time.time))

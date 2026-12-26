@@ -66,7 +66,7 @@ def applied(env_):
 # ====================================================================== 스키마·마이그레이션
 def test_md_sql_is_mysql56_compatible_and_add_only():
     files = mdnas.md_migration_files()
-    assert [os.path.basename(f) for f in files] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql"]
+    assert [os.path.basename(f) for f in files] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql", "004_schedule.sql"]
     sql = "\n".join(open(f, encoding="utf-8").read() for f in files)
     assert archive.check_mysql56(sql) == []
     stmts = archive.split_sql(sql)
@@ -90,7 +90,7 @@ def test_md_migrations_are_not_auto_applied_by_existing_jobs():
     assert not any(n.startswith("md_") for n in names)
     assert set(mdnas.EXISTING_TABLES) <= names
     p = mdnas.plan(nas)
-    assert p["schema_version"] == 0 and [x["name"] for x in p["pending"]] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql"] and p["existing_tables_missing"] == []
+    assert p["schema_version"] == 0 and [x["name"] for x in p["pending"]] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql", "004_schedule.sql"] and p["existing_tables_missing"] == []
 
 
 def test_apply_repeat_and_existing_tables_preserved(env):
@@ -100,7 +100,7 @@ def test_apply_repeat_and_existing_tables_preserved(env):
     nas.commit()
     before = mdnas.plan(nas)
     r = mdnas.apply(nas)
-    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql"] and r["after"]["schema_version"] == mdnas.SCHEMA_VERSION_LATEST
+    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql", "004_schedule.sql"] and r["after"]["schema_version"] == mdnas.SCHEMA_VERSION_LATEST
     assert sorted(r["after"]["md_tables_present"]) == sorted(mdnas.MD_TABLES)
     assert mdnas.apply(nas)["applied_now"] == []                        # 반복 실행 안전
     assert nas.query("SELECT COUNT(*) FROM toss_bars_1m")[0][0] == 1     # 기존 자료 보존
@@ -130,7 +130,7 @@ def test_apply_resumes_after_mid_failure(env):
     mid = mdnas.plan(nas)
     assert mid["schema_version"] == 0 and 0 < len(mid["md_tables_present"]) < len(mdnas.MD_TABLES)  # DDL 은 되돌려지지 않음
     r = mdnas.apply(nas)
-    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql"] and len(r["after"]["md_tables_present"]) == len(mdnas.MD_TABLES)
+    assert r["applied_now"] == ["001_md_core.sql", "002_feature.sql", "003_event_story.sql", "004_schedule.sql"] and len(r["after"]["md_tables_present"]) == len(mdnas.MD_TABLES)
 
 
 def test_apply_refuses_non_md_statement(tmp_path, monkeypatch):

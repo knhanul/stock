@@ -1,0 +1,32 @@
+-- EVENT-01 시장 일정 개정판 장기 보관. 적용은 001~003 과 같이 `stockapp nas-md apply --yes` 로만. 추가만 한다.
+-- 원본은 여기(NAS)이고 OVH 운영 DB 의 mc_schedule 은 화면용 사본이다. 장기 저장 조건이 확인되지 않은 공급처(한국투자증권)의 일정은 옮기지 않는다.
+CREATE TABLE IF NOT EXISTS md_schedule_revision (
+  sid VARCHAR(64) NOT NULL,
+  revision INT NOT NULL,
+  type VARCHAR(24) NOT NULL,
+  title VARCHAR(191) NULL,
+  components TEXT NOT NULL,
+  note VARCHAR(300) NULL,
+  symbol VARCHAR(16) NULL,
+  nominal_date DATE NULL,
+  local_date DATE NOT NULL,
+  end_date DATE NULL,
+  tz VARCHAR(48) NOT NULL,
+  scheduled_at BIGINT NULL,
+  time_precision VARCHAR(8) NOT NULL,
+  known_at BIGINT NULL,
+  fetched_at BIGINT NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  confidence VARCHAR(16) NOT NULL,
+  source VARCHAR(24) NOT NULL,
+  source_url VARCHAR(300) NULL,
+  external_uid VARCHAR(191) NULL,
+  rule_version VARCHAR(24) NULL,
+  content_hash VARCHAR(40) NOT NULL,
+  supersedes INT NULL,
+  updated_at BIGINT NOT NULL,
+  row_hash VARCHAR(40) NOT NULL,
+  PRIMARY KEY (sid, revision),
+  KEY idx_md_schedule_date (type, local_date),
+  KEY idx_md_schedule_known (sid, known_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

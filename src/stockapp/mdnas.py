@@ -38,13 +38,13 @@ MD_MIG_DIR = os.path.join(os.path.dirname(__file__), "migrations", "nas_md")
 MIG_PREFIX = "nas_md/"
 MD_TABLES = ("md_provider", "md_series", "md_series_source", "md_market_calendar", "md_daily", "md_observation", "md_economic",
              "md_value_revision", "md_collection", "md_gap", "md_storage_catalog", "md_retention", "md_feature_daily", "md_feature_state",
-             "md_event", "md_event_source", "md_event_date", "md_event_market", "md_ai_result", "md_story")
+             "md_event", "md_event_source", "md_event_date", "md_event_market", "md_ai_result", "md_story", "md_schedule_revision")
 # 기존 nuni_stock 표(저장소 migrations/mysql 001~003 + schema_migrations). 신규 작업은 이 표를 만들거나 지우지 않는다.
 EXISTING_TABLES = ("symbols", "themes", "theme_membership", "trading_days", "bars_1m", "index_1m", "prev_close", "feed_gaps", "archive_log",
                    "toss_bars_1m", "toss_bars_5m", "trade_side_1m", "trend_market", "trend_theme", "archive_table_log",
                    "toss_bars_1d", "toss_index_1m", "trend_market_hist", "trend_theme_hist", "schema_migrations")
 DAILY_VALS = ("o", "h", "l", "c", "volume")
-SCHEMA_VERSION_LATEST = 3
+SCHEMA_VERSION_LATEST = 4
 
 
 # ====================================================================== 오류 분류·재시도·쉬는 시간
@@ -263,6 +263,7 @@ EXPECTED_PK = {
     "md_feature_daily": ["series_id", "provider_id", "calc_ver", "obs_date"], "md_feature_state": ["series_id", "provider_id", "calc_ver"],
     "md_event": ["event_id"], "md_event_source": ["event_id", "url_hash"], "md_event_date": ["event_id", "ref_date", "relation"],
     "md_event_market": ["event_id", "market"], "md_ai_result": ["result_id"], "md_story": ["story_id"],
+    "md_schedule_revision": ["sid", "revision"],
 }
 
 

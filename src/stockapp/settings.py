@@ -144,6 +144,7 @@ class Settings:
     md_ai_agent: str = "stock-research"    # 금융 조사 전용 OpenClaw 에이전트 ID(STOCKAPP_MD_AI_AGENT). 빈 값·main·iyagitock 이면 작업을 내주지 않음(D-129)
     md_story_enabled: bool = True          # 0 이면 시장 이야기 API 를 붙이지 않음(md_analysis_enabled 필요)
     md_story_times: str = "08:30,10:30,13:30,16:10,18:30"  # 거래일에 웹 서버가 그때 있는 자료로 이야기를 만드는 시각(한국 시각, 실시세 모드만). 빈 값이면 끔
+    md_calendar_enabled: bool = True       # 0 이면 시장 일정(만기·공식 발표) 화면·이야기 연결·자동 확인을 모두 끔(EVENT-01~05)
     storage_levels: str = "60,70,75,80"    # 디스크 사용률 단계(주의·대량 수집 제한 검토·신규 백필 중지 검토·비필수 수집 중지)
 
     @property

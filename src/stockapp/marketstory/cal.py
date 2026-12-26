@@ -1,7 +1,7 @@
 """이야기 화면·생성에 쓰는 거래일 달력(운영 DB 만 읽음) 합치기와 거래일 판단 근거.
 
 앞선 것이 우선: 수집 워커가 옮긴 공식 달력 → 마지막 분석 때 읽은 달력 요약 → 휴장일 목록 파일 → 키움 지수 분봉이 실제로 저장된 날.
-평일이라는 이유만으로 거래일로 확정하지 않는다: 아무 근거가 없으면 '달력 미확인'으로 남기고, 그 사실을 결과에 적는다.
+그 아래에 거래소 휴장일 목록(marketcalendar.closures: 확인한 기간의 거래일·휴장일)을 깐다. 평일이라는 이유만으로 거래일로 확정하지 않는다: 아무 근거가 없으면 '달력 미확인'으로 남기고, 그 사실을 결과에 적는다.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from ..analysis.service import META_CALENDAR
 from ..autocollect.markets import Calendar
 from ..autocollect.state import calendar_cache
 from ..backfill import store as S
+from ..marketcalendar import closures
 
 INDEX_DATA = "지수 분봉 저장됨"
 HOLIDAY_FILE = "휴장일 목록"
@@ -33,7 +34,7 @@ def load(db: Any) -> Calendar:
         krx.setdefault(d, {"o": 0, "c": None, "v": HOLIDAY_FILE})
     for (d,) in db.rows("SELECT DISTINCT date FROM index_1m"):
         krx.setdefault(str(d)[:10], {"o": 1, "c": None, "v": INDEX_DATA})
-    return Calendar(out)
+    return Calendar(closures.merge(out, (S.load_meta(db, closures.META_BROKER) or {}).get("days")))
 
 
 def basis(cal: Calendar, d: date) -> dict[str, Any]:

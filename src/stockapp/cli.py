@@ -23,6 +23,7 @@ STOCKAPP_MODE=synthetic(기본)은 합성 데모, STOCKAPP_MODE=live 는 실시�
   stockapp extract      데이터 추출 검증 결과 status·push-nas(STOCK-05, NAS 쓰기는 --yes)
   stockapp md-backfill  과거 데이터 수집·NAS 적재 워커와 계획·대기열·야후 이관 검증(STOCK-06)
   stockapp md-auto      자동 수집·누락 복구 워커와 실행 신호·계획·누락 탐색·달력·보고서(STOCK-07)
+  stockapp market-calendar 시장 일정·만기일 비교 자료 상태와 수동 실행(EVENT-01~05)
   stockapp market-story 시장 사건·이야기 NAS 보관(sync --yes)과 상태(STOCK-12·13)
   stockapp md-analysis  시장 분석 특징값 계산·NAS 적재(build --yes)와 기준시점 요약(STOCK-10)
   stockapp check-bar-label  분봉 시각 표기(봉 끝/시작) 확인(첫 실측일)
@@ -853,8 +854,29 @@ def cmd_md_auto(a) -> int:
     db = open_db(s)
     db.migrate()
     try:
-        return accli.run(a, s, db, after_idle=_after_collect(s, db) if s.md_analysis_enabled and s.md_analysis_auto else None)
+        return accli.run(a, s, db, after_idle=_after_collect(s, db) if s.md_analysis_enabled and s.md_analysis_auto else None,
+                         extra=_calendar_tick(s, db) if s.md_calendar_enabled else None)
     except (ValueError, KeyError, PermissionError, FileNotFoundError) as e:
+        _p({"ok": False, "error": str(e)})
+        return 2
+
+
+def _calendar_tick(s, db):
+    """수집 워커가 1분마다 볼 시장 일정 할 일(EVENT-04). 할 일이 없으면 바로 끝난다."""
+    from .marketstory import factory
+
+    return lambda parts, nas_call: factory.calendar_jobs(s, db, parts, nas_call if parts["connect_nas"] else None).tick()
+
+
+def cmd_market_calendar(a) -> int:
+    from .marketcalendar import cli as mccli
+
+    s = _settings(a)
+    db = open_db(s)
+    db.migrate()
+    try:
+        return mccli.run(a, s, db)
+    except (ValueError, KeyError, FileNotFoundError) as e:
         _p({"ok": False, "error": str(e)})
         return 2
 
@@ -1021,6 +1043,9 @@ def build_parser() -> argparse.ArgumentParser:
     from .aistory.cli import add_parser as _st_add
 
     _st_add(lambda n, _f, h: add(n, cmd_market_story, h))
+    from .marketcalendar.cli import add_parser as _mc_add
+
+    _mc_add(lambda n, _f, h: add(n, cmd_market_calendar, h))
     sp = add("check-bar-label", cmd_check_bar_label, "분봉 시각 표기(봉 끝/시작) 확인: WebSocket 봉과 REST 봉 대조(live)")
     sp.add_argument("--date")
     sp.add_argument("--symbols", type=int, default=5)
