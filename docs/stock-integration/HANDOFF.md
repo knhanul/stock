@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-24, STOCK-UX-REVIEW-01 종료 시점(main `29b4ed3` 위, main 미반영)
+- 갱신: 2026-12-26, STOCK-EVENT-01~05
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -12,6 +12,15 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 | `39d562e` | STOCK-12 보완: 조사 에이전트를 `stock-research` 로 고정(서버·브리지가 각각 확인) |
 | `71cede5` | STOCK-08 저장공간 최적화 |
 | `acef29c` | STOCK-09 데이터 사전·관리 도움말 |
+
+### STOCK-EVENT-01~05 시장 일정·만기일 분석(2026-12-26, main `11d6ffb` 위)
+
+- 기능: 시장 일정 화면(주간·월간·자세히·만기일 비교), 오늘의 이야기 일정 한 줄과 장면 8(오늘 / 다음 국내 거래일 전까지 / 그 이후), 이야기 없는 날의 일정 요약, 장후 만기일 비교 문장, 과거 유사 시장 이름표와 '같은 일정만', 자동 수집 관리의 '시장 일정' 구역, 배우기 `expiry-day-closing-orders`.
+- 소스: `src/stockapp/marketcalendar/`(rules 규칙, closures 휴장일, store 저장, sources 공식 출처, jobs 자동 실행, days·stats 만기일 비교, service·routes·cli), 화면 `web/src/pages/StoryCalendar.tsx`, `web/src/MarketCalendarCard.tsx`.
+- DB: 운영 `017_market_calendar.sql`(mc_schedule, mc_day), NAS `nas_md/004_schedule.sql`(md_schedule_revision). 추가만 했고 기존 표는 그대로다. 근거와 날짜는 [operations/MARKET-CALENDAR.md](operations/MARKET-CALENDAR.md).
+- 설정: `STOCKAPP_MD_CALENDAR_ENABLED`(기본 1, 0 이면 화면·수집 모두 꺼지고 이야기는 예전 모양). 자동 실행은 md-auto 워커가 한다: 매일 06:00 공식 일정, 08:20·15:50 재시도, 거래일 16:20 부터 만기일 비교 자료.
+- 배포 순서: 이미지 준비 → 운영 DB(시작할 때 자동) → `stockapp nas-md apply --yes` → 웹·md-auto·토스 워커 교체 → `stockapp market-calendar preview` → `collect --yes` → `stats --yes`. 되돌리기는 이전 이미지로 바꾸면 된다(새 표는 예전 판이 쓰지 않음).
+- 다음 할 일: 2027 거래소 휴장일이 공식 발표되면 `closures.csv` 갱신(한투 휴장일 조회로도 가까운 날은 확인됨). 노동통계국·한국은행 일정은 해마다 연말에 파일로 넣는다.
 
 ### STOCK-UX-LOGO-01 서비스 로고 교체(2026-12-25, main `2ee5713` 위, main 미반영)
 
