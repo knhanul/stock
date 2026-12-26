@@ -181,9 +181,9 @@ async function main() {
     const g = await open(PHONE, AUTH);
     const calls = []; g.on("response", (r) => { if (r.status() >= 400) calls.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     await g.at("/m"); check("손님 홈: 로그인 안내", (await g.text()).includes("로그인")); await g.shot("14-guest-home");
-    await g.at("/m/story"); check("손님 이야기: 회원 전용 안내", (await g.text()).includes("로그인한 회원에게만"));
+    await g.at("/m/story"); check("손님 이야기: 읽기 전용 공개", !(await g.text()).includes("로그인한 회원에게만") && (await g.getByRole("button", { name: "새 자료로 다시 만들기" }).count()) === 0);
     await g.at("/m/symbol?symbol=900402"); check("손님 종목: 관찰 단추 대신 안내", (await g.getByRole("button", { name: "이 기법으로 관찰하기" }).count()) === 0);
-    for (const u of ["/similar", "/archive", "/events"]) { await g.at(`/m${u}`); check(`손님 /m${u}: 회원 전용 안내`, (await g.text()).includes("로그인한 회원에게만")); }
+    for (const u of ["/similar", "/archive", "/events", "/calendar"]) { await g.at(`/m${u}`); check(`손님 /m${u}: 읽기 전용 공개`, !(await g.text()).includes("로그인한 회원에게만")); }
     await g.at("/m/experiment"); check("손님 실험: 실행 단추 막음", await g.getByRole("button", { name: "실험 실행" }).isDisabled());
     await g.at("/m/watch"); check("손님 화면에서 거절된 요청이 없다", calls.length === 0, calls.join());
     check("화면 오류 없음", errors.length === 0, errors.join(" / "));

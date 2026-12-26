@@ -12,12 +12,10 @@ import { rankText } from "./SimilarMarket";
 import { Agenda, DaySchedule, Headline } from "./StoryCalendar";
 import { useViewer } from "../SideNav";
 import { StoryDiag } from "../StoryDiag";
-import { Chg, chg, day, EventItem, Line, MemberOnly, num, PHASES, when } from "../storyparts";
+import { Chg, chg, day, EventItem, Line, num, PHASES, when } from "../storyparts";
 import { Empty, ErrorBox, Loading, Pill, Stat, Table, Tabs } from "../ui";
 
 const SCENES: [string, string][] = [["summary", "한마디로"], ["overnight", "간밤"], ["world", "세계시장"], ["korea", "우리 시장"], ["similar", "비슷했던 과거"], ["then", "그때의 사건"], ["after", "그 뒤 시장"], ["watch", "주목할 것"]];
-/** 로그인하지 않은 방문자에게 보여 주는 구성(자료 없음) */
-export const OUTLINE: [string, string][] = [["한마디로", "오늘 시장을 한 문장으로"], ["간밤", "우리 장이 닫힌 사이 해외 시장에서 일어난 일"], ["세계시장", "금리·환율·유가·금과 주요 지수"], ["우리 시장", "코스피·코스닥과 그 배경"], ["비슷했던 과거", "숫자의 모양이 닮은 지난 거래일"], ["그때의 사건", "닮은 날 전후에 있었던 일"], ["그 뒤 시장", "닮은 날 뒤에 시장이 움직인 폭"], ["주목할 것", "다음에 확인할 일정과 지표"]];
 /** 이번 이야기에서 보여 줄 장면(순서대로). 자료가 없는 장면은 빈 카드 대신 맨 아래에 한 번만 알린다. 예전 이야기에는 scene_status 가 없어 모두 보여 준다. */
 export const shown = (o: Json) => SCENES.filter(([k]) => !["no_data", "error"].includes(o.scene_status?.[k]?.state));
 /** 장면 순서. only 가 있으면 그 장면 하나만 그린다(스마트폰 화면은 한 장면씩 넘겨 본다) */
@@ -25,7 +23,7 @@ const Order = createContext<{ keys: string[]; only?: string }>({ keys: [] });
 const C1 = "#1c64d1", C2 = "#c2570c", MED = "#c2570c", REST = "#c3c9d3";
 
 export function StoryToday() {
-  return <MemberOnly title="오늘의 시장 이야기" outline={OUTLINE}><Main /></MemberOnly>;
+  return <><Main /></>;
 }
 
 /** 이야기 조회와 고르기·만들기. PC(/stories)와 스마트폰(/m/story) 화면이 함께 쓴다. */
@@ -60,7 +58,7 @@ export function useStory() {
 
 function Main() {
   const { link } = useSel();
-  const { admin } = useViewer();
+  const { admin, member } = useViewer();
   const { r, o, id, sd, sp, busy, err, msg, pick, make, latest } = useStory();
   if (!o) return r.error ? <ErrorBox error={r.error} what="시장 이야기" onRetry={r.reload} /> : <Loading />;
   const nav = o.nav, date = o.date as string;
@@ -88,7 +86,7 @@ function Main() {
       {o.live && <div className="notice notice-muted">장중 {o.live.name} <b>{num(o.live.value)}</b> ({o.live.known_at_kst}, {o.live.source})</div>}
       {o.empty && <DaySchedule date={date} />}
       {o.empty ? (
-        <Empty action={o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty>
+        <Empty action={member && o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty>
       ) : <>
         {o.readiness.notice && <div className="notice notice-muted" role="status">{o.readiness.notice}</div>}
         {o.fresh?.text && <div className="notice notice-warn" role="status">{o.fresh.text}</div>}
@@ -97,10 +95,10 @@ function Main() {
         <Body o={o} reload={r.reload} similarLink={(d) => link(`/stories/similar?${new URLSearchParams({ key: o.sim_key, pick: d })}`)} />
         <footer className="st-foot">
           <div className="actions">
-            <button type="button" className="ghost" disabled={busy} onClick={() => make(o.phase, date)}>{busy ? "만드는 중…" : "새 자료로 다시 만들기"}</button>
+            {member && <button type="button" className="ghost" disabled={busy} onClick={() => make(o.phase, date)}>{busy ? "만드는 중…" : "새 자료로 다시 만들기"}</button>}
             {o.versions.length > 1 && <label className="small">저장된 버전 <select value={o.story_id} onChange={(e) => pick({ id: e.target.value })}>{o.versions.map((v: Json) => <option key={v.story_id} value={v.story_id}>{v.version}번째 · {when(v.created_at)} · {v.origin_label}</option>)}</select></label>}
           </div>
-          <p className="muted small">{o.origin_label}. 다시 만들어도 이전 버전은 남습니다.</p>
+          <p className="muted small">{o.origin_label}.{member && " 다시 만들어도 이전 버전은 남습니다."}</p>
           <StoryBasis o={o} />
         </footer>
       </>}
@@ -218,6 +216,7 @@ function Factors({ title, list, names, none }: { title: string; list: Json[]; na
 }
 
 function Similar({ o, reload, names, similarLink }: { o: Json; reload: () => void; names: Record<string, string>; similarLink: (d: string) => string }) {
+  const { member } = useViewer();
   const s = o.scenes.similar;
   const [msg, setMsg] = useState<Record<string, string>>({});
   const ask = async (d: string) => {
@@ -252,7 +251,7 @@ function Similar({ o, reload, names, similarLink }: { o: Json; reload: () => voi
             <div key={c.date} className="st-then">
               <h4>{c.date} 무렵 {r && <Pill s={r.label} />}</h4>
               {none ? <p className="muted small">{r?.no_clear_cause ? "조사했지만 시장 움직임을 설명할 뚜렷한 사건을 찾지 못했습니다." : "출처를 확인한 사건이 아직 없습니다."}{r?.reason && ` ${r.reason}.`}
-                {r && ["none", "failed"].includes(r.state) && <> <button type="button" className="ghost small-btn" onClick={() => ask(c.date)}>이날 사건 조사 요청</button></>}</p> : (
+                {member && r && ["none", "failed"].includes(r.state) && <> <button type="button" className="ghost small-btn" onClick={() => ask(c.date)}>이날 사건 조사 요청</button></>}</p> : (
                 <div className="st-two">
                   <div className="st-known"><h5>그때 이미 알려진 일</h5>{c.then.length ? <ul className="st-evs">{c.then.map((e: Json) => <EventItem key={e.event_id} e={e} />)}</ul> : <p className="muted small">없음</p>}</div>
                   <div className="st-hind"><h5>나중에 알려진 일</h5>

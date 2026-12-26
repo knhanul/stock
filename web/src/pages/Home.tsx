@@ -26,7 +26,7 @@ export function Home() {
   const mk = useTimed<Json>("/api/market");
   const hq = useApi<Json>(`/api/home${qs(timeParams)}`, { poll: live ? 15000 : undefined });
   // 오늘의 시장 이야기 화면과 같은 조회 규칙: 고정·재생이면 그 날짜·시각까지의 이야기만
-  const st = useApi<Json>(v.ready && v.member ? `/api/market-stories/story${qs({ date: live ? undefined : sel.date, t: live ? undefined : sel.t })}` : null, { poll: live ? 60000 : undefined });
+  const st = useApi<Json>(v.ready ? `/api/market-stories/story${qs({ date: live ? undefined : sel.date, t: live ? undefined : sel.t })}` : null, { poll: live ? 60000 : undefined });
   const story = storyUsable(st.data) ? st.data : null;
   const held = isHeld(mk.env?.context);
   return (
@@ -52,7 +52,7 @@ function Summary({ mk, session: s, st, story }: { mk: Loaded<Json>; session?: Js
   const { go, isLive } = useSel();
   const v = useViewer();
   const m = mk.data, c = mk.env?.context;
-  const storyWait = v.ready === false || (v.member && !st.data && !st.error);
+  const storyWait = v.ready === false || (!st.data && !st.error);
   // 장중이 아니면 어떤 해설을 쓸지 정해질 때까지 기다린다(문장이 바뀌며 깜빡이지 않게)
   const wait = (!m && !mk.error) || (s?.phase !== "intraday" && storyWait);
   const p = pickSummary(s || null, m, story);
@@ -82,7 +82,6 @@ function Summary({ mk, session: s, st, story }: { mk: Loaded<Json>; session?: Js
         </div>
       )}
       <div className="small muted">어제부터의 흐름을 글로 읽으려면 시장 이야기로, 지금 테마와 지수를 표로 견주려면 시장 현황으로 가세요.</div>
-      {v.me?.guest && s && s.phase !== "intraday" && <div className="small muted">장전·장후 해설(여덟 장면)은 공급처 자료 이용조건 때문에 로그인한 회원에게 보여 드립니다. <Link to="/stories">구성 미리 보기</Link> · <a href={`${v.me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent("/home")}`}>로그인</a></div>}
     </section>
   );
 }

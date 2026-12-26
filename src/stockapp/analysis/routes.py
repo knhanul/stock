@@ -1,4 +1,4 @@
-"""/api/market-analysis/* — 로그인 회원만(로그인 없이 보기에서는 auth.GUEST_BLOCK_GET 이 막음: 공급처 원본·야후 파생값 외부 공개 금지).
+"""/api/market-analysis/* — 시험 운영 중 과거 유사 시장 화면의 조회만 로그인 없이 허용(auth.GUEST_STORY_READ). 그 밖의 조회와 분석 실행은 로그인 필요.
 
 GET 은 운영 DB 캐시만 읽는다. NAS 읽기는 '분석 실행'(POST) 뿐이고 외부 공급처 호출은 없다."""
 

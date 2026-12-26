@@ -40,11 +40,7 @@ function toBody(f: Form, sel: { mode: string; date?: string; t?: string }): Json
 }
 
 export function SimilarMarket() {
-  const viewer = useViewer();
-  if (viewer.ready === false) return <Loading />;
-  return viewer.member ? <Main /> : (
-    <Card title="과거 유사 시장"><GuestNote>이 화면은 공급처 자료 이용조건 때문에 로그인한 회원에게만 보여 드립니다.</GuestNote></Card>
-  );
+  return <Main />;
 }
 
 /** 과거 유사 시장의 조건·실행·결과. 휴대폰 화면(m/MSimilar)과 같이 쓴다 */
@@ -96,6 +92,7 @@ function Main() {
 
 export function Controls({ f, setF, o, busy, run }: { f: Form; setF: (f: Form) => void; o: Json; busy: boolean; run: () => void }) {
   const { sel } = useSel();
+  const { member } = useViewer();
   const up = (p: Partial<Form>) => setF({ ...f, ...p });
   const base = o?.group_weights?.[f.type] || {};
   const noItem = f.type === "custom" && Object.keys(f.items).length === 0;
@@ -116,7 +113,7 @@ export function Controls({ f, setF, o, busy, run }: { f: Form; setF: (f: Form) =
           <label>부터 <input type="date" value={f.from} onChange={(e) => up({ from: e.target.value })} /></label>
           <label>까지 <input type="date" value={f.to} onChange={(e) => up({ to: e.target.value })} /></label></>}
         <label>사례 수 <select value={f.count} onChange={(e) => up({ count: Number(e.target.value) })}>{(o?.tops || [5, 10, 20, 30]).map((n: number) => <option key={n} value={n}>{n}개</option>)}</select></label>
-        <button className="primary" type="button" disabled={busy || noItem} onClick={run}>{busy ? "분석 중…" : "분석 실행"}</button>
+        {member ? <button className="primary" type="button" disabled={busy || noItem} onClick={run}>{busy ? "분석 중…" : "분석 실행"}</button> : <GuestNote>새 분석 실행:</GuestNote>}
       </div>
       <div className="muted small">
         {f.date ? `${f.date} 기준` : sel.mode === "live" ? "기준일을 비우면 지금 시각 기준" : `상단에서 고른 ${sel.date || ""} ${sel.t || ""} 기준`}

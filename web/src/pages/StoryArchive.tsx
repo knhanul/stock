@@ -4,14 +4,14 @@ import { Link } from "react-router-dom";
 import type { Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi } from "../hooks";
-import { Chg, day, MemberOnly, when } from "../storyparts";
+import { Chg, day, when } from "../storyparts";
 import { Card, Empty, ErrorBox, Loading } from "../ui";
 
 const WD = ["월", "화", "수", "목", "금", "토", "일"];
 const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); const t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
 export function StoryArchive() {
-  return <MemberOnly title="지난 이야기"><Main /></MemberOnly>;
+  return <><Main /></>;
 }
 
 function Main() {

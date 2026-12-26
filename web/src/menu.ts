@@ -75,12 +75,12 @@ const P = (x: Omit<MenuItem, "show" | "access"> & { access?: Access; show?: bool
 export const MENU: MenuItem[] = [
   P({ id: "home", area: "home", label: "홈", icon: "home", path: "/home", order: 0, status: "ready", desc: "시장 흐름, 달라진 것, 주도 테마, 포착 종목, 관찰 상태를 한눈에" }),
 
-  // ---------------- 시장 이야기(/stories/*, STOCK-10~13). 자료 이용조건 때문에 내용은 로그인 회원에게만 보인다
+  // ---------------- 시장 이야기(/stories/*, STOCK-10~13). 시험 운영 중 로그인 없이도 조회 가능(변경은 로그인 필요)
   P({ id: "stories-today", area: "stories", label: "오늘의 시장 이야기", icon: "book", path: "/stories", order: 0, status: "ready", desc: "간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 읽는 시장 이야기", lead: "숫자 대신 글로 읽는 곳입니다. 간밤 해외 시장부터 오늘 볼 것까지 여덟 장면으로 이어집니다." }),
-  P({ id: "stories-calendar", area: "stories", label: "시장 일정", icon: "calendar", path: "/stories/calendar", order: 5, status: "ready", access: "member", desc: "선물·옵션 만기일, 휴장, 미국·한국 경제 발표와 지수 변경을 주간·월간으로 보고 지난 만기일의 장 끝 움직임을 비교" }),
-  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", access: "member", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교" }),
-  P({ id: "stories-events", area: "stories", label: "시장 사건 기록", icon: "archive", path: "/stories/events", order: 20, status: "ready", access: "member", desc: "출처를 확인한 과거 시장 사건 찾기와 그 앞뒤 시장 변화" }),
-  P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", access: "member", desc: "날짜별로 저장한 시장 이야기 다시 보기" }),
+  P({ id: "stories-calendar", area: "stories", label: "시장 일정", icon: "calendar", path: "/stories/calendar", order: 5, status: "ready", desc: "선물·옵션 만기일, 휴장, 미국·한국 경제 발표와 지수 변경을 주간·월간으로 보고 지난 만기일의 장 끝 움직임을 비교" }),
+  P({ id: "stories-similar", area: "stories", label: "과거 유사 시장", icon: "rewind", path: "/stories/similar", order: 10, status: "ready", desc: "지금 시장의 움직임과 닮은 과거를 찾고 그 뒤 국내 시장의 실제 움직임을 비교" }),
+  P({ id: "stories-events", area: "stories", label: "시장 사건 기록", icon: "archive", path: "/stories/events", order: 20, status: "ready", desc: "출처를 확인한 과거 시장 사건 찾기와 그 앞뒤 시장 변화" }),
+  P({ id: "stories-archive", area: "stories", label: "지난 이야기", icon: "bookmark", path: "/stories/archive", order: 30, status: "ready", desc: "날짜별로 저장한 시장 이야기 다시 보기" }),
 
   // ---------------- 투자 분석(기존 경로 그대로)
   P({ id: "market", area: "invest", label: "시장 현황", icon: "market", path: "/market", order: 10, status: "existing", legacy: "오늘의 시장(예전 주소 /)", desc: "지수·거래대금·테마 순위를 숫자와 표로 보기", lead: "지금 시장을 숫자와 표로 보는 곳입니다. 어느 테마에 거래가 몰리는지 찾습니다." }),

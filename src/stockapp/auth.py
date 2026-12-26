@@ -37,6 +37,11 @@ INTERNAL_PREFIX = "/api/internal/"
 # 로그인 없이 보기(STOCKAPP_PUBLIC_READ=1): 로그인 안 한 사람도 화면·조회 API(GET)를 쓴다. 쓰기는 막고 아래만 허용.
 GUEST_BLOCK_GET = ("/api/settings", "/api/ops/", "/api/data/", "/api/market-analysis/", "/api/market-stories/", "/api/ai/logs", "/api/recap", "/docs", "/redoc", "/openapi.json")
 GUEST_POST_ALLOW = {"/api/lab/check", "/api/lab/diff", "/api/lab/trend-bt"}  # 저장하지 않는 검사·추세 백테스트(동시 1개·쿨다운)
+# 시험 운영 중 시장 이야기 화면의 조회만 공개한다(2026-12-26). 새 조회 주소나 관리용 주소는 자동으로 열지 않는다.
+GUEST_STORY_READ = re.compile(
+    r"/api/(?:market-stories/(?:story|archive|events|events/[^/]+|calendar|calendar/detail|calendar/stats|calendar/tags)"
+    r"|market-analysis/(?:options|latest|result/[^/]+))"
+)
 GUEST_POST_ALLOW_PREFIX = ("/api/story/",)  # 저장하지 않는 초안 미리보기(GET 종목 장면 차트와 같은 계산)
 GUEST_TBT_COOLDOWN_S = 20
 PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico", "/apple-touch-icon.png"}
@@ -370,7 +375,7 @@ def install(app: Any, env: dict[str, str] | None = None, fetch: Callable[..., tu
         if public:
             ro = {"error": "읽기 전용", "reason": "로그인 없이 보기 모드에서는 저장·변경·관리 기능을 쓸 수 없습니다. 로그인하면 쓸 수 있어요."}
             if request.method in ("GET", "HEAD"):
-                if any(path == p.rstrip("/") or path.startswith(p) for p in GUEST_BLOCK_GET):
+                if not GUEST_STORY_READ.fullmatch(path) and any(path == p.rstrip("/") or path.startswith(p) for p in GUEST_BLOCK_GET):
                     return JSONResponse(ro, status_code=403, headers={"Cache-Control": "no-store"})
                 return await call_next(request)
             if request.method == "POST" and (path in GUEST_POST_ALLOW or path.startswith(GUEST_POST_ALLOW_PREFIX)):

@@ -7,7 +7,7 @@ import { useSel } from "../ctx";
 import { useApi, useNarrow, useViewState } from "../hooks";
 import { ConceptButton } from "../learn/Concept";
 import type { ConceptKey } from "../learn/registry";
-import { day, MemberOnly } from "../storyparts";
+import { day } from "../storyparts";
 import { Card, Empty, ErrorBox, KV, Loading, Table } from "../ui";
 
 const WD = ["월", "화", "수", "목", "금", "토", "일"];
@@ -29,7 +29,7 @@ export function Sure({ k, ko }: { k: string; ko: string }) {
 }
 
 export function StoryCalendar() {
-  return <MemberOnly title="시장 일정"><Main /></MemberOnly>;
+  return <><Main /></>;
 }
 
 /** 이 일정이 열리는 주소 */

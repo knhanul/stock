@@ -1,14 +1,13 @@
 // 스마트폰: 과거 유사 시장(/m/similar). 조건·실행·계산 결과는 PC 화면과 같은 조각이고, 결과를 한 부분씩 본다.
 import { useState } from "react";
 import { Controls, Result, useSimilar, type SimPart } from "../pages/SimilarMarket";
-import { MemberOnly } from "../storyparts";
 import { Empty, ErrorBox, Loading } from "../ui";
 import { Chips } from "./parts";
 
 const PARTS: [SimPart, string][] = [["cases", "닮은 날"], ["now", "지금 시장"], ["after", "그 뒤 흐름"], ["compare", "나란히 비교"], ["basis", "계산 기준"]];
 
 export function MSimilar() {
-  return <MemberOnly title="과거 유사 시장"><Main /></MemberOnly>;
+  return <><Main /></>;
 }
 
 function Main() {

@@ -19,7 +19,7 @@ export function MMore() {
   const me = v.me;
   return (
     <div className="m-col">
-      {me?.guest && <section className="m-card"><p>로그인 없이 보고 있습니다. 로그인하면 시장 이야기와 관찰을 쓸 수 있습니다.</p><a className="btn-primary m-login" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent("/m")}`}>카카오로 로그인</a></section>}
+      {me?.guest && <section className="m-card"><p>로그인 없이 보고 있습니다. 저장하거나 새로 만들려면 로그인하세요.</p><a className="btn-primary m-login" href={`${me.login_url || "/auth/nuni/login"}?next=${encodeURIComponent("/m")}`}>카카오로 로그인</a></section>}
       {me?.mode === "nuni_id" && me.user && <section className="m-card m-user"><span><b>{me.user.nickname}</b> 님</span><button type="button" className="ghost" onClick={() => void logout()}>로그아웃</button></section>}
       {(["stories", "invest"] as const).map((a) => (
         <MCard key={a} title={AREAS.find((x) => x.key === a)!.label}>

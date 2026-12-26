@@ -1,4 +1,4 @@
-"""/api/market-stories/* — 로그인 회원만(공급처 원본·야후 파생값 외부 공개 금지, auth.GUEST_BLOCK_GET).
+"""/api/market-stories/* — 시험 운영 중 화면 조회는 로그인 없이 보기에서도 허용(auth.GUEST_STORY_READ). 만들기·계산·조사 요청은 로그인 필요.
 
 GET 은 운영 DB 만 읽는다. NAS 를 읽는 것은 이야기 만들기·사건 앞뒤 변화 계산(POST)뿐이고 외부 AI 는 어디에서도 직접 부르지 않는다."""
 

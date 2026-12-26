@@ -21,7 +21,7 @@ export function MHome() {
   const meta = useMeta().data;
   const mk = useTimed<Json>("/api/market");
   const hq = useApi<Json>(`/api/home${qs(timeParams)}`, { poll: live ? 15000 : undefined });
-  const st = useApi<Json>(v.ready && v.member ? `/api/market-stories/story${qs({ date: live ? undefined : sel.date, t: live ? undefined : sel.t })}` : null, { poll: live ? 60000 : undefined });
+  const st = useApi<Json>(v.ready ? `/api/market-stories/story${qs({ date: live ? undefined : sel.date, t: live ? undefined : sel.t })}` : null, { poll: live ? 60000 : undefined });
   const m = mk.data, c = mk.env?.context, s = hq.data?.session, w = hq.data?.watch;
   const quotes = useQuotes((w?.items || []).map((x: Json) => x.symbol));
   const story: Json | null = storyUsable(st.data) ? st.data : null;
@@ -31,7 +31,7 @@ export function MHome() {
   const dq = useApi<Json>(ok && !tr && !held ? `/api/discovery${qs(timeParams)}` : null, { poll: live ? 30000 : undefined });
   const cands: Json[] = (tr ? tr.candidates : dq.data?.candidates) || [];
 
-  const storyWait = !v.ready || (v.member && !st.data && !st.error);
+  const storyWait = !v.ready || (!st.data && !st.error);
   const wait = (!m && !mk.error) || (s?.phase !== "intraday" && storyWait) || (!s && !hq.error);
   const p = pickSummary(s || null, m, story);
   const nums = headNumbers(m, c, story, s?.today);
@@ -57,8 +57,7 @@ export function MHome() {
         {!m ? (mk.error ? <p className="muted small">시장 자료를 받지 못했습니다.</p> : <Loading />) : changes.length === 0 ? <Empty>{ok ? "아직 기록된 변화가 없습니다." : "분봉이 들어오면 변화를 시간순으로 보여 드립니다."}</Empty> : <Changes rows={changes} />}
       </MCard>
       <MCard title="시장 이야기" more={story ? ["읽기", () => go("/stories")] : undefined}>
-        {!v.ready ? <Loading /> : !v.member ? <><GuestNote>공급처 자료 이용조건 때문에 로그인한 회원에게 보여 드립니다.</GuestNote><button type="button" className="link" onClick={() => go("/stories")}>여덟 장면 구성 미리 보기</button></>
-          : story ? <button type="button" className="m-story" onClick={() => go("/stories")}><span className="small muted">{day(story.date)} {story.phase_ko} 이야기</span><b>{story.ai ? story.ai.title : story.scenes.summary.title}</b>
+        {!v.ready ? <Loading /> : story ? <button type="button" className="m-story" onClick={() => go("/stories")}><span className="small muted">{day(story.date)} {story.phase_ko} 이야기</span><b>{story.ai ? story.ai.title : story.scenes.summary.title}</b>
               {story.scenes.overnight?.rows?.length > 0 && <span className="small">간밤 {story.scenes.overnight.rows.slice(0, 3).map((r: Json, i: number) => <span key={r.series_id}>{i > 0 && " · "}{r.name} <Chg v={r.d1} unit={r.change_unit} /></span>)}</span>}</button>
           : st.error ? <ErrorBox error={st.error} what="시장 이야기" onRetry={st.reload} /> : !st.data ? <Loading /> : <Empty>아직 저장된 이야기가 없습니다.</Empty>}
       </MCard>

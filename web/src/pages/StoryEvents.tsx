@@ -4,8 +4,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
 import { ConceptButton } from "../learn/Concept";
 import { useSel } from "../ctx";
+import { useViewer } from "../SideNav";
 import { useApi, useViewState } from "../hooks";
-import { Chg, MemberOnly, Sources } from "../storyparts";
+import { Chg, Sources } from "../storyparts";
 import { StoryCalendar } from "./StoryCalendar";
 import { Card, Empty, ErrorBox, KV, Loading, Pill, Table } from "../ui";
 
@@ -15,7 +16,7 @@ export function StoryEvents() {
   const [q] = useSearchParams();
   const id = q.get("id");
   if (q.get("tab") === "calendar" && !id) return <StoryCalendar />;
-  return <MemberOnly title="시장 사건 기록">{id ? <Detail key={id} id={id} /> : <List />}</MemberOnly>;
+  return <>{id ? <Detail key={id} id={id} /> : <List />}</>;
 }
 
 function List() {
@@ -52,6 +53,7 @@ function List() {
 
 function Detail({ id }: { id: string }) {
   const { link } = useSel();
+  const { member } = useViewer();
   const r = useApi<Json>(`/api/market-stories/events/${encodeURIComponent(id)}`);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<Error | null>(null);
@@ -77,11 +79,11 @@ function Detail({ id }: { id: string }) {
         <Sources list={e.sources} />
         <p className="muted small">알려진 때: {e.known_basis} · 관련 시장: {e.markets.map((m: Json) => m.name).join(", ") || "—"}</p>
       </Card>
-      <Card title="사건 앞뒤 시장 변화" right={<button className="ghost small-btn" disabled={busy} onClick={calc}>{busy ? "계산 중…" : d.market ? "다시 계산" : "계산하기"}</button>}>
+      <Card title="사건 앞뒤 시장 변화" right={member ? <button className="ghost small-btn" disabled={busy} onClick={calc}>{busy ? "계산 중…" : d.market ? "다시 계산" : "계산하기"}</button> : undefined}>
         <ErrorBox error={err} what="시장 변화" />{why && <div className="notice notice-warn" role="status">{why}</div>}
         {d.market ? <><Table rows={d.market.rows} rowKey={(x) => x.series_id} cols={[{ k: "name", h: "지표" }, { k: "day0", h: "0일", r: (x) => x.ok ? x.day0 : <span className="muted small">{x.reason}</span> },
           ...([["before5", "직전 5일"], ["d0", "당일"], ["d5", "5일"], ["d20", "20일"]] as [string, string][]).map(([k, h]) => ({ k, h, num: true, r: (x: Json) => x.ok ? <Chg v={x[k]} unit={x.unit} /> : "—" }))]} />
-          <p className="muted small">{d.market.note}</p></> : <Empty>저장된 시세로 앞뒤 변화를 계산해 볼 수 있습니다.</Empty>}
+          <p className="muted small">{d.market.note}</p></> : <Empty>{member ? "저장된 시세로 앞뒤 변화를 계산해 볼 수 있습니다." : "아직 저장된 시장 변화 계산 결과가 없습니다."}</Empty>}
         <Link to={link("/stories/similar")} className="small">과거 유사 시장 보기</Link>
       </Card>
       {(d.stories.length > 0 || d.same_kind.length > 0) && <Card title="이어서 보기">
