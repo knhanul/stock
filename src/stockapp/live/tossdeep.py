@@ -378,6 +378,7 @@ class DeepBackfill:
         res: dict[str, Any] = {"rows": 0, "pages": 0}
         fl_ts = _midnight(self.floor())
         label_end = self.s.toss_bar_label == "end"
+        ended: set[str] = set()
         for code in INDEX_CODES:
             c = st.get(code) or {}
             if c.get("done") and not sync:
@@ -404,21 +405,29 @@ class DeepBackfill:
                 cur = nb
                 if not cs or not nb or (oldest is not None and oldest <= stop_ts):
                     c = {"done": True, "cursor": None, "newest": newest, "oldest": _kst_date(oldest) if oldest else c.get("oldest")}
+                    ended.add(code)
                     break
-                c = {**c, "cursor": cur, "newest": newest, "oldest": _kst_date(oldest)}
+                if not sync:            # 이어 붙이다 끊기면 최신 위치를 옮기지 않는다(다음에 같은 곳까지 다시 받아 빈 날이 남지 않게)
+                    c = {**c, "cursor": cur, "newest": newest, "oldest": _kst_date(oldest)}
             st[code] = c
             self.set_meta("deep_index", st)
         res["done"] = all((st.get(k) or {}).get("done") for k in INDEX_CODES)
+        res["synced"] = len(ended) == len(INDEX_CODES)
         return res
 
     def _sync_daily_once(self, deadline: float) -> None:
         """하루 한 번(쉬는 시간이 끝난 뒤): 일봉·지수에 새 날을 이어 붙이고 거래일 달력을 넓힌다."""
         today = _kst_date(self.feed.wall())
+        # 지수가 먼저다: 종목 일봉이 제한시간을 다 쓰면 지수를 못 받고도 그날을 끝낸 것으로 적던 문제(EVENT-03). 다 받은 날만 표시한다
+        if self.meta("deep_index_sync_on") != today and (self.meta("deep_probe") or {}).get("index_ok"):
+            try:
+                if self.index(deadline, sync=True)["synced"]:
+                    self.set_meta("deep_index_sync_on", today)
+            except TossError as e:      # 지수만 막힌 때에도 일봉은 계속 받는다
+                self.feed._err(f"지수 이어 받기 실패: {e.safe_message}")
         if self.meta("deep_sync_on") == today:
             return
         self.daily(deadline, sync=True)
-        if (self.meta("deep_probe") or {}).get("index_ok"):
-            self.index(deadline, sync=True)
         self._calendar_to_nas()
         self.set_meta("deep_sync_on", today)
 

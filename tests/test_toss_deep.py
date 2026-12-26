@@ -311,3 +311,24 @@ def test_trend_replay_matches_live_rules_and_nas_roundtrip(tmp_path):
     got = nas.query("SELECT at, state, up30, n_liquid FROM trend_market_hist WHERE date=%s ORDER BY at", (days[-1],))
     assert [tuple(x) for x in got] == [(x[1], x[2], x[4], x[8]) for x in mk5]
     assert len(sqlite3.connect(str(tmp_path / "work.db")).execute("SELECT DISTINCT date FROM toss_bars_1m").fetchall()) == 21
+
+
+def test_index_sync_runs_before_daily_and_marks_only_complete():
+    """지수 이어 받기가 먼저다. 끝까지 못 받은 날은 표시하지 않고 다음에 다시 받으며, 지수가 막혀도 일봉은 받는다."""
+    from types import SimpleNamespace
+
+    from stockapp.live.tossdeep import DeepBackfill
+
+    b, meta, calls = DeepBackfill.__new__(DeepBackfill), {"deep_probe": {"index_ok": True}}, []
+    b.feed = SimpleNamespace(wall=lambda: 1_798_250_000.0, _err=calls.append)
+    b.meta, b.set_meta = meta.get, meta.__setitem__
+    out = [{"synced": False}, {"synced": True}]
+    b.index = lambda dl, sync: calls.append("index") or out.pop(0)
+    b.daily = lambda dl, sync: calls.append("daily")
+    b._calendar_to_nas = lambda: None
+    b._sync_daily_once(0)
+    assert calls == ["index", "daily"] and "deep_index_sync_on" not in meta
+    b._sync_daily_once(0)
+    assert calls == ["index", "daily", "index"] and meta["deep_index_sync_on"] == meta["deep_sync_on"]
+    b._sync_daily_once(0)
+    assert len(calls) == 3
