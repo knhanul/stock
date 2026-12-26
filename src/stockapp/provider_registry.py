@@ -160,7 +160,7 @@ DATASETS: dict[str, list[Dataset]] = {
                 basis=f"{_KIS_GH}/inquire_daily_indexchartprice", note="업종코드 미확인(마스터 확인 전 등록 안 함)"),
         # STOCK-05A: 시장별 투자자 매매동향(일별) — 공식 예제 값(0001·KSP) 그대로. 금액 단위·1회 반환 일수는 운영 표본으로 확인
         *[Dataset(f"kis_flow_{k}", f"코스피 {n} 순매수(거래대금)", "투자자 수급", "0001/KSP", f"FLOW.KR.KOSPI.{sid}", "일별",
-                  "확인 필요(공식 예제 단위 미표기)", SUP_OFFICIAL, "추출 검증(표본)",
+                  "백만원", SUP_OFFICIAL, "추출 검증(표본)",
                   basis=f"{_KIS_GH}/inquire_investor_daily_by_market(FHPTJ04040000, 필드 {fld}, 2026-12-21 확인)")
           for k, n, sid, fld in (("foreign", "외국인", "FOREIGN_NET", "frgn_ntby_tr_pbmn"), ("institution", "기관계", "INSTITUTION_NET", "orgn_ntby_tr_pbmn"),
                                  ("individual", "개인", "INDIVIDUAL_NET", "prsn_ntby_tr_pbmn"), ("pension", "기금(연기금 등)", "PENSION_NET", "fund_ntby_tr_pbmn"))],

@@ -155,9 +155,9 @@ def _eco(sid, ko, en, country, unit, freq, purpose, note="", recollect="partial"
 
 
 def _flow(sid, ko, en, purpose):
-    return Series(sid, ko, en, "FLOW", "KR", "KRX", "KRW", "확인 필요(공급처 단위 미표기)", "D", _KR, "KRX", "일별 순매수(매수-매도) 거래대금",
+    return Series(sid, ko, en, "FLOW", "KR", "KRX", "KRW", "백만원", "D", _KR, "KRX", "일별 순매수(매수-매도) 거래대금",
                   "stat", "observation", 2, negative_allowed=True, recollectable="partial", purpose=purpose,
-                  note="한투 시장별 투자자매매동향(일별) FHPTJ04040000. 금액 단위·제공 기간 운영 확인 전")
+                  note="한투 시장별 투자자매매동향(일별) FHPTJ04040000. 금액 단위 백만원(KIS 공식 문서의 같은 필드 단위 표기, 2026-12-24 표본에서 외국인·기관·개인·기타법인 순매수 합 0 확인). 제공 기간은 운영 확인 전")
 
 
 # STOCK-05A 추가 지표(운영 검증·지시서 4·5·6·7절). series_id 는 한 번 정하면 바꾸지 않는다.
