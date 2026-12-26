@@ -87,7 +87,7 @@ class Jobs:
         if what.startswith("retry:"):
             only = {k for k, v in (status(self.db).get("sources") or {}).items() if v.get("error")}
         r = self.collect(now, only=only)
-        self._mark(now, what.split(":")[-1])
+        self._mark(now, what.removeprefix("retry:"))
         return r
 
     def _mark(self, now: int, slot: str) -> None:

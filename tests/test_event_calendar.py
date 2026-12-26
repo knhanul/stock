@@ -173,6 +173,12 @@ def test_parsers_and_broken_page():
     assert {i["sid"]: store.content_hash(i) for i in b} == {k: store.content_hash(seed[k]) for k in ("US-GDP-2026Q4-1", "US-PCE-2026-12")}
     j = "2027 " + " ".join(f"<td>{a}</td>" for a in ("Jan. 21 (Thurs.), 22 (Fri.)", "Mar. 17 (Wed.), 18 (Thurs.)", "Apr. 27 (Tues.), 28 (Wed.)", "June 10 (Thurs.), 11 (Fri.)", "July 21 (Wed.), 22 (Thurs.)", "Sept. 21 (Tues.), 22 (Wed.)"))
     assert [i["local_date"] for i in sources.parse_boj(j, 1)][:2] == ["2027-01-22", "2027-03-18"]
+    j = j.replace("<td>Mar. 17 (Wed.), 18", "<td>Mar. 24 (Wed.)</td><td><p>Mar. 17</p>\n(Wed.), 18")                      # 실제 페이지: 앞줄 의사록 공개일 바로 뒤에 다음 회의
+    assert [i["local_date"] for i in sources.parse_boj(j, 1)][:2] == ["2027-01-22", "2027-03-18"]
+    b = sources.parse_bea("<td>March 25</td><td>8:30 AM</td><td>GDP (Third Estimate), Industries, Corporate Profits, State GDP, and State Personal Income, 4th Quarter and Year 2026</td>", 1)
+    assert [i["sid"] for i in b] == ["US-GDP-2026Q4-3"]
+    m = sources.parse_msci('Quarter|Event|Announcement Date|Effective Date,,,\n"Feb, 2027|""Index Review""|02-09-2027|03-01-2027",,,\n"May, 2027|""Index Review""|05-10-2027|05-28-2027",,,\n', 1)
+    assert [i["local_date"] for i in m] == ["2027-02-09", "2027-03-01", "2027-05-10", "2027-05-28"]
     m = sources.parse_msci("Review,Announcement,Effective\nFeb,2027-02-09,2027-03-01\nMay,2027-05-10,2027-05-28\n", 1)
     assert store.content_hash(m[1]) == store.content_hash(seed["MSCI-EFFECTIVE-2027-02"])
     for f in (sources.parse_fed, sources.parse_boj, sources.parse_msci):
@@ -207,6 +213,10 @@ def test_collect_failure_keeps_items_and_slots(tmp_path):
     tr.urls.clear()
     j.tick()
     assert not [u for u in tr.urls if "federal" in u] and db.scalar("SELECT COUNT(*) FROM mc_schedule") == n     # 실패한 곳만 다시, 저장분은 그대로
+    assert "08:20" in jobs.status(db)["slots"] and not str(j.due(clock["t"])).startswith("retry")     # 재시도는 한 시각에 한 번
+    clock["t"] = ts("2026-12-28", "15:51")
+    j.tick()
+    assert "15:50" in jobs.status(db)["slots"] and not str(j.due(clock["t"])).startswith("retry")
     clock["t"] = ts("2026-12-29", "06:02")
     tr.ok = False
     assert j.tick()["changed"] == 0 and db.scalar("SELECT COUNT(*) FROM mc_schedule") == n

@@ -87,7 +87,7 @@ class MarketStoryService:
             return {}
         try:
             its = self.schedule.for_story(d, as_of)
-            return {"calendar": its, "headline": self.schedule.headline(its, d), "expiry": self.schedule.expiry_note(d, as_of) if phase == "post" else None}
+            return {"calendar": its, "headline": self.schedule.headline(its, d, as_of), "expiry": self.schedule.expiry_note(d, as_of) if phase == "post" else None}
         except Exception:  # noqa: BLE001 - 일정 때문에 이야기가 멈추지 않게
             log.exception("시장 일정 읽기 실패(%s)", d)
             return {}

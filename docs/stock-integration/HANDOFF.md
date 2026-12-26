@@ -20,6 +20,7 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 - DB: 운영 `017_market_calendar.sql`(mc_schedule, mc_day), NAS `nas_md/004_schedule.sql`(md_schedule_revision). 추가만 했고 기존 표는 그대로다. 근거와 날짜는 [operations/MARKET-CALENDAR.md](operations/MARKET-CALENDAR.md).
 - 설정: `STOCKAPP_MD_CALENDAR_ENABLED`(기본 1, 0 이면 화면·수집 모두 꺼지고 이야기는 예전 모양). 자동 실행은 md-auto 워커가 한다: 매일 06:00 공식 일정, 08:20·15:50 재시도, 거래일 16:20 부터 만기일 비교 자료.
 - 배포 순서: 이미지 준비 → 운영 DB(시작할 때 자동) → `stockapp nas-md apply --yes` → 웹·md-auto·토스 워커 교체 → `stockapp market-calendar preview` → `collect --yes` → `stats --yes`. 되돌리기는 이전 이미지로 바꾸면 된다(새 표는 예전 판이 쓰지 않음).
+- 운영: 2026-12-26 배포. 백업 `/srv/stock/backups/pre-9c2eafc-20261226-214356/`. 첫 판(9c2eafc)에서 실패한 출처를 매분 다시 확인하던 문제(시각 이름의 콜론)와 MSCI·BEA·일본은행 읽기 누락을 다음 커밋에서 고쳤다.
 - 다음 할 일: 2027 거래소 휴장일이 공식 발표되면 `closures.csv` 갱신(한투 휴장일 조회로도 가까운 날은 확인됨). 노동통계국·한국은행 일정은 해마다 연말에 파일로 넣는다.
 
 ### STOCK-UX-LOGO-01 서비스 로고 교체(2026-12-25, main `2ee5713` 위, main 미반영)

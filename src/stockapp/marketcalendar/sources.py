@@ -108,7 +108,7 @@ def parse_bea(raw: str, now: int) -> list[dict[str, Any]]:
                 y, mm = int(m[3]), mon(m[2] or m[1])
                 if d := _after(_month_end(y, mm), *md):
                     out.append(item("us_pce", f"{y}-{mm:02d}", d, source="bea", fetched_at=now, time=hm, components=[f"{mm}월분"]))
-        if md and re.search(r"\bGDP\b|Gross Domestic Product", x) and not re.search(r"by (State|County|Metro)|State|Samoa|Guam|Mariana|Virgin|Puerto|Territor|Satellite", x):
+        if md and re.search(r"\bGDP\b|Gross Domestic Product", x) and not re.search(r"by (State|County|Metro)|Samoa|Guam|Mariana|Virgin|Puerto|Territor|Satellite", x):
             q = re.search(r"\b(1st|2nd|3rd|4th|First|Second|Third|Fourth) Quarter(?: and (?:Annual|Year))?,? ?(20\d\d)", x, re.I)
             st = re.search(r"\b(Advance|Initial|Second|Third|Updated) Estimate", x, re.I)
             if q and st:
@@ -121,11 +121,12 @@ def parse_bea(raw: str, now: int) -> list[dict[str, Any]]:
 
 # ------------------------------------------------------------------ 일본은행
 def parse_boj(raw: str, now: int) -> list[dict[str, Any]]:
-    t = " ".join(lines(raw))
+    t = re.sub(r"\s+", " ", re.sub(r"[\u200b\u200c\u200d\u2060\ufeff]", "", " ".join(lines(raw))))     # 숫자와 요일 사이의 줄바꿈·보이지 않는 글자
     out = {}
     marks = [(m.start(), int(m[1])) for m in re.finditer(r"\b(20\d\d)\b(?! ?\[| ?\()", t)]
-    day = r"(\d{1,2}) ?\((?:Mon|Tues?|Wed|Thurs?|Fri)[a-z]*\.?\)"
-    for m in re.finditer(rf"\b({MON})\.? {day} ?,? ?(?:and )?(?:({MON})\.? )?{day}", t):
+    day = r"(\d{1,2}) ?\( ?(?:Mon|Tues?|Wed|Thurs?|Fri)[a-z]*\.? ?\)"
+    # 두 날 사이의 쉼표가 있어야 한다: 앞줄 끝의 의사록 공개일과 다음 줄의 회의 첫날을 한 쌍으로 잡지 않게
+    for m in re.finditer(rf"\b({MON})\.? ?{day} ?(?:, ?(?:and )?|and |[-–] ?)(?:({MON})\.? ?)?{day}", t):
         a, b = mon(m[1]), mon(m[3] or m[1])
         d1, d2 = int(m[2]), int(m[4])
         for y in dict.fromkeys(y for p, y in reversed(marks) if p < m.start()):        # 가장 가까운 앞쪽 연도부터, 요일이 맞는 해만
@@ -133,7 +134,7 @@ def parse_boj(raw: str, now: int) -> list[dict[str, Any]]:
                 x, z = date(y, a, d1), date(y, b, d2)
             except ValueError:
                 continue
-            wd = re.search(r"\((\w{3})", m[0][m.start(4) - m.start():])
+            wd = re.search(r"\( ?(\w{3})", m[0][m.start(4) - m.start():])
             if (z - x).days == 1 and wd and z.strftime("%a") == wd[1]:
                 out[f"{y}-{b:02d}"] = item("boj", f"{y}-{b:02d}", z.isoformat(), source="boj", fetched_at=now)
                 break
@@ -143,7 +144,7 @@ def parse_boj(raw: str, now: int) -> list[dict[str, Any]]:
 # ------------------------------------------------------------------ MSCI
 def _any_date(s: str) -> date | None:
     s = s.strip().strip('"')
-    for f in ("%Y-%m-%d", "%Y%m%d", "%m/%d/%Y", "%d-%b-%Y", "%d-%b-%y", "%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y", "%Y/%m/%d", "%d-%B-%Y"):
+    for f in ("%Y-%m-%d", "%Y%m%d", "%m/%d/%Y", "%m-%d-%Y", "%d-%b-%Y", "%d-%b-%y", "%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y", "%Y/%m/%d", "%d-%B-%Y"):
         try:
             return datetime.strptime(s, f).date()
         except ValueError:
@@ -152,10 +153,10 @@ def _any_date(s: str) -> date | None:
 
 
 def parse_msci(raw: str, now: int) -> list[dict[str, Any]]:
-    """행마다 날짜 두 개(발표, 적용)를 찾는다. 발표월이 2·5·8·11월이고 적용이 발표 뒤 40일 안인 것만."""
+    """행마다(칸 안을 | 로 나눈 형식 포함) 날짜 두 개(발표, 적용)를 찾는다. 발표월이 2·5·8·11월이고 적용이 발표 뒤 40일 안인 것만."""
     out = {}
     for row in csv.reader(io.StringIO(raw)):
-        ds = sorted({d for c in row if (d := _any_date(c))})
+        ds = sorted({d for c in row for p in c.split("|") if (d := _any_date(p))})
         if len(ds) < 2:
             continue
         a, e = ds[0], ds[1]

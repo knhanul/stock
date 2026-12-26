@@ -18,6 +18,7 @@ from .kinds import CONFIDENCE, GROUPS, KINDS
 MAX_DAYS = 62
 STALE_S = 36 * 3600
 STORY_DAYS = 14
+NEXT_DAYS = 60
 STATUS_KO = {"scheduled": "예정", "postponed": "연기", "cancelled": "취소"}
 SRC_KO = {"seed": "공식 발표 자료(확인 2026-12-26)", "manual": "관리자가 확인해 넣음", "kis": "한국투자증권 조회(예탁결제원 자료)", "rule": "규칙 계산"}
 GROUP_KO = {"today": "오늘", "next": "다음 국내 거래일 전까지", "later": "그 이후"}
@@ -264,12 +265,16 @@ class CalendarService:
                         "finished": bool(fin), "state_ko": x["state_ko"] if fin else None})
         return sorted(out, key=lambda x: (("today", "next", "later").index(x["group"]), -x["importance"], x["date"], x["time_kst"] or "99", x["sid"]))
 
-    def headline(self, its: Iterable[dict[str, Any]], d: str) -> dict[str, Any] | None:
+    def headline(self, its: Iterable[dict[str, Any]], d: str, as_of: int | None = None) -> dict[str, Any] | None:
         """날짜 바로 아래 한 줄: 오늘의 대표 일정, 없으면 다음 주요 일정과 남은 날."""
         its = [x for x in its if x["importance"] >= 3]
         today = [x for x in its if x["group"] == "today"]
         x = today[0] if today else next((x for x in sorted(its, key=lambda x: (x["date"], -x["importance"])) if x["importance"] >= 4), None)
+        if x is None and as_of is not None:                                   # 두 주 안에 없으면 더 뒤의 주요 일정까지 본다
+            a = date.fromisoformat(d)
+            far = self.items(a + timedelta(days=STORY_DAYS + 1), a + timedelta(days=NEXT_DAYS), as_of=as_of)
+            x = next((y for y in far if y["importance"] >= 4 and not y["minor"] and y["kind"] not in ("corp", "session") and y["status"] != "cancelled"), None)
         if x is None:
             return None
         n = (date.fromisoformat(x["date"]) - date.fromisoformat(d)).days
-        return {"sid": x["sid"], "title": x["title"], "line": x["line"], "date": x["date"], "today": bool(today), "dday": n, "more": max(0, len(today) - 1), "finished": x["finished"]}
+        return {"sid": x["sid"], "title": x["title"], "line": x["line"], "date": x["date"], "today": bool(today), "dday": n, "more": max(0, len(today) - 1), "finished": x.get("finished", False)}
