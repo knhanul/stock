@@ -185,8 +185,8 @@ export function Symbol() {
                   {ds.now && <div className="small" style={{ marginTop: 6 }}><b>지금({ds.now.t})</b>: 등락 <span className={signClass(ds.now.inputs.change_pct)}>{fmt.pct(ds.now.inputs.change_pct)}</span> · {ds.now.reasons.join(" · ")}</div>}
                   {ds.drop_conditions.length > 0 && (
                     <div className="small" style={{ marginTop: 6 }}>
-                      <b>{ds.now?.candidate ? "이 조건 중 하나라도 깨지면 후보에서 빠집니다" : "후보가 되려면 아직 부족한 조건"}</b>
-                      <ul className="plain">{ds.drop_conditions.map((c: any, i: number) => <li key={i} className={c.ok ? "" : "warn-text"}>{c.ok ? "✓" : "✗"} {c.cond} — {c.now}</li>)}</ul>
+                      <b>{ds.now?.candidate ? "이 조건 중 하나라도 깨지면 후보에서 빠집니다" : `후보가 되는 조건(${ds.drop_conditions.filter((c: any) => !c.ok).length}개 부족)`}</b>
+                      <ul className="plain">{ds.drop_conditions.map((c: any, i: number) => <li key={i} className={c.ok ? "" : "warn-text"}>{c.ok ? "✓" : "✗"} {ds.now?.candidate ? c.cond : c.need || c.cond} — {c.now}</li>)}</ul>
                     </div>
                   )}
                 </div>

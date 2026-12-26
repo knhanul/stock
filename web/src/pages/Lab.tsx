@@ -396,7 +396,7 @@ export function LivePanel({ spec, chk, sid, symbol, timeParams, compact }: { spe
           : !pv.d ? <Loading />
             : (
               <div className="preview">
-                <p className="small"><b>{pv.d.cursor_kst.slice(11, 16)}</b> 기준 판단 <Pill s={pv.d.state_now} /> {pv.d.judgement?.progress}</p>
+                <p className="small"><b>{pv.d.cursor_kst.slice(0, 10) === pv.d.date && pv.d.cursor_kst.slice(11, 16) <= "15:30" ? pv.d.cursor_kst.slice(11, 16) : "15:30 마감"}</b> 기준 판단 <Pill s={pv.d.state_now} /> {pv.d.judgement?.progress}</p>
                 {pv.d.bars.length ? (
                   <StoryChart compact={compact} bars={pv.d.bars} total={Math.max(60, pv.d.bars.length + 10)} layers={{ price: true, volume: false, indicator: false, range: true, baseline: true, events: true, signals: true, risk: false, vwap: false, theme: false }}
                     range={pv.d.range} baseline={pv.d.baseline} events={pv.d.events} risk={pv.d.risk} vwap={pv.d.series.vwap} />

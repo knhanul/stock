@@ -24,7 +24,7 @@ const PILL: Record<string, string> = {
   지연: "warn", "형성 중": "warn", "움직임 감지": "warn", 재점화: "warn", "장 시작 전": "muted", 약화: "warn", "결과 추적": "info", 관찰: "info",
   끊김: "bad", 무효: "bad", "논리 충돌(실행 차단)": "bad", "미지원 연산(실행 차단)": "bad", "형식 오류": "bad", "단위 불일치": "bad", 차단: "bad", 허용: "ok", 주의: "warn",
   "데이터 없음": "muted", "데이터 부족": "muted", "필요 데이터 없음": "muted", "판단 불가": "muted", 잠잠: "muted", 소멸: "muted", 종료: "muted", 대기: "muted",
-  무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", "후보 발견": "info", "수신 공백": "warn", "분봉 늦음": "warn", 미측정: "muted",
+  무체결: "muted", "자료 없음": "muted", "논리 충돌": "bad", 미지원: "bad", "실행 차단": "bad", "평가 불가": "muted", "알 수 없음": "muted", 미충족: "muted", 편입: "ok", 탈락: "muted", 재진입: "warn", 쏠림: "warn", "후보 발견": "info", "수신 공백": "warn", "분봉 늦음": "warn", 미측정: "muted",
   등록됨: "info", 미등록: "muted", 미설정: "muted", 미확인: "muted", "연결 실패": "bad", "구현 예정": "muted", "키 필요 없음": "info", "이용 가능": "ok", "기존 화면 재사용": "info",
   "확인 전": "muted", "안 됨": "bad", "분석에 쓰는 중": "ok", "원본 자료 보유·분석용 변환 필요": "warn", "원본 자료 보유·이용 정책으로 막힘": "bad", "일부만 표시": "warn",
   미구현: "muted", 미설치: "muted", 설치됨: "ok", 켜짐: "info", 꺼짐: "muted", 사용: "ok", 적용됨: "ok", "적용 전": "warn", 없음: "muted", "기록 있음": "info", "실제 조회": "ok", 추정: "warn", "계산 생략": "muted",

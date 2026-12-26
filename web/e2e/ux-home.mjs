@@ -593,7 +593,7 @@ async function main() {
     check("32편: 처음 값으로", await lab0("30"));
     p.reqs = []; await press("테마 상세의 대장주 교체 이력 보기");
     const lt = (await text()).replace(/\s+/g, " "), td = (await get(`/api/themes/T04?mode=fixed&date=${D}&t=10:30`)).data;
-    check("32편 → 테마 상세: 최근 10분 기준과 누적 1위를 따로 표시", p.u().pathname === "/theme" && kept() && readOnly() && lt.includes("대장주 교체:") === td.leader_changes.length > 1 && lt.includes("거래대금 1위") && lt.includes(td.theme.leader_name) && lt.includes(td.roles.top_value.name), `${p.url()} ${p.reqs} ${lt.slice(0, 300)}`);
+    check("32편 → 테마 상세: 최근 10분 기준과 누적 1위를 따로 표시", p.u().pathname === "/theme" && kept() && readOnly() && lt.includes("번 바뀌었습니다") === td.leader_changes.length > 1 && lt.includes("거래대금 1위") && lt.includes(td.theme.leader_name) && lt.includes(td.roles.top_value.name), `${p.url()} ${p.reqs} ${lt.slice(0, 300)}`);
     check("테마 상세의 대장주 설명 → 32편", await help("대장주와 누적 1위", "recent-vs-cumulative-leader"));
     await p.at(`/learn/recent-vs-cumulative-leader?${S0}&sid=builtin:orb5`); p.reqs = []; await press("시장 테마 순위 보기");
     check("32편 → 시장 테마 순위", p.u().pathname === "/market" && kept() && readOnly(), `${p.url()} ${p.reqs}`);

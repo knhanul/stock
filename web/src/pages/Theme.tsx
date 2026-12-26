@@ -48,7 +48,8 @@ export function Theme() {
                 {d.reignite.length > 0 && <Pill s="재점화" title={d.reignite.map((r: any) => r.t).join(", ")} />}
               </div>
               {d.current_state && <div className="small">현재 단계 <b>{d.current_state.state}</b> · {d.current_state.since}부터 {d.current_state.minutes}분째 · 전환 이유: {d.current_state.reason}</div>}
-              {d.leader_changes.length > 1 && <div className="small">대장주 교체: {d.leader_changes.map((l: any) => `${l.t} ${l.from ? `${l.from} → ` : ""}${l.name}`).join(" · ")}</div>}
+              {d.leader_changes.length > 1 && <details className="more small"><summary>대장주가 오늘 {d.leader_changes.length - 1}번 바뀌었습니다 · 마지막 {d.leader_changes.at(-1).t} {d.leader_changes.at(-1).name}</summary>
+                <p className="muted">{d.leader_changes.map((l: any) => `${l.t} ${l.from ? `${l.from} → ` : ""}${l.name}`).join(" · ")}</p></details>}
               <div className="roles" id="theme-roles" style={{ marginTop: 10 }}>
                 {([["first_mover", "먼저 움직인 종목"], ["top_value", "거래대금 1위"], ["top_gain", "상승률 1위"]] as const).map(([k, l]) => {
                   const r = d.roles[k];

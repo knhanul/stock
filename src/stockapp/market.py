@@ -21,8 +21,10 @@ from .timeutil import MINUTES, day_open_ts, kst, minute_label
 PREV_COVER_MIN = 0.8  # 전일 대비 거래대금: 오늘 관측 종목 중 어제도 자료가 있는 종목이 이 비율 이상일 때만 비교
 
 THEME_STATE_PARAMS = {
-    "version": "theme-state-v1", "step_min": 5,
+    "version": "theme-state-v2", "step_min": 5,
     "detect_value_ratio": 1.5, "detect_share_up_pp": 1.0,
+    # v2(2026-12-27): 평균 등락이 이만큼(%) 넘고 절반 이상이 오르면 거래대금 비교가 없어도 '움직임 감지'(평균 +6%인데 '잠잠'으로 남던 문제)
+    "detect_avg_change_pct": 2.0, "detect_price_breadth": 0.5,
     "spread_breadth": 0.6, "spread_min_up2": 3, "concentration_max": 0.6,
     "lead_min_steps": 3, "weak_breadth": 0.5, "fade_value_ratio": 1.0, "fade_breadth": 0.4,
     "note": "실험용 기준(설명용 수치). 검증된 판정 기준이 아님",
@@ -39,7 +41,7 @@ MOVEMENT_PARAMS = {
     "first_move_pct": 2.0,         # 테마 상세 '먼저 움직인 종목': 전일 대비 +2% 이상을 처음 기록
     "formulas": {
         "상승 확산": "테마 상태가 확산·주도이고 지금도 구성 60% 이상 상승·2% 이상 3종목 이상(한 종목 쏠림 60% 이하)",
-        "일부 종목 쏠림": "최근 10분 테마 거래대금 증가분 중 한 종목 비중 ≥ 60%",
+        "일부 종목 쏠림": "최근 10분 테마 거래대금 증가분 중 한 종목 비중 ≥ 60%(구성 60% 이상이 함께 오르면 '오름 속 거래 쏠림'으로 따로 적음)",
         "새로 움직임": "최근 15분 안에 '움직임 감지' 또는 '확산'으로 전환, 또는 거래대금 점유 상위 3위에 새로 진입",
         "약화": "테마 상태가 약화·소멸(상승 비율 50% 미만 등)",
         "조용한 거래대금 증가": "전일 동시간 대비 거래대금 ≥ 1.3배이면서 최근 5분 평균 등락 변화 ±0.3%p 이내",
@@ -341,6 +343,9 @@ class MarketView:
         ev = {"breadth": c["breadth"], "up": c["up"], "observed": c["members_observed"], "up2": c["up2"], "concentration_10m": conc,
               "value_ratio_prev_day": vr, "avg_change_5m_pp": a5, "state": c["state"]}
         if c["single_stock_concentration"]:
+            if c["breadth"] >= THEME_STATE_PARAMS["spread_breadth"]:     # 대부분 오르는데 거래만 한 종목에 몰린 경우: 숫자와 반대되는 말을 하지 않는다
+                return {"kind": "일부 종목 쏠림", "evidence": ev,
+                        "text": f"{name}: {_base(c)} {c['up']}종목이 올랐지만({c['breadth']:.0%}), 최근 10분 테마 거래대금의 {conc:.0%}는 {lead} 한 종목에 몰렸습니다."}
             return {"kind": "일부 종목 쏠림", "evidence": ev,
                     "text": f"{name}: {lead} 한 종목이 최근 10분 테마 거래대금의 {conc:.0%}를 차지합니다. 테마 전체가 함께 오르는 것은 아닙니다."}
         if c["state"] in ("약화", "소멸"):
@@ -351,7 +356,7 @@ class MarketView:
             return {"kind": "상승 확산", "evidence": ev,
                     "text": f"{name}: {_base(c)} {c['up']}종목이 오르고({c['breadth']:.0%}) 2% 이상이 {c['up2']}종목입니다. 여러 종목이 함께 오릅니다."}
         if recent_turn or top3_new:
-            why = f"{last['t']}에 '{last['state']}'으로 바뀜" if recent_turn else f"{c['top3_since']}부터 거래대금 점유 상위 3위"
+            why = f"{last['t']}에 '{last['state']}'{'으로' if last['state'] == '확산' else '로'} 바뀜" if recent_turn else f"{c['top3_since']}부터 거래대금 점유 상위 3위"
             return {"kind": "새로 움직임", "evidence": ev, "text": f"{name}: {why}. 아직 여러 종목 확산은 확인되지 않았습니다."}
         if vr is not None and a5 is not None and vr >= P["quiet_value_ratio"] and abs(a5) <= P["quiet_max_move_pp"]:
             return {"kind": "조용한 거래대금 증가", "evidence": ev,
@@ -393,7 +398,9 @@ class MarketView:
             head = f"{spread[0]['name']} 테마에서 여러 종목이 함께 오르고 있습니다."
             kind = "테마 확산"
         elif conc:
-            head = f"{conc[0]['name']} 테마는 {conc[0]['leader_name']} 한 종목에 거래가 몰리고 있습니다(테마 전체 확산 아님)."
+            head = (f"{conc[0]['name']} 테마는 대부분 올랐지만 거래는 {conc[0]['leader_name']} 한 종목에 몰려 있습니다."
+                    if (conc[0]["breadth"] or 0) >= THEME_STATE_PARAMS["spread_breadth"] else
+                    f"{conc[0]['name']} 테마는 {conc[0]['leader_name']} 한 종목에 거래가 몰리고 있습니다(테마 전체 확산 아님).")
             kind = "한 종목 쏠림"
         elif new:
             head = f"{new[0]['name']} 테마에 새로 거래가 몰리기 시작했습니다."
@@ -496,14 +503,17 @@ class MarketView:
                 br, vr, conc = s["breadth"], s["value_ratio_prev_day"], s["concentration_10m"]
                 single = conc is not None and conc >= P["concentration_max"]
                 spread = br is not None and br >= P["spread_breadth"] and s["up2"] >= P["spread_min_up2"] and not single
-                detect = (vr is not None and vr >= P["detect_value_ratio"]) or share_up[t] >= P["detect_share_up_pp"]
+                avg = s.get("avg_change_pct")
+                priced = avg is not None and avg >= P["detect_avg_change_pct"] and br is not None and br >= P["detect_price_breadth"]
+                detect = (vr is not None and vr >= P["detect_value_ratio"]) or share_up[t] >= P["detect_share_up_pp"] or priced
                 new = old
                 reason = ""
                 if old in ("잠잠", "소멸"):
                     if spread:
                         new, reason = "확산", f"상승 비율 {br:.0%}, 2% 이상 {s['up2']}종목"
                     elif detect:
-                        new, reason = "움직임 감지", ("단일 종목 쏠림(확산 아님)" if single else "거래대금·점유율 증가")
+                        new, reason = "움직임 감지", ("단일 종목 쏠림(확산 아님)" if single else f"평균 등락 {avg:+.1f}%" if priced and not (
+                            (vr is not None and vr >= P["detect_value_ratio"]) or share_up[t] >= P["detect_share_up_pp"]) else "거래대금·점유율 증가")
                 elif old == "움직임 감지":
                     if spread:
                         new, reason = "확산", f"상승 비율 {br:.0%}, 2% 이상 {s['up2']}종목"

@@ -140,7 +140,9 @@ export function MSymbol() {
       {ds && <MCard title="발굴 기록">
         <p>{ds.origin === "발굴" ? `${ds.first_found.t}에 후보로 처음 발견됐습니다${ds.status && ds.status !== "편입" ? ` · 최근 변화: ${ds.status}` : ""}.` : "발굴 목록에 오른 적 없이 직접 고른 종목입니다."}</p>
         {ds.origin === "발굴" && <p className="small muted">발견 당시 근거: {ds.first_found.reasons.join(" · ")}</p>}
-        {ds.drop_conditions.length > 0 && <><h3>후보에서 빠지는 조건</h3><ul className="m-checks">{ds.drop_conditions.map((c: Json) => <li key={c.cond} className={c.ok ? "ok" : "no"}><span>{c.cond}<small>{c.now}</small></span><b>{c.ok ? "해당 없음" : "걸림"}</b></li>)}</ul></>}
+        {ds.drop_conditions.length > 0 && (ds.now?.candidate
+          ? <><h3>후보에서 빠지는 조건</h3><ul className="m-checks">{ds.drop_conditions.map((c: Json) => <li key={c.cond} className={c.ok ? "ok" : "no"}><span>{c.cond}<small>{c.now}</small></span><b>{c.ok ? "해당 없음" : "걸림"}</b></li>)}</ul></>
+          : <><h3>후보가 되는 조건</h3><ul className="m-checks">{ds.drop_conditions.map((c: Json) => <li key={c.cond} className={c.ok ? "ok" : "no"}><span>{c.need || c.cond}<small>{c.now}</small></span><b>{c.ok ? "충족" : "부족"}</b></li>)}</ul></>)}
       </MCard>}
 
       <MCard title="더 깊이 보기"><ul className="m-list">

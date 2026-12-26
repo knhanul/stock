@@ -83,7 +83,7 @@ def test_story_without_ai_has_all_scenes(nas, tmp_path):
     assert o["story_id"] == r["story_id"] == "2026-12-18-post-v1" and o["origin"] == "live" and o["ai"] is None
     assert 3 <= len(texts(o)) <= 5 and o["title"] and len(o["scenes"]["world"]) == 4
     assert [x["series_id"] for x in o["scenes"]["overnight"]["rows"]] == ["IDX.US.DJI", "IDX.US.SPX", "IDX.US.COMP", "IDX.US.SOX", "IDX.US.VIX"]
-    assert o["scenes"]["korea"]["basis"] == "오늘 종가" and "국내 거래대금" in o["scenes"]["korea"]["missing"] and len(o["scenes"]["similar"]["cases"]) == 3
+    assert o["scenes"]["korea"]["basis"] == "12월 18일 종가" and "국내 거래대금" in o["scenes"]["korea"]["missing"] and len(o["scenes"]["similar"]["cases"]) == 3
     assert [x["label"] for x in o["scenes"]["after"]["markets"][0]["rows"]] == ["당일", "1거래일", "3거래일", "5거래일", "20거래일"]
     p = json.loads(s.row(r["story_id"])["payload"])
     for x in p["sentences"]:                                                         # 문장마다 종류와 근거

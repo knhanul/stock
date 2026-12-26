@@ -13,6 +13,7 @@ import { Empty, ErrorBox, GuestNote, Loading, Pill } from "../ui";
 import { trendOk } from "../pages/TrendParts";
 import { remainText } from "../pages/Watch";
 import { MCard, Pct, Row } from "./parts";
+import { Verdict } from "../pages/Home";
 
 export function MHome() {
   const { sel, go, timeParams } = useSel();
@@ -49,6 +50,7 @@ export function MHome() {
         {!wait && s && s.today !== s.date && <p className="m-why">최근 거래일 {day(s.date)} 기준입니다.{s.waiting && " 오늘 자료를 아직 받지 못했습니다."}</p>}
         <button type="button" className="m-wide ghost" onClick={() => go("/market")}>시장 현황 자세히 보기</button>
       </section>
+      <Verdict mk={mk} story={story} st={st} />
 
       {!wait && nums.length > 0 && <div className="m-nums" role="group" aria-label="시장 숫자">{nums.map((n) => (
         <div key={n.label} className="m-num"><span>{n.label}</span><b>{n.value}</b>{n.pct != null && <em className={signClass(n.pct)}>{fmt.pct(n.pct)}</em>}<small>{n.sub}</small></div>))}</div>}

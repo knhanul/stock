@@ -283,6 +283,24 @@ def _trend_axis(v: View, key: str, title: str, parts: list[tuple[str, float]], w
     return {**base, "code": f"{key}:{n:+d}" if n else f"{key}:0", "label": words[n], "level": n, "score": round(score, 2), "basis": basis}
 
 
+def _rate_jump(v: View, a: dict[str, Any]) -> dict[str, Any]:
+    """미국 10년 금리가 5거래일에 cfg['rate_jump_bp'] 이상 움직였는데 표준화 점수로는 '큰 방향 없음'(또는 반대)이면 최소 1단계로 올린다.
+    최근 1년 금리 변동이 컸던 때에도 하루 18bp 같은 급변을 '부담 조건 없음'으로 쓰지 않기 위해서다. 그 밖의 축 계산은 그대로."""
+    lim = float(v.cfg.get("rate_jump_bp") or 0)
+    if not lim or a.get("level") is None:
+        return a
+    t, i, _ = v.get("RATE.US.UST10Y")
+    r5 = None if t is None else t.at("r5", i)
+    if r5 is None or abs(r5) < lim:
+        return a
+    n = 1 if r5 > 0 else -1
+    if (a["level"] or 0) * n > 0:              # 이미 같은 방향으로 1단계 이상
+        return a
+    words = _w("금리 상승 압력", "금리 하락", "금리 큰 방향 없음", "금리 빠른 상승", "금리 빠른 하락")
+    return {**a, "code": f"rates:{n:+d}", "level": n, "label": words[n], "jump": {"series_id": "RATE.US.UST10Y", "r5": r5, "limit": lim},
+            "basis": f"{a['basis']} · 미국 10년 금리가 5거래일에 {fmt(r5, 'bp')} 움직여 급변 기준(±{lim:.0f}bp)을 넘음"}
+
+
 def fmt(x: float | None, unit: str) -> str:
     if x is None:
         return "계산 불가"
@@ -343,8 +361,8 @@ def axes(v: View, rel: dict[str, Any]) -> list[dict[str, Any]]:
     krw = "FX.USDKRW" if v.get("FX.USDKRW")[0] is not None else "FX.USDKRW.BOK_BASE"
     out.append(_trend_axis(v, "krw", "원화", [(krw, 1.0)], _w("원화 약세", "원화 강세", "원화 큰 방향 없음", "원화 급격한 약세", "원화 급격한 강세"),
                            limits=["한국은행 매매기준율 기준(시장 환율 자료 없음)"] if krw.endswith("BOK_BASE") else None))
-    out.append(_trend_axis(v, "rates", "금리", [("RATE.US.UST10Y", .35), ("RATE.US.UST2Y", .25), ("RATE.KR.KTB3Y", .25), ("RATE.KR.KTB10Y", .15)],
-                           _w("금리 상승 압력", "금리 하락", "금리 큰 방향 없음", "금리 빠른 상승", "금리 빠른 하락")))
+    out.append(_rate_jump(v, _trend_axis(v, "rates", "금리", [("RATE.US.UST10Y", .35), ("RATE.US.UST2Y", .25), ("RATE.KR.KTB3Y", .25), ("RATE.KR.KTB10Y", .15)],
+                                         _w("금리 상승 압력", "금리 하락", "금리 큰 방향 없음", "금리 빠른 상승", "금리 빠른 하락"))))
     out.append(_trend_axis(v, "energy", "에너지 가격", [("CMD.WTI", .4), ("CMD.BRENT", .3), ("CMD.NATGAS", .3)],
                            _w("에너지 가격 상승", "에너지 가격 하락", "에너지 가격 큰 방향 없음", "국제유가·에너지 급등", "국제유가·에너지 급락"), limits=[LIM_FUT]))
     out.append(_trend_axis(v, "metals", "산업금속", [("CMD.COPPER", 1.0)], _w("구리 가격 상승", "구리 가격 하락", "구리 가격 큰 방향 없음", "구리 가격 급등", "구리 가격 급락"),

@@ -2,7 +2,7 @@
 // 관찰 해제는 되돌리기를 제공한다. 새 알림은 새로고침 없이 같은 응답(같은 날짜·기준 시각)에서 갱신된다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../api";
+import { api, qs } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
 import { BarSource, PriceCell, PriceLine, SymbolExtra, useQuotes, type Quote } from "../live";
@@ -26,6 +26,7 @@ interface View { bucket: Bucket; sel: number | null }
 
 export function Watch() {
   const { set, go, timeParams, backRow } = useSel();
+  const guest = useGuest();
   const q = useTimed<any>("/api/monitor");
   const d = q.data;
   const [view, setView] = useViewState<View>("watch", { bucket: "전체", sel: null });
@@ -161,7 +162,7 @@ export function Watch() {
       <div className="grid g-watch">
         <div className="col">
           <Card title={`관찰 목록 · ${view.bucket} ${shown.length}개`}>
-            {items.length === 0 ? (
+            {items.length === 0 ? (guest ? <GuestTaste /> :
               <Empty action={<button onClick={() => go("/symbol", {}, { from: "실시간 관찰" })}>종목 찾기로 가기</button>}>
                 관찰 중인 종목이 없습니다. 종목 화면에서 "관찰 등록"을 누르세요.
               </Empty>
@@ -304,4 +305,23 @@ function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStor
 function lastBarLabel(cutoff: number): string {
   const m = 9 * 60 + cutoff - 1;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** 로그인 전 맛보기: 지금 조건에 포착된 종목 3개를 관찰하면 어떻게 보이는지(실제 조회만, 저장·알림 없음) */
+function GuestTaste() {
+  const { go, timeParams } = useSel();
+  const dq = useApi<any>(`/api/discovery${qs(timeParams)}`);
+  const list: any[] = (dq.data?.candidates || []).slice(0, 3);
+  return (
+    <div className="watch-taste">
+      <p className="small">로그인하면 고른 종목을 기법 조건으로 지켜보고, 조건이 차거나 깨질 때 이 화면에 알림을 남깁니다. 아래는 지금 조건에 포착된 종목으로 본 맛보기입니다.</p>
+      {!dq.data ? (dq.error ? <p className="small muted">맛보기 종목을 불러오지 못했습니다.</p> : <Loading />) : list.length === 0 ? <p className="small muted">지금은 조건에 포착된 종목이 없어 맛보기를 보여 드릴 수 없습니다.</p> : (
+        <ul className="home-rows" aria-label="관찰 맛보기">{list.map((r) => (
+          <li key={r.symbol}><button type="button" className="home-row" onClick={() => go("/symbol", { symbol: r.symbol }, { from: "관찰 맛보기", why: (r.reasons || []).slice(0, 3).join(" · ") })}>
+            <b>{r.name}</b><span className="muted small">예시 · 관찰 중</span>
+            <span className="sub">{(r.reasons || []).slice(0, 3).join(" · ") || "채운 조건은 종목 화면에서 볼 수 있습니다"}</span>
+          </button></li>))}</ul>)}
+      <p className="xs muted">추천이 아닙니다. 맛보기 종목은 저장하지 않고 알림도 만들지 않습니다.</p>
+    </div>
+  );
 }

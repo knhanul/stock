@@ -203,6 +203,10 @@ export function Story() {
   if (err && !d) return <ErrorBox error={err} what="종목 장면 차트" onRetry={useDraft ? undefined : g.reload} />;
   if (!d) return <Loading />;
   const cursor = d.cursor_kst.slice(11, 16);
+  // 지난 거래일을 실시간으로 보면 cursor 는 지금 조회 시각이다. 자료 날짜와 섞어 쓰지 않고 '마감 기준'으로 적는다
+  const sameDay = d.cursor_kst.slice(0, 10) === d.date && cursor <= "15:30";
+  const cursorLabel = sameDay ? `기준 시각 ${cursor}` : "15:30 마감 기준";
+  const clock = sameDay ? cursor : "15:30";
   return (
     <div className="col">
       <StaleBar on={!!g.stale && !useDraft} />
@@ -210,7 +214,7 @@ export function Story() {
       <div className="grid g-main">
         <div className="col">
           <Card className="hero" title={<>{d.name} <span className="muted small">{d.symbol}</span> · {stratName} <span className="muted small">v{d.version ?? "?"}{useDraft ? " + 초안" : ""}</span> {d.supported ? <Pill s={d.state_now} /> : <Pill s="실행 차단" />}</>}
-            sub={<>{`${d.date} · 기준 시각 ${cursor} · ${d.future_guard}`}{d.state_why && <><br /><span className="small">{d.state_now}: {d.state_why}</span></>}</>}>
+            sub={<>{`${d.date} · ${cursorLabel} · ${d.future_guard}`}{d.state_why && <><br /><span className="small">{d.state_now}: {d.state_why}</span></>}</>}>
             {!d.supported ? (
               <div className="notice notice-bad" role="alert">
                 이 기법은 종목 장면 차트로 설명할 수 없습니다: {d.unsupported_reason}. 예시로 대체하지 않습니다.
@@ -230,9 +234,9 @@ export function Story() {
               <button className={scene === 0 ? "on ghost" : "ghost"} onClick={() => goScene(0)} aria-pressed={scene === 0}>전체 보기</button>
               <button className="ghost" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "차트로 보기" : "표로 보기"}</button>
               <span className="clockctl small" role="group" aria-label="시장 시계">
-                시장 시계 {cursor}
-                <button className="ghost" onClick={() => set({ mode: "fixed", date: d.date, t: stepT(cursor, -1) })}>−1분</button>
-                <button className="ghost" onClick={() => set({ mode: "fixed", date: d.date, t: stepT(cursor, 1) })}>+1분</button>
+                시장 시계 {clock}
+                <button className="ghost" onClick={() => set({ mode: "fixed", date: d.date, t: stepT(clock, -1) })}>−1분</button>
+                <button className="ghost" onClick={() => set({ mode: "fixed", date: d.date, t: stepT(clock, 1) })}>+1분</button>
               </span>
             </div>
             <div className="layers" role="group" aria-label="차트 층">
@@ -257,7 +261,7 @@ export function Story() {
             )}
           </Card>
           {d.judgement && (
-            <Card title="현재 판단" sub={`${cursor} 기준 · ${d.judgement.same_as}`}>
+            <Card title="현재 판단" sub={`${sameDay ? `${cursor} 기준` : "15:30 마감 기준"} · ${d.judgement.same_as}`}>
               <EvalView ev={d.judgement} concepts={false} />
             </Card>
           )}

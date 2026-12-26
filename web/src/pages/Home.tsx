@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { fmt, qs, signClass, type Context, type Json } from "../api";
 import { themeSwitch, useSel } from "../ctx";
-import { headNumbers, isHeld, pickSummary, pp, recentChanges, storyUsable, topThemes } from "../homeview";
+import { headNumbers, isHeld, pickSummary, pp, recentChanges, storyUsable, topThemes, verdict } from "../homeview";
 import { PriceCell, useQuotes } from "../live";
 import { relatedArticle } from "../learn/registry";
 import { useApi, useMeta, useTimed, type Loaded } from "../hooks";
@@ -32,6 +32,7 @@ export function Home() {
   return (
     <div className="home">
       <StaleBar on={mk.stale || hq.stale} />
+      <Verdict mk={mk} story={story} st={st} />
       <Summary mk={mk} session={hq.data?.session} st={st} story={story} />
       <Changes mk={mk} />
       <Themes mk={mk} />
@@ -45,6 +46,26 @@ export function Home() {
 
 function Rows({ label, children }: { label: string; children: ReactNode }) {
   return <ul className="home-rows" aria-label={label}>{children}</ul>;
+}
+
+// ---------------- 0. 오늘의 결론: 시장 온도, 가장 강한 신호 1개, 오늘 확인할 것 2개(10초 안에 오늘 성격이 보이게)
+const TONE_CLS: Record<string, string> = { 우호: "ok", 중립: "info", 주의: "warn" };
+export function Verdict({ mk, story, st, compact }: { mk: Loaded<Json>; story: Json | null; st: Loaded<Json>; compact?: boolean }) {
+  const { sel, go } = useSel();
+  const meta = useMeta().data;
+  const v = useViewer();
+  if ((!mk.data && !mk.error) || (v.ready && !st.data && !st.error)) return null;   // 자료가 다 오기 전에는 결론을 바꿔 가며 보이지 않는다
+  const d = verdict(mk.data, story);
+  if (!d) return null;
+  return (
+    <section className={`card wide home-verdict tone-${TONE_CLS[d.tone]}`} aria-labelledby="home-verdict-h">
+      <div className="hv-head"><h2 id="home-verdict-h">오늘의 결론</h2><span className={`pill pill-${TONE_CLS[d.tone]}`}>시장 온도 {d.tone}</span><span className="small muted">{d.why}</span></div>
+      {d.signal && <p className="hv-signal"><span className="small muted">가장 강한 신호 · {d.signalFrom}</span><b>{d.signal}</b></p>}
+      <ol className="hv-checks" aria-label="오늘 확인할 것">{d.checks.map((c) => (
+        <li key={c.text}><span>{c.text}</span>{!compact && <button type="button" className="ghost small-btn" onClick={() => go(c.path, c.theme ? themeSwitch(sel, c.theme, meta?.theme_members) : {}, { ...FROM, hash: c.hash })}>{c.label}</button>}</li>))}</ol>
+      <p className="xs muted">{d.basis} 기준으로 정리한 설명용 판단입니다. 앞으로 오르거나 내린다는 예측이나 매매 권유가 아닙니다.</p>
+    </section>
+  );
 }
 
 // ---------------- 1·2. 시장 요약과 대표 숫자

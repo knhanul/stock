@@ -368,9 +368,10 @@ select { max-width: 100%; text-overflow: ellipsis; }
 /* 테마 선택: PC 는 목록만 따로 스크롤(오른쪽 상세가 늘 보임), 좁은 화면은 상위 10개 + 전체 보기 */
 .tp-search { width: 100%; margin-bottom: 8px; }
 .tp-cur { margin: 0 0 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.tp-list button { gap: 8px; }
-.tp-name { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
-.tp-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.tp-list button { gap: 4px 8px; flex-wrap: wrap; }
+/* 이름이 최소 7글자 폭을 갖고, 모자라면 숫자·상태를 다음 줄로 보낸다('반/도/체'처럼 한 글자씩 줄바꿈하던 문제) */
+.tp-name { min-width: 7em; flex: 1 1 7em; overflow-wrap: break-word; word-break: keep-all; }
+.tp-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .tp-avg { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); min-width: 4.2em; text-align: right; }
 .tp-more { width: 100%; margin-top: 8px; }
 @media (min-width: 1101px) {
@@ -677,6 +678,17 @@ button.pk-del-ok { background: var(--bad); color: #fff; }
 .home .card { padding: 14px 18px; }
 .home .card-h { margin-bottom: 6px; }
 .home-sum { display: flex; flex-direction: column; gap: 10px; }
+.home-verdict { display: flex; flex-direction: column; gap: 8px; border-left: 4px solid var(--line); }
+.home-verdict.tone-warn { border-left-color: var(--warn); }
+.home-verdict.tone-ok { border-left-color: var(--ok); }
+.home-verdict.tone-info { border-left-color: var(--accent, #2f6fdb); }
+.hv-head { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
+.hv-head h2 { margin: 0; font-size: var(--fs-h, 20px); }
+.hv-signal { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.hv-signal b { font-size: 17px; line-height: 1.45; }
+.hv-checks { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.hv-checks li > span { margin-right: 8px; }
+.hv-checks .small-btn { vertical-align: baseline; }
 .home-top { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .home-top h1 { margin: 0; font-size: var(--fs-h); }
 .home-top .actions { margin: 0; }

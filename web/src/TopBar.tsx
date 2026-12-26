@@ -221,11 +221,29 @@ function OpsTimeRow() {
 }
 
 /** 테마명 › 종목명 › 전략명 v2. 코드·전체 ID는 상세(펼침)에서. 이름이 길면 줄임표로 줄여 다른 정보를 가리지 않는다. */
+/** 선택 이름표 기억: 이름 목록(/api/meta)이 늦게 오거나 그 날짜 목록에 없을 때 코드(550, 000660) 대신 마지막으로 본 이름을 쓴다 */
+const NAMES_KEY = "stockapp.names";
+function readNames(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(NAMES_KEY) || "{}"); } catch { return {}; }
+}
+function keepNames(add: Record<string, string>) {
+  try {
+    const cur = readNames(), next = { ...cur, ...add };
+    if (Object.keys(add).some((k) => cur[k] !== add[k])) localStorage.setItem(NAMES_KEY, JSON.stringify(Object.fromEntries(Object.entries(next).slice(-200))));
+  } catch { /* 저장 안 되는 브라우저는 그냥 넘어간다 */ }
+}
+
 function Breadcrumb() {
   const { sel, set, go } = useSel();
-  const meta = useMeta().data;
-  const th = sel.theme ? meta?.themes?.[sel.theme] || sel.theme : null;
-  const sy = sel.symbol ? meta?.symbols?.[sel.symbol]?.name || sel.symbol : null;
+  const mq = useMeta();
+  const meta = mq.data;
+  const metaTh = sel.theme ? meta?.themes?.[sel.theme] : undefined;
+  const metaSy = sel.symbol ? meta?.symbols?.[sel.symbol]?.name : undefined;
+  useEffect(() => { keepNames({ ...(metaTh ? { [`t:${sel.theme}`]: metaTh } : {}), ...(metaSy ? { [`s:${sel.symbol}`]: metaSy } : {}) }); }, [metaTh, metaSy]);
+  const known = readNames();
+  const wait = !meta && !mq.error;
+  const th = sel.theme ? metaTh || known[`t:${sel.theme}`] || (wait ? "테마 이름 불러오는 중" : `테마(${sel.theme})`) : null;
+  const sy = sel.symbol ? metaSy || known[`s:${sel.symbol}`] || (wait ? "종목 이름 불러오는 중" : `종목(${sel.symbol})`) : null;
   const st = sel.sid ? meta?.strategies?.find((x: any) => x.strategy_id === sel.sid) : null;
   const stName = sel.sid ? `${st?.name || "전략"}${sel.v ? ` v${sel.v}` : st ? ` (최신 v${st.latest})` : ""}` : null;
   if (!th && !sy && !stName) return <span className="crumbs muted small">선택 없음 · 테마나 종목을 고르면 여기에 이어집니다</span>;

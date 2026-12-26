@@ -9,9 +9,11 @@ import { TrendCands, TrendMarketCard, trendOk } from "./TrendParts";
 
 const idx2 = (v?: number | null) => (v == null ? "—" : v.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const hm = (t?: number) => (t == null ? "" : `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
+/** "2026-12-24 15:31:00" → "12월 24일 15:31" */
+const atText = (k?: string | null) => (k ? `${Number(k.slice(5, 7))}월 ${Number(k.slice(8, 10))}일 ${k.slice(11, 16)}` : "—");
 const KIND: Record<string, string> = { etf: "ETF", preferred: "우선주", spac: "스팩", unclassified: "미분류", stock: "보통주" };
 const MOVE_ORDER = ["상승 확산", "일부 종목 쏠림", "새로 움직임", "조용한 거래대금 증가", "약화"];
-const MOVE_PILL: Record<string, string> = { "상승 확산": "확산", "일부 종목 쏠림": "재진입", "새로 움직임": "움직임 감지", "조용한 거래대금 증가": "관찰", 약화: "약화", "관측 부족": "데이터 부족" };
+const MOVE_PILL: Record<string, string> = { "상승 확산": "확산", "일부 종목 쏠림": "쏠림", "새로 움직임": "움직임 감지", "조용한 거래대금 증가": "관찰", 약화: "약화", "관측 부족": "데이터 부족" };
 const SORTS: [string, string, (r: any) => number][] = [
   ["share", "거래대금 점유", (r) => -(r.share ?? -1)],
   ["share_chg", "점유 10분 변화", (r) => -(r.share_change_10m_pp ?? -999)],
@@ -61,7 +63,7 @@ export function Market() {
   const rows = [...m.themes].sort((a, b) => sorter(a) - sorter(b) || a.rank - b.rank);
   const w = m.wide && (m.wide.status === "ok" || m.wide.status === "stale") ? m.wide : null;
   const nameHit = (r: any, q: string) => String(r.name || "").toLowerCase().includes(q) || String(r.symbol || "").includes(q);
-  const themeFold = fold(themeFs, rows, 20, nameHit, (r: any) => r.theme_id === sel.theme);
+  const themeFold = fold(themeFs, rows, 10, nameHit, (r: any) => r.theme_id === sel.theme);
   // 별도 표시 종목: 이름이 코드뿐인 행은 숨기고(개수만 표시), 등락이 있는 종목을 위로
   const othersNamed: any[] = m.others.filter((r: any) => r.name && r.name !== r.symbol);
   const othersHidden = m.others.length - othersNamed.length;
@@ -70,7 +72,8 @@ export function Market() {
   const wt: Record<string, any> = Object.fromEntries((w?.themes || []).map((t: any) => [t.theme_id, t]));
   const tr = trendOk(m.trend) ? m.trend : null;
   const tt: Record<string, any> = tr?.themes || {};
-  const ago = (s: number | null | undefined) => (s == null ? "—" : s < 90 ? `${s}초 전` : `${Math.round(s / 60)}분 전`);
+  // 오래된 자료(휴장일·장 마감 뒤)는 'N분 전' 대신 날짜와 시각으로 적는다('3838분 전'처럼 읽기 어려운 표기를 피함)
+  const ago = (s: number | null | undefined, at?: string | null) => (s == null ? "—" : s < 90 ? `${s}초 전` : s < 3600 || !at ? `${Math.round(s / 60)}분 전` : `${atText(at)} 기준`);
   const vAgo = w?.value_asof ? Math.max(0, Math.round((w.as_of + (w.age_s || 0) - w.value_asof) / 60)) : null;
   return (
     <div className="grid g-main">
@@ -116,8 +119,10 @@ export function Market() {
             <Stat label="1분 변동성" value={m.volatility_1m_pct === null ? "—" : `${m.volatility_1m_pct.toFixed(3)}%`} sub="지수 1분 변화의 표준편차(최근 30분)" />
           </div>
           {m.divergence.flag && <div className="note warn-text">◆ {m.divergence.text}</div>}
+          <details className="more small"><summary>ⓘ 숫자의 기준과 자료 시각</summary>
           {m.counts && <div className="small muted" title={m.counts.note}>종목 수 기준: {m.counts.label} — {m.counts.note}</div>}
-          {w && <div className="small muted">전 종목 시세 {ago(w.age_s)} 갱신{w.status === "stale" ? " (지연)" : ""} · 거래대금은 {vAgo == null ? "아직 없음" : `${w.value_asof_kst?.slice(11, 16)}까지(약 ${vAgo}분 전)`} · {w.note}</div>}
+          {w && <div className="small muted">전 종목 시세 {ago(w.age_s, w.as_of_kst)}{(w.age_s ?? 0) < 3600 ? " 갱신" : ""}{w.status === "stale" ? " (지연)" : ""} · 거래대금은 {vAgo == null ? "아직 없음" : vAgo < 60 ? `${w.value_asof_kst?.slice(11, 16)}까지(약 ${vAgo}분 전)` : `${atText(w.value_asof_kst)}까지`} · {w.note}</div>}
+          </details>
         </Card>
 
         {m.wide && !w && <div className="note muted small">전 종목 시세: {m.wide.message || m.wide.status}</div>}
@@ -125,7 +130,7 @@ export function Market() {
         <Card id="market-changes" title="주요 변화 시간표" sub="최근 순서입니다. 누르면 그 시각(자료 도착 시각)으로 고정해 당시 화면을 봅니다. 상단 '현재 시점으로 돌아가기'로 복귀합니다.">
           {m.timeline.length === 0 ? <Empty>아직 기록된 변화가 없습니다.</Empty> : (
             <ol className="tl">
-              {(allChg ? m.timeline : m.timeline.slice(0, 8)).map((x: any, i: number) => (
+              {(allChg ? m.timeline : m.timeline.slice(0, 3)).map((x: any, i: number) => (
                 <li key={i}>
                   <button className="link" onClick={() => {
                     const patch: any = { mode: "fixed", date: ctx?.date, t: x.avail_kst?.slice(11) || x.t };
@@ -138,27 +143,31 @@ export function Market() {
               ))}
             </ol>
           )}
-          {m.timeline.length > 8 && <button className="ghost small-btn" onClick={() => setAllChg(!allChg)}>{allChg ? "최근 8개만" : `${m.timeline.length}개 모두 보기`}</button>}
+          {m.timeline.length > 3 && <button className="ghost small-btn" onClick={() => setAllChg(!allChg)}>{allChg ? "최근 3개만" : `${m.timeline.length}개 모두 보기`}</button>}
         </Card>
 
         {m.trend && !tr && <div className="note muted small">전 종목 추세: {m.trend.message || m.trend.status}</div>}
         {tr && <TrendMarketCard t={tr} onTheme={openTheme} />}
-        <PastCard p={extra?.past} />
-        <ExtCard e={extra?.ext} onPick={openSym} />
+        {(extra?.past || extra?.ext) && <details className="card fold-card">
+          <summary><b>장전·장후 시세와 과거 같은 시각 비교</b> <span className="muted small">정규장 밖 움직임과 지난 거래일 같은 시각 숫자</span></summary>
+          <PastCard p={extra?.past} />
+          <ExtCard e={extra?.ext} onPick={openSym} />
+        </details>}
 
         <Card title="테마 움직임" sub="이름을 누르면 테마 화면으로 갑니다. 나누는 기준은 아래 '판정 기준'에 있습니다.">
           {groups.length === 0 && <Empty>기준에 해당하는 움직임이 아직 없습니다.</Empty>}
           {groups.map(([k, arr]) => (
             <div key={k} className="move-line">
               <span className="move-k"><Pill s={MOVE_PILL[k]} /> {MOVE_PILL[k] !== k && <b className="small">{k}</b>}</span>
-              <span className="move-n">{arr.map((t: any) => <button key={t.theme_id} className="ghost small-btn" title={t.movement.text} onClick={() => openTheme(t.theme_id)}>{t.name}</button>)}</span>
+              <span className="move-n">{arr.slice(0, 3).map((t: any) => <button key={t.theme_id} className="ghost small-btn" title={t.movement.text} onClick={() => openTheme(t.theme_id)}>{t.name}</button>)}
+                {arr.length > 3 && <span className="small muted"> 외 {arr.length - 3}개(아래 테마 순위에서)</span>}</span>
             </div>
           ))}
           {groups.length > 0 && <details className="more small">
             <summary>이렇게 나눈 숫자 보기</summary>
             <ul className="plain">{groups.flatMap(([, arr]) => arr).map((t: any) => <li key={t.theme_id}><b>{t.name}</b> {t.movement.text}</li>)}</ul>
           </details>}
-          {thin.length > 0 && <div className="small muted">관측 부족: {thin.map((t: any) => `${t.name}(${t.coverage_label})`).join(", ")} — 판단을 보류합니다.</div>}
+          {thin.length > 0 && <details className="more small"><summary>ⓘ 관측이 부족해 판단을 보류한 테마 {thin.length}개</summary><p className="muted">{thin.map((t: any) => `${t.name}(${t.coverage_label})`).join(", ")}</p></details>}
         </Card>
 
         <Card id="market-themes" title={<>테마 순위 <span className="small muted">점유율 <ConceptButton k="share" /> 점유 변화 <ConceptButton k="sharebase" /> 시장 대비 <ConceptButton k="relstrength" /> 대장주 <ConceptButton k="leader" /></span></>} sub="행을 누르면 테마 화면으로 이동합니다(선택 유지). 점유율은 시장 합계(종목당 1회) 대비라 테마 합이 100%를 넘을 수 있습니다."
@@ -213,7 +222,7 @@ export function Market() {
           </ul>
           <h4>테마 상태</h4>
           <ul className="small plain">
-            <li><b>움직임 감지</b>: 거래대금이 전일 동시간 1.5배 이상이거나 점유율이 늘어남</li>
+            <li><b>움직임 감지</b>: 거래대금이 전일 동시간 1.5배 이상이거나 점유율이 늘어남, 또는 평균 등락 +2% 이상이면서 절반 이상 상승</li>
             <li><b>확산</b>: 구성 종목 60% 이상 상승, 2% 이상 오른 종목 3개 이상, 한 종목 쏠림 60% 이하</li>
             <li><b>주도</b>: 확산 중 점유율 증가 1위 3번 연속</li>
             <li><b>약화·소멸</b>: 상승 비율·거래대금이 기준 아래로</li>
@@ -224,7 +233,7 @@ export function Market() {
       <div className="col side">
         {tr && <TrendCands t={tr} title="전 종목 추세 후보" onPick={openSym} />}
         {w && (
-          <Card title="전 종목 상승률 상위" sub={`보통주·우선주 · ${ago(w.age_s)}`}>
+          <Card title="전 종목 상승률 상위" sub={`보통주·우선주 · ${ago(w.age_s, w.as_of_kst)}`}>
             <Table caption="전 종목 상승률 상위" rowKey={(r: any) => r.symbol} onRow={(r: any) => openSym(r.symbol)} rowLabel={(r: any) => `${r.name} 종목 열기`} cols={[
               { k: "name", h: "이름", r: (r: any) => <>{r.name}{r.kind !== "stock" && <span className="muted xs"> {KIND[r.kind] || r.kind}</span>}</> },
               { k: "c", h: "등락", num: true, r: (r: any) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
@@ -232,7 +241,7 @@ export function Market() {
           </Card>
         )}
         {w && w.top_value.length > 0 && (
-          <Card title="전 종목 거래대금 상위" sub={`${w.value_asof_kst?.slice(11, 16)}까지 누적(최대 10분 지연)`}>
+          <Card title="전 종목 거래대금 상위" sub={`${atText(w.value_asof_kst)}까지 누적 · 토스 1분봉 종가×거래량 추정이라 키움 실시간 체결 기준인 종목 찾기·테마 화면과 금액·순위가 다를 수 있습니다`}>
             <Table caption="전 종목 거래대금 상위" rowKey={(r: any) => r.symbol} onRow={(r: any) => openSym(r.symbol)} rowLabel={(r: any) => `${r.name} 종목 열기`} cols={[
               { k: "name", h: "이름" },
               { k: "v", h: "거래대금", num: true, r: (r: any) => fmt.big(r.value_cum) },
@@ -240,14 +249,16 @@ export function Market() {
             ]} rows={w.top_value} />
           </Card>
         )}
-        <Card title="별도 표시 종목" sub={`ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다 · 등락 높은 순${othersHidden ? ` · 이름 정보가 없는 ${othersHidden}종목은 숨김` : ""}`}>
+        <details className="card fold-card">
+          <summary><b>별도 표시 종목 {othersNamed.length}개</b> <span className="muted small">ETF·우선주·스팩·미분류는 시장 집계와 섞지 않습니다</span></summary>
+          <p className="small muted">등락 높은 순{othersHidden ? ` · 이름 정보가 없는 ${othersHidden}종목은 숨김` : ""}</p>
           {othersFold.ctl}
           <Table caption="별도 표시 종목" cols={[
             { k: "name", h: "이름" },
             { k: "kind", h: "유형", r: (r) => KIND[r.kind] || r.kind },
             { k: "c", h: "등락", num: true, r: (r) => <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
           ]} rows={othersFold.shown} />
-        </Card>
+        </details>
       </div>
     </div>
   );

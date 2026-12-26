@@ -1,6 +1,6 @@
 # 인수인계 (최신)
 
-- 갱신: 2026-12-26, STOCK-EVENT-01~05
+- 갱신: 2026-12-27, STOCK-UX-REVIEW-02(UX 검토 후속)
 - 다음 세션은 이 문서 → [CLAUDE.md](../../CLAUDE.md) → [ROADMAP](ROADMAP.md) 해당 단계 → 관련 설계 순서로 읽는다.
 
 ## 1. 현재 개발 단계
@@ -12,6 +12,13 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 | `39d562e` | STOCK-12 보완: 조사 에이전트를 `stock-research` 로 고정(서버·브리지가 각각 확인) |
 | `71cede5` | STOCK-08 저장공간 최적화 |
 | `acef29c` | STOCK-09 데이터 사전·관리 도움말 |
+
+### STOCK-UX-REVIEW-02 UX 검토 후속(2026-12-27, main `7d22a50` 위, 브랜치 `claude/stock-uiux-review-fixes`, main 미반영)
+
+- 화면: 홈·휴대폰 홈 맨 위 '오늘의 결론'(`pages/Home.tsx` `Verdict`, 규칙 `homeview.ts` `verdict`·`afterSignal`). 시장 현황은 변화 시간표 3개·테마 순위 10개, 테마 움직임은 묶음마다 3개, 장전·장후·과거 비교·별도 표시 종목·숫자 기준은 접음. 테마 상세 대장주 교체는 한 줄 요약 + 펼치기. 관찰 화면 비로그인 맛보기(`Watch.tsx` `GuestTaste`, `/api/discovery` 읽기만).
+- 서버: 테마 상태 `theme-state-v2`(평균 등락 +2%·절반 이상 상승이면 움직임 감지), 쏠림 문구가 상승 비율과 맞게(`market.py`). 금리 축 급변 하한 `rate_jump_bp`=15(`analysis/config.py`, `state._rate_jump`). 이야기 장면 7 신호 `after.signal` → 장면 1 첫 줄·장면 8 첫 항목, `summary.caution`(`marketstory/build.py`). 종목 발견 조건에 `need`(후보가 되는 조건) 추가. 기존 응답 키는 그대로이고 키만 더했다.
+- 이야기 문장: 새로 만드는 이야기는 '오늘' 대신 날짜. 예전 저장본은 화면(`storyparts.sayDay`)에서 바꿔 읽는다. 장면 8 일정은 보는 날 기준으로 지난 일정을 다시 나눈다.
+- 다음 할 일: 휴대폰 알림(보낼 곳·기간은 사용자 결정), 기법 성적표(기간·비용 가정 결정 필요), 거래대금 1위 차이 원인 확인. DB·설정 추가 없음(분석 설정 키 `rate_jump_bp` 만).
 
 ### STOCK-EVENT-01~05 시장 일정·만기일 분석(2026-12-26, main `11d6ffb` 위)
 

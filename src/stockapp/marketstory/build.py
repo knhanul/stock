@@ -194,14 +194,14 @@ class Builder:
             if (r := self.row(s, n if n and not self.old(n) else None)) is not None:
                 rows.append(r)
         obs = max((r["obs_date"] for r in rows), default=None)
-        label = {"pre": "직전 거래일 종가", "intraday": "직전 거래일 종가(오늘 값은 아직 확정 전)", "post": "오늘 종가"}[self.phase]
+        label = {"pre": "직전 거래일 종가", "intraday": "직전 거래일 종가(이날 값은 아직 확정 전)", "post": f"{md(self.st['when']['date'])} 종가"}[self.phase]
         note = self.stale(obs, "kr")
         if note:
             label = f"{md(obs)} 종가"                # type: ignore[arg-type]
         lines = []
         for d in sorted({r["obs_date"] for r in rows if r["d1"] is not None}, reverse=True):      # 기준일이 다른 지수를 한 문장에 섞지 않는다
             rs = [r for r in rows if r["d1"] is not None and r["obs_date"] == d]
-            day = "오늘" if self.phase == "post" and d == self.st["when"]["date"] else md(d)
+            day = md(d)                            # '오늘'이라고 쓰지 않는다: 저장된 이야기는 휴장일·다음 날에도 다시 보인다
             how = " 1분봉을 하루로 모아 계산한 값입니다." if all(r["method"] == "minute" for r in rs) else ""
             lines.append(self.say("k", f"{day} {two([(r['name'], r['d1'], '%') for r in rs])}.{how}", src=[[r["series_id"], r["provider_id"]] for r in rs], obs=d))
         rel = next((x for x in self.st["relations"]["equity"] if x["id"] == "IDX.KR.KOSPI|IDX.US.SPX"), None)
@@ -274,7 +274,7 @@ class Builder:
             ps = [c["paths"][s] for c in used if s in c["paths"] and c["paths"][s]["mode"] == "index"]
             full = [p["y"][-p["from"]:] for p in ps if len(p["y"]) + p["from"] >= 21]
             med = [round(sorted(y[k] for y in full)[len(full) // 2] if len(full) % 2 else sum(sorted(y[k] for y in full)[len(full) // 2 - 1:len(full) // 2 + 1]) / 2, 2) for k in range(21)] if len(full) >= 3 else []
-            markets.append({"series_id": s, "name": m["name"], "rows": rows, "paths": [y[:21] for y in full], "median": med})
+            markets.append({"series_id": s, "name": m["name"], "provider_id": m.get("provider_id"), "rows": rows, "paths": [y[:21] for y in full], "median": med})
         lines = []
         if markets and used:
             r5 = next(r for r in markets[0]["rows"] if r["key"] == "d5")
@@ -282,20 +282,26 @@ class Builder:
                 src = [[markets[0]["series_id"], self.sim["markets"][markets[0]["series_id"]]["provider_id"]]]
                 lines.append(self.say("a", f"닮았던 {r5['valid']}번 가운데 5거래일 뒤 {josa(markets[0]['name'], '이', '가')} 오른 것은 {r5['up']}번, 내린 것은 {r5['down']}번이었습니다."
                                       + (f" 닮지 않은 날까지 모두 세면 오른 비율은 {r5['base']['up_ratio']:.0f}%였습니다." if r5["base"]["up_ratio"] is not None else ""), cls="derived", src=src))
+        self.after_sig = after_signal(markets) if used else None
         cov = [c["coverage"] for c in used]
-        return {"n": len(used), "markets": markets, "lines": lines, "coverage": round(sum(cov) / len(cov)) if cov else None, "measure": self.sim["measure"]["text"], "few": len(used) < 10,
+        return {"n": len(used), "markets": markets, "signal": self.after_sig, "lines": lines, "coverage": round(sum(cov) / len(cov)) if cov else None, "measure": self.sim["measure"]["text"], "few": len(used) < 10,
                 "note": "지난 기록을 센 것이며 앞으로 오를 확률이 아닙니다."}
 
     # ------------------------------------------------------------ 장면 8 오늘 주목할 것
     def watch(self) -> dict[str, Any]:
         items = []
+        sg = getattr(self, "after_sig", None)
+        if sg:                                     # 장면 7의 결과가 한쪽으로 크게 기울었으면 '주목할 것' 첫 줄로 잇는다
+            items.append({"title": f"{josa(sg['name'], '이', '가')} 닮은 과거처럼 움직이는지",
+                          "fact": sg["short"], "why": self.say("p", "닮은 정도는 확률이 아니지만, 비슷했던 때 뒤의 결과가 한쪽으로 크게 기울어 지수 방향을 먼저 확인할 만합니다.", "interp", cls="derived", src=sg["src"]),
+                          "obs": None, "from": "after"})
         for a in sorted((a for a in self.axes if a.get("level") and a["axis"] in WATCH), key=lambda a: (-abs(a["level"]), a["axis"]))[:4]:
             w, why = WATCH[a["axis"]]
             src = [[u["series_id"], u["provider_id"]] for u in a["inputs"]]
             items.append({"title": w, "fact": f"{self.ax_when(a)}{a['basis']}", "why": self.say("p", why, "interp", cls="derived", src=src), "obs": a["obs_date"]})
         used = {u["series_id"] for a in self.axes if a.get("level") and a["axis"] in WATCH for u in a["inputs"]}
         for sid, why in WATCH_BASE:                # 크게 튀는 것이 없을 때: 가지고 있는 지표 가운데 우리 시장과 이어지는 것
-            if len(items) >= 2 or sid in used or (r := self.row(sid)) is None or r["d5"] is None:
+            if len(items) >= (3 if sg else 2) or sid in used or (r := self.row(sid)) is None or r["d5"] is None:
                 continue
             val = f"{r['value']:.2f}%" if r["change_unit"] == "bp" else f"{r['value']:,.1f}"
             items.append({"title": r["name"], "fact": f"{self.when(r)}{val}, 최근 5거래일 동안 {moved(r['d5'], r['change_unit'])}", "why": self.say("p", why, "interp", cls="derived", src=self.src(sid)),
@@ -326,6 +332,12 @@ class Builder:
         else:
             title = f"{rest[0]}, 다른 곳은 잔잔" if rest else "크게 튀는 움직임 없는 잔잔한 시장"
         lines = [*(kr["lines"][:1] if self.phase == "post" else over["lines"][:1]), *(over["lines"][:1] if self.phase == "post" else kr["lines"][:1])]
+        sg = getattr(self, "after_sig", None)
+        if sg:                                     # 장면 7까지 내려가야 보이던 결과를 첫 줄에 둔다
+            lines.insert(0, self.say("h", sg["text"], cls="derived", src=sg["src"]))
+        if kr["bad"]:                              # 부담 조건이 있으면 헤드라인과 함께 보이게 한다
+            src = [x for f in kr["bad"] for x in f["fact"]["src"]]
+            lines.insert(1, self.say("h", f"국내 주식에 부담이 되는 조건: {names([f['title'] for f in kr['bad'][:3]])}.", cls="derived", src=src))
         if len(lines) < 2:                         # 지수 자료가 모자라면 환율·금리·원자재로 채운다
             lines += [t["lines"][0] for t in world][:3 - len(lines)]
         top = next((e for e in sorted(over["events"], key=lambda e: -e["importance"]) if e["importance"] >= 4), None)
@@ -338,7 +350,29 @@ class Builder:
         if watch["items"] and len(lines) < 5:
             src = watch["items"][0]["why"]["src"]
             lines.append(self.say("h", f"먼저 볼 것은 {watch['items'][0]['title']}입니다.", "interp", cls="derived", src=src))
-        return {"title": title, "lines": lines[:5]}
+        return {"title": title, "lines": lines[:5], "caution": bool(sg and sg["dir"] == "down") or len(kr["bad"]) >= 2}
+
+
+def after_signal(markets: list[dict[str, Any]], *, min_valid: int = 4, lean: float = 0.7) -> dict[str, Any] | None:
+    """장면 7의 5거래일 뒤 결과가 한쪽으로 기울었는가(유효 사례 min_valid 이상, 한쪽 비율 lean 이상). 확률이 아니라 지난 기록을 센 것."""
+    if not markets:
+        return None
+    m = markets[0]
+    r = next((x for x in m["rows"] if x["key"] == "d5"), None)
+    if not r or not r.get("valid") or r["valid"] < min_valid:
+        return None
+    up, down = r.get("up") or 0, r.get("down") or 0
+    k, d = (down, "down") if down >= up else (up, "up")
+    if k / r["valid"] < lean:
+        return None
+    med, base = r.get("median"), (r.get("base") or {}).get("median")
+    nums = ", ".join(x for x in (f"가운데 값 {med:+.1f}%" if med is not None else "", f"보통 날 {base:+.1f}%" if base is not None else "") if x)
+    verb = "내렸" if d == "down" else "올랐"
+    name = m["name"]
+    return {"dir": d, "valid": r["valid"], "k": k, "median": med, "base_median": base, "name": name, "series_id": m["series_id"],
+            "src": [[m["series_id"], m.get("provider_id") or ""]] if m.get("provider_id") else [],
+            "text": f"닮았던 과거 {r['valid']}번 중 {k}번은 5거래일 뒤 {josa(name, '이', '가')} {verb}습니다{f'({nums})' if nums else ''}.",
+            "short": f"닮았던 {r['valid']}번 중 {k}번 5거래일 뒤 {'하락' if d == 'down' else '상승'}{f'({nums})' if nums else ''}"}
 
 
 def build(state: dict[str, Any], sim: dict[str, Any], *, events: dict[str, Any], expect: dict[str, str]) -> dict[str, Any]:

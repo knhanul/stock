@@ -23,7 +23,7 @@ export function MChart() {
   if (!symbol) return <Empty action={<button type="button" onClick={() => go("/symbol", { symbol: undefined })}>종목 고르기</button>}>차트로 볼 종목을 골라 주세요.</Empty>;
   if (err && !d) return <ErrorBox error={err} what="종목 장면 차트" onRetry={useDraft ? undefined : g.reload} />;
   if (!d) return <Loading />;
-  const cursor = d.cursor_kst.slice(11, 16), last = d.bars.at(-1), FROM = { from: "종목 장면 차트" };
+  const raw = d.cursor_kst.slice(11, 16), cursor = d.cursor_kst.slice(0, 10) === d.date && raw <= "15:30" ? raw : "15:30", last = d.bars.at(-1), FROM = { from: "종목 장면 차트" };
   // 장면이 가리키는 구간이 잘리면 하루 전체로 그린다
   const start = last && span !== "all" ? Math.max(0, last.i - Number(span) + 1) : 0;
   const from = sc?.focus && sc.focus[0] < start ? 0 : start;

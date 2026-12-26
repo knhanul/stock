@@ -199,11 +199,13 @@ def symbol_story(repo: Repo, ctx: Ctx, symbol: str, f: Filters | None = None) ->
     drop = []
     if inp and None not in (inp["value_rank"], inp["rel_volume_15m"], inp["rel_strength"]):
         drop = [
-            {"cond": f"거래대금 순위가 {f.min_value_rank}위 밖으로 밀리면", "now": f"지금 {inp['value_rank']}위", "ok": inp["value_rank"] <= f.min_value_rank},
-            {"cond": f"최근 15분 상대 거래량이 {f.min_rel_volume:g}배 아래로 내려가면", "now": f"지금 {inp['rel_volume_15m']:.2f}배",
-             "ok": inp["rel_volume_15m"] >= f.min_rel_volume},
-            {"cond": f"시장 대비 강도가 {f.min_rel_strength:+g}%p 아래로 내려가면", "now": f"지금 {inp['rel_strength']:+.2f}%p",
-             "ok": inp["rel_strength"] >= f.min_rel_strength},
+            # cond = 후보에서 빠지는 조건(후보일 때), need = 후보가 되는 조건(후보가 아닐 때). 화면이 상태에 맞는 문장을 고른다
+            {"cond": f"거래대금 순위가 {f.min_value_rank}위 밖으로 밀리면", "need": f"거래대금 순위 {f.min_value_rank}위 이내", "now": f"지금 {inp['value_rank']}위",
+             "ok": inp["value_rank"] <= f.min_value_rank},
+            {"cond": f"최근 15분 상대 거래량이 {f.min_rel_volume:g}배 아래로 내려가면", "need": f"최근 15분 상대 거래량 {f.min_rel_volume:g}배 이상",
+             "now": f"지금 {inp['rel_volume_15m']:.2f}배", "ok": inp["rel_volume_15m"] >= f.min_rel_volume},
+            {"cond": f"시장 대비 강도가 {f.min_rel_strength:+g}%p 아래로 내려가면", "need": f"시장 대비 강도 {f.min_rel_strength:+g}%p 이상",
+             "now": f"지금 {inp['rel_strength']:+.2f}%p", "ok": inp["rel_strength"] >= f.min_rel_strength},
         ]
     status = ev[-1]["action"] if ev else None
     return {

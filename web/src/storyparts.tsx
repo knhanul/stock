@@ -17,13 +17,19 @@ export const when = (ts: number | null | undefined) => (ts ? new Date(ts * 1000)
 export const day = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
 /** 문장 하나 + 종류 표시. 표시를 누르면 근거(지표 출처·기준일)가 열린다 */
+/** 예전에 저장된 장후 이야기는 '오늘 코스피는…'으로 시작한다. 기준일이 오늘이 아니면 날짜로 바꿔 읽는다(휴장일·다음 날에 다시 볼 때) */
+export function sayDay(text: string, obs?: string | null): string {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  return obs && obs !== today && text.startsWith("오늘 ") ? `${day(obs)} ${text.slice(3)}` : text;
+}
+
 export function Line({ s, names }: { s: Json; names?: Record<string, string> }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const [label, cls] = KIND[s.kind] || KIND.fact;
   const src = [...new Set((s.src || []).map((x: string[]) => names?.[x[1]] || x[1]))].join(", ");
   return (
-    <p className="st-line">{s.text}{" "}
+    <p className="st-line">{sayDay(s.text, s.obs)}{" "}
       <button type="button" className={`st-kind ${cls}`} aria-expanded={open} aria-controls={id} title="근거 보기" onClick={() => setOpen(!open)}>{label}</button>
       {open && <span id={id} className="st-src">{s.kind === "event" ? "아래 장면의 사건 목록에서 원문 출처를 볼 수 있습니다." : `${s.kind === "interp" ? "특정한 날의 원인이 아니라 일반적인 설명입니다. 바탕 자료: " : "계산에 쓴 자료: "}${src || "—"}${s.obs ? ` · 기준일 ${s.obs}` : ""}`}</span>}
     </p>

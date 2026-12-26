@@ -248,12 +248,19 @@ export function Headline({ h }: { h: Json | null | undefined }) {
 }
 
 /** 장면 8의 일정: 오늘 / 다음 국내 거래일 전까지 / 그 이후. 처음 3개, 펼치면 8개, 나머지는 달력에서 */
-export function Agenda({ list, date }: { list: Json[]; date: string }) {
-  const { link } = useSel();
+export function Agenda({ list: raw, date }: { list: Json[]; date: string }) {
+  const { link, sel } = useSel();
   const [all, setAll] = useState(false);
+  // 저장된 이야기의 '끝남' 표시는 만들 때 기준이다. 지금 보는 날보다 앞선 일정은 다시 보는 날 기준으로 끝난 일정으로 돌린다
+  const now = sel.mode === "live" ? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) : sel.date || date;
+  const list = useMemo(() => {
+    const xs = raw.map((x) => (!x.finished && (x.end_date || x.date) < now ? { ...x, finished: true, state_ko: "지난 일정" } : x));
+    return [...xs.filter((x) => !x.finished), ...xs.filter((x) => x.finished)];   // 남은 일정을 먼저(처음 3개에 지난 일정만 남지 않게)
+  }, [raw, now]);
   const cut = useMemo(() => list.slice(0, all ? 8 : 3), [list, all]);
   if (!list.length) return <p className="muted small">앞으로 14일 안에 확인된 주요 일정이 없습니다. <Link to={link(`/stories/calendar?cd=${date}`)}>시장 일정 보기</Link></p>;
-  const groups = [...new Set(cut.map((x) => x.group as string))];
+  const G = ["today", "next", "later"];
+  const groups = [...new Set(cut.map((x) => x.group as string))].sort((a, b) => G.indexOf(a) - G.indexOf(b));
   const row = (x: Json) => <li key={x.sid}><Link to={link(eventPath(x.sid, x.date))} className="ev-item"><span className={`ev-t${overnightClose(x) && x.group === "today" ? " ev-t-next" : ""}`}>{overnightClose(x) ? (x.group === "today" ? <><span>익일</span><span>{x.time_kst}</span></> : <span>{day(x.date)}</span>) : x.group === "today" ? x.time_kst || "종일" : <>{day(x.date)}{x.time_kst && <br />}{x.time_kst}</>}</span>
     <span className="ev-m"><b>{x.title}</b>{overnightClose(x) && <span className="small">{closeLabel(x)}</span>}<span className="muted small">{MK[x.market] || x.market}{x.line ? ` · ${x.line}` : ""}{x.finished ? ` · ${x.state_ko || "지난 일정"}` : ""}</span></span><Sure k={x.confidence} ko={x.confidence_ko} /></Link></li>;
   return (
