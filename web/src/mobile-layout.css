@@ -1,0 +1,162 @@
+/* 모바일: 본문을 가리는 고정을 해제하고 화면 너비 안에 맞춘다. */
+@media (max-width: 768px) {
+  html, body, #root { max-width: 100%; }
+  html { scroll-padding-top: 12px; }
+  .shell, .m { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+  .m { max-width: 560px; }
+  .shell > .page, .m .m-main { min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; }
+
+  header.topbar, .m header.m-head,
+  .shell .section-bar,
+  .st-toc, .shell .st-reading > .st-toc,
+  .shell .ops-tabs, .shell .theme-page .theme-side, .shell .lab-side,
+  .shell .ev-side, .shell .dc-toc {
+    position: static;
+    top: auto;
+  }
+
+  header.topbar .tb-row.tb-main {
+    flex-wrap: nowrap;
+    gap: 5px;
+    min-height: 44px;
+    padding: 4px 10px;
+  }
+  header.topbar.tb-solo .tb-row.tb-main { flex-wrap: wrap; row-gap: 0; }
+  header.topbar .brand { flex: 0 1 auto; min-width: 0; gap: 4px; }
+  header.topbar .brand .logo { min-width: 0; gap: 5px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header.topbar .brand .logo img { width: 26px; height: 26px; }
+  header.topbar .tb-main .badge-live, header.topbar .tb-main .badge-syn { flex: none; font-size: 10px; padding: 1px 5px; white-space: nowrap; }
+  header.topbar .tb-main button.menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    gap: 3px;
+    margin-left: auto;
+    padding: 3px 9px;
+    min-height: 32px;
+    height: 32px;
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 1;
+    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+  header.topbar .tb-tools { flex: 0 1 auto; min-width: 0; gap: 3px; margin-left: auto; }
+  header.topbar .tb-main .menu-btn + .tb-tools { margin-left: 0; }
+  header.topbar .tb-user { min-width: 0; gap: 3px; white-space: nowrap; }
+  header.topbar .tb-user .pill { white-space: nowrap; font-size: 11px; padding-left: 6px; padding-right: 6px; }
+  header.topbar .tb-user .lbl { min-width: 0; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header.topbar .tb-tools .logout-btn, header.topbar .btn-settings { flex: none; white-space: nowrap; padding: 2px 6px; min-height: 30px; font-size: 12px; }
+  header.topbar.tb-solo .areas { margin: 0; width: 100%; }
+  header.topbar.tb-solo .areas a { padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+
+  header.topbar .tb-row.tb-ctx { padding: 5px 10px; gap: 4px 8px; }
+  header.topbar .tb-ctx > *, header.topbar .timebox { max-width: 100%; min-width: 0; box-sizing: border-box; }
+  header.topbar .timebox, header.topbar .asof { flex-wrap: wrap; }
+  header.topbar .seg { max-width: 100%; }
+  header.topbar .seg button { white-space: nowrap; }
+
+  .st-toc, .shell .st-reading > .st-toc, .m .st-toc {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    z-index: auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .st-toc a, .shell .st-reading > .st-toc a { flex: 0 0 auto; white-space: nowrap; }
+  .m .m-st > .m-chips {
+    position: static;
+    margin: 0;
+    padding: 6px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .st-toc::-webkit-scrollbar, .m .m-chips::-webkit-scrollbar,
+  .shell .subtabs::-webkit-scrollbar, .topbar .areas::-webkit-scrollbar,
+  .m .m-swipe::-webkit-scrollbar, .m .learn-find .chips::-webkit-scrollbar { display: none; }
+  .m .m-chips, .shell .subtabs, .topbar .areas { scrollbar-width: none; -ms-overflow-style: none; }
+
+  .shell .st-scene, .shell .st-hero, .shell .st-reading .st-scene, .shell .st-reading .st-hero,
+  .shell .learn-d > section, .m .learn-d section { scroll-margin-top: 12px; }
+
+  .m header.m-head .m-bar { min-height: 46px; flex-wrap: nowrap; padding-left: 12px; }
+  .m header.m-head .m-ib { flex: none; white-space: nowrap; }
+  .m .m-time { min-width: 0; padding: 0 12px 6px; box-sizing: border-box; }
+  .m .m-time-b {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 2px 5px;
+    padding: 3px 0;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: normal;
+    border-radius: 8px;
+  }
+  .m .m-time > button.small-btn { flex: none; white-space: nowrap; }
+  .m .m-time-b .m-feed { margin-left: auto; white-space: nowrap; }
+  .m .m-time-b .m-phase { white-space: nowrap; }
+
+  .m .m-scene .st-hero {
+    background: var(--story-hero);
+    color: #fffaf3;
+    padding: 18px 16px;
+    border-radius: 14px;
+  }
+  .m .m-day { flex-wrap: wrap; gap: 4px 0; }
+  .m .m-day .seg { max-width: 100%; }
+  .m .m-swipe, .m .m-chips { max-width: calc(100% + 32px); box-sizing: border-box; }
+  .m .m-col > .m-chips { max-width: calc(100% + 28px); }
+  .m .m-st > .m-chips { max-width: 100%; }
+  .shell img, .m img, .shell canvas, .m canvas { max-width: 100%; }
+  .shell .st-head, .shell .st-head .st-pick { max-width: 100%; min-width: 0; box-sizing: border-box; }
+  .shell .st-head .st-pick { flex-wrap: wrap; }
+}
+
+@media (max-width: 360px) {
+  header.topbar .tb-row.tb-main { gap: 3px; padding-left: 6px; padding-right: 6px; }
+  header.topbar .brand .logo { font-size: 13px; gap: 3px; }
+  header.topbar .tb-main button.menu-btn { padding: 3px 6px; }
+  header.topbar .tb-user .lbl { max-width: 40px; }
+}
+
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  .st-toc, .shell .st-reading > .st-toc, .m .st-toc, .m .m-st > .m-chips { scroll-behavior: auto; }
+}
+
+@media (max-width: 768px) {
+  header.topbar .tb-tools { flex: 0 0 auto; }
+  .m .m-time-b { gap: 2px 4px; }
+  .m .m-time-b .m-phase { padding: 0 6px; }
+}
+
+@media (max-width: 360px) {
+  header.topbar .tb-tools { flex: 0 1 auto; }
+  header.topbar .brand { flex: 1 1 auto; }
+  header.topbar .tb-user .pill { font-size: 10px; padding-left: 4px; padding-right: 4px; }
+  header.topbar .tb-tools .logout-btn { padding: 2px 4px; font-size: 11px; }
+}

@@ -51,7 +51,7 @@ const SUB: [RegExp, string, string, string][] = [
 
 export function MobileApp({ foot }: { foot: ReactNode }) {
   const { pathname } = useLocation();
-  useEffect(() => { document.documentElement.style.setProperty("--sticky-top", "112px"); }, [pathname]);
+  useEffect(() => { document.documentElement.style.setProperty("--sticky-top", window.matchMedia("(max-width: 768px)").matches ? "12px" : "112px"); }, [pathname]);
   return (
     <PathMap map={toPhone}>
       <div className="m">

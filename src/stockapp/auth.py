@@ -44,7 +44,8 @@ GUEST_STORY_READ = re.compile(
 )
 GUEST_POST_ALLOW_PREFIX = ("/api/story/",)  # 저장하지 않는 초안 미리보기(GET 종목 장면 차트와 같은 계산)
 GUEST_TBT_COOLDOWN_S = 20
-PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico", "/apple-touch-icon.png"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/me", "/api/auth/logout", "/auth/nuni/login", "/auth/nuni/callback", "/auth/logout", "/favicon.ico", "/apple-touch-icon.png",
+                "/manifest.webmanifest", "/sw.js", "/pwa-192x192.png", "/pwa-512x512.png", "/pwa-maskable-512x512.png"}
 
 _SHA256_DIGESTINFO = bytes.fromhex("3031300d060960864801650304020105000420")
 

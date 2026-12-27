@@ -345,7 +345,8 @@ export function SectionTabs() {
       const tb = head ? Math.round(head.getBoundingClientRect().height) : 0;
       const bh = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
       root.style.setProperty("--tb-h", `${tb}px`);
-      root.style.setProperty("--sticky-top", `${tb + bh + 12}px`);
+      const mobile = window.matchMedia("(max-width: 768px)").matches;
+      root.style.setProperty("--sticky-top", (mobile ? 12 : tb + bh + 12) + "px");
     };
     measure();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;

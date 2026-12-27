@@ -1915,6 +1915,30 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         if os.path.isdir(assets):
             app.mount("/assets", StaticFiles(directory=assets), name="assets")
 
+        pwa_files = {
+            "manifest.webmanifest": "application/manifest+json",
+            "sw.js": "application/javascript; charset=utf-8",
+            "pwa-192x192.png": "image/png",
+            "pwa-512x512.png": "image/png",
+            "pwa-maskable-512x512.png": "image/png",
+            "apple-touch-icon.png": "image/png",
+        }
+
+        def add_pwa_route(name: str, media_type: str) -> None:
+            def serve_pwa() -> FileResponse:
+                file = os.path.join(STATIC_DIR, name)
+                if not os.path.isfile(file):
+                    raise HTTPException(404, "없는 파일")
+                headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+                if name == "sw.js":
+                    headers["Service-Worker-Allowed"] = "/"
+                return FileResponse(file, media_type=media_type, headers=headers)
+
+            app.add_api_route("/" + name, serve_pwa, methods=["GET", "HEAD"], include_in_schema=False)
+
+        for pwa_name, pwa_type in pwa_files.items():
+            add_pwa_route(pwa_name, pwa_type)
+
         @app.get("/{path:path}", include_in_schema=False)
         def spa(path: str) -> FileResponse:
             if path.startswith("api/"):
