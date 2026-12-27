@@ -2,7 +2,7 @@
 // 상단 기준 시각(시점 고정·재생)을 따르며, 그 시각보다 뒤에 만든 기준의 이야기는 보이지 않는다.
 import { ConceptButton } from "../learn/Concept";
 import type { ConceptKey } from "../learn/registry";
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, qs, type Envelope, type Json } from "../api";
 import { useSel } from "../ctx";
@@ -91,8 +91,12 @@ function Main() {
         {o.readiness.notice && <div className="notice notice-muted" role="status">{o.readiness.notice}</div>}
         {o.fresh?.text && <div className="notice notice-warn" role="status">{o.fresh.text}</div>}
         {o.warning && <div className="notice notice-warn">{o.warning}</div>}
-        <nav className="st-toc" aria-label="이야기 장면 바로가기">{shown(o).map(([k, l], i) => <a key={k} href={`#st-${k}`} onClick={(e) => { e.preventDefault(); document.getElementById(`st-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{i + 1}. {l}</a>)}</nav>
-        <Body o={o} reload={r.reload} similarLink={(d) => link(`/stories/similar?${new URLSearchParams({ key: o.sim_key, pick: d })}`)} />
+        <div className="st-reading">
+          <ChapterNav o={o} />
+          <div className="st-reading-main">
+            <Body o={o} reload={r.reload} similarLink={(d) => link(`/stories/similar?${new URLSearchParams({ key: o.sim_key, pick: d })}`)} />
+          </div>
+        </div>
         <footer className="st-foot">
           <div className="actions">
             {member && <button type="button" className="ghost" disabled={busy} onClick={() => make(o.phase, date)}>{busy ? "만드는 중…" : "새 자료로 다시 만들기"}</button>}
@@ -123,6 +127,62 @@ export function StoryBasis({ o }: { o: Json }) {
   );
 }
 
+function ChapterNav({ o }: { o: Json }) {
+  const items = shown(o);
+  const key = items.map(([k]) => k).join(",");
+  const [active, setActive] = useState(items[0]?.[0] || "summary");
+  useEffect(() => {
+    const keys = key.split(",").filter(Boolean);
+    const update = () => {
+      const root = getComputedStyle(document.documentElement);
+      const offset = (parseFloat(root.getPropertyValue("--sticky-top")) || 150) + 80;
+      let current = keys[0] || "summary";
+      for (const k of keys) {
+        const el = document.getElementById("st-" + k);
+        if (el && el.getBoundingClientRect().top <= offset) current = k;
+      }
+      setActive(current);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
+  }, [key]);
+  return <nav className="st-toc" aria-label="이야기 장면 바로가기">
+    <span className="st-toc-title">이야기의 흐름 · {items.length}개 장면</span>
+    {items.map(([k, l], i) => <a key={k} href={"#st-" + k} aria-current={active === k ? "step" : undefined} onClick={(e) => {
+      e.preventDefault(); setActive(k);
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.getElementById("st-" + k)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    }}><span className="st-toc-n">{i + 1}</span>{l}</a>)}
+  </nav>;
+}
+
+/** 저장된 이야기의 실제 수치로 만드는 시장 분위기 바. 별도 조회는 하지 않는다. */
+function MarketMood({ s }: { s: Json }) {
+  const korea: Json[] = Array.isArray(s.korea?.rows) ? s.korea.rows : [];
+  const world: Json[] = Array.isArray(s.world) ? s.world : [];
+  const items = [
+    ...korea.slice(0, 2).map((r) => ({
+      key: "kr-" + r.series_id, name: String(r.name),
+      tone: typeof r.d1 !== "number" ? "none" : r.d1 > 0 ? "up" : r.d1 < 0 ? "down" : "flat",
+      value: <Chg v={r.d1} unit={r.change_unit || "%"} />,
+      sub: num(r.value) + " · " + String(r.obs_date || "").slice(5),
+    })),
+    ...world.map((t) => ({
+      key: "w-" + t.key, name: String(t.title || ""),
+      tone: ["up", "down", "flat"].includes(t.direction) ? String(t.direction) : "none",
+      value: <>{t.direction === "up" ? "상승" : t.direction === "down" ? "하락" : t.direction === "flat" ? "큰 변화 없음" : "자료 확인"}</>,
+      sub: "최근 5거래일",
+    })),
+  ];
+  if (!items.length) return null;
+  return <section className="st-mood" aria-label="시장 분위기">
+    <div className="st-mood-h"><h3>이 이야기의 시장 분위기</h3><span className="small muted">국내 지수는 하루 변화, 세계시장은 최근 5거래일 변화입니다</span></div>
+    <ul>{items.map((it) => <li key={it.key} className={"m-" + it.tone}><span className="st-mood-name">{it.name}</span><b>{it.value}</b><span className="st-mood-sub">{it.sub}</span></li>)}</ul>
+  </section>;
+}
+
 function Scene({ k, title, sub, children }: { k: string; title: string; sub?: ReactNode; children: ReactNode }) {
   const { keys, only } = useContext(Order);
   const n = keys.indexOf(k) + 1;
@@ -147,6 +207,8 @@ export function Body({ o, reload, similarLink, only }: { o: Json; reload: () => 
           <details className="more"><summary>바탕이 된 문장과 근거</summary>{s.summary.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}</details></>
           : s.summary.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}
       </section>}
+
+      {!only && <MarketMood s={s} />}
 
       <Scene k="overnight" title="간밤에 무슨 일이 있었나" sub={s.overnight.stale || (s.overnight.us_date && `미국 ${s.overnight.us_date} 거래일 종가`)}>
         {s.overnight.rows.length ? <><Figures rows={s.overnight.rows} /><div className="cb-line small muted">용어 설명 미국과 우리 시장의 기준 시각 <ConceptButton k="uskr" /></div></> : <Empty>미국 시장 자료가 없습니다.</Empty>}

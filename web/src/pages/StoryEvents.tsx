@@ -29,6 +29,8 @@ function List() {
   const Sel = ({ k, label, opts }: { k: "country" | "category" | "market"; label: string; opts?: Record<string, string> }) => (
     <label>{label} <select value={f[k]} onChange={(e) => up({ [k]: e.target.value })}><option value="">전체</option>{Object.entries(opts || {}).map(([a, b]) => <option key={a} value={a}>{b}</option>)}</select></label>);
   return (
+    <div className="story">
+    <div className="story-intro"><p className="story-kicker">시장 사건 아카이브</p><h2>시장의 흐름을 바꾼 순간들</h2><p>날짜를 따라 사건을 읽고, 각 기록을 뒷받침하는 출처와 확인 수준을 함께 살펴보세요.</p></div>
     <Card title={<>시장 사건 기록 <ConceptButton k="newscause" /></>} sub="조사해서 저장한 사건입니다. 근거 수준은 실제로 열어 확인한 출처로만 정합니다">
       <p className="small"><Link to={link("/stories/calendar")}>앞으로 있을 일정은 시장 일정에서 봅니다</Link></p>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); up({ q: word }); }}>
@@ -48,6 +50,7 @@ function List() {
           <button className="ghost" disabled={f.page * d.size >= d.total} onClick={() => setF({ ...f, page: f.page + 1 })}>다음</button></div>}
       </>}
     </Card>
+    </div>
   );
 }
 

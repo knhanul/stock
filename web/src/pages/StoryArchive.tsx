@@ -25,6 +25,7 @@ function Main() {
   const shown: Json[] = pick ? d.days.filter((x: Json) => x.date === pick) : d.days;
   return (
     <div className="story">
+      <div className="story-intro"><p className="story-kicker">지난 이야기 모음</p><h2>날짜를 따라 다시 읽는 시장 이야기</h2><p>달력에서 하루를 고르면 그날 저장한 시장 이야기를 다시 펼쳐 볼 수 있습니다.</p></div>
       <Card title="지난 이야기" sub="날짜를 고르면 그날의 이야기만 보입니다" right={<span className="st-pick">
         <button type="button" className="ghost small-btn" onClick={() => go(shift(d.month, -1))}>← 이전 달</button>
         <input type="month" aria-label="달 고르기" value={d.month} onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && go(e.target.value)} />

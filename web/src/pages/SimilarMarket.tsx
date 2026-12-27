@@ -79,6 +79,7 @@ function Main() {
   const { f, setF, o, opt, busy, run, err, fail, shown, saved, last, pick, setPick } = useSimilar();
   return (
     <div className="sim">
+      <div className="story-intro"><p className="story-kicker">시간을 거슬러 읽는 시장</p><h2>오늘의 시장은 언제와 닮아 있었을까</h2><p>닮은 조건과 달랐던 점을 함께 읽고, 그 뒤 시장이 어떻게 움직였는지 살펴보세요.</p></div>
       <Card title="과거 유사 시장" sub="지금 시장의 움직임과 닮았던 과거를 찾고, 그 뒤 국내 시장이 실제로 어땠는지 봅니다">
         <Controls f={f} setF={setF} o={o} busy={busy} run={run} />
         <ErrorBox error={err || opt.error} what="과거 유사 시장" />
@@ -197,7 +198,7 @@ export function Result({ r, saved, count, pick, setPick, only, onOpen }: { r: Js
 /** ① 현재 시장의 특징 */
 function Now({ st }: { st: Json }) {
   return (
-    <Card title="현재 시장의 특징" sub="계산된 값만 문장으로 옮겼습니다. 원인이나 전망은 담지 않습니다">
+    <Card className="sim-current" title="현재 시장의 특징" sub="계산된 값만 문장으로 옮겼습니다. 원인이나 전망은 담지 않습니다">
       {st.sentences.length ? <ul className="sim-lines">{st.sentences.map((x: Json) => <li key={x.title}><b>{x.title}</b><span>{x.text}</span></li>)}</ul>
         : <p>평소와 뚜렷하게 다른 움직임이 없습니다.</p>}
       {st.intraday && <p className="small">장중 {st.intraday.name} {st.intraday.value.toLocaleString("ko-KR", { maximumFractionDigits: 2 })} ({st.intraday.known_at_kst}, {st.intraday.source}). 확정 전 값이라 유사도에는 쓰지 않습니다.</p>}

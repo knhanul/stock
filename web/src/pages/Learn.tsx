@@ -28,7 +28,7 @@ export function LearnList() {
   const recent = shelf.recent.map((r) => ({ r, a: PUBLISHED.find((a) => a.id === r.id) })).filter((x): x is { r: typeof x.r; a: Article } => !!x.a).slice(0, 3);
   return (
     <div className="learn">
-      <p className="muted">낯선 말이 나왔을 때 찾아 보세요. 숫자를 직접 바꿔 보며 이해하고, 실제 화면에서 이어서 확인할 수 있습니다.</p>
+      <div className="story-intro"><p className="story-kicker">개념 배우기</p><h2>낯선 투자 용어를 짧은 이야기로</h2><p>낯선 말이 나왔을 때 찾아 보세요. 숫자를 직접 바꿔 보며 이해하고, 실제 화면에서 이어서 확인할 수 있습니다.</p></div>
       <div className="learn-find">
         <input type="search" aria-label="제목·용어 찾기" placeholder="제목이나 용어로 찾기 (예: VWAP, 돌파)" value={v.q} onChange={(e) => setV({ ...v, q: e.target.value })} />
         <div className="chips" role="group" aria-label="주제">
