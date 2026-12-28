@@ -352,3 +352,22 @@ def test_diag_admin_only_and_separates_raw_from_missing(live, tmp_path):  # noqa
     assert r.status_code == 200, r.text
     d = r.json()["data"]
     assert [x["key"] for x in d["steps"]] == ["connected", "received", "raw", "standard", "features", "story", "schedule", "similar", "ai"] and next(x for x in d["steps"] if x["key"] == "features")["state"] == "확인 전"
+
+
+# ---------------------------------------------------------------- 그 뒤 시장: 표본이 적으면 헤드라인·주목할 것에 올리지 않는다
+def test_weak_after_signal_stays_in_scene_seven(tmp_path, monkeypatch):
+    import functools
+    from stockapp.analysis import state as st
+    from stockapp.marketstory import build as b
+
+    ids = sorted({x for _, _, xs in st.GROUPS for x in xs})
+    o = story(svc(new_nas(ids), tmp_path / "a", use_legacy=False))
+    sg = o["scenes"]["after"]["signal"]
+    assert o["after_rule"] == b.AFTER_RULE
+    assert sg and sg["valid"] < 10 and not sg["strong"] and sg["note"] == f"표본 {sg['valid']}번이라 참고용"
+    assert sg["text"] not in [x["text"] for x in o["scenes"]["summary"]["lines"]]
+    assert all(w.get("from") != "after" for w in o["scenes"]["watch"]["items"])
+    monkeypatch.setattr(b, "after_signal", functools.partial(b.after_signal, strong_valid=sg["valid"]))
+    o = story(svc(new_nas(ids), tmp_path / "b", use_legacy=False))
+    assert o["scenes"]["after"]["signal"]["strong"] and o["scenes"]["summary"]["lines"][0]["text"] == sg["text"]
+    assert o["scenes"]["watch"]["items"][0]["from"] == "after"

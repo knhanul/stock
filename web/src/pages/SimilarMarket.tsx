@@ -195,8 +195,33 @@ export function Result({ r, saved, count, pick, setPick, only, onOpen }: { r: Js
   );
 }
 
+const mmdd = (d: string) => d.slice(5).replace("-", "/");
+/** 축 카드가 무엇을 보고 붙인 이름인지: 기간과 기준일(입력 지표마다 마지막 종가 날짜가 다르면 범위로) */
+export function axisRef(a: Json): string | null {
+  const ds: string[] = [...new Set<string>((a.inputs || []).map((u: Json) => u.obs_date).filter(Boolean))].sort();
+  if (!ds.length && a.obs_date) ds.push(a.obs_date);
+  if (!ds.length) return null;
+  const day = ds.length > 1 ? `${mmdd(ds[0])}~${mmdd(ds[ds.length - 1])}` : mmdd(ds[0]);
+  const per = a.axis === "volatility" ? "현재 수준" : a.axis === "coupling" ? "상관·20일" : String(a.period || "").startsWith("최근 5·20거래일") ? "5일·20일" : null;
+  return `${per ? `${per}, ` : ""}${day} ${a.axis === "flow" ? "" : "종가 "}기준`;
+}
+/** 장중 코스피의 직전 거래일 종가 대비 변화(확정 전 값). 유사도 계산에는 쓰지 않고 카드 옆에 반대 방향인지만 알린다 */
+export function intradayChange(st: Json): { pct: number; at: string } | null {
+  const x = st.intraday;
+  if (!x || x.series_id !== "IDX.KR.KOSPI" || x.value == null) return null;
+  const closes: Json[] = [...(st.groups || []).flatMap((g: Json) => g.items), ...(st.newer || [])]
+    .filter((i: Json) => i.series_id === "IDX.KR.KOSPI" && i.ok && i.value && i.obs_date < x.date);
+  const base = closes.sort((p, q) => (p.obs_date < q.obs_date ? 1 : -1))[0];
+  return base ? { pct: (x.value / base.value - 1) * 100, at: String(x.known_at_kst || "").slice(11, 16) } : null;
+}
+export function oppositeNote(a: Json, now: { pct: number; at: string } | null): string | null {
+  if (!now || a.axis !== "equity" || !a.level || !now.pct || Math.sign(now.pct) === Math.sign(a.level)) return null;
+  return `오늘 장중 코스피는 ${now.pct > 0 ? "+" : ""}${now.pct.toFixed(1)}%로 반대 방향${now.at ? `(${now.at} 기준)` : ""}`;
+}
+
 /** ① 현재 시장의 특징 */
 function Now({ st }: { st: Json }) {
+  const now = intradayChange(st);
   return (
     <Card className="sim-current" title="현재 시장의 특징" sub="계산된 값만 문장으로 옮겼습니다. 원인이나 전망은 담지 않습니다">
       {st.sentences.length ? <ul className="sim-lines">{st.sentences.map((x: Json) => <li key={x.title}><b>{x.title}</b><span>{x.text}</span></li>)}</ul>
@@ -206,7 +231,8 @@ function Now({ st }: { st: Json }) {
         {st.axes.map((a: Json) => (
           <div key={a.axis} className={`sim-axis ${a.level === null ? "off" : Math.abs(a.level) >= 2 ? "hot" : ""}`}>
             <div className="muted small">{a.title}</div><b>{a.label}</b><div className="small">{a.basis}</div>
-            <div className="muted small">{a.obs_date ? `${a.obs_date}까지` : ""}{a.level !== null && a.coverage < 100 ? ` · 자료 ${a.coverage}%` : ""}</div>
+            <div className="muted small">{axisRef(a) ?? ""}{a.level !== null && a.coverage < 100 ? ` · 자료 ${a.coverage}%` : ""}</div>
+            {oppositeNote(a, now) && <div className="small warn-text sim-opp">{oppositeNote(a, now)}</div>}
           </div>
         ))}
       </div>

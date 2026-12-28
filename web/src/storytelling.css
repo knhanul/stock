@@ -106,6 +106,7 @@ button:not(.link):not(.cb):not(.st-kind) { border-radius: 999px; }
 .shell .home .hv-head h2 { font-size: 16px; color: var(--story-warm); letter-spacing: .02em; }
 .shell .home .hv-signal { gap: 6px; }
 .shell .home .hv-signal b { font-size: clamp(24px, 2.6vw, 34px); line-height: 1.4; letter-spacing: -.035em; }
+.shell .home .hv-aux { margin: -4px 0 0; }
 .shell .home .hv-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; list-style: none; padding: 0; margin-top: 4px; counter-reset: check; }
 .shell .home .hv-checks li { background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.14); border-radius: 16px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .shell .home .hv-checks p, .shell .home .home-verdict > p:last-child { margin: 0; }
@@ -192,6 +193,7 @@ button:not(.link):not(.cb):not(.st-kind) { border-radius: 999px; }
 .shell .sim-axis { border-radius: 16px; padding: 16px; border-top: 4px solid #7e9d8b; }
 .shell .sim-axis > b { display: block; font-size: 17px; margin: 4px 0 6px; }
 .shell .sim-axis.hot { background: #fbf0e5; border-color: #ead5c1; border-top-color: #d99a6c; }
+.shell .sim-axis .sim-opp { margin-top: 4px; font-weight: 600; }
 .shell .sim-axis.off { border-top-color: var(--line); }
 .shell .sim-cases { gap: 14px; }
 .shell .sim-cases li { border-radius: 16px; padding: 18px; background: var(--surface); box-shadow: var(--shadow); gap: 8px; }

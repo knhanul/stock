@@ -25,7 +25,7 @@ from ..analysis.state import KST, PHASE_KO, name
 from ..autocollect.markets import Calendar, market_for
 from ..provider_registry import BY_ID
 from . import cal as story_cal
-from .build import build, slim_event
+from .build import AFTER_RULE, build, slim_event
 
 log = logging.getLogger("stockapp.marketstory")
 LIVE_S = 3 * 3600                       # 기준시각 뒤 이 시간 안에 만들면 '그때 실제로 만든 이야기'
@@ -327,7 +327,7 @@ class MarketStoryService:
 
     @staticmethod
     def _public(p: dict[str, Any]) -> dict[str, Any]:
-        return {k: v for k, v in p.items() if k not in ("sentences", "base_hash")} | {"provider_names": {x: BY_ID[x].name for x in p["sources"] if x in BY_ID}}
+        return {k: v for k, v in p.items() if k not in ("sentences", "base_hash")} | {"provider_names": {x: BY_ID[x].name for x in p["sources"] if x in BY_ID}, "after_rule": AFTER_RULE}
 
     def view(self, s: dict[str, Any], limit: int | None = None) -> dict[str, Any]:
         p = json.loads(s["payload"])

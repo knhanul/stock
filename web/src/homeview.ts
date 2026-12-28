@@ -64,25 +64,27 @@ export function headNumbers(market: Json | null, ctx: Context | undefined, story
 
 // ---------------- 오늘의 결론(UX 검토 2026-12-27): 시장 온도 · 가장 강한 신호 1개 · 오늘 확인할 것 2개
 export type Tone = "우호" | "중립" | "주의";
-export interface AfterSig { dir: "up" | "down"; valid: number; k: number; median: number | null; base: number | null; name: string; text: string }
+export interface AfterSig { dir: "up" | "down"; valid: number; k: number; median: number | null; base: number | null; name: string; text: string; strong: boolean }
 export interface Check { text: string; path: string; hash?: string; label: string; theme?: string }
 
 /** 받침이 있으면 '이', 없으면 '가'(한글이 아니면 '가') */
 const ga = (w: string) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? "이" : "가"; };
-export interface Verdict { tone: Tone; why: string; signal: string | null; signalFrom: string | null; checks: Check[]; basis: string }
+export interface Verdict { tone: Tone; why: string; signal: string | null; signalFrom: string | null; aux: string | null; checks: Check[]; basis: string }
 
-/** 시장 이야기 장면 7의 5거래일 뒤 결과가 한쪽으로 기울었는가. 서버가 준 signal 을 쓰고, 예전 이야기면 같은 규칙(유효 4번 이상, 한쪽 70% 이상)으로 센다 */
+/** 시장 이야기 장면 7의 5거래일 뒤 결과가 한쪽으로 기울었는가. 규칙(최소 표본·한쪽 비율·충분한 표본)은 서버가 이야기 응답의 after_rule 로 준다.
+ *  예전 이야기는 signal 이 없거나 strong 이 없으므로 그 규칙으로 다시 센다. 규칙이 없으면 판단하지 않는다 */
 export function afterSignal(story: Json | null): AfterSig | null {
-  const a = story?.scenes?.after;
-  if (!a?.markets?.length) return null;
-  if (a.signal) return { dir: a.signal.dir, valid: a.signal.valid, k: a.signal.k, median: a.signal.median, base: a.signal.base_median, name: a.signal.name, text: a.signal.text };
+  const a = story?.scenes?.after, rule = story?.after_rule;
+  if (!a?.markets?.length || !rule) return null;
+  const strong = (n: number) => n >= rule.strong_valid;
+  if (a.signal) return { dir: a.signal.dir, valid: a.signal.valid, k: a.signal.k, median: a.signal.median, base: a.signal.base_median, name: a.signal.name, text: a.signal.text, strong: strong(a.signal.valid) };
   const m = a.markets[0], r = (m.rows || []).find((x: Json) => x.key === "d5");
-  if (!r?.valid || r.valid < 4) return null;
+  if (!r?.valid || r.valid < rule.min_valid) return null;
   const down = r.down || 0, up = r.up || 0, dir = down >= up ? "down" : "up", k = Math.max(down, up);
-  if (k / r.valid < 0.7) return null;
+  if (k / r.valid < rule.lean) return null;
   const med = r.median ?? null, base = r.base?.median ?? null;
   const nums = [med != null && `가운데 값 ${med > 0 ? "+" : ""}${med.toFixed(1)}%`, base != null && `보통 날 ${base > 0 ? "+" : ""}${base.toFixed(1)}%`].filter(Boolean).join(", ");
-  return { dir, valid: r.valid, k, median: med, base, name: m.name,
+  return { dir, valid: r.valid, k, median: med, base, name: m.name, strong: strong(r.valid),
     text: `닮았던 과거 ${r.valid}번 중 ${k}번은 5거래일 뒤 ${m.name}${ga(m.name)} ${dir === "down" ? "내렸" : "올랐"}습니다${nums ? `(${nums})` : ""}.` };
 }
 
@@ -92,7 +94,8 @@ export function verdict(market: Json | null, story: Json | null): Verdict | null
   if (!ok && !story) return null;
   let plus = 0, minus = 0;
   const pros: string[] = [], cons: string[] = [];
-  const sig = afterSignal(story);
+  const all = afterSignal(story), sig = all?.strong ? all : null;   // 표본이 충분할 때만 대표 문장·시장 온도 가점으로 쓴다
+  const aux = all && !all.strong ? `${all.text.replace(/\.$/, "")} — 표본 ${all.valid}번이라 참고용입니다.` : null;
   if (sig) (sig.dir === "down" ? (minus += 2, cons) : (plus += 2, pros)).push(`닮은 과거 ${sig.valid}번 중 ${sig.k}번이 5거래일 뒤 ${sig.dir === "down" ? "하락" : "상승"}`);
   const bad: Json[] = story?.scenes?.korea?.bad || [], good: Json[] = story?.scenes?.korea?.good || [];
   if (bad.length) { minus += bad.length >= 2 ? 2 : 1; cons.push(`부담 조건 ${bad.slice(0, 2).map((f) => f.title).join("·")}`); }
@@ -112,5 +115,5 @@ export function verdict(market: Json | null, story: Json | null): Verdict | null
   if (ok) for (const t of (market.story?.related_themes || []) as Json[]) if (checks.length < 2) checks.push({ text: `${t.name} 테마: ${t.kind}`, path: "/theme", label: "테마 보기", theme: t.theme_id });
   if (checks.length < 2) checks.push({ text: "지금 달라진 것과 테마 순위", path: "/market", label: "시장 현황" });
   const basis = [story && `${story.date.slice(5).replace("-", "/")} ${story.phase_ko} 이야기`, ok && "시장 집계"].filter(Boolean).join(" + ");
-  return { tone, why, signal, signalFrom, checks, basis };
+  return { tone, why, signal, signalFrom, aux, checks, basis };
 }

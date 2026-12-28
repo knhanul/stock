@@ -291,7 +291,7 @@ class Builder:
     def watch(self) -> dict[str, Any]:
         items = []
         sg = getattr(self, "after_sig", None)
-        if sg:                                     # 장면 7의 결과가 한쪽으로 크게 기울었으면 '주목할 것' 첫 줄로 잇는다
+        if sg and sg["strong"]:                    # 장면 7의 결과가 한쪽으로 크게 기울었으면(표본이 충분할 때만) '주목할 것' 첫 줄로 잇는다
             items.append({"title": f"{josa(sg['name'], '이', '가')} 닮은 과거처럼 움직이는지",
                           "fact": sg["short"], "why": self.say("p", "닮은 정도는 확률이 아니지만, 비슷했던 때 뒤의 결과가 한쪽으로 크게 기울어 지수 방향을 먼저 확인할 만합니다.", "interp", cls="derived", src=sg["src"]),
                           "obs": None, "from": "after"})
@@ -333,7 +333,7 @@ class Builder:
             title = f"{rest[0]}, 다른 곳은 잔잔" if rest else "크게 튀는 움직임 없는 잔잔한 시장"
         lines = [*(kr["lines"][:1] if self.phase == "post" else over["lines"][:1]), *(over["lines"][:1] if self.phase == "post" else kr["lines"][:1])]
         sg = getattr(self, "after_sig", None)
-        if sg:                                     # 장면 7까지 내려가야 보이던 결과를 첫 줄에 둔다
+        if sg and sg["strong"]:                    # 장면 7까지 내려가야 보이던 결과를 첫 줄에 둔다(표본이 적으면 장면 7에만 둔다)
             lines.insert(0, self.say("h", sg["text"], cls="derived", src=sg["src"]))
         if kr["bad"]:                              # 부담 조건이 있으면 헤드라인과 함께 보이게 한다
             src = [x for f in kr["bad"] for x in f["fact"]["src"]]
@@ -350,11 +350,18 @@ class Builder:
         if watch["items"] and len(lines) < 5:
             src = watch["items"][0]["why"]["src"]
             lines.append(self.say("h", f"먼저 볼 것은 {watch['items'][0]['title']}입니다.", "interp", cls="derived", src=src))
-        return {"title": title, "lines": lines[:5], "caution": bool(sg and sg["dir"] == "down") or len(kr["bad"]) >= 2}
+        return {"title": title, "lines": lines[:5], "caution": bool(sg and sg["strong"] and sg["dir"] == "down") or len(kr["bad"]) >= 2}
 
 
-def after_signal(markets: list[dict[str, Any]], *, min_valid: int = 4, lean: float = 0.7) -> dict[str, Any] | None:
-    """장면 7의 5거래일 뒤 결과가 한쪽으로 기울었는가(유효 사례 min_valid 이상, 한쪽 비율 lean 이상). 확률이 아니라 지난 기록을 센 것."""
+# 장면 7 '그 뒤 시장'의 기울기 규칙. 화면(홈 '오늘의 결론')도 이 값을 이야기 응답의 after_rule 로 받아 같은 규칙을 쓴다.
+# min_valid·lean: 한쪽으로 기울었다고 세는 최소 조건. strong_valid: 대표 문장·시장 온도 가점으로 쓸 만큼 표본이 충분한가(그 아래는 참고용).
+AFTER_RULE: dict[str, Any] = {"min_valid": 4, "lean": 0.7, "strong_valid": 10}
+
+
+def after_signal(markets: list[dict[str, Any]], *, min_valid: int = AFTER_RULE["min_valid"], lean: float = AFTER_RULE["lean"],
+                 strong_valid: int = AFTER_RULE["strong_valid"]) -> dict[str, Any] | None:
+    """장면 7의 5거래일 뒤 결과가 한쪽으로 기울었는가(유효 사례 min_valid 이상, 한쪽 비율 lean 이상). 확률이 아니라 지난 기록을 센 것.
+    strong: 유효 사례가 strong_valid 이상일 때만 True. 아니면 대표 문장·가점에 쓰지 않고 '표본 N번이라 참고용'으로만 보인다."""
     if not markets:
         return None
     m = markets[0]
@@ -369,7 +376,8 @@ def after_signal(markets: list[dict[str, Any]], *, min_valid: int = 4, lean: flo
     nums = ", ".join(x for x in (f"가운데 값 {med:+.1f}%" if med is not None else "", f"보통 날 {base:+.1f}%" if base is not None else "") if x)
     verb = "내렸" if d == "down" else "올랐"
     name = m["name"]
-    return {"dir": d, "valid": r["valid"], "k": k, "median": med, "base_median": base, "name": name, "series_id": m["series_id"],
+    strong = r["valid"] >= strong_valid
+    return {"dir": d, "valid": r["valid"], "k": k, "strong": strong, "strong_valid": strong_valid, "note": None if strong else f"표본 {r['valid']}번이라 참고용", "median": med, "base_median": base, "name": name, "series_id": m["series_id"],
             "src": [[m["series_id"], m.get("provider_id") or ""]] if m.get("provider_id") else [],
             "text": f"닮았던 과거 {r['valid']}번 중 {k}번은 5거래일 뒤 {josa(name, '이', '가')} {verb}습니다{f'({nums})' if nums else ''}.",
             "short": f"닮았던 {r['valid']}번 중 {k}번 5거래일 뒤 {'하락' if d == 'down' else '상승'}{f'({nums})' if nums else ''}"}

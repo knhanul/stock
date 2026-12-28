@@ -23,6 +23,17 @@ def test_after_signal_needs_lean_and_samples():
     assert after_signal([]) is None
 
 
+
+def test_after_signal_strong_only_with_enough_samples():
+    """대표 문장·시장 온도 가점은 유효 표본이 AFTER_RULE['strong_valid'](10) 이상일 때만. 그 아래는 참고용 표시."""
+    from stockapp.marketstory.build import AFTER_RULE
+    assert AFTER_RULE["strong_valid"] == 10
+    weak = after_signal(_market([{"key": "d5", "valid": 9, "up": 1, "down": 8, "median": -2.0, "base": {"median": 0.1}}]))
+    assert weak and not weak["strong"] and weak["note"] == "표본 9번이라 참고용"
+    strong = after_signal(_market([{"key": "d5", "valid": 10, "up": 2, "down": 8, "median": -2.0, "base": {"median": 0.1}}]))
+    assert strong and strong["strong"] and strong["note"] is None and strong["strong_valid"] == 10
+
+
 class _T:
     def __init__(self, r5):
         self.r5 = r5

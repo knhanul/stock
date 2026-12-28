@@ -61,6 +61,7 @@ export function Verdict({ mk, story, st, compact }: { mk: Loaded<Json>; story: J
     <section className={`card wide home-verdict tone-${TONE_CLS[d.tone]}`} aria-labelledby="home-verdict-h">
       <div className="hv-head"><h2 id="home-verdict-h">오늘의 결론</h2><span className={`pill pill-${TONE_CLS[d.tone]}`}>시장 온도 {d.tone}</span><span className="small muted">{d.why}</span></div>
       {d.signal && <p className="hv-signal"><span className="small muted">가장 강한 신호 · {d.signalFrom}</span><b>{d.signal}</b></p>}
+      {d.aux && <p className="small muted hv-aux">닮은 과거 · {d.aux}</p>}
       <ol className="hv-checks" aria-label="오늘 확인할 것">{d.checks.map((c) => (
         <li key={c.text}><span>{c.text}</span>{!compact && <button type="button" className="ghost small-btn" onClick={() => go(c.path, c.theme ? themeSwitch(sel, c.theme, meta?.theme_members) : {}, { ...FROM, hash: c.hash })}>{c.label}</button>}</li>))}</ol>
       <p className="xs muted">{d.basis} 기준으로 정리한 설명용 판단입니다. 앞으로 오르거나 내린다는 예측이나 매매 권유가 아닙니다.</p>
