@@ -92,6 +92,21 @@ button:not(.link):not(.cb):not(.st-kind) { border-radius: 999px; }
 .shell .card.hero .evidence .up { color: var(--up); }
 .shell .card.hero .evidence .down { color: var(--down); }
 .shell .card.hero .lede { font-size: 28px; line-height: 1.4; margin: 0 0 14px; }
+/* 남색 카드 안의 차트·표·역할 칸은 밝은 종이 위에 원래 글자색으로, 카드에 바로 놓인 글자는 밝게 */
+.shell .card.hero :is(.chart, .tablewrap, .role, .tbl.book, .empty) { background: var(--surface); color: var(--text); }
+.shell .card.hero :is(.chart, .tablewrap) { border-radius: var(--r); padding: 10px 12px; }
+.shell .card.hero .chart .tablewrap { padding: 0; }
+.shell .card.hero :is(.chart, .tablewrap, .role, .tbl.book, .empty) :is(.muted, .legend, summary) { color: var(--text2); }
+.shell .card.hero :is(.chart, .tablewrap, .role, .tbl.book) .up { color: var(--up); }
+.shell .card.hero :is(.chart, .tablewrap, .role, .tbl.book) .down { color: var(--down); }
+.shell .card.hero .kv dt, .shell .card.hero .clockctl { color: #e5e1ef; }
+.shell .card.hero .kv .link, .shell .card.hero details.more > summary { color: #ffd2ad; }
+.shell .card.hero .found .warn-text { color: #ffd98a; }
+.shell .card.hero .price-line .q-tag { color: #e5e1ef; }
+.shell .card.hero .price-line .q-live { color: #a9e5b9; } .shell .card.hero .price-line .q-late { color: #ffd98a; }
+.shell .card.hero .stagepath .arr, .shell .card.hero .stagepath .stg:not(.seen, .cur) { color: #d5cfe4; }
+.shell .card.hero .layers label:not(.on) { color: #e5e1ef; }
+.shell .card.hero .story-ctrl button.on { background: #fffaf3; border-color: #fffaf3; color: var(--story-dark); }
 /* 기법 연구소 설명: 남색 카드에 바로 놓인 글자는 밝게, 말뜻·그림·펼친 내용은 밝은 종이 위에 원래 글자색으로 */
 .shell .card.hero .ti-easy b { color: #ffd2ad; }
 .shell .card.hero .guide > .kv2 dt { color: #e5e1ef; }
