@@ -37,19 +37,44 @@ class SymbolFlow:
                     if not os.path.exists(self.path):
                         return []
                     self._conn = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False, timeout=1.0)
-                rows = self._conn.execute("SELECT t, c, volume FROM toss_bars_1m WHERE date=? AND symbol=? AND session='krx' AND avail<=? AND t<=? ORDER BY t",
+                rows = self._conn.execute("SELECT t, c, volume, value FROM toss_bars_1m WHERE date=? AND symbol=? AND session='krx' AND avail<=? AND t<=? ORDER BY t",
                                           (date, symbol, as_of, (as_of - day_open_ts(date)) // 60 + 540)).fetchall()
             except sqlite3.Error:
                 self._conn = None
                 return []
         out: list[dict[str, Any]] = []
-        for t, c, v in rows:
+        for t, c, v, val in rows:
             i = min(t - KRX_1M[0], MINUTES - 1)   # 15:30 에 시작한 마감 단일가 봉은 키움처럼 마지막 분에 합친다
             if out and out[-1]["i"] == i:
-                out[-1]["c"], out[-1]["v"] = c, out[-1]["v"] + v
+                out[-1]["c"], out[-1]["v"], out[-1]["val"] = c, out[-1]["v"] + v, out[-1]["val"] + val
             else:
-                out.append({"i": i, "t": minute_label(i), "c": c, "v": v})
+                out.append({"i": i, "t": minute_label(i), "c": c, "v": v, "val": val})
         return out
+
+    def _change(self, ctx, symbol: str, price: int) -> float | None:
+        base = self.st.repo.prev_close(symbol, ctx.date)
+        return round((price / base - 1) * 100, 2) if base else None
+
+    def late(self, ctx, symbol: str) -> dict[str, Any] | None:
+        """실시간 분봉이 없거나 끊긴 종목의 표시용 값. 기준 시각까지 받은 토스 1분봉에서만 구한다(테마 평균·단계 판정에는 넣지 않는다).
+        순위와 상대 거래량은 키움 자료와 기준이 달라 만들지 않는다. 토스 분봉이 더 최근이 아니면 None."""
+        if not self.st.live or ctx.feed.scenario != "normal":
+            return None
+        k = self.st.repo.cutoff(ctx, symbol)
+        if k + TOSS_LEAD_MIN >= self.st.repo.market_cutoff(ctx):
+            return None
+        b = self._toss(ctx.date, symbol, ctx.as_of)
+        if not b or (k and b[-1]["i"] <= k - 1 + TOSS_LEAD_MIN):
+            return None
+        last = b[-1]
+        old = next((x["c"] for x in reversed(b) if x["i"] <= last["i"] - 5), None)
+        return {"price": last["c"], "t": last["t"], "i": last["i"], "change_pct": self._change(ctx, symbol, last["c"]),
+                "change_5m": round((last["c"] / old - 1) * 100, 2) if old else None, "value_cum": sum(x["val"] for x in b), "source": "toss"}
+
+    def hint(self, ctx, symbol: str) -> dict[str, Any] | None:
+        """자료 상태 판정용 단서: 토스 분봉에 더 늦은 체결이 있으면 '무체결'이 아니라 '분봉 늦음'이다."""
+        x = self.late(ctx, symbol)
+        return x and {"price": x["price"], "change_pct": x["change_pct"], "price_ts": day_open_ts(ctx.date) + 60 * x["i"]}
 
     def bars(self, ctx, symbol: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
         """화면용 분봉. 저장된 키움 분봉(rows)이 없거나 뒤처졌고 토스 분봉이 더 최근이면 토스 분봉으로 보여 준다."""
@@ -59,8 +84,8 @@ class SymbolFlow:
         if ctx.feed.scenario == "normal" and self.behind(ctx, rows):
             t = self._toss(ctx.date, symbol, ctx.as_of)
             if t and (not rows or t[-1]["i"] > rows[-1]["i"] + TOSS_LEAD_MIN):
-                rows, src = t, "toss"
-        return {"bars": rows, "source": src, "source_label": SOURCE[src] + (f" · {rows[-1]['t']}까지 받음(최대 10분쯤 늦음)" if src == "toss" else "")}
+                rows, src = [{k: x[k] for k in ("i", "t", "c", "v")} for x in t], "toss"
+        return {"bars": rows, "source": src, **({"change_pct": self._change(ctx, symbol, rows[-1]["c"])} if src == "toss" else {}), "source_label": SOURCE[src] + (f" · {rows[-1]['t']}까지 받음(최대 10분쯤 늦음)" if src == "toss" else "")}
 
     def behind(self, ctx, rows: list[dict[str, Any]]) -> bool:
         return not rows or rows[-1]["i"] + 1 + TOSS_LEAD_MIN < self.st.repo.market_cutoff(ctx)

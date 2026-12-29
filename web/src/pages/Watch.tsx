@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, qs } from "../api";
 import { LineChart } from "../Chart";
 import { useSel } from "../ctx";
-import { BarSource, PriceCell, PriceLine, SymbolExtra, useQuotes, type Quote } from "../live";
+import { BarSource, barOf, PriceCell, PriceLine, SymbolExtra, useQuotes, type Quote } from "../live";
 import { ConceptButton } from "../learn/Concept";
 import { useApi, useGuest, useNarrow, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, Loading, Pill, StaleBar, Table } from "../ui";
@@ -250,7 +250,7 @@ function Detail({ w, quote, alerts, fresh, timeParams, onRemove, onAlert, onStor
   return (
     <Card title={<>{w.name} <span className="muted small">{w.symbol}</span> <Pill s={w.state} /></>}
       sub={`${w.strategy_name} v${w.version}${w.registered_date !== w.date ? ` · ${w.registered_date} 등록` : ""} · 자료 ${w.data_state.state}${w.hold_reason ? ` · 보류: ${w.hold_reason}` : ""}`}>
-      <PriceLine q={quote} bar={{ price: w.last_price, pct: w.change_pct, t: w.last_price_t }} />
+      <PriceLine q={quote} bar={barOf(b.data, { price: w.last_price, pct: w.change_pct, t: w.last_price_t })} />
       <div className="rowbtn btns">
         <button onClick={onStory}>종목 장면 차트</button>
         <button className="ghost" onClick={onLab}>기법 수정</button>

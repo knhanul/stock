@@ -82,6 +82,12 @@ export function useViewing(symbol: string | null | undefined) {
   }, [on, symbol]);
 }
 
+/** 큰 가격 줄에 쓸 마지막 분봉. 차트가 토스 분봉이면 가격·등락률·시각도 그 봉으로 맞춘다 */
+export function barOf(d: Json | null | undefined, live: { price?: number | null; pct?: number | null; t?: string | null }) {
+  const b = d?.source === "toss" ? d.bars.at(-1) : null;
+  return b ? { price: b.c, pct: d!.change_pct, t: b.t } : live;
+}
+
 /** 어느 공급처의 분봉인지. 실시간 분봉이면 따로 적지 않는다 */
 export const BarSource = ({ d }: { d: Json | null | undefined }) => (d?.source === "toss" ? <p className="small muted bar-src">실시간 구독 밖 종목이라 {d.source_label} 자료로 그렸습니다.</p> : null);
 

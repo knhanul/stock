@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, fmt, signClass } from "../api";
 import { useSel } from "../ctx";
 import { LineChart } from "../Chart";
-import { BarSource, PriceLine, SymbolExtra, SymbolSearch, useQuotes, useViewing } from "../live";
+import { BarSource, barOf, PriceLine, SymbolExtra, SymbolSearch, useQuotes, useViewing } from "../live";
 import { useApi, useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { Card, Empty, ErrorBox, GuestNote, KV, Loading, Pill, StaleBar, Table, Tabs } from "../ui";
 import { TrendCands, trendOk } from "./TrendParts";
@@ -160,7 +160,7 @@ export function Symbol() {
             <StaleBar on={sq.stale} />
             <Card className="hero" title={<>{S.symbol.name} <span className="muted small">{S.symbol.market} · {S.symbol.kind === "stock" ? "보통주" : S.symbol.kind}</span></>}
               right={<Pill s={S.data_state.state} title={S.data_state.reason} />}>
-              <PriceLine q={quote} bar={{ price: ds?.now?.inputs.close ?? bars.at(-1)?.c, pct: ds?.now?.inputs.change_pct, t: bars.at(-1)?.t }} />
+              <PriceLine q={quote} bar={barOf(bq.data, { price: ds?.now?.inputs.close ?? bars.at(-1)?.c, pct: ds?.now?.inputs.change_pct, t: bars.at(-1)?.t })} />
               {bq.error ? <ErrorBox error={bq.error} what="분봉" onRetry={bq.reload} /> : bars.length > 1 ? (
                 <LineChart height={190} xLabels={bars.map((r) => r.t)} yFmt={(v) => v.toLocaleString("ko-KR")}
                   ymin={Math.min(...bars.map((r) => r.c))} ymax={Math.max(...bars.map((r) => r.c))}

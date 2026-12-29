@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, fmt, type Json } from "../api";
 import { useSel } from "../ctx";
 import { useApi, useGuest, useMeta, useScrollMemory, useTimed, useViewState } from "../hooks";
-import { BarSource, PriceLine, SymbolExtra, useQuotes, useViewing } from "../live";
+import { BarSource, barOf, PriceLine, SymbolExtra, useQuotes, useViewing } from "../live";
 import { ConceptButton } from "../learn/Concept";
 import { trendOk } from "../pages/TrendParts";
 import { Empty, ErrorBox, GuestNote, Loading, Pill, StaleBar } from "../ui";
@@ -120,7 +120,7 @@ export function MSymbol() {
       <section className="m-card m-sym">
         <div className="m-sym-h"><h1>{S.symbol.name}</h1><Pill s={S.data_state.state} title={S.data_state.reason} /></div>
         <div className="small muted">{S.symbol.symbol} · {S.symbol.market}{S.themes.map((t: Json) => <span key={t.theme_id}> · <button type="button" className="link" onClick={() => go("/theme", { theme: t.theme_id })}>{t.name}</button></span>)}</div>
-        <PriceLine q={quote} bar={{ price: now?.inputs?.close ?? last?.c, pct: now?.inputs.change_pct, t: last?.t }} />
+        <PriceLine q={quote} bar={barOf(b.data, { price: now?.inputs?.close ?? last?.c, pct: now?.inputs.change_pct, t: last?.t })} />
         {S.data_state.state !== "정상" && <p className="notice notice-warn small">자료 {S.data_state.state}{S.data_state.reason && ` — ${S.data_state.reason}`}. 가격과 조건은 마지막 분봉 기준이라 지금 시세와 다를 수 있습니다. <ConceptButton k="quotelag" /></p>}
         {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? <PriceChart bars={bars} /> : b.data ? <Empty>기준 시각까지 이용할 수 있는 분봉이 없습니다.</Empty> : <Loading />}
         <BarSource d={b.data} />

@@ -19,7 +19,7 @@ export function Theme() {
   const q = useTimed<any>(tid ? `/api/themes/${tid}` : null);
   const d = q.data;
   const openSym = (sym: string, why = "구성 종목") => go("/symbol", { symbol: sym, theme: tid }, { from: "테마와 대장주", row: sym, why: `${d?.theme?.name || ""} 테마의 ${why}입니다.` });
-  // 실시간 분봉이 없는 종목은 전 종목 추세 자료(최대 10분 지연)의 당일 등락률로 채우고, 그렇게 채웠다고 적는다
+  // 실시간 분봉이 없는 종목은 늦은 자료(실시간 화면의 등락률은 전 종목 추세, 나머지는 토스 1분봉)로 채우고, 그렇게 채웠다고 적는다
   const trendPct: Record<string, number> = Object.fromEntries((d?.trend?.members || []).map((x: any) => [x.symbol, x.day_pct]));
   return (
     <div className="grid g-side-left theme-page">
@@ -102,12 +102,12 @@ export function Theme() {
                 { k: "v", h: "거래대금 배수", num: true, r: (r) => fmt.x(r.value_ratio) },
               ]} rows={d.theme.state_history} />
             </Card>
-            <Card id="theme-members" title={<>구성 종목 <span className="small muted">상대 거래량 <ConceptButton k="relvol" /></span></>} sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지). 값이 없는 칸은 그 까닭을 함께 적었습니다">
+            <Card id="theme-members" title={<>구성 종목 <span className="small muted">상대 거래량 <ConceptButton k="relvol" /></span></>} sub="행을 누르면 같은 기준 시각의 종목 화면으로 이동합니다(테마 선택 유지). 실시간 구독 밖 종목은 토스 1분봉(최대 10분쯤 늦음)으로 채웠고, 테마 평균과 단계에는 넣지 않습니다. 순위와 상대 거래량은 기준이 달라 비워 둡니다">
               <Table caption="구성 종목" rowKey={(r) => r.symbol} selected={sel.symbol} onRow={(r) => openSym(r.symbol)} rowLabel={(r) => `${r.name} 종목 열기`} cols={[
                 { k: "name", h: "종목", r: (r) => <><b>{r.name}</b> <span className="muted small">{r.symbol}</span></> },
-                { k: "c", h: "등락률", num: true, r: (r) => r.missing ? <>{trendPct[r.symbol] != null && <span className={signClass(trendPct[r.symbol])} title="전 종목 추세 자료(최대 10분 지연)의 당일 등락률">{fmt.pct(trendPct[r.symbol])} <span className="xs muted">지연</span></span>}<div className="xs muted">{r.missing}</div></> : <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
-                { k: "c5", h: "5분", num: true, r: (r) => <span className={signClass(r.change_5m)}>{fmt.pct(r.change_5m)}</span> },
-                { k: "v", h: "누적 거래대금", num: true, r: (r) => fmt.big(r.value_cum) },
+                { k: "c", h: "등락률", num: true, r: (r) => r.missing ? <>{(trendPct[r.symbol] ?? r.late?.change_pct) != null && <span className={signClass(trendPct[r.symbol] ?? r.late.change_pct)} title={trendPct[r.symbol] != null ? "전 종목 추세 자료(최대 10분 지연)의 당일 등락률" : "토스 1분봉(최대 10분쯤 늦음)과 전일 종가로 계산"}>{fmt.pct(trendPct[r.symbol] ?? r.late.change_pct)} <span className="xs muted">지연</span></span>}<div className="xs muted">{r.late ? `실시간 구독 밖 · 토스 ${r.late.t} 분봉` : r.missing}</div></> : <span className={signClass(r.change_pct)}>{fmt.pct(r.change_pct)}</span> },
+                { k: "c5", h: "5분", num: true, r: (r) => <span className={signClass(r.change_5m ?? r.late?.change_5m)}>{fmt.pct(r.change_5m ?? r.late?.change_5m)}</span> },
+                { k: "v", h: "누적 거래대금", num: true, r: (r) => r.late ? <span title="토스 1분봉의 거래대금 합(추정)">약 {fmt.big(r.late.value_cum)}</span> : fmt.big(r.value_cum) },
                 { k: "rv", h: "상대 거래량", num: true, r: (r) => fmt.x(r.rel_volume_cum) },
                 { k: "rank", h: "거래대금 순위", num: true, r: (r) => r.value_rank ?? "—" },
                 { k: "o", h: "다른 테마", r: (r) => (r.other_themes || []).join(", ") || "—" },

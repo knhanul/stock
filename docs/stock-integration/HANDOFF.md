@@ -13,6 +13,13 @@ STOCK-01~13 **개발 완료**. 이번 작업은 운영 커밋 `d439fc7` 을 포�
 | `71cede5` | STOCK-08 저장공간 최적화 |
 | `acef29c` | STOCK-09 데이터 사전·관리 도움말 |
 
+### STOCK-RT-03 구독 밖 종목의 빈칸과 무체결 표시(2026-12-29, 브랜치 `claude/project-thread-wu7r98`, main `97cb318` 위, main 미반영)
+
+- `symbolflow.py` `late`(표시용 값)·`hint`(자료 상태 단서). `api.py` 가 구성 종목에 `late` 를 붙이고 `quote_hint` 를 토스 현재가, 없으면 토스 분봉 순서로 본다. 화면은 `Theme.tsx`·`m/MMarket.tsx`, 가격 줄은 `live.tsx` `barOf`.
+- 테마 집계는 그대로(D-199). DB·설정 변경 없음. 웹만 새 판으로 바꾸면 된다.
+- 알려진 점: '단일 종목 쏠림' 계산에서 구독 밖 종목의 거래대금은 여전히 0 이다(`market.py` `theme_stat`).
+- 검증: 새 `tests/test_late_members.py` 와 관련 시험, 타입 검사·빌드, PC·휴대폰 화면(가상 자료).
+
 ### STOCK-STORY-INTRADAY-01 장중 이야기에 오늘 등락 반영(2026-12-29, main `ae8f71f` 위, 브랜치 `claude/project-thread-hfdmy9`, main 미반영)
 
 - 장중 이야기: `marketstory/live.py` 가 기준시각까지 받은 코스피(`index_1m`)·코스닥(`quotes.db` `last_index`) 등락을 만들고, `build.py` 가 제목·첫 줄·`korea.now`·목록 숫자에 넣는다. 확정 종가 줄과 상태·유사 시장 계산은 그대로다(D-198).

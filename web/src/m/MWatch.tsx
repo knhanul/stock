@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, type Json } from "../api";
 import { useSel } from "../ctx";
-import { BarSource, PriceCell, PriceLine, SymbolExtra, useQuotes } from "../live";
+import { BarSource, barOf, PriceCell, PriceLine, SymbolExtra, useQuotes } from "../live";
 import { useGuest, useScrollMemory, useTimed, useViewState } from "../hooks";
 import { ConceptButton } from "../learn/Concept";
 import { remainText } from "../pages/Watch";
@@ -89,7 +89,7 @@ export function MWatchOne() {
       <section className="m-card m-sym">
         <div className="m-sym-h"><h1>{w.name}</h1><Pill s={w.state} /></div>
         <div className="small muted">{w.symbol} · {w.strategy_name} v{w.version}{w.registered_date !== w.date && ` · ${w.registered_date.slice(5)} 등록`} · 자료 {w.data_state.state}</div>
-        <PriceLine q={quote} bar={{ price: w.last_price, pct: w.change_pct, t: w.last_price_t }} />
+        <PriceLine q={quote} bar={barOf(b.data, { price: w.last_price, pct: w.change_pct, t: w.last_price_t })} />
         {(w.hold_reason || w.data_state.state !== "정상") && <p className="notice notice-warn small">{w.hold_reason ? `판단 보류: ${w.hold_reason}` : `자료 ${w.data_state.state}${w.data_state.reason ? ` — ${w.data_state.reason}` : ""}`}. 가격과 조건은 마지막 분봉 기준입니다. <ConceptButton k="quotelag" /></p>}
         {b.error ? <ErrorBox error={b.error} what="분봉" onRetry={b.reload} /> : bars.length > 1 ? <PriceChart bars={bars} /> : b.data ? <Empty>기준 시각까지 이용할 수 있는 분봉이 없습니다.</Empty> : <Loading />}
         <BarSource d={b.data} />

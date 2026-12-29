@@ -299,7 +299,6 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # ------------------------------------------------------------ 기본
     probe = HealthProbe(st)
     wide = WideMarket(st.settings)
-    st.repo.quote_hint = wide.quote
     trend = TrendView(st.settings)
     tbt = TrendBacktester(st.settings, st.db)
 
@@ -459,6 +458,9 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         with st.lock:
             d = theme_detail(st.repo, ctx, theme_id, ctx.scope)
             tr = trend.theme(ctx, st.repo, theme_id)
+            for r in d["members"]:   # 실시간 분봉이 없는 종목은 표시용 값만 따로 붙인다(기존 키와 집계는 그대로)
+                if r["missing"] and (x := flow.late(ctx, r["symbol"])):
+                    r["late"] = x
             return _ok(st, ctx, {**d, "trend": tr} if tr is not None else d)
 
     # ------------------------------------------------------------ 3차 발굴
@@ -659,6 +661,7 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
     # 보고 있는 종목의 임시 구독 요청과 장중 보조 자료(STOCK-RT-02)
     from .symbolflow import SymbolFlow
     flow = SymbolFlow(st, live_quotes.reader)
+    st.repo.quote_hint = lambda ctx, symbol: wide.quote(ctx, symbol) or flow.hint(ctx, symbol)   # 시각 고정에서는 토스 분봉이 단서
     # 장전·장후 시세와 과거 같은 시각 비교(STOCK-FLOW-01)
     from .extended import Extended
     from .live.quotes import quotes_db_path as _qpath

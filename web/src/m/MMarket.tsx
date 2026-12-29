@@ -66,6 +66,7 @@ export function MTheme() {
   const names = Object.entries<string>(meta?.themes || {}).sort((a, b) => a[1].localeCompare(b[1], "ko"));
   const openSym = (symbol: string, why = "") => go("/symbol", { symbol, theme: tid }, { from: "테마와 대장주", why: `${q.data?.theme?.name || ""} 테마${why ? `의 ${why}` : "의 구성 종목"}입니다.` });
   const trendPct: Record<string, number> = Object.fromEntries((q.data?.trend?.members || []).map((x: Json) => [x.symbol, x.day_pct]));
+  const val = (r: Json) => (by === "change_pct" ? r.change_pct ?? trendPct[r.symbol] ?? r.late?.change_pct : r[by] ?? r.late?.[by]) ?? -1e18;
   const t = d?.theme;
   return (
     <div className="m-col" id="theme-detail">
@@ -90,8 +91,8 @@ export function MTheme() {
         })}</ul></MCard>
         <MCard id="theme-members" title={`구성 종목 ${d.members.length}개`}>
           <Chips label="구성 종목 정렬" value={by} options={[["change_pct", "등락률"], ["value_cum", "거래대금"], ["rel_volume_cum", "상대 거래량"]]} onChange={setBy} />
-          <ul className="m-list">{[...d.members].sort((a: Json, b: Json) => (b[by] ?? -1e18) - (a[by] ?? -1e18)).map((r: Json) => (
-            <Row key={r.symbol} name={r.name} value={<Pct v={r.change_pct ?? trendPct[r.symbol]} />} note={r.missing ? "지연 시세" : <>5분 <Pct v={r.change_5m} /></>} sub={r.missing ? `${r.missing}${trendPct[r.symbol] != null ? ". 등락률은 전 종목 추세 자료(최대 10분 지연)입니다" : ""}` : `거래대금 ${fmt.big(r.value_cum)}(${r.value_rank ?? "—"}위) · 상대 거래량 ${fmt.x(r.rel_volume_cum)}`} onClick={() => openSym(r.symbol)} />))}</ul>
+          <ul className="m-list">{[...d.members].sort((a: Json, b: Json) => val(b) - val(a)).map((r: Json) => (
+            <Row key={r.symbol} name={r.name} value={<Pct v={r.change_pct ?? trendPct[r.symbol] ?? r.late?.change_pct} />} note={r.missing ? "지연 시세" : <>5분 <Pct v={r.change_5m} /></>} sub={r.late ? `실시간 구독 밖 · 토스 ${r.late.t} 분봉 · 5분 ${fmt.pct(r.late.change_5m)} · 거래대금 약 ${fmt.big(r.late.value_cum)}` : r.missing ? `${r.missing}${trendPct[r.symbol] != null ? ". 등락률은 전 종목 추세 자료(최대 10분 지연)입니다" : ""}` : `거래대금 ${fmt.big(r.value_cum)}(${r.value_rank ?? "—"}위) · 상대 거래량 ${fmt.x(r.rel_volume_cum)}`} onClick={() => openSym(r.symbol)} />))}</ul>
           {d.counts.excluded?.length > 0 && <p className="small muted">평균 등락률과 상승 비율은 값이 있는 {d.counts.valid}종목으로 계산했습니다({d.counts.total}종목 중 {d.counts.excluded.length}종목 제외).</p>}
         </MCard>
         {trendOk(d.trend) && <TrendThemeCard t={d.trend} sel={sel.symbol} onPick={openSym} />}
