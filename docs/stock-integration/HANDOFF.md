@@ -173,7 +173,7 @@ stockapp md-analysis build --yes --series IDX.KR.KOSPI,IDX.KR.KOSDAQ
 - 재사용 규칙: 계산·고르는 규칙은 `homeview.ts` 등 기존 것을 쓰고 화면만 새로 둔다. `PathMap` 이 기존 조각 안의 `go`·`link` 를 짝이 되는 `/m` 주소로 바꾼다. 스마트폰 화면을 더할 때는 `path.ts` `PAIR` 와 `MobileApp.tsx` 경로에 한 줄씩 넣으면 '더보기'에서 자동으로 빠진다. 투자 이야기의 연결 구역 이름(`market-themes`·`theme-numbers` 등)은 스마트폰 화면에도 같은 id 로 둔다.
 - 나머지 분석 화면은 STOCK-UX-MOBILE-02 에서 만들었다. 데이터 관리는 PC 에 둔다.
 - DB·API·설정·패키지: 변경 없음.
-- 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 81/81(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`).
+- 검증: 타입 검사·빌드, 새 `web/e2e/mobile.mjs` 81/81(390px·320px, 손님 포함), PC `/stories`·`/home`·`/learn` 화면 내용이 이전 판과 같음. `ux-home.mjs` 886/889: 남은 3건(`/lab` 개념 설명)은 D-169 에서 그 줄을 없앤 뒤 기대값을 고치지 않은 것이며 이전 판에서도 같다. 넓은 화면(1101px 이상)에서는 기법 목록이 고정되고 안에서 따로 스크롤된다(`.lab-side`·`.lab-list`). 남색 카드(`.card.hero`) 안의 글자색은 `storytelling.css` 의 기법 연구소 설명 구역에서 맞춘다.
 
 ### STOCK-YAHOO-AUTO-01 야후 원자재 매일 자동 수집(2026-12-24, 브랜치 `claude/project-thread-g30nq1`, `18832b3` 위)
 
