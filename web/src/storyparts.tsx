@@ -16,6 +16,12 @@ export const num = (v: number | null | undefined) => (v === null || v === undefi
 export const when = (ts: number | null | undefined) => (ts ? new Date(ts * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
 export const day = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
+/** 장중 지수 한 줄(확정 전). 예전 응답에는 items·d1 이 없어 코스피 값만 나온다 */
+export function LiveNote({ live }: { live: Json }) {
+  const items: Json[] = live.items || [live];
+  return <div className="notice notice-muted">장중 {items.map((x, i) => <span key={x.series_id}>{i > 0 && " · "}{x.name} <b>{num(x.value)}</b>{x.d1 != null && <> <Chg v={x.d1} /></>} ({x.at ? `${x.at}까지` : x.known_at_kst}, {x.source})</span>)}</div>;
+}
+
 /** 문장 하나 + 종류 표시. 표시를 누르면 근거(지표 출처·기준일)가 열린다 */
 /** 예전에 저장된 장후 이야기는 '오늘 코스피는…'으로 시작한다. 기준일이 오늘이 아니면 날짜로 바꿔 읽는다(휴장일·다음 날에 다시 볼 때) */
 export function sayDay(text: string, obs?: string | null): string {

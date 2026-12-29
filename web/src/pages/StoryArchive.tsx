@@ -10,6 +10,17 @@ import { Card, Empty, ErrorBox, Loading } from "../ui";
 const WD = ["월", "화", "수", "목", "금", "토", "일"];
 const shift = (m: string, n: number) => { const [y, k] = m.split("-").map(Number); const t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`; };
 
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+
+/** 특징은 하루 등락이 아니라 최근 흐름이다. 변동성만 '지금 수준'이라 나누어 적는다 */
+function Features({ list }: { list: string[] }) {
+  const vol = list.filter((x) => x.startsWith("시장 변동성")), move = list.filter((x) => !vol.includes(x));
+  return <>
+    {move.length > 0 && <div className="small muted">최근 5·20거래일 흐름: {move.join(", ")}</div>}
+    {vol.length > 0 && <div className="small muted">최근 1년과 비교한 수준: {vol.join(", ")}</div>}
+  </>;
+}
+
 export function StoryArchive() {
   return <><Main /></>;
 }
@@ -26,7 +37,7 @@ function Main() {
   return (
     <div className="story">
       <div className="story-intro"><p className="story-kicker">지난 이야기 모음</p><h2>날짜를 따라 다시 읽는 시장 이야기</h2><p>달력에서 하루를 고르면 그날 저장한 시장 이야기를 다시 펼쳐 볼 수 있습니다.</p></div>
-      <Card title="지난 이야기" sub="날짜를 고르면 그날의 이야기만 보입니다" right={<span className="st-pick">
+      <Card title="지난 이야기" sub="날짜를 고르면 그날의 이야기만 보입니다. 괄호는 그 값의 자료 기준일이며, 미국은 현지 거래일입니다" right={<span className="st-pick">
         <button type="button" className="ghost small-btn" onClick={() => go(shift(d.month, -1))}>← 이전 달</button>
         <input type="month" aria-label="달 고르기" value={d.month} onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && go(e.target.value)} />
         <button type="button" className="ghost small-btn" onClick={() => go(shift(d.month, 1))}>다음 달 →</button></span>}>
@@ -46,8 +57,9 @@ function Main() {
           <ul>{x.stories.map((s: Json) => (
             <li key={s.story_id}>
               <div><span className="muted small">{s.phase_ko}</span> <Link to={link(`/stories?id=${s.story_id}`)}><b>{s.title}</b></Link></div>
-              <div className="small">{s.changes.map((c: Json) => <span key={c.series_id} className="st-chg">{c.name} <Chg v={c.d1} unit={c.change_unit} /></span>)}</div>
-              {s.features.length > 0 && <div className="small muted">특징: {s.features.join(", ")}</div>}
+              <div className="small">{s.changes.map((c: Json) => <span key={c.series_id} className="st-chg">{c.name} <Chg v={c.d1} unit={c.change_unit} /> <span className="muted">({md(c.obs_date)}{c.at && ` ${c.at} 장중`})</span></span>)}</div>
+              {s.late && <div className="small muted">{s.late}</div>}
+              <Features list={s.features} />
               {s.events.length > 0 && <div className="small">사건: {s.events.join(", ")}</div>}
               <div className="muted small"><span className={`st-origin ${s.origin}`}>{s.origin_label}</span> · {when(s.created_at)}{s.version > 1 && ` · ${s.version}번째 버전`}</div>
             </li>))}</ul>

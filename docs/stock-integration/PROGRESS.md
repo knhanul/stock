@@ -52,3 +52,10 @@
 - 높음 개선: 홈·휴대폰 홈 '오늘의 결론' 카드(`homeview.verdict`), 이야기 장면 1·8에 유사 시장 결과·부담 조건(`build.after_signal`), 금리 급변 하한(`analysis/state._rate_jump`), 시장 현황 정리(변화 3개·테마 10개·접기), 테마 대장주 교체 한 줄, 관찰 맛보기(비로그인).
 - 보류(사용자 결정 필요): 휴대폰 알림(보낼 곳·기간), 기법 성적표(계산 기간·비용 가정).
 - 검증: 타입 검사·빌드, `tests/test_ux_review02.py`(새) 와 ux·STOCK-10~13·FIX-02·공개 이야기 시험 선별. 화면 사진은 미검증(FINAL-TEST-CHECKLIST).
+
+## STOCK-STORY-INTRADAY-01 장중 이야기에 오늘 등락 반영(2026-12-29)
+
+- 상태: **개발 완료(합성 검증)**. 브랜치 `claude/project-thread-hfdmy9`(main `ae8f71f` 위). main 병합·배포 안 함. 결정 D-198.
+- 원인: 장중 이야기가 직전 거래일 확정 종가만 써서 장전과 같았고, 지난 이야기 카드에 기준일이 없었다.
+- 변경: `marketstory/live.py`(새), `build.py`(`korea.now`·`korea.late`·`digest.late`), 웹·수집 워커가 같은 장중 값 사용, 화면 `StoryArchive`·`StoryToday`·`MStory`.
+- 검증: `tests/test_story_live.py`(새)와 이야기 관련 시험 선별, 타입 검사·빌드.

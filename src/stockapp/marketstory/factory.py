@@ -10,8 +10,10 @@ from ..analysis import config
 from ..analysis.service import AnalysisService
 from ..analysis.legacy import LegacySource
 from ..backfill.policy import link_datasets
+from ..live.quotes import quotes_db_path
 from ..marketcalendar.service import CalendarService
 from . import cal as story_cal
+from . import live
 from .service import MarketStoryService
 
 
@@ -48,6 +50,10 @@ def make(s: Any, db: Any, parts: dict[str, Any]) -> MarketStoryService:
         except (KeyError, ValueError):
             return False
     ai = AiStoryService(db=db, cfg_path=s.md_ai_config or None, now=time.time, permitted=permitted, agent=s.md_ai_agent) if s.md_ai_enabled else None
-    an = AnalysisService(db=db, md=parts["md"], cfg=config.load(s.md_analysis_config or None), now=time.time, permitted=permitted, cache_keep=s.md_analysis_cache_keep,
+
+    def index_now(as_of: int) -> dict[str, Any] | None:
+        """장중 지수(확정 전). 웹과 같은 규칙이라 수집 워커가 만든 장중 이야기에도 오늘 등락이 들어간다."""
+        return None if s.mode != "live" else live.index_now(as_of, rows=live.db_rows(db), cal=story_cal.load(db), quotes_path=quotes_db_path(s), index_code=str(s.live_index_code))
+    an = AnalysisService(db=db, md=parts["md"], cfg=config.load(s.md_analysis_config or None), now=time.time, intraday=index_now, permitted=permitted, cache_keep=s.md_analysis_cache_keep,
                          events=ai.case_events if ai else None, legacy=legacy_source(s, db, parts["hub"], parts["yahoo_path"]))
     return MarketStoryService(db=db, analysis=an, ai=ai, cal=lambda: story_cal.load(db), now=time.time, schedule=calendar_service(s, db, ai, time.time))

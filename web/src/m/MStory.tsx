@@ -6,7 +6,7 @@ import { useSel } from "../ctx";
 import { useViewer } from "../SideNav";
 import { Body, shown, StoryBasis, useStory } from "../pages/StoryToday";
 import { DaySchedule, Headline } from "../pages/StoryCalendar";
-import { day, num, PHASES } from "../storyparts";
+import { day, LiveNote, PHASES } from "../storyparts";
 import { Empty, ErrorBox, Loading } from "../ui";
 import { Chips, MCard, Row } from "./parts";
 
@@ -44,7 +44,7 @@ function Main() {
       {(sd || sp || id) && <button type="button" className="link small" onClick={latest}>가장 최근 이야기로</button>}
       <ErrorBox error={err || r.error} what="시장 이야기" />
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
-      {o.live && <div className="notice notice-muted">장중 {o.live.name} <b>{num(o.live.value)}</b> ({o.live.known_at_kst}, {o.live.source})</div>}
+      {o.live && <LiveNote live={o.live} />}
       {o.empty && <DaySchedule date={o.date} />}
       {o.empty ? <section className="m-card"><Empty action={member && o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty></section> : <>
         <Chips label="이야기 장면" value={scenes[i][0]} onChange={move} options={scenes.map(([k, l], n) => [k, `${n + 1}. ${l}`])} />

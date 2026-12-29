@@ -12,7 +12,7 @@ import { rankText } from "./SimilarMarket";
 import { Agenda, DaySchedule, Headline } from "./StoryCalendar";
 import { useViewer } from "../SideNav";
 import { StoryDiag } from "../StoryDiag";
-import { Chg, chg, day, EventItem, Line, num, PHASES, when } from "../storyparts";
+import { Chg, chg, day, EventItem, Line, LiveNote, num, PHASES, when } from "../storyparts";
 import { Empty, ErrorBox, Loading, Pill, Stat, Table, Tabs } from "../ui";
 
 const SCENES: [string, string][] = [["summary", "한마디로"], ["overnight", "간밤"], ["world", "세계시장"], ["korea", "우리 시장"], ["similar", "비슷했던 과거"], ["then", "그때의 사건"], ["after", "그 뒤 시장"], ["watch", "주목할 것"]];
@@ -83,7 +83,7 @@ function Main() {
       </header>
       <ErrorBox error={err || r.error} what="시장 이야기" />
       {msg && <div className="notice notice-muted" role="status">{msg}</div>}
-      {o.live && <div className="notice notice-muted">장중 {o.live.name} <b>{num(o.live.value)}</b> ({o.live.known_at_kst}, {o.live.source})</div>}
+      {o.live && <LiveNote live={o.live} />}
       {o.empty && <DaySchedule date={date} />}
       {o.empty ? (
         <Empty action={member && o.can_build && <button type="button" className="primary" disabled={busy} onClick={() => make(sp || o.phase || undefined, o.date)}>{busy ? "만드는 중…" : "이 시점의 이야기 만들기"}</button>}>{o.reason}</Empty>
@@ -160,14 +160,15 @@ function ChapterNav({ o }: { o: Json }) {
 
 /** 저장된 이야기의 실제 수치로 만드는 시장 분위기 바. 별도 조회는 하지 않는다. */
 function MarketMood({ s }: { s: Json }) {
-  const korea: Json[] = Array.isArray(s.korea?.rows) ? s.korea.rows : [];
+  const now: Json[] = s.korea?.now?.rows || [];
+  const korea: Json[] = (Array.isArray(s.korea?.rows) ? s.korea.rows : []).map((r: Json) => now.find((x) => x.series_id === r.series_id) || r);
   const world: Json[] = Array.isArray(s.world) ? s.world : [];
   const items = [
     ...korea.slice(0, 2).map((r) => ({
       key: "kr-" + r.series_id, name: String(r.name),
       tone: typeof r.d1 !== "number" ? "none" : r.d1 > 0 ? "up" : r.d1 < 0 ? "down" : "flat",
       value: <Chg v={r.d1} unit={r.change_unit || "%"} />,
-      sub: num(r.value) + " · " + String(r.obs_date || "").slice(5),
+      sub: num(r.value) + " · " + String(r.obs_date || "").slice(5) + (r.at ? ` ${r.at} 장중` : ""),
     })),
     ...world.map((t) => ({
       key: "w-" + t.key, name: String(t.title || ""),
@@ -225,6 +226,9 @@ export function Body({ o, reload, similarLink, only }: { o: Json; reload: () => 
       </Scene>
 
       <Scene k="korea" title="그래서 우리 시장은" sub={s.korea.stale || s.korea.basis}>
+        {s.korea.now && <><h4>오늘 장중(확정 아님)</h4><div className="stats st-figs">{s.korea.now.rows.map((r: Json) => <Stat key={r.series_id} label={r.name} value={<Chg v={r.d1} />} sub={`${num(r.value)} · ${r.obs_date.slice(5)} ${r.at}까지`} />)}</div>
+          {s.korea.now.lines.map((x: Json) => <Line key={x.id} s={x} names={names} />)}<h4>직전 거래일 종가</h4></>}
+        {s.korea.late && <div className="notice notice-muted">{s.korea.late}</div>}
         {s.korea.rows.length ? <div className="stats st-figs">
           {s.korea.rows.map((r: Json) => <Stat key={r.series_id} label={r.name} value={<Chg v={r.d1} />} sub={`${num(r.value)} · ${r.obs_date.slice(5)}${r.method === "minute" ? " · 분봉 집계" : ""}`} />)}
           {s.korea.flows.map((r: Json) => <Stat key={r.series_id} label={`${r.name}(코스피)`} value={<span className={r.direction === "순매수" ? "up" : "down"}>{r.direction}</span>} sub={`${r.streak}거래일 연속 · ${r.obs_date.slice(5)}`} />)}

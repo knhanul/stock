@@ -198,6 +198,9 @@ class Builder:
         note = self.stale(obs, "kr")
         if note:
             label = f"{md(obs)} 종가"                # type: ignore[arg-type]
+        # 한 지수만 늦은 경우(예: 코스피는 그날 종가, 코스닥은 이전 거래일)는 위 안내에 안 나오므로 따로 알린다
+        want = max(self.expect["kr"], obs or "") if note is None else obs
+        late = " ".join(f"{josa(r['name'], '은', '는')} {md(want)} 종가가 아직 없어 {md(r['obs_date'])} 값입니다." for r in rows if r["obs_date"] < want) or None      # type: ignore[arg-type,operator]
         lines = []
         for d in sorted({r["obs_date"] for r in rows if r["d1"] is not None}, reverse=True):      # 기준일이 다른 지수를 한 문장에 섞지 않는다
             rs = [r for r in rows if r["d1"] is not None and r["obs_date"] == d]
@@ -227,8 +230,19 @@ class Builder:
         for x in (good, bad):
             x.sort(key=lambda f: -f["level"])
         missing = [m["what"] for m in self.st["not_available"]] + [SHORT.get(s, s) for s in KR if not any(r["series_id"] == s for r in rows)] + ([] if len(flows) == 2 else ["외국인·기관 수급 일부"])
-        return {"rows": rows, "flows": flows, "basis": label, "stale": note, "lines": lines, "good": good[:4], "bad": bad[:4], "events": [e["event_id"] for e in self.ev["recent"] if "한국" in (e.get("country_names") or [])],
+        return {"rows": rows, "flows": flows, "basis": label, "stale": note, "late": late, "now": self.now(), "lines": lines, "good": good[:4], "bad": bad[:4], "events": [e["event_id"] for e in self.ev["recent"] if "한국" in (e.get("country_names") or [])],
                 "missing": missing, "flow_note": "순매수 금액은 공급처 단위를 확인하기 전이라 방향과 연속일만 보여 줍니다." if flows else None}
+
+    def now(self) -> dict[str, Any] | None:
+        """장중 이야기에만: 그때까지의 지수 등락(확정 전). 일별 값·상태 축·유사 시장 계산에는 섞지 않는다."""
+        x = self.st.get("intraday") if self.phase == "intraday" else None
+        rows = [{**{k: i[k] for k in ("series_id", "name", "provider_id", "value", "at", "d1", "source")}, "obs_date": i["date"], "change_unit": "%"}
+                for i in (x or {}).get("items") or [] if i.get("d1") is not None]
+        if not rows:
+            return None
+        lines = [self.say("n", f"{md(r['obs_date'])} {r['at']}까지 {josa(r['name'], '은', '는')} 직전 거래일 종가보다 {moved(r['d1'], '%')}(장중 값, 확정 아님).".replace("직전 거래일 종가보다 거의", "직전 거래일 종가와 거의"),
+                          src=[[r["series_id"], r["provider_id"]]], obs=r["obs_date"]) for r in rows]
+        return {"rows": rows, "lines": lines}
 
     # ------------------------------------------------------------ 장면 5·6 비슷했던 과거와 그때의 사건
     def similar(self) -> dict[str, Any]:
@@ -331,6 +345,12 @@ class Builder:
             title = rest[0] if rest else f"{josa(names([GROUP_KO[g] for g in have]), '은', '는')} 큰 움직임 없는 편"
         else:
             title = f"{rest[0]}, 다른 곳은 잔잔" if rest else "크게 튀는 움직임 없는 잔잔한 시장"
+        now = kr["now"]
+        ks = next((r for r in now["rows"] if r["series_id"] == "IDX.KR.KOSPI"), None) if now else None
+        if ks:                                     # 장중: 오늘 코스피가 먼저, 뒤에 최근 흐름. '다른 곳은 잔잔'처럼 오늘 장과 어긋날 수 있는 말은 쓰지 않는다
+            v = "보합" if flat(ks["d1"], "%") else f"{abs(ks['d1']):.1f}% {'상승' if ks['d1'] > 0 else '하락'}"
+            trend = rest[0] if rest else mood if vol else None
+            title = f"코스피 {v}({ks['at']} 장중, 확정 아님)" + (f", 최근 흐름은 {trend}" if trend else "")
         lines = [*(kr["lines"][:1] if self.phase == "post" else over["lines"][:1]), *(over["lines"][:1] if self.phase == "post" else kr["lines"][:1])]
         sg = getattr(self, "after_sig", None)
         if sg and sg["strong"]:                    # 장면 7까지 내려가야 보이던 결과를 첫 줄에 둔다(표본이 적으면 장면 7에만 둔다)
@@ -350,6 +370,8 @@ class Builder:
         if watch["items"] and len(lines) < 5:
             src = watch["items"][0]["why"]["src"]
             lines.append(self.say("h", f"먼저 볼 것은 {watch['items'][0]['title']}입니다.", "interp", cls="derived", src=src))
+        if ks:
+            lines.insert(0, now["lines"][0])        # type: ignore[index]
         return {"title": title, "lines": lines[:5], "caution": bool(sg and sg["strong"] and sg["dir"] == "down") or len(kr["bad"]) >= 2}
 
 
@@ -395,19 +417,22 @@ def build(state: dict[str, Any], sim: dict[str, Any], *, events: dict[str, Any],
     summ = b.summary(over, kr, simi, watch, world, have)
     w, cov = state["when"], state["coverage"]
     core = [x for x in (*US, *KR, "RATE.US.UST10Y", "CMD.WTI", "CMD.GOLD") if b.ok(x) is None and not any(r["series_id"] == x for r in kr["rows"])]
-    ready = "ready" if not core and not over["stale"] and not kr["stale"] else "partial"
+    ready = "ready" if not core and not over["stale"] and not kr["stale"] and not kr["late"] else "partial"
     ids = list(dict.fromkeys([e["event_id"] for e in over["events"]] + [e["event_id"] for e in watch["schedule"]] + [e["event_id"] for c in simi["cases"] for e in (*c["then"], *c["hindsight"])]))
     outdated = [{"name": SHORT.get(x["series_id"], x["name"]), "reason": f"마지막 값이 {md(x['obs_date'])}이라 오늘 이야기에 쓰기에는 오래됨"} for x in b.ind.values() if x.get("ok") and b.old(x)]
+    live = {r["series_id"]: r for r in (kr["now"] or {}).get("rows") or []}      # 장중 등락이 있으면 목록 숫자는 그것으로(시각을 함께 적는다)
+    heads = list({**{r["series_id"]: r for r in kr["rows"]}, **live}.values())
     body = {"version": VERSION, "title": summ["title"], "phase": w["phase"], "phase_ko": w["phase_ko"], "date": w["date"],
             "scenes": {"summary": summ, "overnight": over, "world": world, "korea": kr, "similar": simi, "after": aft, "watch": watch}, "sentences": b.sents,
             "scene_status": scene_status(over, world, kr, simi, aft, watch, sim),
             "readiness": {"state": ready, "label": "준비됨" if ready == "ready" else "일부 자료 없음", "level": level, "level_text": LEVEL_KO[level], "have": [GROUP_KO[g] for g in have],
                           "notice": None if level in ("FULL", "NO_DATA") else notice(have), "ok": cov["ok"], "total": cov["total"], "missing": [SHORT.get(s, b.ind.get(s, {}).get("name", s)) for s in core],
                           "excluded": [*outdated, *({"name": x["name"], "reason": x["reason"]} for x in state["excluded"])], "notes": state["notes"]},
-            "basis": basis_rows(b, kr["rows"]), "sources": sorted({*state["sources"], *(r["provider_id"] for r in kr["rows"])}), "event_ids": ids,
+            "basis": basis_rows(b, kr["rows"]), "sources": sorted({*state["sources"], *(r["provider_id"] for r in kr["rows"]), *(r["provider_id"] for r in live.values())}), "event_ids": ids,
             "digest": {"features": [a["label"] for a in b.axes if a.get("level")][:4], "events": [e["title"] for e in sorted(over["events"], key=lambda e: -e["importance"])[:3]],
-                       "changes": [{k: r[k] for k in ("series_id", "name", "d1", "change_unit", "obs_date")} for r in
-                                   [*kr["rows"], *b.rows(("IDX.US.SPX", *(("FX.USDKRW",) if b.ok("FX.USDKRW") else ("FX.USDKRW.BOK_BASE",)), "RATE.US.UST10Y"))] if r["d1"] is not None]}}
+                       "late": kr["late"],
+                       "changes": [{**{k: r[k] for k in ("series_id", "name", "d1", "change_unit", "obs_date")}, **({"at": r["at"]} if r.get("at") else {})} for r in
+                                   [*heads, *b.rows(("IDX.US.SPX", *(("FX.USDKRW",) if b.ok("FX.USDKRW") else ("FX.USDKRW.BOK_BASE",)), "RATE.US.UST10Y"))] if r["d1"] is not None]}}
     return {**body, "base_hash": sha(body, 40)}
 
 

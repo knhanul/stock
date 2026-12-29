@@ -4,4 +4,4 @@
 - service: 생성·버전 보관·조회·지난 이야기·사건 기록. schedule: 정해진 시각 생성(웹 서버 스레드). routes: /api/market-stories/*
 """
 
-VERSION = "story-v2"
+VERSION = "story-v3"

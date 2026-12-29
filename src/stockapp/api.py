@@ -1864,13 +1864,15 @@ def create_app(settings: Settings | None = None, *, db: Database | None = None, 
         from .yahoo import DB_FILE as _YAHOO_FILE
 
         def _index_now(as_of: int) -> dict[str, Any] | None:
-            """장중 코스피 진행(수집기 분봉, avail ≤ 기준시각). 합성 지수는 실제 시장 분석에 섞지 않는다."""
+            """장중 코스피·코스닥(받은 시각 ≤ 기준시각). 합성 지수는 실제 시장 분석에 섞지 않는다."""
             if not st.live:
                 return None
-            d = date_of(as_of)
-            last = next((x for x in reversed(st.repo.index_day(d)) if x is not None and x[1] <= as_of), None)
-            return None if last is None else {"series_id": "IDX.KR.KOSPI", "name": "코스피", "date": d, "value": last[0], "known_at_kst": kst(last[1]),
-                                              "source": "키움 분봉(장중, 확정 아님)"}
+            from .live.quotes import quotes_db_path as _quotes_path
+            from .marketstory import cal as _ms_cal
+            from .marketstory import live as _ms_live
+
+            return _ms_live.index_now(as_of, rows=lambda d: [(m, *x) for m, x in enumerate(st.repo.index_day(d)) if x is not None], cal=_ms_cal.load(st.db),
+                                      quotes_path=_quotes_path(st.settings), index_code=str(st.settings.live_index_code))
 
         app.state.analysis = _an_routes.register(app, nocache=_nocache, svc=_AnalysisService(
             db=st.db, md=md_svc, cfg=_an_config.load(st.settings.md_analysis_config or None), now=st.clock.now, intraday=_index_now, permitted=_ai_ok,
